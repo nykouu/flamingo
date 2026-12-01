@@ -6,7 +6,9 @@
 #   bash installer.sh --defaults  no questions: the default choices
 #   bash installer.sh --update    what `flamingo update` runs: new packages and
 #                                 config lines for the version now checked out
-#   curl -fsSL <raw URL of installer.sh> | bash      also works (it clones Flamingo)
+#   curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh | bash
+#                                 the same, from GitHub (it clones Flamingo; add
+#                                 `-s -- --defaults` after bash for no questions)
 #
 # Supported: systemd distributions with pacman (Arch, CachyOS, EndeavourOS,
 # Manjaro…), dnf (Fedora), zypper (openSUSE Tumbleweed) or apt (Debian 13+,
@@ -20,6 +22,10 @@
 #   and, if chosen: the login screen's session, /etc/shells, a udev rule,
 #   icon / cursor / Qt themes, wallpapers in ~/.local/share/wallpapers/gnome.
 
+# Everything is in one block, so bash reads the whole file before running any
+# of it: piped in (curl … | bash), a command that reads its input (apt, sudo)
+# would otherwise eat the rest of the script.
+{
 set -u
 
 FLAMINGO_REPO="${FLAMINGO_REPO:-https://github.com/nykouu/flamingo.git}"
@@ -42,7 +48,8 @@ MODE=menu
 case "${1:-}" in
     --defaults) MODE=defaults ;;
     --update) MODE=update ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) if [ -f "${BASH_SOURCE[0]:-}" ]; then awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+               else echo "Flamingo's installer: --defaults (no questions), --update. See https://github.com/nykouu/flamingo"; fi; exit 0 ;;
     "") ;;
     *) echo "installer.sh: I don't know «$1» (--defaults, --update, --help)" >&2; exit 2 ;;
 esac
@@ -619,3 +626,5 @@ ${#WARNINGS[@]} warning(s): see above and $LOG"
 UI_SAVE=$UI; [ "$MODE" = menu ] || UI=plain
 ui_msg "$TITLE" "$msg"
 UI=$UI_SAVE
+exit 0
+}

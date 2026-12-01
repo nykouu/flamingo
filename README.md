@@ -16,15 +16,16 @@ GNOME Foundation.
 ## Install
 
 ```sh
-git clone <this repository> ~/.config/pleamar/shells/flamingo
-bash ~/.config/pleamar/shells/flamingo/installer.sh
+curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh | bash
 ```
 
 The installer is a menu in the terminal. It installs the packages Flamingo
 needs, builds pleamar and pleamar-wm with pleamar's own installer, sets up
 Flamingo, and optionally: pleamar-wm on the login screen, the Darkly Qt
 style, the Adwaita or Adwair icons, the Adwaita or Bibata cursors and GNOME's
-wallpapers. Then log out and pick **pleamar-wm** on the login screen.
+wallpapers. It puts Flamingo in `~/.config/pleamar/shells/flamingo` (a git
+clone). Then log out and pick **pleamar-wm** on the login screen. From a clone
+you already have, `bash installer.sh` does the same.
 
 **Supported:** systemd distributions with pacman (Arch, CachyOS,
 EndeavourOS, Manjaro), dnf (Fedora 42+), zypper (openSUSE Tumbleweed) or apt
