@@ -1,0 +1,174 @@
+-- The rest of GNOME's quick settings (parts/quicksettings/quicksettings.plm):
+-- Power Mode (power-profiles-daemon), Night Light, Keyboard (UPower's
+-- keyboard backlight), Airplane Mode (rfkill), and the sound devices' menus.
+-- tools/qs-system.py speaks D-Bus for the first three.
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local TOOL = home .. "/.config/pleamar/wm/tools/qs-system.py"
+	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	local function call(...) pcall(sys.call, ...) end
+
+	---------------------------------------------------------------- Power Mode
+	local PP = { [0] = "performance", "balanced", "power-saver" }
+	local last = "power-saver"      -- powerProfiles.js: last-selected-power-profile
+	local function pp_read()
+		run("python3", { TOOL, "pp-get" }, function(out)
+			local active, list = (out or ""):match("^(%S+)%s+(%S+)")
+			if not active then fact["pp.has"] = false; return end
+			fact["pp.has"] = true
+			fact["pp.perf"] = (list or ""):find("performance", 1, true) ~= nil
+			for k, n in pairs(PP) do if n == active then fact["pp.cur"] = k end end
+			if active ~= "balanced" then last = active end
+		end)
+	end
+	pp_read()
+	every(10000, pp_read)
+	on("qs.pp_pick", function(k)
+		local n = PP[tonumber(k) or 1]
+		if n then
+			if n ~= "balanced" then last = n end
+			run("python3", { TOOL, "pp-set", n }, function() pp_read() end)
+		end
+	end)
+	-- the toggle: Balanced, or back to the last other one
+	on("qs.pp_toggle", function()
+		local n = (tonumber(fact["pp.cur"]) ~= 1) and "balanced" or last
+		run("python3", { TOOL, "pp-set", n }, function() pp_read() end)
+	end)
+
+	---------------------------------------------------------------- Night Light
+	-- a colour temperature in kelvin as the white it gives (Tanner Helland's
+	-- fit of the blackbody colours, as colour temperature tools use)
+	local function kelvin(k)
+		local t = k / 100
+		local r, g, b
+		if t <= 66 then r = 255 else r = 329.698727446 * ((t - 60) ^ -0.1332047592) end
+		if t <= 66 then g = 99.4708025861 * math.log(t) - 161.1195681661 else g = 288.1221695283 * ((t - 60) ^ -0.0755148492) end
+		if t >= 66 then b = 255 elseif t <= 19 then b = 0 else b = 138.5177312231 * math.log(t - 10) - 305.0447927307 end
+		local function c(x) return math.max(0, math.min(255, x)) / 255 end
+		return c(r), c(g), c(b)
+	end
+	local temp = 2700
+	local function set_colour()
+		local r, g, b = kelvin(temp)
+		fact["nl.r"] = r; fact["nl.g"] = g; fact["nl.b"] = b
+	end
+	-- the schedule (gsd-night-light.c): Sunset to Sunrise (sun.py, from the
+	-- time zone's place; only while location services are on, as gsd needs
+	-- them) or the manual hours; active from an hour before "from" until
+	-- "to", easing in over that hour and out over the hour before "to"
+	local nlc = { auto = true, from = 20, to = 6, loc = false }
+	local sunset, sunrise, sun_day = nil, nil, nil
+	local function between(x, a, b)
+		a = a % 24; b = b % 24
+		if a == b then return false end
+		if a < b then return x >= a and x < b end
+		return x >= a or x < b
+	end
+	local function nl_check()
+		local t = os.date("*t")
+		local now = t.hour + t.min / 60 + t.sec / 3600
+		local a, b = nlc.from, nlc.to
+		if nlc.auto and nlc.loc and sunset and sunrise then a, b = sunset, sunrise end
+		local span = (b - a) % 24
+		local smear = math.min(1, span, 24 - span)
+		local k = 0
+		if fact["nl.on"] == true and between(now, a - smear, b) then
+			k = 1
+			if smear >= 0.01 then
+				if between(now, a - smear, a) then k = 1 - (((a - now) % 24) / smear)
+				elseif between(now, b - smear, b) then k = ((b - now) % 24) / smear end
+			end
+		end
+		fact["nl.k"] = math.max(0, math.min(1, k))
+		fact["nl.act"] = k > 0
+		-- a new day: today's sunset and sunrise
+		if sun_day ~= t.yday then
+			sun_day = t.yday
+			run("python3", { home .. "/.config/pleamar/wm/tools/sun.py" }, function(out)
+				local ok, sv = pcall(json.decode, out or "")
+				if ok and type(sv) == "table" then sunset, sunrise = sv.sunset, sv.sunrise end
+			end)
+		end
+	end
+	local function nl_read()
+		run("python3", { CONF, "get-all" }, function(out)
+			local c = {}
+			for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+			temp = tonumber(c["night_light_temperature"] or "") or 2700
+			set_colour()
+			fact["nl.on"] = c["night_light"] == "1"
+			nlc.auto = c["night_light_schedule_automatic"] ~= "0"
+			nlc.from = tonumber(c["night_light_from"] or "") or 20
+			nlc.to = tonumber(c["night_light_to"] or "") or 6
+			nl_check()
+		end)
+		run("gsettings", { "get", "org.gnome.system.location", "enabled" }, function(out, code)
+			nlc.loc = code == 0 and (out or ""):match("true") ~= nil
+			nl_check()
+		end)
+	end
+	nl_read()
+	on("nl.reload", nl_read)
+	every(30000, nl_check)
+	on("qs.nl_toggle", function()
+		local on = not (fact["nl.on"] == true)
+		fact["nl.on"] = on
+		nl_check()
+		run("python3", { CONF, "set", "night_light", on and "1" or "0" }, function() end)
+	end)
+
+	---------------------------------------------------------------- Keyboard
+	local kb_max, kb_saved = 3, 3
+	local function kb_read()
+		run("python3", { TOOL, "kbd-get" }, function(out)
+			local lv, mx = (out or ""):match("^(%d+)%s+(%d+)")
+			if not lv then fact["kbl.has"] = false; return end
+			lv, mx = tonumber(lv), tonumber(mx)
+			kb_max = mx
+			fact["kbl.has"] = true
+			fact["kbl.max"] = mx
+			fact["kbl.v"] = lv / mx
+			if lv > 0 then kb_saved = lv end
+		end)
+	end
+	kb_read()
+	every(15000, kb_read)
+	on("qs.kb_set", function(lv)
+		lv = tonumber(lv) or 0
+		if lv > 0 then kb_saved = lv end
+		run("python3", { TOOL, "kbd-set", tostring(lv) }, function() end)
+	end)
+	-- the toggle: off, or back to the last level it had
+	on("qs.kb_toggle", function()
+		local lv = ((tonumber(fact["kbl.v"]) or 0) > 0) and 0 or kb_saved
+		fact["kbl.v"] = lv / kb_max
+		run("python3", { TOOL, "kbd-set", tostring(lv) }, function() kb_read() end)
+	end)
+
+	---------------------------------------------------------------- Airplane Mode
+	local function air_read()
+		run("python3", { TOOL, "air-get" }, function(out) fact["air.on"] = (out or ""):match("^1") ~= nil end)
+	end
+	air_read()
+	every(5000, air_read)
+	on("qs.air_toggle", function()
+		local on = not (fact["air.on"] == true)
+		run("python3", { TOOL, "air-set", on and "on" or "off" }, function() air_read() end)
+	end)
+
+	---------------------------------------------------------------- Sound devices
+	local outs, ins = {}, {}
+	sys.watch("audio", function(a)
+		local function list(src, into)
+			local rows = {}
+			for i, d in ipairs(src or {}) do into[i] = d; rows[i] = { name = d.name or "", cur = d.default == true } end
+			for i = #rows + 1, #into do into[i] = nil end
+			return rows
+		end
+		if a.outputs then model["qsouts"] = list(a.outputs, outs) end
+		if a.inputs then model["qsins"] = list(a.inputs, ins) end
+	end)
+	on("qs.out_pick", function(i) local d = outs[(tonumber(i) or -1) + 1]; if d then call("audio.default", d.id) end end)
+	on("qs.in_pick", function(i) local d = ins[(tonumber(i) or -1) + 1]; if d then call("audio.default", d.id) end end)
+end

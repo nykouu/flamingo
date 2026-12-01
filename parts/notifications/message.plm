@@ -1,0 +1,86 @@
+// A notification as gnome-shell 51 draws it (js/ui/messageList.js Message,
+// NotificationMessage; widgets/_message-list.scss .message), for the banner
+// and the date menu's list alike.
+//
+// .message: padding 6, radius $modal_radius (16; 18 in the list), the card
+// colour (lighter in dark), a 1 px shadow. Its header (.message-header): the
+// app's icon, 16 px and grey (DesaturateEffect: -st-icon-style symbolic), the
+// app's name in bold and when it came (.event-time, %caption: 9 pt) in the
+// card's dim colour, and two round 28 px buttons, always there: expand (only
+// when the body does not fit on its line) and close (margin 3). Then
+// .message-box (padding 6, spacing 6): the notification's picture (48 px,
+// when it brings one), the title in bold and, 4 px under it, the body on one
+// line (DEFAULT_EXPAND_LINES 6 when expanded).
+//
+// Its height (NoteH) is worked out where it is placed: 6 + 34 + 6 + the
+// content (the picture, or the title and the body's lines) + 6 + 6.
+
+part NoteCard {
+    // the notifications as the logic lays them out for drawing
+    // (logic/notifications.luau: the service's list plus when, a picture or
+    // not, and whether its app hides the content)
+    model nt max 16 { id: number; app: text; title: text; body: text; icon: image 16, 16; pic: image 48, 48; haspic: bool; ago: text; nobody: bool; urgency: number }
+    let nc.lh = round(font.base * 1.36)                 // a line of the title or the body
+    let nc.cap = round(font.base * 9 / 11)              // %caption: 9 pt where the base is 11 pt
+
+    component NoteCard(x: number, y: number, w: number, h: number, r: number, banner: bool, icon: image, pic: image, haspic: bool,
+                       app: text, title: text, body: text, ago: text, lines: number, expanded: bool, nobody: bool,
+                       on: bool, open: event, close: event, expand: event, hov: event, arg: number) {
+        size: w, h
+        body {
+            color: shell.message_bg
+            shadow: 0, if(banner, 2, 1), if(banner, 6, 2), if(banner, shell.shadow_a, 0.15)
+            box { from: x, y; size: w, h; corner: r }
+        }
+        // .message is a button: lighter while hovered, darker pressed
+        box { from: x, y; size: w, h; corner: r; color: shell.fg_color; opacity: 0.04 * z.hover + 0.04 * z.pressed }
+
+        // the body on one line, unwrapped: wider than its room, it can expand
+        measure bm
+        text body { at: x, y; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bm }
+        let canexp = (bm.width > w - 24 - if(haspic, 60, 0) or expanded) and not nobody
+
+        // ---- the header
+        group {
+            saturation: 0
+            image icon { at: x + 12, y + 6 + 17 - 8; size: 16, 16 }
+        }
+        // (measured on its own, unwrapped: a text with a width measures that width)
+        measure am
+        text app { at: x, y; lines: 1; size: font.base; weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: am }
+        text app { at: x + 12 + 16 + 6, y + 6 + 16; anchor: left center; width: w - 12 - 16 - 6 - 120; lines: 1
+                   size: font.base; weight: 700; family: font.ui; color: shell.card_insensitive_fg_color }
+        text ago { at: x + 12 + 16 + 6 + min(am.width, w - 12 - 16 - 6 - 120) + 6, y + 6 + 17; anchor: left center; lines: 1
+                   size: nc.cap; weight: 400; family: font.ui; color: shell.card_insensitive_fg_color }
+        // expand (notification-expand-symbolic: down, up when expanded) and close
+        group {
+            show: canexp
+            ellipse { at: x + w - 6 - 34 - 6 - 14, y + 6 + 17; radius: 14; color: shell.fg_color; opacity: 0.10 + 0.05 * ze.hover + 0.1 * ze.pressed }
+            image iw_pan_down { at: x + w - 6 - 34 - 6 - 14 - 8, y + 6 + 17 - 8; size: 16, 16; tint: shell.fg_color; show: not expanded }
+            image iw_pan_up { at: x + w - 6 - 34 - 6 - 14 - 8, y + 6 + 17 - 8; size: 16, 16; tint: shell.fg_color; show: expanded }
+        }
+        ellipse { at: x + w - 6 - 3 - 14, y + 6 + 17; radius: 14; color: shell.fg_color; opacity: 0.10 + 0.05 * zc.hover + 0.1 * zc.pressed }
+        image iw_window_close { at: x + w - 6 - 3 - 14 - 8, y + 6 + 17 - 8; size: 16, 16; tint: shell.fg_color }
+
+        // ---- the content
+        image pic { at: x + 12, y + 46; size: 48, 48; show: haspic }
+        text title { at: x + 12 + if(haspic, 60, 0), y + 46 + nc.lh / 2; anchor: left center; width: w - 24 - if(haspic, 60, 0); lines: 1
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+        text body { at: x + 12 + if(haspic, 60, 0), y + 46 + nc.lh + 4; anchor: left top; width: w - 24 - if(haspic, 60, 0); lines: lines
+                    size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not nobody }
+
+        zone box z { from: x, y; size: w, h; corner: r; cursor: pointer; active: on; label: "{title}"; role: button }
+        zone ellipse ze { at: x + w - 6 - 34 - 6 - 14, y + 6 + 17; radius: 14; cursor: pointer; active: on and canexp; label: if(expanded, "Collapse", "Expand"); role: button }
+        zone ellipse zc { at: x + w - 6 - 3 - 14, y + 6 + 17; radius: 14; cursor: pointer; active: on; label: "Close"; role: button }
+        on press z while ze.hover < 0.5 and zc.hover < 0.5 { emit open(arg) }
+        on press ze { emit expand(arg) }
+        on press zc { emit close(arg) }
+        // the pointer coming onto it and leaving (+1 / -1, over any of its zones)
+        on enter z { emit hov(1) }
+        on leave z { emit hov(-1) }
+        on enter ze { emit hov(1) }
+        on leave ze { emit hov(-1) }
+        on enter zc { emit hov(1) }
+        on leave zc { emit hov(-1) }
+    }
+}

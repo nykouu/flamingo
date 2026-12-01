@@ -1,0 +1,138 @@
+// Settings › Multitasking (gnome-control-center main, read 2026-11-28:
+// panels/multitasking/cc-multitasking-panel.blp; common/cc-illustrated-row.blp).
+//   Screen Edges (separate rows: each its own card, 12 px apart): Hot Corner
+//     ("Touch the top-left corner to open the Activities Overview") and
+//     Window Resize ("Drag windows against the top, left, and right screen
+//     edges to resize them"), illustrated rows: the header with its switch,
+//     then the picture (a frame, margins 18, 128 px), which plays while the
+//     pointer is over the row;
+//   Workspaces: Dynamic Workspaces / Fixed Number of Workspaces (radios as
+//     the rows' prefix), Number of Workspaces (a spin row, 1 to 36,
+//     insensitive while dynamic).
+// Multi-Monitor shows only with two displays (one here) and App Switching
+// waits for Flamingo's Alt+Tab switcher: docs/settings-map.md.
+// What it sets: org.gnome.desktop.interface enable-hot-corners,
+// org.gnome.desktop.wm.preferences num-workspaces, and Flamingo's own
+// edge_tiling and dynamic_workspaces (mutter's schema is not installed);
+// the shell is told at once.
+//
+// Fires to the logic: mt.hot, mt.edge, mt.dyn(k), mt.count(n).
+
+part SettingsMultitasking {
+    event mt.hot ->
+    event mt.edge ->
+    event mt.dyn ->
+    event mt.count ->
+    event mt.sw ->
+    fact mt.hot_on = true
+    fact mt.edge_on = true
+    fact mt.dynamic = true
+    fact mt.n = 4
+    fact mt.sw_here = false               // App Switching: the current workspace only
+    fact mt.scroll = 0
+    text mt.p_hot = ""
+    text mt.p_edge = ""
+    image mt.i_hot = from mt.p_hot, 192, 128
+    image mt.i_edge = from mt.p_edge, 192, 128
+    text mt.w_hot = ""
+    image mt.j_hot = from mt.w_hot, 192, 128
+    text mt.w_edge = ""
+    image mt.j_edge = from mt.w_edge, 192, 128
+
+    let mt.here = st.page == pg.multitasking
+    let mt.act = mt.here and st.free
+    let mt.th = round(font.base * 1.25) + 12
+    let mt.y0 = st.hb + 24 - mt.scroll
+    let mt.ill = sx.row2 + 164 + 12       // an illustrated row
+    let mt.c1 = mt.y0 + mt.th
+    let mt.c2 = mt.c1 + mt.ill + 12
+    let mt.g2 = mt.c2 + mt.ill + 24
+    let mt.c3 = mt.g2 + mt.th
+    let mt.g3 = mt.c3 + 2 * sx.row2 + sx.row + 24
+    let mt.c4 = mt.g3 + mt.th
+    let mt.max = max(mt.c4 + 2 * sx.row + 24 + mt.scroll - st.H, 0)
+
+    group {
+        show: mt.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box mt.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Multitasking"; role: region }
+
+        // ---- Screen Edges
+        SHead(st.px, mt.y0, "Screen Edges")
+        repeat r in 0..2 {
+            let ry = if(r == 0, mt.c1, mt.c2)
+            let on = if(r == 0, mt.hot_on, mt.edge_on)
+            SCard(st.px, ry, st.pw, mt.ill)
+            text pick(r, "Hot Corner", "Window Resize") { at: st.px + 12, ry + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(r, "Touch the top-left corner to open the Activities Overview", "Drag windows against the top, left, and right screen edges to resize them") {
+                 at: st.px + 12, ry + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            // the frame and its picture: still, or playing while the pointer is on the row
+            box { from: st.px + 12, ry + sx.row2; size: st.pw - 24, 164; corner: 6; color: adw.window_bg_color }
+            box { from: st.px + 12.5, ry + sx.row2 + 0.5; size: st.pw - 25, 163; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
+            image mt.i_hot { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 0 and mtz.$r.hover < 0.5 }
+            image mt.j_hot { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 0 and mtz.$r.hover > 0.5 }
+            image mt.i_edge { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 1 and mtz.$r.hover < 0.5 }
+            image mt.j_edge { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 1 and mtz.$r.hover > 0.5 }
+            zone box mtz.$r { from: st.px, ry; size: st.pw, mt.ill; active: mt.here; label: pick(r, "Hot Corner picture", "Window Resize picture"); role: region; agent: hidden }
+        }
+        SSwitch(st.px + st.pw - 12 - 46, mt.c1 + sx.row2 / 2 - 13, mt.hot_on, mt.act, mt.hot, "Hot Corner")
+        SSwitch(st.px + st.pw - 12 - 46, mt.c2 + sx.row2 / 2 - 13, mt.edge_on, mt.act, mt.edge, "Window Resize")
+
+        // ---- Workspaces
+        SHead(st.px, mt.g2, "Workspaces")
+        SCard(st.px, mt.c3, st.pw, 2 * sx.row2 + sx.row)
+        repeat k in 0..2 {
+            let ry = mt.c3 + k * sx.row2
+            let chosen = if(k == 0, mt.dynamic, not mt.dynamic)
+            SPress(st.px, ry, st.pw, sx.row2, k == 0, false, mt.act, mt.dyn, k, "Workspaces")
+            SSep(st.px, ry + sx.row2 - 1, st.pw)
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 9; stroke: 2; color: st.fg; opacity: 0.25; show: not chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 10; color: accent_bg_color; show: chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 3.5; color: accent_fg_color; show: chosen }
+            text pick(k, "Dynamic Workspaces", "Fixed Number of Workspaces") { at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 - 9; anchor: left center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(k, "Automatically removes empty workspaces", "Specify a number of permanent workspaces") { at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 + 10; anchor: left center
+                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        }
+        // Number of Workspaces: an AdwSpinRow (the value, then − and +), insensitive while dynamic
+        let mt.sy = mt.c3 + 2 * sx.row2
+        group {
+            opacity: if(mt.dynamic, 0.5, 1)
+            text "Number of Workspaces" { at: st.px + 12, mt.sy + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let mt.bx = st.px + st.pw - 12 - 34 - 4 - 34
+            text number(mt.n, 0, "") { at: mt.bx - 16, mt.sy + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            repeat b in 0..2 {
+                let bx = mt.bx + b * 38
+                let ok = not mt.dynamic and if(b == 0, mt.n > 1, mt.n < 36)
+                box { from: bx, mt.sy + 8; size: 34, 34; corner: 17; color: st.fg; opacity: (0.10 + 0.05 * mts.$b.hover + 0.2 * mts.$b.pressed) * if(ok, 1, 0.5) }
+                box { from: bx + 11, mt.sy + 8 + 16; size: 12, 2; corner: 1; color: st.fg; opacity: st.fg_a }
+                box { from: bx + 16, mt.sy + 8 + 11; size: 2, 12; corner: 1; color: st.fg; opacity: st.fg_a; show: b == 1 }
+                zone box mts.$b { from: bx, mt.sy + 8; size: 34, 34; corner: 17; cursor: pointer; active: mt.act and ok; label: pick(b, "Fewer Workspaces", "More Workspaces"); role: button }
+                on press mts.$b { mt.n = clamp(mt.n + if(b == 0, -1, 1), 1, 36); emit mt.count(mt.n) }
+            }
+        }
+    }
+    // App Switching (GNOME: two radio rows; org.gnome.shell.app-switcher current-workspace-only)
+    group {
+        show: mt.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        SHead(st.px, mt.g3, "App Switching")
+        SCard(st.px, mt.c4, st.pw, 2 * sx.row)
+        repeat k in 0..2 {
+            let ry = mt.c4 + k * sx.row
+            let chosen = if(k == 0, not mt.sw_here, mt.sw_here)
+            SPress(st.px, ry, st.pw, sx.row, k == 0, k == 1, mt.act, mt.sw, k, "App Switching")
+            SSep(st.px, ry + sx.row - 1, st.pw)
+            ellipse { at: st.px + 12 + 10, ry + sx.row / 2; radius: 9; stroke: 2; color: st.fg; opacity: 0.25; show: not chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row / 2; radius: 10; color: accent_bg_color; show: chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row / 2; radius: 3.5; color: accent_fg_color; show: chosen }
+            text pick(k, "Include applications from all workspaces", "Include applications from the current workspace only") { at: st.px + 12 + 20 + 12, ry + sx.row / 2; anchor: left center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    on mt.sw(k) { mt.sw_here = k == 1 }
+    on mt.hot { mt.hot_on = not mt.hot_on }
+    on mt.edge { mt.edge_on = not mt.edge_on }
+    on mt.dyn(k) { mt.dynamic = k == 0 }
+    on scroll mt.sz { mt.scroll = clamp(mt.scroll - wheel * 48, 0, mt.max) }
+}

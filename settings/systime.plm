@@ -1,0 +1,190 @@
+// Settings › System › Date & Time: its two dialogs (gnome-control-center 51:
+// panels/system/datetime/cc-datetime-page.blp, cc-time-editor, cc-tz-dialog.blp,
+// cc-tz-row.blp). The page itself is a list page (settings/systempanel.luau).
+//
+// Date & Time (an AdwDialog, no buttons: closed, the time is set with
+// timedatectl, which asks polkit): the time editor (hours and minutes, each
+// with its up and down buttons, and AM / PM in 12-hour time), then Year
+// (a spin row), Month (a drop-down) and Day (a spin row).
+// Select Time Zone (an AdwDialog): "Search cities", then the zones found
+// (cc-tz-row: the city, its country dimmed; the zone's abbreviation • its UTC
+// offset; the time there at the end); "No Results Found" / "Try a different
+// search". A press sets it (timedatectl set-timezone).
+
+part SettingsSystemTime {
+    // ---- Date & Time
+    fact dt.open = false
+    fact dt.h = 0
+    fact dt.m = 0
+    fact dt.y = 2026
+    fact dt.mo = 1
+    fact dt.d = 1
+    fact dt.h24 = true
+    fact dt.mpop = false
+    event dt.close ->                   // the logic sets the time if it changed
+    let dt.hl = mod(dt.h + 11, 12) + 1
+    let dt.hd = if(dt.h24, dt.h, dt.hl)
+    let dt.dim = pick(dt.mo - 1, 31, if((mod(dt.y, 4) == 0 and mod(dt.y, 100) != 0) or mod(dt.y, 400) == 0, 29, 28), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    on change dt.open while dt.open { st.modal = true; dt.mpop = false }
+    on change dt.open while not dt.open { st.modal = false; emit dt.close }
+    on key Escape while dt.open and not dt.mpop { dt.open = false }
+    on key Escape while dt.mpop { dt.mpop = false }
+    on change dt.mo { dt.d = min(dt.d, dt.dim) }
+    on change dt.y { dt.d = min(dt.d, dt.dim) }
+
+    let dt.w = 360
+    let dt.hh = 47 + 24 + 120 + 24 + sx.row + 2 * sx.row + 24
+    let dt.x = round(st.W / 2 - dt.w / 2)
+    let dt.yy = round(st.H / 2 - dt.hh / 2)
+    // the time editor: two 64 px fields with their buttons above and below
+    let dt.fw = 72
+    let dt.ex = dt.x + dt.w / 2 - dt.fw - 10 - if(dt.h24, 0, 50)
+    let dt.ey = dt.yy + 47 + 24
+    group {
+        show: dt.open and st.page == pg.system
+        SDialog(dt.w, dt.hh, dt.open)
+        text "Date & Time" { at: dt.x + dt.w / 2, dt.yy + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        // the close button of an AdwDialog's header bar
+        ellipse { at: dt.x + dt.w - 7 - 17, dt.yy + 47 / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * dtx.hover + 0.15 * dtx.pressed }
+        image iw_window_close { at: dt.x + dt.w - 7 - 17 - 8, dt.yy + 47 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone ellipse dtx { at: dt.x + dt.w - 7 - 17, dt.yy + 47 / 2; radius: 17; active: dt.open; label: "Close"; role: button }
+        repeat f in 0..2 {
+            let fx = dt.ex + f * (dt.fw + 20)
+            SIconButton(fx + dt.fw / 2 - 17, dt.ey, dt.open, dt.step, f * 2 + 1, pick(f, "Increase hour", "Increase minute"))
+            image iw_pan_up { at: fx + dt.fw / 2 - 8, dt.ey + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            box { from: fx, dt.ey + 38; size: dt.fw, 44; corner: adw.button_radius; color: st.fg; opacity: 0.1 }
+            text if(dt.hd < 10, "0{dt.hd}", "{dt.hd}") { at: fx + dt.fw / 2, dt.ey + 60; anchor: center; size: round(font.base * 2); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a; show: f == 0 }
+            text if(dt.m < 10, "0{dt.m}", "{dt.m}") { at: fx + dt.fw / 2, dt.ey + 60; anchor: center; size: round(font.base * 2); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a; show: f == 1 }
+            SIconButton(fx + dt.fw / 2 - 17, dt.ey + 86, dt.open, dt.step, f * 2, pick(f, "Decrease hour", "Decrease minute"))
+            image iw_pan_down { at: fx + dt.fw / 2 - 8, dt.ey + 86 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        text ":" { at: dt.ex + dt.fw + 10, dt.ey + 58; anchor: center; size: round(font.base * 2); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        // AM / PM (a button that switches)
+        group {
+            show: not dt.h24
+            SButton(dt.ex + 2 * (dt.fw + 20), dt.ey + 43, 64, if(dt.h < 12, "AM", "PM"), false, false, dt.open and not dt.h24, dt.step, 4)
+        }
+        // Year, Month, Day
+        let dt.cy = dt.ey + 120 + 24
+        let dt.cx = dt.x + 24
+        let dt.cw = dt.w - 48
+        SCard(dt.cx, dt.cy, dt.cw, 3 * sx.row)
+        SSep(dt.cx, dt.cy + sx.row - 1, dt.cw)
+        SSep(dt.cx, dt.cy + 2 * sx.row - 1, dt.cw)
+        repeat r in 0..3 {
+            let ry = dt.cy + r * sx.row
+            text pick(r, "Year", "Month", "Day") { at: dt.cx + 12, ry + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+        // spin rows: the value, − and +
+        repeat r in 0..2 {
+            let ry = dt.cy + if(r == 0, 0, 2) * sx.row
+            text if(r == 0, "{dt.y}", "{dt.d}") { at: dt.cx + dt.cw - 12 - 34 - 6 - 34 - 12, ry + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SIconButton(dt.cx + dt.cw - 12 - 34 - 6 - 34, ry + sx.row / 2 - 17, dt.open, dt.step, 10 + r * 2, pick(r, "Decrease year", "Decrease day"))
+            image iw_value_decrease { at: dt.cx + dt.cw - 12 - 34 - 6 - 34 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            SIconButton(dt.cx + dt.cw - 12 - 34, ry + sx.row / 2 - 17, dt.open, dt.step, 11 + r * 2, pick(r, "Increase year", "Increase day"))
+            image iw_value_increase { at: dt.cx + dt.cw - 12 - 34 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        // the month: a drop-down
+        let dt.my = dt.cy + sx.row
+        text pick(dt.mo - 1, "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December") {
+             at: dt.cx + dt.cw - 12 - 16 - 6, dt.my + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        image iw_pan_down { at: dt.cx + dt.cw - 12 - 16, dt.my + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box dtmo { from: dt.cx, dt.my; size: dt.cw, sx.row; cursor: pointer; active: dt.open and not dt.mpop; label: "Month"; role: button }
+        group {
+            show: dt.mpop
+            zone box dt.mpc { from: 0, 0; size: st.W, st.H; active: dt.mpop; label: "Close"; role: region }
+            let dt.px = dt.cx + dt.cw - 180
+            let dt.py = max(6, dt.my + sx.row + 4 - 6 * 30)
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: dt.px, dt.py; size: 180, 12 + 12 * 30; corner: 12 }
+            }
+            repeat k in 0..12 {
+                let oy = dt.py + 6 + k * 30
+                box { from: dt.px + 6, oy; size: 168, 30; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * dtmk.$k.hover }
+                text pick(k, "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December") {
+                     at: dt.px + 16, oy + 15; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: dt.px + 180 - 16 - 16, oy + 7; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: dt.mo == k + 1 }
+                zone box dtmk.$k { from: dt.px + 6, oy; size: 168, 30; cursor: pointer; active: dt.mpop; label: pick(k, "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"); role: item }
+                on press dtmk.$k { dt.mo = k + 1; dt.mpop = false }
+            }
+        }
+    }
+    event dt.step
+    on dt.step(k) while k == 0 { dt.h = mod(dt.h + 23, 24) }
+    on dt.step(k) while k == 1 { dt.h = mod(dt.h + 1, 24) }
+    on dt.step(k) while k == 2 { dt.m = mod(dt.m + 59, 60) }
+    on dt.step(k) while k == 3 { dt.m = mod(dt.m + 1, 60) }
+    on dt.step(k) while k == 4 { dt.h = mod(dt.h + 12, 24) }
+    on dt.step(k) while k == 10 { dt.y = max(dt.y - 1, 1970) }
+    on dt.step(k) while k == 11 { dt.y = min(dt.y + 1, 2100) }
+    on dt.step(k) while k == 12 { dt.d = if(dt.d <= 1, dt.dim, dt.d - 1) }
+    on dt.step(k) while k == 13 { dt.d = if(dt.d >= dt.dim, 1, dt.d + 1) }
+    on press dtx { dt.open = false }
+    on press dtmo { dt.mpop = true }
+    on press dt.mpc { dt.mpop = false }
+
+    // ---- Select Time Zone
+    fact tz.open = false
+    fact tz.n = 0
+    fact tz.loaded = false
+    fact tz.scroll = 0
+    text tz.q = ""
+    model tzlist max 80 { name: text; country: text; zone: text; offset: text; time: text }
+    event tz.pick ->
+    on change tz.open while tz.open { st.modal = true; tz.scroll = 0; tz.q = ""; focus tz.q }
+    on change tz.open while not tz.open { st.modal = false; blur }
+    on key Escape while tz.open { tz.open = false }
+    let tz.w = 420
+    let tz.hh = min(560, st.H - 40)
+    let tz.x = round(st.W / 2 - tz.w / 2)
+    let tz.y = round(st.H / 2 - tz.hh / 2)
+    let tz.rh = 58
+    let tz.top = tz.y + 47 + 6 + 34 + 12
+    let tz.nr = tzlist.count
+    let tz.max = max(tz.nr * tz.rh + 24 - (tz.y + tz.hh - tz.top), 0)
+    group {
+        show: tz.open and st.page == pg.system
+        SDialog(tz.w, tz.hh, tz.open)
+        text "Select Time Zone" { at: tz.x + tz.w / 2, tz.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        ellipse { at: tz.x + tz.w - 7 - 17, tz.y + 47 / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * tzx.hover + 0.15 * tzx.pressed }
+        image iw_window_close { at: tz.x + tz.w - 7 - 17 - 8, tz.y + 47 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone ellipse tzx { at: tz.x + tz.w - 7 - 17, tz.y + 47 / 2; radius: 17; active: tz.open; label: "Close"; role: button }
+        // the search entry (a GtkSearchEntry under the header bar)
+        SEntryBox(tz.x + 12, tz.y + 47 + 6, tz.w - 24, true)
+        image iw_edit_find { at: tz.x + 12 + 9, tz.y + 47 + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * 0.7 }
+        input tz.q { at: tz.x + 12 + 34, tz.y + 47 + 6 + 17 - font.base * 0.65; width: tz.w - 24 - 44; size: font.input; family: font.ui; color: st.fg; placeholder: "Search cities"; label: "Search cities" }
+        group {
+            clip box { from: tz.x, tz.top; size: tz.w, tz.y + tz.hh - tz.top - 12 }
+            zone box tz.sz { from: tz.x, tz.top; size: tz.w, tz.y + tz.hh - tz.top; active: tz.open; label: "Time zones"; role: list }
+            let tz.cx = tz.x + 12
+            let tz.cw = tz.w - 24
+            SCard(tz.cx, tz.top - tz.scroll, tz.cw, tz.nr * tz.rh) { show: tz.nr > 0 }
+            for z in tzlist {
+                let ry = tz.top - tz.scroll + z.index * tz.rh
+                group {
+                    show: ry + tz.rh > tz.top and ry < tz.y + tz.hh
+                    SPress(tz.cx, ry, tz.cw, tz.rh, z.index == 0, z.index == tz.nr - 1, tz.open, tz.pick, z.index, "{z.name}")
+                    SSep(tz.cx, ry + tz.rh - 1, tz.cw) { show: z.index < tz.nr - 1 }
+                    // the city (.title) and its country (dimmed), side by side
+                    row {
+                        at: tz.cx + 12, ry + 8; gap: 6
+                        text z.name { width: tz.cw - 230; lines: 1; tight: true; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        text z.country { width: 160; lines: 1; tight: true; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    }
+                    text "{z.zone} • {z.offset}" { at: tz.cx + 12, ry + 40; anchor: left center; width: tz.cw - 110; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    text z.time { at: tz.cx + tz.cw - 12, ry + tz.rh / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                }
+            }
+        }
+        group {
+            show: tz.nr == 0 and tz.loaded
+            image iw_edit_find_128 { at: tz.x + tz.w / 2 - 64, tz.top + 30; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            SStatus(tz.x + tz.w / 2, tz.top + 30, tz.w - 48, "No Results Found", "Try a different search")
+        }
+    }
+    on press tzx { tz.open = false }
+    on tz.pick { tz.open = false }
+    on scroll tz.sz { tz.scroll = clamp(tz.scroll - wheel * 48, 0, tz.max) }
+}

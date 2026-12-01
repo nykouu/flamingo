@@ -1,0 +1,287 @@
+// The overview's geometry (gnome-shell 51.1):
+//   js/ui/overviewControls.js ControlsManagerLayout: search entry, workspace
+//     thumbnails, the workspace and the dash, spaced by 2 % of the height;
+//   js/ui/workspacesView.js: the workspace fitted in its box;
+//   js/ui/workspace.js WorkspaceLayout + UnalignedLayoutStrategy: where each
+//     window goes. Ported as written: windows sorted by their centre's height,
+//     rows filled greedily (_keepSameRow), row counts tried from one up while
+//     the column count changes and scale and space improve
+//     (_isBetterScaleAndSpace), then the slots placed row by row with the
+//     same per-row scale and compensation (computeWindowSlots). Up to six rows.
+//
+// Needs before it: wm.* geometry (parts/wm/geometry.plm), ws.n, ov.t.
+
+part OverviewLayout {
+    // (never 0: a monitor copy with no size would divide by it, and a NaN
+    // never settles, so the scene would never sleep)
+    let ov.W = max(screen.width, 1)
+    let ov.H = max(screen.height, 1)
+    let ov.top = wm.top                                       // the work area's top (the bar)
+    let ov.box_h = ov.H - ov.top
+    let ov.spacing = round(ov.box_h * 0.02)                   // VERTICAL_SPACING_RATIO
+    // .search-entry: margin 12 / 6; %entry_common padding 9 around a line
+    let ov.entry_h = 2 * shell.padding * 1.5 + round(font.base * 1.25)
+    let ov.search_h = shell.padding * 2 + ov.entry_h + shell.padding
+    // the dash: 64 px icons (baseIconSizes, it fits under 16 % of the height),
+    // .overview-icon padding 6, .dash-background padding 12, edge offset 12
+    let ov.icon = 64
+    let ov.dash_h = 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3
+    // workspace thumbnails: shown with more than two workspaces (dynamic
+    // workspaces; NUM_WORKSPACES_THRESHOLD), MAX_THUMBNAIL_SCALE 0.05, padding 6
+    let ov.thumbs = screen.index == 0 and if(ws.dynamic, ws.n > 2, ws.n > 1)
+    prop ov.expand = 0 ~200ms                                  // RESCALE_ANIMATION_TIME
+    follow ov.expand = if(ov.thumbs, 1, 0)
+    let ov.thumb_s = 0.05
+    let ov.thumb_h = round(ov.H * ov.thumb_s) + 2 * shell.padding
+    let ov.wp_y = ov.top + ov.search_h + round(ov.spacing * 0.6) + ov.thumb_h * ov.expand + round(ov.spacing * 0.4) * ov.expand
+    let ov.wp_h = ov.box_h - ov.dash_h - ov.spacing - ov.search_h - round(ov.spacing * 0.6) - ov.thumb_h * ov.expand - round(ov.spacing * 0.4) * ov.expand
+    // APP_GRID: a small workspace (SMALL_WORKSPACE_RATIO 0.15) under the search
+    let ov.small_h = round(ov.box_h * 0.15)
+    let ov.wb_y = mix(ov.wp_y, ov.top + ov.search_h + ov.spacing, ov.at)
+    let ov.wb_h = mix(ov.wp_h, ov.small_h, ov.at)
+    // the workspace: the work area's shape, fitted and centred
+    let ov.ar = max(wm.aw, 1) / max(wm.ah, 1)
+    let ov.ch = max(min(ov.wb_h, ov.W / ov.ar), 1)
+    let ov.cw = ov.ch * ov.ar
+    let ov.cx = round((ov.W - ov.cw) / 2)
+    let ov.cy = round(ov.wb_y + (ov.wb_h - ov.ch) / 2)
+    // the neighbours peek in at the sides: WORKSPACE_MIN/MAX_SPACING, 0.94
+    let ov.ws_gap = clamp((ov.W - ov.cw) / 2 - 24, 24, 80)
+
+    // ---- Which windows: this monitor's shown workspace, no dialogs.
+    // Only while the overview is up (ov.live): shut, the layout's inputs stay
+    // still, so nothing below is worked out again when a window moves or
+    // resizes (a game, a drag) — it costs milliseconds a frame.
+    let ov.live = ov.open or ov.t > 0.001
+    let ov.cur[16]
+    let ov.c[16]
+    let ov.ycen[16]
+    let ov.xcen[16]
+    let ov.s[16]
+    let ov.bw[16]
+    let ov.bh[16]
+    let ov.n = 0
+    let ov.total = 0
+    repeat i in 0..16 {
+        ov.cur[i] = win.$i.open and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index] and not win.$i.dialog and not win.$i.aside
+        ov.c[i] = ov.live and ov.cur[i]
+        ov.ycen[i] = if(ov.live, wm.ry[i] + wm.rh[i] / 2, 0)
+        ov.xcen[i] = if(ov.live, wm.rx[i] + wm.rw[i] / 2, 0)
+        ov.s[i] = if(ov.live, mix(1.5, 1, wm.rh[i] / ov.H), 1)  // _computeWindowScale
+        ov.bw[i] = if(ov.live, wm.rw[i] * ov.s[i], 0)
+        ov.bh[i] = if(ov.live, wm.rh[i] * ov.s[i], 0)
+        ov.n += ov.c[i]
+        ov.total += ov.c[i] * ov.bw[i]
+    }
+    let ov.ord[16] = sort(i in 0..16 by 1 - ov.c[i], ov.ycen[i])
+
+    // the spacing: .window-picker spacing 6 plus the chrome's oversize
+    // (the icon: 64 x (1 - 0.7) + 5 px active growth)
+    let ov.sp = shell.padding + ov.icon * 0.3 + 5
+
+    // ---- computeLayout for 1..6 rows
+    let ov.ro[6][16]            // the row of the window at each sorted place
+    let ov.br[6][16]            // it broke the row before (its height counts there too)
+    let ov.gw[6]
+    let ov.gh[6]
+    let ov.mc[6]
+    let ov.sc[6]
+    let ov.spc[6]
+    repeat r in 0..6 {
+        let ideal = max(ov.total / (r + 1), 1)
+        let rr = 0
+        let fw = 0
+        repeat p in 0..16 {
+            let k = ov.ord[p]
+            let a = ov.c[k]
+            let w = ov.bw[k]
+            let keep = fw + w <= ideal or abs(1 - (fw + w) / ideal) < abs(1 - fw / ideal)
+            let brk = a and rr < r and not keep
+            ov.br[r][p] = brk
+            rr = rr + brk
+            ov.ro[r][p] = rr
+            fw = if(brk, w, fw + a * w)
+        }
+        // rows: full width, full height, count
+        let gw = 0
+        let gh = 0
+        let mc = 0
+        repeat q in 0..6 {
+            let rfw = 0
+            let rfh = 0
+            let rn = 0
+            repeat p in 0..16 {
+                let k = ov.ord[p]
+                let inrow = ov.c[k] and ov.ro[r][p] == q
+                rfw += inrow * ov.bw[k]
+                rn += inrow
+                rfh = max(rfh, if(inrow or (ov.br[r][p] and ov.ro[r][p] == q + 1), ov.bh[k], 0))
+            }
+            mc = if(q <= r and rfw > gw, rn, mc)
+            gw = if(q <= r, max(gw, rfw), gw)
+            gh += if(q <= r, rfh, 0)
+        }
+        ov.gw[r] = max(gw, 1)
+        ov.gh[r] = max(gh, 1)
+        ov.mc[r] = max(mc, 1)
+        // computeScaleAndSpace
+        let hsp = (ov.mc[r] - 1) * ov.sp
+        let vsp = r * ov.sp
+        ov.sc[r] = min(min((ov.cw - hsp) / ov.gw[r], (ov.ch - vsp) / ov.gh[r]), 0.95)
+        ov.spc[r] = (ov.gw[r] * ov.sc[r] + hsp) * (ov.gh[r] * ov.sc[r] + vsp) / max(ov.cw * ov.ch, 1)
+    }
+    // _createBestLayout: more rows while the columns change and it is better
+    let ov.go = 1
+    let ov.best = 0
+    repeat r in 1..6 {
+        let ds = ov.sc[r] - ov.sc[r - 1]
+        let dp = ov.spc[r] - ov.spc[r - 1]
+        let better = (ds > 0 and dp > 0) or (ds > 0 and dp <= 0 and ds > dp * 0.1) or (ds <= 0 and dp > 0 and dp * 0.1 > ds)
+        ov.go = ov.go * (ceil(ov.n / (r + 1)) != ceil(ov.n / r)) * better
+        ov.best = if(ov.go > 0.5, r, ov.best)
+    }
+    let ov.scale = ov.sc[ov.best]
+    let ov.rows = ov.best + 1
+
+    // ---- computeWindowSlots for the chosen layout
+    let ov.rw[6]                // each row: width and height at the scale, count
+    let ov.rh[6]
+    let ov.rn[6]
+    let ov.hws = 0
+    repeat q in 0..6 {
+        let rfw = 0
+        let rfh = 0
+        let rn = 0
+        repeat p in 0..16 {
+            let k = ov.ord[p]
+            let inrow = ov.c[k] and ov.ro[ov.best][p] == q
+            rfw += inrow * ov.bw[k]
+            rn += inrow
+            rfh = max(rfh, if(inrow or (ov.br[ov.best][p] and ov.ro[ov.best][p] == q + 1), ov.bh[k], 0))
+        }
+        ov.rw[q] = rfw * ov.scale
+        ov.rh[q] = rfh * ov.scale
+        ov.rn[q] = rn
+        ov.hws += if(q < ov.rows, ov.rh[q], 0)
+    }
+    let ov.vS = (ov.rows - 1) * ov.sp
+    let ov.addV = min(1, (ov.ch - ov.vS) / max(ov.hws, 1))
+    let ov.radd[6]
+    let ov.comp = 0
+    repeat q in 0..6 {
+        let hS = max(ov.rn[q] - 1, 0) * ov.sp
+        let addH = min(1, (ov.cw - hS) / max(ov.rw[q], 1))
+        ov.radd[q] = min(addH, ov.addV)
+        ov.comp += if(q < ov.rows and addH < ov.addV, (ov.addV - addH) * ov.rh[q], 0)
+    }
+    let ov.rx[6]
+    let ov.ry[6]
+    let ov.yacc = 0
+    repeat q in 0..6 {
+        let hS = max(ov.rn[q] - 1, 0) * ov.sp
+        ov.rx[q] = ov.cx + max(ov.cw - (ov.rw[q] * ov.radd[q] + hS), 0) / 2
+        ov.ry[q] = ov.cy + max(ov.ch - (ov.hws + ov.vS), 0) / 2 + ov.yacc + ov.comp / 2
+        ov.yacc += ov.rh[q] * ov.radd[q] + ov.sp
+    }
+    // each window's row, then left to right inside its row (_sortRow)
+    let ov.wrow[16]
+    repeat i in 0..16 {
+        ov.wrow[i] = ov.ro[ov.best][ov.ord.pos[i]]
+    }
+    let ov.ord2[16] = sort(i in 0..16 by 1 - ov.c[i], ov.wrow[i], ov.xcen[i])
+    let ov.px[16]               // by sorted place, then by window below
+    let ov.py[16]
+    let ov.pw[16]
+    let ov.ph[16]
+    let ov.x = 0
+    let ov.lastrow = -1
+    repeat p in 0..16 {
+        let k = ov.ord2[p]
+        let q = ov.wrow[k]
+        ov.x = if(q != ov.lastrow, ov.rx[q], ov.x)
+        ov.lastrow = q
+        let s1 = ov.scale * ov.s[k] * ov.radd[q]
+        let cellw = wm.rw[k] * s1
+        let cellh = wm.rh[k] * s1
+        let s2 = min(s1, 0.95)
+        let w2 = wm.rw[k] * s2
+        let h2 = wm.rh[k] * s2
+        let rowh = ov.rh[q] * ov.radd[q]
+        ov.px[p] = floor(ov.x + (cellw - w2) / 2)
+        ov.py[p] = floor(if(ov.rows == 1, ov.ry[q] + (rowh - h2) / 2, ov.ry[q] + rowh - cellh))
+        ov.pw[p] = w2
+        ov.ph[p] = h2
+        ov.x += cellw + ov.sp
+    }
+    let ov.sx[16]
+    let ov.sy[16]
+    let ov.sw[16]
+    let ov.sh[16]
+    repeat i in 0..16 {
+        ov.sx[i] = ov.px[ov.ord2.pos[i]]
+        ov.sy[i] = ov.py[ov.ord2.pos[i]]
+        ov.sw[i] = ov.pw[ov.ord2.pos[i]]
+        ov.sh[i] = ov.ph[ov.ord2.pos[i]]
+    }
+
+    // ---- The workspaces side by side (workspacesView.js): a card each,
+    // ov.cw + the spacing apart, scrolled to wm.ws_pos (it slides in 250 ms
+    // when the workspace changes), the ones off the middle at 0.94
+    // (WORKSPACE_INACTIVE_SCALE). ov.kx(d) etc. are read by the background.
+    let ov.step = ov.cw + ov.ws_gap
+    let ov.ccx = ov.cx + ov.cw / 2
+    let ov.ccy = ov.cy + ov.ch / 2
+
+    // Each window's box in the overview: its slot while its workspace is the
+    // one shown; on another, the slot it had when it was last shown (so a
+    // neighbour keeps its layout), or, never laid out, the window as it is on
+    // the desktop scaled into its card. Kept relative to the card's middle.
+    let ov.ox[16]
+    let ov.oy[16]
+    let ov.ow[16]
+    let ov.oh[16]
+    let ov.v[16]                // in the overview at all (this monitor, not put away, no dialog)
+    repeat i in 0..16 {
+        fact ov.kv.$i = false
+        fact ov.kx.$i = 0
+        fact ov.ky.$i = 0
+        fact ov.kw.$i = 0
+        fact ov.kh.$i = 0
+        // kept each time its slot changes while its workspace is the one shown
+        on change ov.sx[i] + ov.sy[i] + ov.sw[i] + ov.sh[i] + ov.c[i] while ov.c[i] {
+            ov.kv.$i = true
+            // (in card widths: the card is small under the app grid and
+            // large in the window picker, and a neighbour is drawn in either)
+            ov.kx.$i = (ov.sx[i] - ov.ccx) / max(ov.cw, 1)
+            ov.ky.$i = (ov.sy[i] - ov.ccy) / max(ov.cw, 1)
+            ov.kw.$i = ov.sw[i] / max(ov.cw, 1)
+            ov.kh.$i = ov.sh[i] / max(ov.cw, 1)
+        }
+        on change win.$i.open while not win.$i.open { ov.kv.$i = false }
+        // moved to another workspace (dragged there, or carried): the slot it
+        // had is not one in its new workspace; scaled into its card until laid out there
+        on change win.$i.workspace while not ov.c[i] { ov.kv.$i = false }
+        prop ov.lay.$i = 0 ~250ms
+        follow ov.lay.$i = if(ov.cur[i] or ov.kv.$i, 1, 0)
+        let d = win.$i.workspace - 1 - wm.ws_pos
+        let k = mix(1, 0.94, min(abs(d), 1))
+        let kcx = ov.ccx + d * ov.step
+        let kw = ov.cw * k
+        let kh = ov.ch * k
+        let ks = kw / max(wm.aw, 1)
+        // as on the desktop, in its card
+        let tx = kcx - kw / 2 + (wm.rx[i] - wm.x0) * ks
+        let ty = ov.ccy - kh / 2 + (wm.ry[i] - wm.y0) * ks
+        // its slot (or the kept one)
+        let sx = if(ov.c[i], ov.sx[i] - ov.ccx, ov.kx.$i * ov.cw)
+        let sy = if(ov.c[i], ov.sy[i] - ov.ccy, ov.ky.$i * ov.cw)
+        let sw = if(ov.c[i], ov.sw[i], ov.kw.$i * ov.cw)
+        let sh = if(ov.c[i], ov.sh[i], ov.kh.$i * ov.cw)
+        let l = ov.lay.$i
+        ov.ox[i] = if(ov.live, mix(tx, kcx + sx * k, l), 0)
+        ov.oy[i] = if(ov.live, mix(ty, ov.ccy + sy * k, l), 0)
+        ov.ow[i] = if(ov.live, max(mix(wm.rw[i] * ks, sw * k, l), 1), 1)
+        ov.oh[i] = if(ov.live, max(mix(wm.rh[i] * ks, sh * k, l), 1), 1)
+        ov.v[i] = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and not win.$i.dialog and abs(d) < 1.6
+    }
+}

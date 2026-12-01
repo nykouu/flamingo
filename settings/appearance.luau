@@ -1,0 +1,534 @@
+-- Settings › Appearance: color-scheme, accent-color and the background, as
+-- GNOME keeps them (gsettings), with the shell told at once.
+
+local ACCENTS = { "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate" }
+-- where wallpapers are installed (GNOME's, and the distribution's)
+-- (every XDG data folder's backgrounds/ and wallpapers/, the user's own first:
+-- installer.sh puts GNOME's, converted, in ~/.local/share/wallpapers/gnome)
+local WALL_DIRS = {}
+do
+	local home = sys.ask("env", "HOME") or ""
+	local dh = sys.ask("env", "XDG_DATA_HOME") or ""
+	if dh == "" then dh = home .. "/.local/share" end
+	local dd = sys.ask("env", "XDG_DATA_DIRS") or ""
+	if dd == "" then dd = "/usr/local/share:/usr/share" end
+	local seen = {}
+	local function add(d)
+		if d ~= "" and not seen[d] then seen[d] = true; WALL_DIRS[#WALL_DIRS + 1] = d end
+	end
+	add(dh .. "/wallpapers")
+	for d in (dd .. ":/usr/share"):gmatch("[^:]+") do
+		add(d .. "/backgrounds"); add(d .. "/wallpapers")
+	end
+end
+
+-- the shell's own wallpaper when GNOME's is not one pleamar can draw (an XML
+-- slideshow, a .jxl): tools/default-wallpaper.py finds it, as the shell does
+
+local function drawable(p)
+	local ext = (p:match("%.(%w+)$") or ""):lower()
+	return p:sub(1, 1) == "/" and (ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" or ext == "gif" or ext == "apng"
+		or ext == "mp4" or ext == "webm" or ext == "mkv" or ext == "mov" or ext == "m4v")   -- videos: logic/wallvideo.luau (the shell)
+end
+
+local function unquote(s)
+	s = (s or ""):gsub("%s+$", "")
+	return (s:gsub("^'(.*)'$", "%1"))
+end
+
+local function tell_shell(cmd)
+	local ok, err = pcall(sys.call, "say", "wm", cmd)
+	if not ok then log("appearance: the shell did not hear", cmd, err) end
+end
+
+-- ---- Themes (tools/theme.py): Rewaita's palettes and Adaptive (matugen)
+local ROLE = { bg = "window-bg-color", fg = "window-fg-color", view = "view-bg-color", hb = "headerbar-bg-color",
+	hbfg = "headerbar-fg-color", card = "card-bg-color", pop = "popover-bg-color", side = "sidebar-bg-color",
+	acc = "accent", accfg = "accent-fg", red = "red-1", green = "green-1", yellow = "yellow-1" }
+
+local function channels(hex)
+	hex = tostring(hex or "#000000"):gsub("#", "")
+	if #hex == 3 then hex = hex:gsub(".", "%0%0") end
+	return (tonumber(hex:sub(1, 2), 16) or 0) / 255, (tonumber(hex:sub(3, 4), 16) or 0) / 255, (tonumber(hex:sub(5, 6), 16) or 0) / 255
+end
+
+-- the palette's th.* facts from theme.json (the same in logic/prefs.luau)
+local function theme_facts(st)
+	if type(st) ~= "table" or not st.roles or st.id == "default" then
+		fact["th.on"] = false
+		return
+	end
+	for k, key in pairs(ROLE) do
+		local r, g, b = channels(st.roles[key])
+		fact["th." .. k .. ".r"] = r
+		fact["th." .. k .. ".g"] = g
+		fact["th." .. k .. ".b"] = b
+	end
+	fact["th.dark"] = st.dark ~= false
+	fact["th.on"] = true
+end
+
+return function()
+	local walls, current = {}, ""
+	local added_flags = {}
+
+	-- the pictures are shown as small thumbnails (tools/thumbs.py), made once:
+	-- the wallpapers themselves are megapixels each, and loading 48 of them
+	-- held the rest of the window up for seconds
+	local thumb_of, asked_thumb = {}, {}
+	local THUMBS = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/thumbs.py"
+	local show_walls
+	local function want_thumbs()
+		local list = {}
+		for _, p in ipairs(walls) do
+			if thumb_of[p] == nil and not asked_thumb[p] then asked_thumb[p] = true; list[#list + 1] = p end
+		end
+		if #list == 0 then return end
+		local args = { THUMBS }
+		for _, p in ipairs(list) do args[#args + 1] = p end
+		run("python3", args, function(out)
+			local j = 0
+			for line in ((out or "") .. "\n"):gmatch("([^\n]*)\n") do
+				j = j + 1
+				if list[j] then thumb_of[list[j]] = (line ~= "" and line) or list[j] end
+			end
+			show_walls()
+		end)
+	end
+	show_walls = function()
+		local rows = {}
+		for i, p in ipairs(walls) do
+			rows[i] = { thumb = thumb_of[p] or "", chosen = (p == current), added = added_flags[i] == true }
+		end
+		model["ap.walls"] = rows
+		want_thumbs()
+	end
+
+	-- what is set now
+	run("gsettings", { "get", "org.gnome.desktop.interface", "color-scheme" }, function(out)
+		local v = unquote(out)
+		fact["style"] = (v == "prefer-dark" and "dark") or (v == "prefer-light" and "light") or "default"
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.interface", "accent-color" }, function(out, code)
+		local name = unquote(out)
+		for _, a in ipairs(ACCENTS) do
+			if a == name then fact["accent"] = name end
+		end
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.background", "picture-uri" }, function(out)
+		current = unquote(out):gsub("^file://", "")
+		if not drawable(current) then
+			local home_ = sys.ask("env", "HOME") or ""
+			run("python3", { home_ .. "/.config/pleamar/wm/tools/default-wallpaper.py", current }, function(o)
+				local d = (o or ""):gsub("%s+$", "")
+				log("appearance: GNOME's background is", current, "- showing", d)
+				current = d
+				show_walls()
+			end)
+			return
+		end
+		show_walls()
+	end)
+	-- the pictures: the ones added with "Add Picture…" first (GNOME's
+	-- BgRecentSource, ~/.local/share/backgrounds), then the installed ones
+	local added_dir = nil
+	-- the helper beside this scene (run's working folder is not the scene's)
+	local home = sys.ask("env", "HOME") or ""
+	local PICK = home .. "/.config/pleamar/wm/tools/pick-image.sh"
+	local system_walls = {}
+	-- installed pictures taken off the list (their remove button)
+	local hidden = {}
+	run("sh", { "-c", "cat \"$HOME/.config/flamingo/hidden-wallpapers\" 2>/dev/null" }, function(out)
+		for line in (out or ""):gmatch("[^\n]+") do hidden[line] = true end
+	end)   -- (read before the folders are walked, which takes longer)
+	local function find(dirs, cb)
+		local args = {}
+		for _, d in ipairs(dirs) do args[#args + 1] = d end
+		for _, a in ipairs({ "-maxdepth", "3", "-type", "f", "(", "-iname", "*.png", "-o", "-iname", "*.jpg",
+			"-o", "-iname", "*.jpeg", "-o", "-iname", "*.webp", "-o", "-iname", "*.gif", "-o", "-iname", "*.apng",
+			"-o", "-iname", "*.mp4", "-o", "-iname", "*.webm", "-o", "-iname", "*.mkv", "-o", "-iname", "*.mov", "-o", "-iname", "*.m4v", ")" }) do
+			args[#args + 1] = a
+		end
+		run("find", args, function(out)
+			local list = {}
+			for line in (out or ""):gmatch("[^\n]+") do list[#list + 1] = line end
+			table.sort(list)
+			cb(list)
+		end)
+	end
+	local function rebuild(added)
+		walls, added_flags = {}, {}
+		for _, p in ipairs(added) do
+			if #walls < 48 then walls[#walls + 1] = p; added_flags[#walls] = true end
+		end
+		for _, p in ipairs(system_walls) do
+			if #walls < 48 and not hidden[p] then walls[#walls + 1] = p end
+		end
+		show_walls()
+	end
+	local function reload_added()
+		if not added_dir then rebuild({}) return end
+		find({ added_dir }, rebuild)
+	end
+	find(WALL_DIRS, function(list)
+		system_walls = list
+		run("sh", { PICK, "folder" }, function(out, code)
+			added_dir = (out or ""):gsub("%s+$", "")
+			if added_dir == "" then added_dir = nil end
+			log("appearance: added pictures in", tostring(added_dir), "(" .. tostring(code) .. ")")
+			reload_added()
+		end)
+	end)
+
+	local function choose(p)
+		current = p
+		show_walls()
+		local uri = "file://" .. p
+		run("gsettings", { "set", "org.gnome.desktop.background", "picture-uri", uri }, function() end)
+		run("gsettings", { "set", "org.gnome.desktop.background", "picture-uri-dark", uri }, function() end)
+		-- a picture is drawn from wall.path; a video is played by the shell
+		-- (logic/wallvideo.luau reads picture-uri again: wall.reload)
+		local ext = (p:match("%.(%w+)$") or ""):lower()
+		if not (ext == "mp4" or ext == "webm" or ext == "mkv" or ext == "mov" or ext == "m4v") then
+			tell_shell("text wall.path " .. p)
+		end
+		after(300, function() tell_shell("emit wall.reload") end)
+		if tostring(cur.id):sub(1, 8) == "adaptive" then apply_theme(cur.id) end
+	end
+
+	-- Add Picture…: the portal's file chooser (tools/pick-image.sh)
+	on("ap.add", function()
+		run("sh", { PICK, "pick" }, function(out, code)
+			local p = (out or ""):gsub("%s+$", "")
+			if code ~= 0 then log("appearance: the file chooser failed (" .. tostring(code) .. ")") end
+			if p ~= "" and drawable(p) then
+				reload_added()
+				choose(p)
+			elseif p ~= "" then
+				log("appearance: not a picture pleamar can draw:", p)
+			end
+		end)
+	end)
+	on("ap.remove", function(i)
+		local k = (tonumber(i) or -1) + 1
+		local p = walls[k]
+		if not p then return end
+		if added_flags[k] then
+			run("sh", { PICK, "remove", p }, function() reload_added() end)
+		else
+			-- an installed one can't be deleted (it is the system's): hidden
+			hidden[p] = true
+			run("python3", { "-c", "import os,sys;d=os.path.expanduser('~/.config/flamingo');os.makedirs(d,exist_ok=True);open(os.path.join(d,'hidden-wallpapers'),'a').write(sys.argv[1]+'\\n')", p }, function() end)
+			reload_added()
+		end
+	end)
+
+	local home2 = sys.ask("env", "HOME") or ""
+	local THEME = home2 .. "/.config/pleamar/wm/tools/theme.py"
+	local themes = {}            -- the tiles, as ap.themes has them: { id, name, preview, sec, pos, palette, single }
+	local cur = { id = "default" }
+	local has_matugen = true
+	local shot = 0               -- Adaptive's pictures are made again: a new version each time
+	local STYLE_ID = { default = "default", system = "default", light = "light", dark = "dark" }
+	local cur_style = "default"   -- (an enum fact reads back as its place, not its name)
+	local function chosen_id()
+		if cur.id == "default" or cur.id == nil then return STYLE_ID[cur_style] or "default" end
+		if cur.id == "adaptive" then return "adaptive-dark" end
+		return cur.id
+	end
+	local function show_themes()
+		local want = chosen_id()
+		local rows, single = {}, false
+		for i, t in ipairs(themes) do
+			local on = t.id == want
+			if on then single = t.single end
+			local pic = t.preview
+			if t.sec == 2 and shot > 0 then pic = pic .. "?" .. shot end
+			rows[i] = { preview = pic, name = t.name, sec = t.sec, pos = t.pos, chosen = on }
+		end
+		model["ap.themes"] = rows
+		fact["ap.single"] = single
+		-- a palette theme's own accents (theme.json: accents, accent_names), up to 16
+		local accs = type(cur.accents) == "table" and #cur.accents > 0 and cur.accents or nil
+		if accs then
+			local names = type(cur.accent_names) == "table" and cur.accent_names or {}
+			local n = math.min(#accs, 16)
+			local sel = 0
+			for k = 1, n do
+				local r, g, b = channels(accs[k])
+				fact["ap.ac." .. (k - 1) .. ".r"] = r
+				fact["ap.ac." .. (k - 1) .. ".g"] = g
+				fact["ap.ac." .. (k - 1) .. ".b"] = b
+				text["ap.acl." .. (k - 1)] = tostring(names[k] or ("Accent " .. k))
+				if names[k] ~= nil and names[k] == cur.accent_name then sel = k - 1 end
+			end
+			fact["ap.acn"] = n
+			fact["ap.acsel"] = sel
+		end
+		fact["ap.tacc"] = accs ~= nil
+	end
+	local function took(out, code)
+		fact["ap.busy"] = false
+		if code ~= 0 then log("appearance: theme.py:", out) return false end
+		local ok, st = pcall(json.decode, out or "")
+		if not ok or type(st) ~= "table" then log("appearance: theme.py said", out) return false end
+		cur = st
+		if tostring(st.id):sub(1, 8) == "adaptive" then shot = shot + 1 end
+		theme_facts(st)
+		show_themes()
+		tell_shell("emit th.reload")
+		return true
+	end
+	-- the accent asked for: the palette's own by name when the theme has it
+	-- (Catppuccin Mocha's Mauve stays Mauve in Latte), else GNOME's nearest
+	local function accent_want(name)
+		-- (an enum fact reads back as its place)
+		local g = fact["accent"]
+		if tonumber(g) then g = ACCENTS[tonumber(g) + 1] end
+		if type(g) ~= "string" or not g:match("^%a+$") then g = cur.accent_gnome or "blue" end
+		return tostring(name or cur.accent_name or "") .. "/" .. g
+	end
+	local function apply_theme(id, done, name)
+		fact["ap.busy"] = true
+		run("python3", { THEME, "apply", id, accent_want(name), current }, function(out, code)
+			local ok = took(out, code)
+			if done then done(ok) end
+		end)
+	end
+	run("python3", { THEME, "list" }, function(out, code)
+		local ok, l = pcall(json.decode, out or "")
+		if code ~= 0 or not ok or type(l) ~= "table" then log("appearance: theme list:", out) return end
+		themes = {}
+		local n = { [0] = 0, 0, 0, 0, 0, 0 }
+		for _, t in ipairs(l.themes or {}) do
+			local sec = tonumber(t.sec) or 2
+			themes[#themes + 1] = { id = t.id, name = t.name, preview = t.preview, sec = sec, pos = n[sec],
+				palette = t.palette == true, single = t.single == true }
+			n[sec] = n[sec] + 1
+		end
+		for k = 0, 5 do fact["ap.sn." .. k] = n[k] end
+		has_matugen = l.matugen == true
+		show_themes()
+	end)
+	run("python3", { THEME, "current" }, function(out)
+		local ok, st = pcall(json.decode, out or "")
+		if ok and type(st) == "table" then cur = st; theme_facts(st); show_themes() end
+	end)
+	on("fact:style", function() show_themes() end)
+	-- the style GNOME has (read at the top too; this one marks its tile)
+	run("gsettings", { "get", "org.gnome.desktop.interface", "color-scheme" }, function(out)
+		local v = unquote(out)
+		cur_style = (v == "prefer-dark" and "dark") or (v == "prefer-light" and "light") or "default"
+		fact["style"] = cur_style
+		show_themes()
+	end)
+
+	-- GNOME's styles: 0 Default (light programs, dark shell), 1 Light, 2 Dark
+	local function set_style(v)
+		local style = ({ [0] = "default", [1] = "light", [2] = "dark" })[tonumber(v) or 0] or "default"
+		local scheme = ({ default = "default", light = "prefer-light", dark = "prefer-dark" })[style]
+		fact["style"] = style
+		cur_style = style
+		run("gsettings", { "set", "org.gnome.desktop.interface", "color-scheme", scheme }, function() end)
+		tell_shell("fact style " .. style)
+		show_themes()
+	end
+	local function pick_style(v)
+		if cur.id ~= "default" then
+			-- off with the theme first (its GTK and Qt colours), then the style
+			apply_theme("default", function() set_style(v) end)
+		else
+			set_style(v)
+		end
+	end
+	on("ap.theme", function(i)
+		local t = themes[(tonumber(i) or -1) + 1]
+		if not t then return end
+		if t.sec == 0 then
+			pick_style(({ default = 0, light = 1, dark = 2 })[t.id] or 0)
+		elseif t.sec == 2 and not has_matugen then
+			-- (looked for again: it may have been installed meanwhile)
+			run("sh", { "-c", "command -v matugen" }, function(out, code)
+				if code == 0 then has_matugen = true; apply_theme(t.id)
+				else fact["ap.need_mat"] = true end
+			end)
+		else
+			apply_theme(t.id)
+		end
+	end)
+	on("ap.style", function(v)
+		if tonumber(v) == 3 then apply_theme("adaptive-dark") return end
+		pick_style(v)
+	end)
+
+	on("ap.accent", function(k)
+		k = tonumber(k) or 0
+		-- a palette theme's: by its name, and GNOME's accent-color the nearest (theme.py)
+		if type(cur.accents) == "table" and #cur.accents > 0 and type(cur.accent_names) == "table" then
+			local pname = cur.accent_names[k + 1]
+			if pname then apply_theme(cur.id, nil, pname) end
+			return
+		end
+		local name = ACCENTS[k + 1]
+		if not name then return end
+		fact["accent"] = name
+		run("gsettings", { "set", "org.gnome.desktop.interface", "accent-color", name }, function() end)
+		tell_shell("fact accent " .. name)
+	end)
+	on("ap.wall", function(i)
+		local p = walls[(tonumber(i) or -1) + 1]
+		if p then choose(p) end
+	end)
+
+	-- ---- Window Button Layout (Refine's WindowButtonsRow): button-layout as
+	-- "start:end", ids by commas. Ids it doesn't know (appmenu, icon, …) stay
+	-- where they are; the hidden ones are the three not in it.
+	local BUTTONS = { "minimize", "maximize", "close" }
+	local CODE = { minimize = 1, maximize = 2, close = 3 }
+	local DEFAULT = "appmenu:close"
+	local sides = { {}, {} }
+	local function split(str)
+		local t = {}
+		for id in (str or ""):gmatch("[^,]+") do t[#t + 1] = id end
+		return t
+	end
+	local function joined()
+		return table.concat(sides[1], ",") .. ":" .. table.concat(sides[2], ",")
+	end
+	local function known(side)        -- the buttons a side shows, in order, and where each is
+		local ids, at = {}, {}
+		for n, id in ipairs(sides[side]) do
+			if CODE[id] then ids[#ids + 1] = id; at[#at + 1] = n end
+		end
+		return ids, at
+	end
+	local function hidden()
+		local h = {}
+		for _, id in ipairs(BUTTONS) do
+			local found = false
+			for s = 1, 2 do for _, x in ipairs(sides[s]) do if x == id then found = true end end end
+			if not found then h[#h + 1] = id end
+		end
+		return h
+	end
+	local function show_layout()
+		local pre = { "ap.bl.", "ap.br." }
+		for s = 1, 2 do
+			local ids = known(s)
+			for k = 0, 2 do fact[pre[s] .. k] = CODE[ids[k + 1]] or 0 end
+		end
+		local h = hidden()
+		for k = 0, 2 do fact["ap.bh." .. k] = CODE[h[k + 1]] or 0 end
+		fact["ap.bdef"] = joined() == DEFAULT
+	end
+	local function read_layout(v)
+		local l, r = unquote(v or ""):match("^([^:]*):?(.*)$")
+		sides = { split(l), split(r) }
+		show_layout()
+	end
+	local function save_layout()
+		show_layout()
+		local v = joined()
+		-- gtk-look.py writes it (gsettings and GTK's settings.ini), keeps it in
+		-- Flamingo's settings so the shell's start doesn't put GNOME's back,
+		-- and the shell's title bars follow it
+		run("python3", { home .. "/.config/pleamar/wm/tools/gtk-look.py", v }, function()
+			tell_shell("emit bl.reload")
+		end)
+	end
+	-- ---- App Indicators: Flamingo's settings file, and the shell told at once
+	local IND = { [0] = "bgapps", [1] = "topbar", [2] = "tray" }
+	local IND_K = { bgapps = 0, topbar = 1, tray = 2 }
+	local CONFPY = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	run("python3", { CONFPY, "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local c = {}
+		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+		if c["app_indicators"] and IND_K[c["app_indicators"]] then fact["ap.ind"] = IND_K[c["app_indicators"]] end
+		if c["monochrome_icons"] then fact["ap.mono"] = c["monochrome_icons"] == "1" end
+		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
+		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
+	end)
+	on("ap.ind_set", function(k)
+		k = tonumber(k) or 0
+		if not IND[k] then return end
+		run("python3", { CONFPY, "set", "app_indicators", IND[k] }, function(out, code)
+			if code ~= 0 then log("appearance: settings.conf:", out) end
+		end)
+		tell_shell("fact tr.mode " .. k)
+	end)
+	-- ---- Layout: Flamingo's settings file, and the shell told at once
+	local LAYOUT = { [0] = "gnome", [1] = "taskbar", [2] = "dock", [3] = "ubuntu" }
+	on("ap.lay_set", function(k)
+		k = tonumber(k) or 0
+		if not LAYOUT[k] then return end
+		run("python3", { CONFPY, "set", "desktop_layout", LAYOUT[k] }, function(out, code)
+			if code ~= 0 then log("appearance: settings.conf:", out) end
+		end)
+		tell_shell("fact lay.mode " .. k)
+	end)
+	on("ap.mono_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.mono"] == true
+			run("python3", { CONFPY, "set", "monochrome_icons", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact tr.mono " .. tostring(v))
+		end)
+	end)
+
+	-- the header bar's own minimize and maximize: the window manager does them
+	-- (parts/wm/windows.plm own_minimize / own_maximize: the focused window)
+	on("st.wmin", function() tell_shell("emit own_minimize") end)
+	on("st.wmax", function() tell_shell("emit own_maximize") end)
+	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "button-layout" }, function(out, code)
+		if code == 0 then read_layout(out) else show_layout() end
+	end)
+	on("ap.bl_do", function(n)
+		n = tonumber(n) or -1
+		if n == 9 then
+			sides = { split("appmenu"), split("close") }
+			save_layout()
+			return
+		end
+		local side, k, what = math.floor(n / 100) + 1, math.floor(n / 10) % 10 + 1, n % 10
+		if side <= 2 then
+			local ids, at = known(side)
+			local id, pos = ids[k], at[k]
+			if not id then return end
+			local list = sides[side]
+			if what == 2 then
+				table.remove(list, pos)
+			elseif what == 0 then
+				if k > 1 then
+					list[pos], list[at[k - 1]] = list[at[k - 1]], list[pos]
+				elseif side == 2 then
+					-- past the title: the start's last
+					table.remove(list, pos)
+					table.insert(sides[1], id)
+				else
+					return
+				end
+			elseif what == 1 then
+				if k < #ids then
+					list[pos], list[at[k + 1]] = list[at[k + 1]], list[pos]
+				elseif side == 1 then
+					table.remove(list, pos)
+					table.insert(sides[2], 1, id)
+				else
+					return
+				end
+			else
+				return
+			end
+		else
+			local id = hidden()[k]
+			if not id then return end
+			-- (as Refine's add_button: the start's end, the end's start)
+			if what == 3 then table.insert(sides[1], id)
+			elseif what == 4 then table.insert(sides[2], 1, id)
+			else return end
+		end
+		save_layout()
+	end)
+end

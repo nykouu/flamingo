@@ -1,0 +1,30 @@
+// The desktop layout (Settings › Appearance › Layout, as Zorin OS's Zorin
+// Appearance › Layout): lay.mode
+//   0 GNOME: the top bar, the dash in the overview
+//   1 Taskbar: one bar along the bottom (Simple Taskbar): a start button
+//     opening a start menu (Zorin Menu / ArcMenu's Zorin layout), the pinned
+//     and running apps, the tray, the system menu and the clock; no top bar
+//   2 Top Bar & Dock: GNOME's top bar and a dock always shown at the bottom
+//     (Dash to Dock, fixed)
+//   3 Ubuntu: GNOME's top bar and a dock along the left edge, as tall as the
+//     screen, with Show Apps at its end (Ubuntu Dock)
+// The bar and the docks keep their room: windows are laid out around them.
+// The logic reads desktop_layout from Flamingo's settings (logic/prefs.luau).
+
+part Layout {
+    fact lay.mode = 0
+    let lay.tb = lay.mode == 1
+    let lay.dock = lay.mode == 2 or lay.mode == 3
+    let lay.left = lay.mode == 3
+    // the bar: 48 px along the bottom as a taskbar, GNOME's along the top
+    let lay.bar_h = if(lay.tb, 48, shell.panel_h)
+    let lay.bar_y = if(lay.tb, screen.height - lay.bar_h, 0)
+    // a dock's icons, and how much room it keeps (Dash to Dock's default
+    // dash-max-icon-size 48; Ubuntu Dock's the same, its panel 8 px around)
+    let lay.di = 48
+    let lay.dpad = 8
+    let lay.dthick = lay.di + 2 * lay.dpad + 2 * shell.padding
+    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, lay.bar_h, if(lay.mode == 2, lay.dthick + shell.margin * 3, 0)))
+    let lay.reserve_left = if(screen.index == 0 and lay.left, lay.dthick, 0)
+    let lay.reserve_top = if(screen.index == 0 and not lay.tb, shell.panel_h, 0)
+}

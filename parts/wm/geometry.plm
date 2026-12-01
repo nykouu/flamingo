@@ -1,0 +1,230 @@
+// Each window's state and where it is (mutter's placement, maximize, tile,
+// fullscreen). Split from windows.plm so the overview can lay the windows out
+// (parts/overview/layout.plm) before they are drawn.
+//
+// Needs before it: wm.top (the top bar's height on this monitor).
+// Gives: wm.W / H, the work area (wm.x0, y0, aw, ah), and per window
+// wm.rx / ry / rw / rh (its box now), wm.rnw (its own width), wm.rtbh (our
+// title bar), wm.rask_w / rask_h (the size it is asked), wm.redge (maximized,
+// tiled or fullscreen).
+
+part WmGeometry {
+    let wm.W = max(screen.width, 1)
+    let wm.H = max(screen.height, 1)
+    // The work area: below the top bar and whatever other bars keep.
+    // (and the room the layout's taskbar or dock keeps: parts/layout.plm)
+    let wm.x0 = max(lay.reserve_left, win.reserved[screen.index].left)
+    let wm.y0 = max(wm.top, win.reserved[screen.index].top)
+    let wm.aw = wm.W - wm.x0 - win.reserved[screen.index].right
+    let wm.ah = wm.H - wm.y0 - max(lay.reserve_bottom, win.reserved[screen.index].bottom)
+    let wm.tbh = 46                                    // headerbar.titlebar min-height
+
+    // ---- Tiling (Quick Settings › Tiling; KWin's / Pop Shell's way, as GNOME
+    // has none): every window that takes part in the layout (not a dialog, not
+    // one put away; pleamar-wm's `place` and `among` per monitor and workspace)
+    // gets a box, 8 px apart and from the edges, with no title bar.
+    //   Tiling: master and stack, the first window on the left half, the
+    //   others stacked on the right (one window: the whole area);
+    //   Scrolling: columns half the area wide in a strip, scrolled so the
+    //   window with the keyboard is centred (niri's and PaperWM's way).
+    // Off, every window goes back to the box it had floating (the centre of
+    // the work area if it never had one).
+    fact tl.on = false
+    fact tl.mode = 0                    // 0 tiling, 1 scrolling
+    let tl.g = 8
+    let tl.tx = wm.x0 + tl.g
+    let tl.ty = wm.y0 + tl.g
+    let tl.tw = wm.aw - 2 * tl.g
+    let tl.th = wm.ah - 2 * tl.g
+    let tl.cw = round((tl.tw - tl.g) / 2)
+    let tl.fok = win.focus >= 0 and win[win.focus].place >= 0 and win[win.focus].screen == screen.index
+    let tl.fn = if(tl.fok, max(win[win.focus].among, 1), 1)
+    let tl.fp = if(tl.fok, win[win.focus].place, 0)
+    let tl.tot = tl.fn * tl.cw + (tl.fn - 1) * tl.g
+    prop wm.scx = 0 ~250ms
+    follow wm.scx = if(tl.tot <= tl.tw, 0, clamp(tl.fp * (tl.cw + tl.g) - (tl.tw - tl.cw) / 2, 0, tl.tot - tl.tw))
+
+
+    let wm.rx[16]
+    let wm.ry[16]
+    let wm.rw[16]
+    let wm.rh[16]
+    let wm.rnw[16]
+    let wm.rtbh[16]
+    let wm.rask_w[16]
+    let wm.rask_h[16]
+    let wm.redge[16]
+    let wm.rtiled[16]
+    repeat i in 0..16 {
+        fact wm.fx.$i = 0              // where it was put (once moved or resized)
+        fact wm.fy.$i = 0
+        fact wm.fw.$i = 0              // the size it was given, title bar included (0: its own)
+        fact wm.fh.$i = 0
+        fact wm.placed.$i = false
+        fact wm.maxed.$i = false
+        fact wm.tile.$i = 0            // 0, 1 left half, 2 right half
+        fact wm.side.$i = 1            // the last half it was tiled to
+        fact wm.stamp.$i = 0
+        fact wm.sized.$i = false        // its first size was looked at
+        // the size it had before it was tiled or maximized (title bar
+        // included), given back when it leaves the edge (mutter's saved rect)
+        fact wm.saved.$i = false
+        fact wm.pw.$i = 0
+        fact wm.ph.$i = 0
+        fact wm.own.$i = false          // Flamingo Settings: it draws its own header bars (the logic says)
+        fact wm.nodeco.$i = false       // an X11 program that hides our frame (_MOTIF_WM_HINTS; the logic says)
+        fact wm.dec.$i = false          // the logic has decided its frame (wm.nodeco): it can be shown
+        text wm.ic.$i = ""              // its icon: pleamar-wm's, or a better one the logic found
+        text wm.nm.$i = ""              // its program's name, from the .desktop file the logic matched (logic/wm.luau)
+        prop wm.mx.$i = 0 ~250ms       // maximize: 0 -> 1
+        // fullscreen: 0 -> 1 (windowManager.js _sizeChangeWindow: every size
+        // change, fullscreen too, eases the window from its old box to the new
+        // one, WINDOW_ANIMATION_TIME 250 ms)
+        prop wm.fs.$i = 0 ~250ms
+        prop wm.tl.$i = 0 ~250ms       // tile: 0 -> 1
+        prop wm.map.$i = 1 ~150ms      // map: 0 -> 1
+        prop wm.gone.$i = 0 ~150ms     // destroy: 0 -> 1
+        prop wm.bd.$i = 0 ~200ms       // backdrop (unfocused): $backdrop_transition
+        // tiling: 0 -> 1 into its tile, and the tile's box, which moves as the
+        // others come and go (WINDOW_ANIMATION_TIME 250 ms)
+        prop wm.tg.$i = 0 ~250ms
+        prop wm.kx.$i = 0 ~250ms
+        prop wm.ky.$i = 0 ~250ms
+        prop wm.kw.$i = 0 ~250ms
+        prop wm.kh.$i = 0 ~250ms
+        follow wm.mx.$i = if(wm.maxed.$i, 1, 0)
+        follow wm.fs.$i = if(win.$i.fullscreen, 1, 0)
+        follow wm.tl.$i = if(wm.tile.$i > 0, 1, 0)
+        follow wm.bd.$i = if(win.focus == i, 0, 1)
+
+        // A window that opens is placed and focused (mutter centres it:
+        // place.c tries the centre of the work area first) once its frame is
+        // known: a window that lets us draw its frame (an X11 program, above
+        // all) waits, unseen, until the logic has read whether it wants one
+        // (_MOTIF_WM_HINTS), as KWin reads it before it maps the window; so a
+        // program that draws its own (Steam) never shows our title bar first.
+        // 400 ms at most.
+        on change win.$i.open while win.$i.open and win.$i.pending {
+            wm.placed.$i = false
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.fw.$i = 0
+            wm.fh.$i = 0
+            wm.gone.$i: 0 ~0ms
+            wm.map.$i: 0 ~0ms
+            wm.fs.$i: 0 ~0ms
+        }
+        // a program that opens fullscreen (a game) is fullscreen at once
+        on change win.$i.open while win.$i.open and win.$i.fullscreen { wm.fs.$i: 1 ~0ms }
+        on change win.$i.open while win.$i.open and win.$i.pending and (wm.dec.$i or not win.$i.framed) {
+            wm.map.$i: 1 after 16ms
+            accept win(i)
+            focus win.$i
+        }
+        on change wm.dec.$i while wm.dec.$i and win.$i.open and win.$i.pending {
+            wm.map.$i: 1 after 16ms
+            accept win(i)
+            focus win.$i
+        }
+        on still win.$i.pending for 400ms while win.$i.pending and win.$i.open {
+            wm.map.$i: 1 after 16ms
+            accept win(i)
+            focus win.$i
+        }
+        on change win.$i.open while not win.$i.open {
+            wm.dec.$i = false
+            wm.gone.$i: 1
+            wm.sized.$i = false
+            wm.saved.$i = false
+        }
+        // A window that opens at a tiny size of its own (Firefox with no
+        // size saved, asked for none: it takes its minimum) is given 60 x 70 %
+        // of the work area instead. Small windows with a real size of their
+        // own (a calculator) are left alone: only both sides under a quarter.
+        // Not mutter's: it has no such rule, the programs bring their size.
+        let tiny = win.$i.width < wm.aw / 4 and win.$i.height < wm.ah / 4
+        on change win.$i.width + win.$i.height while win.$i.open and not wm.sized.$i and win.$i.width > 0 and not win.$i.dialog and wm.fw.$i == 0 {
+            wm.sized.$i = true
+            wm.fw.$i = if(tiny, round(wm.aw * 0.6), 0)
+            wm.fh.$i = if(tiny, round(wm.ah * 0.7), 0)
+        }
+
+        let full = win.$i.fullscreen
+        // its tile, when tiling
+        let tiled = tl.on and win.$i.place >= 0 and not win.$i.dialog and win.$i.screen == screen.index
+        let tn = max(win.$i.among, 1)
+        let tp = max(win.$i.place, 0)
+        let mw = if(tn == 1, tl.tw, tl.cw)
+        let sh = if(tn > 1, (tl.th - (tn - 2) * tl.g) / (tn - 1), tl.th)
+        let sx = tl.tx + if(tl.tot < tl.tw, (tl.tw - tl.tot) / 2, 0) + tp * (tl.cw + tl.g) - wm.scx
+        let kx = if(tl.mode == 1, sx, if(tp == 0, tl.tx, tl.tx + mw + tl.g))
+        let ky = if(tl.mode == 1, tl.ty, if(tp == 0, tl.ty, tl.ty + (tp - 1) * (sh + tl.g)))
+        let kw = if(tl.mode == 1, tl.cw, if(tp == 0, mw, tl.tw - mw - tl.g))
+        let kh = if(tl.mode == 1, tl.th, if(tp == 0, tl.th, sh))
+        follow wm.tg.$i = if(tiled, 1, 0)
+        follow wm.kx.$i = kx
+        follow wm.ky.$i = ky
+        follow wm.kw.$i = kw
+        follow wm.kh.$i = kh
+        // a window that joins the layout starts in its tile (it slides in from
+        // where it floated, not from a corner)
+        on change tiled while tiled and wm.tg.$i < 0.01 { wm.kx.$i: kx ~0ms; wm.ky.$i: ky ~0ms; wm.kw.$i: kw ~0ms; wm.kh.$i: kh ~0ms }
+        let tbh = if(win.$i.framed and not full and not tiled and not wm.own.$i and not wm.nodeco.$i, wm.tbh, 0)
+        // our title bar when it is not fullscreen: its own size keeps it, so the
+        // box it leaves (and comes back to) does not jump by the bar
+        let tbhn = if(win.$i.framed and not wm.own.$i and not wm.nodeco.$i, wm.tbh, 0)
+        // Its own size (plus our title bar), or the one it was given.
+        let nw = if(wm.saved.$i, wm.pw.$i, if(wm.fw.$i > 0, wm.fw.$i, max(win.$i.width, 1)))
+        let nh = if(wm.saved.$i, wm.ph.$i, if(wm.fh.$i > 0, wm.fh.$i, max(win.$i.height, 1) + tbhn))
+        // Tiled or maximized: keep the size it had (the program has not been
+        // asked for the new one yet when this runs). Back off the edge: ask
+        // for that size again. (A resize from the edge forgets it first.)
+        on change wm.maxed.$i or wm.tile.$i > 0 while (wm.maxed.$i or wm.tile.$i > 0) and not wm.saved.$i and win.$i.open {
+            wm.pw.$i = nw
+            wm.ph.$i = nh
+            wm.saved.$i = true
+        }
+        on change wm.maxed.$i or wm.tile.$i > 0 while not wm.maxed.$i and wm.tile.$i == 0 and wm.saved.$i {
+            wm.fw.$i = wm.pw.$i
+            wm.fh.$i = wm.ph.$i
+            wm.saved.$i = false
+        }
+        // A window bigger than the work area is given the work area's size
+        // (mutter's constraints: a new window is kept fully on screen where
+        // it can be, and its title bar always); one that will not shrink
+        // that far starts at the work area's top left, its title bar in.
+        on change win.$i.width + win.$i.height while win.$i.open and not wm.placed.$i and not wm.saved.$i and not full and not win.$i.dialog and (nw > wm.aw or nh > wm.ah) {
+            wm.fw.$i = min(nw, wm.aw)
+            wm.fh.$i = min(nh, wm.ah)
+        }
+        let nx = if(wm.placed.$i, wm.fx.$i, wm.x0 + max(round((wm.aw - nw) / 2), 0))
+        let ny = if(wm.placed.$i, wm.fy.$i, wm.y0 + max(round((wm.ah - nh) / 2), 0))
+        // Tiled: its half of the work area; maximized: all of it.
+        let hx = if(wm.side.$i == 2, wm.x0 + round(wm.aw / 2), wm.x0)
+        let hw = round(wm.aw / 2)
+        let t = wm.tl.$i
+        let m = wm.mx.$i
+        let f = wm.fs.$i
+        let g = wm.tg.$i
+        let x = mix(mix(mix(mix(nx, hx, t), wm.kx.$i, g), wm.x0, m), 0, f)
+        let y = mix(mix(mix(mix(ny, wm.y0, t), wm.ky.$i, g), wm.y0, m), 0, f)
+        let w = mix(mix(mix(mix(nw, hw, t), wm.kw.$i, g), wm.aw, m), wm.W, f)
+        let h = mix(mix(mix(mix(nh, wm.ah, t), wm.kh.$i, g), wm.ah, m), wm.H, f)
+        let gw = if(full, wm.W, if(wm.maxed.$i, wm.aw, if(tiled, round(kw), if(wm.tile.$i > 0, hw, wm.fw.$i))))
+        let gh = if(full, wm.H, if(wm.maxed.$i, wm.ah, if(tiled, round(kh), if(wm.tile.$i > 0, wm.ah, wm.fh.$i))))
+        let askw = gw
+        let askh = if(gh > 0, gh - tbh, 0)
+        let edge = wm.maxed.$i or wm.tile.$i > 0 or full or tiled
+
+        wm.rx[i] = x
+        wm.ry[i] = y
+        wm.rw[i] = max(w, 1)
+        wm.rh[i] = max(h, 1)
+        wm.rnw[i] = nw
+        wm.rtbh[i] = tbh
+        wm.rask_w[i] = askw
+        wm.rask_h[i] = askh
+        wm.redge[i] = edge
+        wm.rtiled[i] = tiled
+    }
+}

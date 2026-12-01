@@ -1,0 +1,48 @@
+// Flamingo Settings: a replica of gnome-control-center 51 (shell/cc-window.blp,
+// shell/cc-panel-list.c, panels/*), drawn with libadwaita 1.10's look.
+// Its own program: pleamar --scene ~/.config/pleamar/wm/settings.plm
+// (the shell's gear button starts it). Project rules: CLAUDE.md; what is
+// kept, adapted and dropped: docs/settings-map.md.
+//
+// It draws its own header bars, as libadwaita does (client-side). Flamingo,
+// the window manager, knows it by its app id (org.flamingo.Settings): it draws
+// no title bar of its own over it, rounds its corners and carries it by its
+// header bars (parts/wm/windows.plm).
+//
+// The settings it changes are GNOME's own (gsettings: color-scheme,
+// accent-color, the background) or pleamar-wm's files; the running shell is
+// told at once (`say wm …`).
+
+language 0.9
+scene FlamingoSettings {
+    surface { size: 980, 640; kind: window; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
+    permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id" }
+
+    include "theme/palette.plm"
+    include "icons/icons.plm"
+    include "settings/widgets.plm"
+    include "settings/frame.plm"
+    include "settings/wifi.plm"
+    include "settings/bluetooth.plm"
+    include "settings/sound.plm"
+    include "settings/power.plm"
+    include "settings/multitasking.plm"
+    include "settings/appearance.plm"
+    include "settings/notifications.plm"
+    include "settings/mouse.plm"
+    include "settings/keyboard.plm"
+    include "settings/shortcuts.plm"
+    include "settings/system.plm"
+    include "settings/network.plm"
+    include "settings/apps.plm"
+    include "settings/search.plm"
+    include "settings/listpage.plm"
+    include "settings/access.plm"
+    include "settings/privacy.plm"
+    include "settings/fwsec.plm"
+    include "settings/systime.plm"
+    include "settings/displays.plm"
+    include "settings/users.plm"
+    include "settings/chooser.plm"
+    include "settings/mainmenu.plm"
+}

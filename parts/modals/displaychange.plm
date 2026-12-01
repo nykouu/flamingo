@@ -1,0 +1,72 @@
+// "Keep these display settings?" (gnome-shell 51: js/ui/windowManager.js
+// DisplayChangeDialog). Settings › Displays applies a configuration, then
+// asks the shell (`say wm emit dc.ask`); the dialog counts 20 seconds down
+// (mutter's display-configuration timeout) and reverts unless Keep Changes
+// is pressed. Revert Settings is Escape.
+//
+// A ModalDialog: the lightbox, $bg_color, radius 18; MessageDialogContent's
+// title (title_2) and description (centred); the button box across the
+// bottom, a line above it and one between the two buttons.
+// The logic (logic/displaychange.luau) counts and runs tools/displays.py
+// revert / persist.
+
+part DisplayChange {
+    fact dc.open = false
+    fact dc.n = 20
+    event dc.ask
+    event dc.revert ->
+    event dc.keep ->
+    prop dc.t = 0 ~100ms
+    follow dc.t = if(dc.open, 1, 0)
+    on key Escape while dc.open { emit dc.revert }
+
+    let dc.pad = shell.padding * 4
+    let dc.w = round(max(28 * font.base, 380))
+    let dc.x = round(screen.width / 2 - dc.w / 2)
+    let dc.btn_h = font.base + 4 + 2 * shell.padding * 2
+    let dc.h = dc.pad + 25 + shell.padding * 3 + round(font.base * 1.4) + dc.pad + dc.btn_h
+    let dc.y = round(screen.height / 2 - dc.h / 2)
+
+    group {
+        z: 2000002
+        show: dc.t > 0.005 and screen.index == 0
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(dc.open, 1, dc.t) }
+        zone box dc.block { from: 0, 0; size: screen.width, screen.height; active: dc.open; label: "Dialog"; role: region }
+        group {
+            opacity: dc.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 12, 20, 0.15
+                box { from: dc.x, dc.y; size: dc.w, dc.h; corner: shell.alert_radius }
+            }
+            text "Keep these display settings?" { at: dc.x + dc.w / 2, dc.y + dc.pad + 25 / 2; anchor: center; width: dc.w - 2 * dc.pad; lines: 1; align: center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            let dc.dy = dc.y + dc.pad + 25 + shell.padding * 3
+            text "Settings changes will revert in {dc.n} seconds" { at: dc.x + dc.w / 2, dc.dy; anchor: center top; width: dc.w - 2 * dc.pad; lines: 1; align: center
+                 size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: dc.n != 1 }
+            text "Settings changes will revert in 1 second" { at: dc.x + dc.w / 2, dc.dy; anchor: center top; width: dc.w - 2 * dc.pad; lines: 1; align: center
+                 size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: dc.n == 1 }
+            // the buttons: Revert Settings | Keep Changes
+            let dc.by = dc.y + dc.h - dc.btn_h
+            box { from: dc.x, dc.by; size: dc.w, 1; color: shell.fg_color; opacity: 0.1 }
+            box { from: dc.x + dc.w / 2, dc.by + 1; size: 1, dc.btn_h - 1; color: shell.fg_color; opacity: 0.1 }
+            group {
+                clip box { from: dc.x, dc.by + 1; size: dc.w / 2, dc.btn_h - 1 }
+                box { from: dc.x, dc.y; size: dc.w, dc.h; corner: shell.alert_radius; color: shell.fg_color; opacity: 0.04 * dcr.hover + 0.04 * dcr.pressed }
+            }
+            group {
+                clip box { from: dc.x + dc.w / 2 + 1, dc.by + 1; size: dc.w / 2 - 1, dc.btn_h - 1 }
+                box { from: dc.x, dc.y; size: dc.w, dc.h; corner: shell.alert_radius; color: shell.fg_color; opacity: 0.04 * dck.hover + 0.04 * dck.pressed }
+            }
+            text "Revert Settings" { at: dc.x + dc.w / 4, dc.by + dc.btn_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            text "Keep Changes" { at: dc.x + dc.w * 3 / 4, dc.by + dc.btn_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            zone box dcr { from: dc.x, dc.by; size: dc.w / 2, dc.btn_h; cursor: pointer; active: dc.open; label: "Revert Settings"; role: button }
+            zone box dck { from: dc.x + dc.w / 2, dc.by; size: dc.w / 2, dc.btn_h; cursor: pointer; active: dc.open; label: "Keep Changes"; role: button }
+        }
+    }
+    on dc.ask { dc.n = 20; dc.open = true; ov.open = false; menu.open = none }
+    on press dcr { emit dc.revert }
+    on press dck { emit dc.keep }
+    on dc.revert { dc.open = false }
+    on dc.keep { dc.open = false }
+}

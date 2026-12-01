@@ -1,0 +1,180 @@
+// The app switcher (gnome-shell main: js/ui/altTab.js AppSwitcherPopup,
+// js/ui/switcherPopup.js; widgets/_switcher-popup.scss).
+//
+// Super+Tab / Alt+Tab (keys.conf: switch_apps, and switch_apps_back with
+// Shift) open it on the primary monitor, the next app chosen; each Tab
+// moves on, Shift+Tab back; it switches to the chosen app's most recent
+// window when the modifier is let go, Escape leaves it. It is shown 150 ms
+// after it opens (POPUP_DELAY_TIMEOUT), so a quick press only switches.
+// The apps: one per program, most recently used first (all workspaces, or
+// the current one only: Settings › Multitasking › App Switching).
+// Its look: .switcher-list (%osd_panel colours, padding 12, radius
+// $modal_radius + 12 = 28, shadow 0 8px 8px); items (%tile: padding 6,
+// spacing 6, radius 16) 12 apart, the selected one at the OSD foreground's
+// 20 %; the app's icon (96 px, smaller when they do not fit: 64, 48, 32, 22)
+// and its name; under an app with several windows, an arrow.
+//
+// pleamar-wm says only whether Super is held (keys.super), not Alt: with
+// Super it is let go as in GNOME; with Alt it switches after 500 ms without
+// another Tab.
+// Window previews (ThumbnailSwitcher): Down, or 500 ms on an app with several
+// windows (THUMBNAIL_POPUP_TIME), shows its windows under the list, most
+// recent first, each fitted in 256 px with its title; Left/Right choose one
+// (Down chooses), Up goes back to the apps; letting go switches to it.
+//
+// Needs before it: sup.used (State), lk.open (Lock), wm.stamp.* (Windows).
+// Fires to the logic (logic/switcher.luau): sw.build (it fills sw.apps),
+// sw.pick(k) (it answers with sw.target, the window to switch to).
+
+part Switcher {
+    event switch_apps
+    event switch_apps_back
+    event sw.build ->
+    event sw.pick ->
+    event sw.app ->                      // the chosen app changed: the logic places its windows (sw.tpos.N)
+    event sw.app ->                      // the chosen app changed: the logic places its windows (sw.tpos.N)
+    model sw.apps max 16 { name: text; icon: image 96, 96; multi: bool }
+    fact sw.open = false
+    fact sw.shown = false
+    fact sw.sel = 1                      // -1: the last one (opened backwards)
+    fact sw.taps = 0
+    fact sw.super = false                // opened with Super (its release is seen)
+    fact sw.target = -1                  // the logic: the window to switch to
+    fact sw.thumbs = false               // its windows are shown
+    fact sw.tfocus = false               // and the keys move among them
+    fact sw.wsel = -1                    // the chosen window, by its place (-1: none)
+    fact sw.tn = 0                       // how many (the logic)
+    fact sw.multi = false                // the chosen app has several windows (the logic)
+    repeat j in 0..16 { fact sw.tpos.$j = -1 }   // window slot j's place among them (the logic)
+    text sw.reload = ""                  // Settings › Multitasking › App Switching changed (the logic reads it again)
+    prop sw.t = 0 ~100ms
+    follow sw.t = if(sw.shown, 1, 0)
+
+    let sw.n = sw.apps.count
+    let sw.cur = if(sw.n < 1, 0, if(sw.sel < 0, sw.n - 1, min(sw.sel, sw.n - 1)))
+
+    on switch_apps while not sw.open and not lk.open { sw.open = true; sw.super = keys.super; sw.sel = 1; sw.taps = sw.taps + 1; sup.used = true; emit sw.build }
+    on switch_apps_back while not sw.open and not lk.open { sw.open = true; sw.super = keys.super; sw.sel = -1; sw.taps = sw.taps + 1; sup.used = true; emit sw.build }
+    on switch_apps while sw.open { sw.sel = if(sw.n < 1, 0, mod(sw.cur + 1, sw.n)); sw.taps = sw.taps + 1 }
+    on switch_apps_back while sw.open { sw.sel = if(sw.n < 1, 0, mod(sw.cur - 1 + sw.n, sw.n)); sw.taps = sw.taps + 1 }
+    on key Left while sw.open and not sw.tfocus { sw.sel = if(sw.n < 1, 0, mod(sw.cur - 1 + sw.n, sw.n)); sw.taps = sw.taps + 1 }
+    on key Right while sw.open and not sw.tfocus { sw.sel = if(sw.n < 1, 0, mod(sw.cur + 1, sw.n)); sw.taps = sw.taps + 1 }
+    on key Alt+Left while sw.open and not sw.tfocus { sw.sel = if(sw.n < 1, 0, mod(sw.cur - 1 + sw.n, sw.n)); sw.taps = sw.taps + 1 }
+    on key Alt+Right while sw.open and not sw.tfocus { sw.sel = if(sw.n < 1, 0, mod(sw.cur + 1, sw.n)); sw.taps = sw.taps + 1 }
+    on key Left while sw.open and sw.tfocus { sw.wsel = mod(sw.wsel - 1 + sw.tn, max(sw.tn, 1)); sw.taps = sw.taps + 1 }
+    on key Right while sw.open and sw.tfocus { sw.wsel = mod(sw.wsel + 1, max(sw.tn, 1)); sw.taps = sw.taps + 1 }
+    on key Alt+Left while sw.open and sw.tfocus { sw.wsel = mod(sw.wsel - 1 + sw.tn, max(sw.tn, 1)); sw.taps = sw.taps + 1 }
+    on key Alt+Right while sw.open and sw.tfocus { sw.wsel = mod(sw.wsel + 1, max(sw.tn, 1)); sw.taps = sw.taps + 1 }
+    on key Down while sw.open and sw.n > 0 and not sw.tfocus { sw.thumbs = true; sw.tfocus = true; sw.wsel = max(sw.wsel, 0); sw.taps = sw.taps + 1 }
+    on key Alt+Down while sw.open and sw.n > 0 and not sw.tfocus { sw.thumbs = true; sw.tfocus = true; sw.wsel = max(sw.wsel, 0); sw.taps = sw.taps + 1 }
+    on key Up while sw.open and sw.tfocus { sw.tfocus = false; sw.taps = sw.taps + 1 }
+    on key Alt+Up while sw.open and sw.tfocus { sw.tfocus = false; sw.taps = sw.taps + 1 }
+    // another app: its windows go; 500 ms on one with several shows them
+    on change sw.cur while sw.open { sw.thumbs = false; sw.tfocus = false; sw.wsel = -1; emit sw.app(sw.cur) }
+    on still sw.cur for 500ms while sw.open and sw.shown and sw.multi and not sw.thumbs { sw.thumbs = true }
+    on change sw.open while not sw.open { sw.thumbs = false; sw.tfocus = false; sw.wsel = -1 }
+    // shown after 150 ms
+    on still sw.open for 150ms while sw.open { sw.shown = true }
+    on change sw.open while not sw.open { sw.shown = false }
+    // done: Super let go; or, with Alt, half a second without another Tab; or Return
+    on change keys.super while not keys.super and sw.open and sw.super { emit sw.pick(sw.cur); sw.open = false }
+    on still sw.taps for 500ms while sw.open and not sw.super { emit sw.pick(sw.cur); sw.open = false }
+    on key Return while sw.open { emit sw.pick(sw.cur); sw.open = false }
+    on key Escape while sw.open { sw.open = false }
+    // the logic's answer: that window, on its workspace
+    repeat i in 0..16 {
+        on change sw.target while sw.target == i { workspace win.$i.workspace on 0; focus win.$i; sw.target = -1 }
+    }
+
+    // ---- the list: the icons as big as fit (96, 64, 48, 32, 22)
+    let sw.room = screen.width * 0.9 - 24
+    let sw.fits = sw.n * (12 + 96) + (sw.n - 1) * 12 <= sw.room
+    let sw.isz = if(sw.n * (12 + 96) + (sw.n - 1) * 12 <= sw.room, 96, if(sw.n * (12 + 64) + (sw.n - 1) * 12 <= sw.room, 64,
+                 if(sw.n * (12 + 48) + (sw.n - 1) * 12 <= sw.room, 48, if(sw.n * (12 + 32) + (sw.n - 1) * 12 <= sw.room, 32, 22))))
+    let sw.iw = 12 + sw.isz                     // an item: padding 6 each side
+    let sw.ih = 6 + sw.isz + 6 + 20 + 6         // the icon, 6, the name, 6
+    let sw.w = 24 + sw.n * sw.iw + max(sw.n - 1, 0) * 12
+    let sw.h = 24 + sw.ih + 10                  // the arrows' room under the items
+    let sw.x = round(screen.width / 2 - sw.w / 2)
+    let sw.y = round(screen.height / 2 - sw.h / 2)
+
+    group {
+        z: 2000002
+        show: sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        opacity: sw.t
+        body {
+            color: shell.osd_bg_color
+            shadow: 0, 8, 8, shell.shadow_a
+            box { from: sw.x, sw.y; size: sw.w, sw.h; corner: shell.modal_radius + 12 }
+        }
+        box { from: sw.x + 0.5, sw.y + 0.5; size: sw.w - 1, sw.h - 1; corner: shell.modal_radius + 12; stroke: 1; color: #ffffff; opacity: 0.1 }
+        for a in sw.apps {
+            let k = a.index
+            let ix = sw.x + 12 + k * (sw.iw + 12)
+            let iy = sw.y + 12
+            box { from: ix, iy; size: sw.iw, sw.ih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.cur == k, 0.2, 0) }
+            image a.icon { at: ix + 6, iy + 6; size: sw.isz, sw.isz }
+            text a.name { at: ix + sw.iw / 2, iy + 6 + sw.isz + 6 + 10; anchor: center; width: sw.iw - 4; lines: 1; align: center
+                          size: font.base; weight: 400; family: font.ui; color: shell.osd_fg_color }
+            // .switcher-arrow: an app with several windows
+            path {
+                at: ix + sw.iw / 2, iy + sw.ih + 5; color: shell.osd_fg_color; opacity: if(sw.cur == k, 1, 0.8); show: a.multi
+                move -4, -2
+                line 4, -2
+                line 0, 2
+                close
+            }
+            zone box swz { from: ix, iy; size: sw.iw, sw.ih; corner: 16; cursor: pointer; active: sw.shown; label: "{a.name}"; role: item; selected: sw.cur == k }
+            on press swz { sw.sel = k; emit sw.pick(k); sw.open = false }
+            // the pointer over an icon chooses it (AppSwitcher._onItemMotion):
+            // at once, or after 200 ms while windows are shown (APP_ICON_HOVER_TIMEOUT);
+            // only when it moves there: not when the list opens under a still pointer
+            on enter swz while sw.t > 0.99 and sw.open and not sw.thumbs and sw.cur != k { sw.sel = k; sw.taps = sw.taps + 1 }
+            on hover swz for 200ms while sw.t > 0.99 and sw.open and sw.thumbs and sw.cur != k { sw.sel = k; sw.taps = sw.taps + 1 }
+        }
+    }
+
+    // ---- the windows: under the list (spacing 12), centred under the chosen
+    // icon, kept on the monitor; each fitted in 256 px (less if the monitor is short)
+    let sw.ty = sw.y + sw.h + 12
+    let sw.tsz = clamp(min(256, screen.height - sw.ty - 24 - 12 - 20 - 18), 48, 256)
+    let sw.tiw = 12 + sw.tsz
+    let sw.tih = 6 + sw.tsz + 6 + 20 + 6
+    let sw.tw = 24 + sw.tn * sw.tiw + max(sw.tn - 1, 0) * 12
+    let sw.th = 24 + sw.tih
+    let sw.tx = round(clamp(sw.x + 12 + sw.cur * (sw.iw + 12) + sw.iw / 2 - sw.tw / 2, 8, screen.width - sw.tw - 8))
+    prop sw.tt = 0 ~100ms
+    follow sw.tt = if(sw.thumbs and sw.shown and sw.tn > 0, 1, 0)
+    group {
+        z: 2000002
+        show: sw.tt > 0.005 and screen.index == 0
+        opacity: sw.tt * sw.t
+        body {
+            color: shell.osd_bg_color
+            shadow: 0, 8, 8, shell.shadow_a
+            box { from: sw.tx, sw.ty; size: sw.tw, sw.th; corner: shell.modal_radius + 12 }
+        }
+        box { from: sw.tx + 0.5, sw.ty + 0.5; size: sw.tw - 1, sw.th - 1; corner: shell.modal_radius + 12; stroke: 1; color: #ffffff; opacity: 0.1 }
+        repeat j in 0..16 {
+            let p = sw.tpos.$j
+            let ix = sw.tx + 12 + p * (sw.tiw + 12)
+            let iy = sw.ty + 12
+            let ww = max(win.$j.width, 1)
+            let wh = max(win.$j.height, 1)
+            let sc = min(min(sw.tsz / ww, sw.tsz / wh), 1)
+            let pw = round(ww * sc)
+            let ph = round(wh * sc)
+            group {
+                show: p >= 0 and p < sw.tn
+                // the chosen one: the tile at 20 %; with the keys on the apps, an outline
+                box { from: ix, iy; size: sw.tiw, sw.tih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.wsel == p and sw.tfocus, 0.2, 0) }
+                box { from: ix + 1, iy + 1; size: sw.tiw - 2, sw.tih - 2; corner: 15; stroke: 2; color: shell.osd_fg_color; opacity: if(sw.wsel == p and not sw.tfocus, 0.2, 0) }
+                window win.$j { at: ix + 6 + round((sw.tsz - pw) / 2), iy + 6 + round((sw.tsz - ph) / 2); size: pw, ph; ask: -1, -1 }
+                text win.$j.title { at: ix + sw.tiw / 2, iy + 6 + sw.tsz + 6 + 10; anchor: center; width: sw.tiw - 12; lines: 1; align: center
+                                    size: font.base; weight: 400; family: font.ui; color: shell.osd_fg_color }
+                zone box swt.$j { from: ix, iy; size: sw.tiw, sw.tih; corner: 16; cursor: pointer; active: sw.tt > 0.5; label: "{win.$j.title}"; role: item; selected: sw.wsel == p }
+                on press swt.$j { sw.wsel = p; sw.tfocus = true; emit sw.pick(sw.cur); sw.open = false }
+            }
+        }
+    }
+}

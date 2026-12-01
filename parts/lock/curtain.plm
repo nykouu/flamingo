@@ -1,0 +1,145 @@
+// The lock screen's curtain and the idle fade (gnome-shell 51:
+// js/ui/screenShield.js).
+//
+// The real lock is the `kind: lock` surface (parts/lock/lock.plm): while it
+// is up the compositor shows nothing else, so the slides around it are drawn
+// here, on the session's surface, where the desktop shows behind them.
+//   Locking (_resetLockScreen): the lock dialog group starts at
+//   translation_y −screen_height and eases to 0 in Overview.ANIMATION_TIME
+//   (250 ms), ease-out-quad; then the session is locked (lk.open).
+//   Unlocking (_hideLockScreen): from 0 to −height at height / CURTAIN_SLIDE_TIME
+//   (300 ms for the whole way), ease-out-quad.
+//   What slides is the same picture: the blurred, darkened wallpaper, and the
+//   clock (locking) or the prompt (unlocking).
+// The idle fade (_onStatusChanged, _activateFade): when the session goes idle
+// (org.gnome.desktop.session idle-delay: Settings › Power › Screen Blank) a
+// black lightbox fades in over STANDARD_FADE_TIME, 10 s, ease-out-quad, and
+// takes every event (inhibitEvents): any input lifts it. If the lock is on
+// (org.gnome.desktop.screensaver lock-enabled) the session locks after
+// max(10 s, lock-delay); the lock screen comes up black until something is
+// touched. Once the screen is black (faded, or the lock's black curtain) the
+// monitors are turned off, as mutter's DPMS does: logic/lock.luau tells
+// tools/idle-power.py (wlr-output-power-management), which turns them on at
+// the first input. pleamar-wm's own `idle off-after` (Screen Blank + 10 s,
+// written by Settings, read at login) does the same from the next login.
+// Not while a window is fullscreen here (GNOME waits for the program's idle
+// inhibitor, which pleamar does not report; as Automatic Suspend does).
+//
+// Needs before it: lk.* (Lock), wall, wm.wp, win.*, wm.fs_here, lk.time …
+
+part Curtain {
+    pose lk.cy = -1                     // the curtain: −1 above the screen, 0 down
+    fact lk.sliding = false
+    event lk.landed
+    gesture lk.down asked {
+        0ms { lk.cy: -1 }
+        250ms out_quad { lk.cy: 0 }
+        0ms emit lk.landed { lk.cy: 0 }
+        16ms { lk.cy: 0 }
+    }
+    gesture lk.up asked {
+        0ms { lk.cy: 0 }
+        300ms out_quad { lk.cy: -1 }
+        0ms
+    }
+    on lock while not lk.open and not lk.sliding { lk.sliding = true; sup.used = true; menu.open = none; ov.open = false; play lk.down }
+    on lk.landed while lk.sliding { lk.sliding = false; lk.open = true }
+    on change lk.open while not lk.open { play lk.up }
+
+    // ---- the idle fade
+    fact idle.k = 4                     // Screen Blank: 1, 2, 3, 4, 5, 8, 10, 12, 15 minutes, never (9)
+    fact lock.auto = true               // lock-enabled
+    fact lock.dk = 0                    // lock-delay: 0 (when the screen turns off), 30 s, 1, 2, 3, 5, 30 minutes, 1 hour
+    fact idle.fading = false
+    fact idle.black = false             // faded, and not locked (yet)
+    event idle.done
+    event idle.go
+    pose idle.o = 0
+    gesture idle.fade asked {
+        0ms { idle.o: 0 }
+        10000ms out_quad { idle.o: 1 }
+        0ms emit idle.done { idle.o: 1 }
+        16ms { idle.o: 1 }
+    }
+    let idle.ok = not lk.open and not lk.sliding and not idle.fading and not idle.black and wm.fs_here < 0.5
+    on idle for 60s while idle.k == 0 and idle.ok { emit idle.go }
+    on idle for 120s while idle.k == 1 and idle.ok { emit idle.go }
+    on idle for 180s while idle.k == 2 and idle.ok { emit idle.go }
+    on idle for 240s while idle.k == 3 and idle.ok { emit idle.go }
+    on idle for 300s while idle.k == 4 and idle.ok { emit idle.go }
+    on idle for 480s while idle.k == 5 and idle.ok { emit idle.go }
+    on idle for 600s while idle.k == 6 and idle.ok { emit idle.go }
+    on idle for 720s while idle.k == 7 and idle.ok { emit idle.go }
+    on idle for 900s while idle.k == 8 and idle.ok { emit idle.go }
+    on idle.go { idle.fading = true; play idle.fade }
+    on idle.done while idle.fading and lock.auto and lock.dk == 0 { idle.fading = false; lk.black = true; lk.open = true }
+    on idle.done while idle.fading and not (lock.auto and lock.dk == 0) { idle.fading = false; idle.black = true }
+    // the rest of a longer lock-delay, counted from the end of the fade
+    on still idle.black for 20000ms while idle.black and lock.auto and lock.dk == 1 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 50000ms while idle.black and lock.auto and lock.dk == 2 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 110000ms while idle.black and lock.auto and lock.dk == 3 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 170000ms while idle.black and lock.auto and lock.dk == 4 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 290000ms while idle.black and lock.auto and lock.dk == 5 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 1790000ms while idle.black and lock.auto and lock.dk == 6 { idle.black = false; lk.black = true; lk.open = true }
+    on still idle.black for 3590000ms while idle.black and lock.auto and lock.dk == 7 { idle.black = false; lk.black = true; lk.open = true }
+    // any input lifts it (the logic hears the keys: logic/lock.luau)
+    on change cursor.x while idle.fading or idle.black { idle.fading = false; idle.black = false }
+    on change cursor.y while idle.fading or idle.black { idle.fading = false; idle.black = false }
+
+    // ---- what is drawn
+    let cv.W = screen.width
+    let cv.H = screen.height
+    let cv.y = round(lk.cy * cv.H)
+    let cv.fg = shell.system_fg_color
+    let cv.em = font.base
+    let cv.ct = round(72 * 96 / 72)
+    let cv.cd = round(20 * 96 / 72 * 100) / 100
+    let cv.ch = cv.ct * 1.2 + 2 * cv.em + cv.cd * 1.25 + 2 * cv.em + cv.em * 1.25 + 2 * shell.padding
+    let cv.pw = round(25 * 1.2 * cv.em)
+    let cv.sh = mix(cv.ch, 550, lk.p)
+    let cv.sy = round(cv.H / 2 - cv.sh / 2 + 50 * lk.p)
+    let cv.cx = cv.W / 2
+    let cv.av = 160
+    let cv.row_y = cv.sy + cv.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) + round(0.75 * 20 * 96 / 72) + shell.padding * 1.5
+    let cv.ent_x = cv.cx - cv.pw / 2 + 40 + 5 * shell.margin
+    let cv.ent_w = cv.pw - 2 * 40 - 10 * shell.margin
+    let cv.ent_y = cv.row_y + 0.5 * cv.em
+    let cv.ent_h = 3 * cv.em
+    group {
+        z: 2000100
+        show: lk.cy > -0.999 and (not lk.open or lock.held < 0.5)
+        move: 0, if(lk.open, 0, cv.y)
+        box { from: 0, 0; size: cv.W, cv.H; color: #000000 }
+        group {
+            blur: 90
+            brightness: 0.65
+            image wall { at: 0, 0; size: cv.W, cv.H; fit: cover; show: wm.wp < 0 }
+            repeat vi in 0..16 {
+                window win.$vi { at: 0, 0; size: cv.W, cv.H; ask: ov.W, ov.H; show: wm.wp == vi }
+            }
+        }
+        group {
+            opacity: 1 - lk.p
+            show: lk.p < 0.999
+            text lk.time { at: cv.cx, cv.sy + cv.ct * 0.6; anchor: center; size: cv.ct; weight: 800; family: font.ui; color: cv.fg }
+            text lk.date { at: cv.cx, cv.sy + cv.ct * 1.2 + 2 * cv.em + cv.cd * 0.62; anchor: center; size: cv.cd; weight: 400; family: font.ui; color: cv.fg }
+        }
+        group {
+            opacity: lk.p
+            show: lk.p > 0.001
+            ellipse { at: cv.cx, cv.sy + cv.av / 2; radius: cv.av / 2; color: cv.fg; opacity: 0.13 }
+            image iw_avatar_default_100 { at: cv.cx - 50, cv.sy + cv.av / 2 - 50; size: 100, 100; tint: cv.fg }
+            text lk.user { at: cv.cx, cv.sy + cv.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) / 2; anchor: center; width: cv.pw; lines: 1; align: center
+                           size: round(20 * 96 / 72 * 100) / 100; weight: 400; family: font.ui; color: cv.fg }
+            box { from: cv.ent_x, cv.ent_y; size: cv.ent_w, cv.ent_h; corner: shell.radius * 1.5; color: cv.fg; opacity: 0.1 }
+        }
+    }
+    // the lightbox
+    group {
+        z: 2000200
+        show: idle.fading or idle.black
+        box { from: 0, 0; size: cv.W, cv.H; color: #000000; opacity: if(idle.black, 1, idle.o) }
+        zone box idle.z { from: 0, 0; size: cv.W, cv.H; active: idle.fading or idle.black; label: "Idle"; role: region; agent: hidden }
+    }
+    on press idle.z { idle.fading = false; idle.black = false }
+}

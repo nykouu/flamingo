@@ -1,0 +1,61 @@
+// The hot corner (gnome-shell main: js/ui/layout.js HotCorner, js/ui/ripples.js,
+// widgets/_corner-ripple.scss). Touching the primary monitor's top-left
+// corner toggles the overview, with the corner's three ripples. Not while a
+// window is fullscreen there, nor on the lock screen. Settings › Multitasking
+// turns it on and off (org.gnome.desktop.interface enable-hot-corners; the
+// logic reads it, Settings tells us).
+//
+// GNOME uses a pressure barrier (100 px of push within 1 s); pleamar has none,
+// so reaching the corner is enough: GNOME's own behaviour where the X server
+// or compositor has no barriers.
+// Ripples (.ripple-box): a quarter disc 52 px across, white at 20 % with a
+// 2 px glow; three of them, scaling from the corner and fading:
+//   delay 0 ms, 830 ms, scale 0.25 → 1.5, opacity √1.0 → 0
+//   delay 50 ms, 1000 ms, scale 0 → 1.25, opacity √0.7 → 0
+//   delay 350 ms, 1000 ms, scale 0 → 1, opacity √0.3 → 0
+// scale EASE_OUT_QUAD, opacity EASE_IN_QUAD: one 1350 ms timeline (hc.t, ms)
+// from which each ripple's progress is read.
+//
+// Needs before it: ov.open (State), wm.fs_cover, lk.open (Lock).
+
+part HotCorner {
+    fact hc.on = true
+    fact hc.armed = true
+    pose hc.t = -1
+    gesture hc.ripple reflex {
+        0ms { hc.t: 0 }
+        1350ms linear { hc.t: 1350 }
+        0ms
+    }
+
+    // from -2, -2 to 2, 2: a pointer pushed into the corner is at (0, 0), and
+    // pleamar does not count a zone's top and left edges as inside it; above the
+    // top bar (its Activities button covers the corner: the
+    // topmost zone is the one the pointer is over)
+    group {
+        z: 2000001
+        zone box hc.z { from: -2, -2; size: 4, 4; active: hc.on and screen.index == 0 and not wm.fs_cover and not lk.open; label: "Hot corner"; role: region; agent: hidden }
+    }
+    on change hc.z.hover while hc.z.hover > 0.5 and hc.armed { hc.armed = false; toggle ov.open; play hc.ripple }
+    on change hc.z.hover while hc.z.hover < 0.5 { hc.armed = true }
+
+    group {
+        z: 2000000
+        show: hc.t >= 0 and screen.index == 0
+        repeat r in 0..3 {
+            let delay = pick(r, 0, 50, 350)
+            let dur = pick(r, 830, 1000, 1000)
+            let s0 = pick(r, 0.25, 0, 0)
+            let s1 = pick(r, 1.5, 1.25, 1)
+            let o0 = pick(r, 1, 0.837, 0.548)            // √1.0, √0.7, √0.3
+            let p = clamp((hc.t - delay) / dur, 0, 1)
+            let sc = s0 + (s1 - s0) * (1 - (1 - p) * (1 - p))   // ease-out-quad
+            let op = o0 * (1 - p * p)                          // ease-in-quad to 0
+            group {
+                show: hc.t >= delay and p < 1
+                ellipse { at: 0, 0; radius: 52 * sc + 2; color: #ffffff; opacity: 0.2 * op * 0.5 }
+                ellipse { at: 0, 0; radius: 52 * sc; color: #ffffff; opacity: 0.2 * op }
+            }
+        }
+    }
+}

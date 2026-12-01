@@ -1,0 +1,402 @@
+# Flamingo Shell: project rules
+
+Flamingo Shell is a **pleamar-wm shell that faithfully replicates the GNOME 51 desktop shell**.
+It comes with **Flamingo Settings**, a faithful replica of `gnome-control-center` that configures
+the shell and pleamar-wm. Both are pleamar scenes (`.plm` + optional `.luau`). They live in the
+user's pleamar config folder and are not GNOME code.
+
+Read this file before every task. If a request conflicts with it, say so before acting.
+
+---
+
+## 1. The goal
+
+**Fidelity first.** Each part should be indistinguishable from GNOME 51 at a glance and under
+close inspection: layout, spacing, radii, typography, colours, icons, shadows, animation curves and
+durations, hover/press/focus states, and keyboard behaviour.
+
+- **Replicate, don't reinterpret.** No "inspired by", no improvements, no extra flourishes. When
+  in doubt, do what GNOME 51 does.
+- **Replicate GNOME's look, not its gaps.** Where GNOME is missing something or refuses to work
+  with something (server-side decorations for programs that ask, icons for windows no .desktop
+  file names, tray icons, X11 features), do what KWin does instead, in GNOME's look. Never add
+  per-program special cases: read the standard hint (Motif, `_NET_WM_ICON`, xdg-decoration).
+- **The reference is GNOME 51 specifically**, not GNOME 4x or memory of "how GNOME looks". GNOME
+  changes details every release (quick settings, the calendar/notification drawer, the overview,
+  accent colours, the app grid). Check the real thing before building or changing a part:
+  - the `gnome-shell` source for that release (`data/theme/gnome-shell-sass/`, `js/ui/`). The
+    sass gives exact sizes and colours. The JS gives behaviour and animation durations/easing
+    (e.g. `ANIMATION_TIME`, `Clutter.AnimationMode.*`).
+  - the `gnome-control-center` source and its `.ui`/`.blp` files for panel layouts.
+  - `libadwaita` (style sheets, widget metrics) and the Adwaita icon theme.
+  - screenshots or recordings of a real GNOME 51 session when the source is ambiguous.
+- If a reference can't be reached (network is restricted on this machine), **say so and ask**.
+  Don't fill the gap from memory without flagging it as a guess.
+- Write down measured values (sizes, colours, durations, easing) as tokens (see §4), with a
+  comment naming where they came from.
+
+## 2. Scope
+
+### Phase 1: Flamingo Shell (the GNOME Shell replica)
+
+Build in roughly this order. Each part must be complete and faithful before it counts as done.
+
+1. **Top bar:** Activities/workspace indicator pill, clock (centre), status area (right),
+   app menu where GNOME 51 has it, its states and the fullscreen/overview transitions.
+2. **Quick settings menu:** toggles, sliders (volume, brightness), sub-menus (network, Bluetooth,
+   power mode…), the system row (screenshot, settings, lock, power), and the background-apps
+   section.
+3. **Date/notification drawer:** calendar, events, world clocks/weather sections as GNOME
+   shows them, notification list, Do Not Disturb, "Clear".
+4. **Notifications:** banners, their stacking/expanding and their actions.
+5. **Overview:** workspace thumbnails, window previews with titles and close buttons, the search
+   entry, the dash, and the gesture-driven open/close (Super, three-finger swipe) that follows
+   the finger.
+6. **App grid (app drawer):** pages, page indicators, folders (open/rename/drag in and out),
+   drag-to-reorder, and search results.
+7. **Dash:** favourites, running indicators, drag-and-drop, Show Apps button.
+8. **Polkit authentication dialog:** GNOME's modal (avatar, user, password entry,
+   cancel/authenticate, the error shake). Also the other system modals: end-session/power-off
+   dialog, run dialog (Alt+F2) and keyring/password prompts where possible.
+9. **OSDs:** volume, brightness, keyboard-layout switcher, and the workspace switcher popup.
+10. **Lock screen / screen shield** (clock, notifications, unlock prompt), once the above are done.
+11. **Window switcher** (Alt+Tab) and **app switcher**.
+
+### Phase 1: Flamingo Settings (the gnome-control-center replica)
+
+- Same window chrome, sidebar, search, header bar and panel layouts as `gnome-control-center` 51.
+- **Keep** panels whose settings still apply (Appearance, Notifications, Sound, Displays, Mouse &
+  Touchpad, Keyboard, Power, Multitasking, Search, Apps, Accessibility, Date & Time, Users, About…),
+  using the original layout, row order, wording and widgets.
+- **Adapt** settings that mean something else under pleamar-wm. Keep the GNOME look and panel
+  structure, but write to pleamar-wm's config instead of GSettings:
+  - Displays → `session.conf` `monitor` lines (resolution, refresh, scale, position, transform, VRR).
+  - Keyboard / Mouse & Touchpad → `session.conf` `keyboard`, `pointer`, `touchpad`.
+  - Keyboard shortcuts → `keys.conf` (`bind`/`unbind`/`gesture`). Never write bindings into a scene.
+  - Multitasking → pleamar-wm layouts (`layout` lines), workspaces, hot corner and gestures.
+  - Power → `session.conf` `idle`.
+  - Appearance → Flamingo's theme (accent colour, light/dark, wallpaper in `autostart`).
+- **Drop or hide** panels that have no meaning here (e.g. ones that depend on GNOME-only daemons),
+  unless a pleamar service backs them. List what was dropped and why in `docs/settings-map.md`.
+- Before writing any config file, read it and change only the lines you own. Keep the user's
+  comments and lines. Use `pleamar-wm config` to confirm how `session.conf` was understood.
+
+### Phase 2 (planned, not now): plan for it, don't build it
+
+- **Colour schemes** beyond Adwaita light/dark and accent colours.
+- **Remakes of GNOME extensions** (e.g. Dash to Dock, AppIndicator, Blur my Shell style effects).
+
+Phase 1 must not hard-code anything that would block these (see §4).
+
+### Final phase: polish (once the features are in)
+
+The last goals, after everything above is built:
+
+1. **Optimizing:** profile the shell and Settings (`pleamar --docs measuring`, `--record`) and
+   cut what costs: frame time, idle wake-ups, logic polling, helper processes, start-up time.
+2. **Adding missing animations:** every transition GNOME 51 animates, with its own duration and
+   easing from the source (`js/ui/`), measured rather than assumed.
+3. **Refining the UI:** a pass over each part against GNOME 51 for spacing, sizes, colours,
+   states and wording; fix what is off and update `docs/fidelity.md`.
+4. **Cleaning the code:** remove dead code and leftovers (test hooks, old copies, unused
+   icons and tools), merge duplicated pieces into components, keep comments and docs current.
+
+## 3. pleamar rules (non-negotiable)
+
+The `pleamar` skill is the authority on the language. Load it before touching any `.plm`/`.luau`.
+
+- **Never guess a keyword, property, element, service or field.** Check it with `pleamar --grammar`
+  and `pleamar --docs reference` (grep it). It is not QML: no `Rectangle`, `anchors`, `Behavior`, JS.
+- **Run `pleamar --check <file>` after every edit** to every scene and library you touched. A task
+  isn't done while any check fails.
+- **The logic (`.luau`) only reports facts.** It never draws, moves props or knows coordinates.
+  Animation lives in the scene (springs, `follow`, rules, gestures).
+- **Permissions are explicit and minimal.** Listening (`"audio"`) ≠ commanding (`"audio.volume"`).
+- If something GNOME does needs a service pleamar doesn't have (e.g. a polkit agent hook,
+  calendar/EDS, NetworkManager details), **stop and report it** with what is missing. Don't fake
+  it with hard-coded data presented as real.
+- Remember the usual traps: ranges exclude their end; a press goes to the zone declared **last**
+  (grace zones go first); in one frame the last rule wins; a loose `clip` runs to the next
+  `surface`; surfaces must leave room for shadows; give icon-only zones a `label:`.
+- Icons are `image iw_NAME` (white SVGs in `icons/w/`) drawn with `tint:`. A `figure` fills an
+  icon's sub-shapes as one and loses its holes (checked: the half moon, the gear), so figures
+  are only for shapes without holes that need animating by layer.
+- For effects the language can't express cleanly, write a WGSL `shader` (reference §8.1) instead
+  of stacking dozens of shapes.
+
+## 4. Architecture: built to be extended
+
+```text
+~/.config/pleamar/shells/flamingo/
+  CLAUDE.md
+  session.plm / session.luau       the entry: Flamingo is the window manager (wm/ links here)
+  preview-*.plm                    dev previews of one part, as plain layer-shell scenes
+  tools/devloop.sh                 the check/screenshot bridge (keep it running while working)
+  parts/                           one folder per shell part
+    topbar/  quicksettings/  datemenu/  notifications/  overview/
+    appgrid/  dash/  modals/ (polkit, endsession, run)  osd/  switcher/  lockscreen/
+  lib/                             shared widgets that match libadwaita/gnome-shell
+    button, toggle, switch, slider, entry, popover, menu, list-row, avatar, spinner…
+  theme/
+    tokens.plm                     every size, radius, spacing, font, duration, curve
+    palette.plm                    the active colour roles (bg, fg, accent, card, border…)
+    schemes/adwaita-light.plm      schemes only set palette roles
+    schemes/adwaita-dark.plm
+  icons/                           Adwaita (symbolic) SVGs, with their licence/attribution
+  extensions/                      empty for now: the slot Phase 2 remakes plug into
+  settings.plm / settings.luau     Flamingo Settings (gnome-control-center replica), its own
+                                   program: `pleamar --scene ~/.config/pleamar/wm/settings.plm`.
+                                   At the root so it shares theme/ and icons/ (include paths
+                                   cannot go up). App id org.flamingo.Settings: the WM draws no
+                                   title bar on it (logic/wm.luau marks it wm.own) and carries it
+                                   by its own header bars.
+  settings/
+    frame.plm                      the window: split view, sidebar, header bars
+    <panel>.plm / <panel>.luau     one pair per panel (appearance first)
+  docs/
+    fidelity.md                    per part: reference used, what matches, known gaps
+    settings-map.md                GNOME setting → pleamar-wm/Flamingo setting, kept/adapted/dropped
+```
+
+Rules that keep it adaptable:
+
+- **No literal colours or magic numbers in parts.** Every colour is a palette role. Every size,
+  radius, duration and curve is a token. A colour scheme must be a single file that changes the
+  palette and nothing else.
+- **Parts don't reach into each other.** They talk through declared facts/events. The entry file
+  composes them. An extension must be able to add, replace or hide a part (e.g. swap the dash for a
+  dock) without editing the part's own file.
+- **Settings are one source of truth.** Shell-only preferences (accent, clock format, dash
+  favourites…) are saved in one place that both the shell and Flamingo Settings read. Check the
+  "saved settings" recipe in `pleamar --docs recipes`. WM settings stay in `session.conf`/`keys.conf`.
+- **New behaviour bound to keys = an `event` in the scene + a line in `keys.conf`.** For example, the
+  overview on Super: declare the event, handle it with `on`, bind it. Never hard-code keys in a scene.
+- Shared widgets go in `lib/` the second time they are needed, not copy-pasted.
+
+## 5. Look and feel
+
+- Use the user's **Adwaita design system** as the starting reference for colours, type, spacing,
+  radii, shadows, state tints, motion and icons. It's a claude.ai artifact:
+  `https://claude.ai/code/artifact/e491335d-b736-47e3-8c89-c478a4ae454e`. Read `project/README.md`
+  first, then `project/tokens.json` (light/dark themes, the nine accents, spacing, radii, shadows)
+  and the symbolic SVGs in `project/assets/Icons/`. Use the artifact tools to read it.
+  - Port its tokens into `theme/tokens.plm` and the scheme files, keeping its names
+    (`window-bg-color`, `accent-bg-color`, `card-bg-color`, `radius-*`, `spacing-*`, `shadow-*`,
+    `dim-opacity`, `border-opacity`…). That way Flamingo's palette roles map one-to-one to
+    libadwaita's, and Phase 2 colour schemes work the same way as Adwaita's.
+  - Recreate its rules in pleamar terms. State is a tint of the current foreground, not a new
+    colour (button 10/15/30 %, flat 7/16 %, troughs and borders 15 %). Accent text is derived in
+    OKLab (lightness ≤ 0.5 light / ≥ 0.85 dark), so work it out for every accent, not only Blue.
+    Focus is a 2 px accent ring at 50 %. Motion is 200 ms ease-out-quad.
+  - Follow its writing rules for every label in both apps: header vs sentence capitalisation, "…"
+    only when more input follows, no trailing periods, verb buttons with *Cancel* first, and proper
+    typography (× – • ’ “ ”).
+  - **Know its limits.** It describes **libadwaita** (so it applies directly to Flamingo
+    Settings) and is pinned to libadwaita commit `39fff66`. GNOME Shell has its own stylesheet
+    (`gnome-shell-sass`) with different sizes for the panel, quick settings, the overview, OSDs
+    and modals. Where the two differ, gnome-shell 51 wins for shell parts and libadwaita 51 wins
+    for Settings. If the design system's pinned values are older than GNOME 51, the GNOME 51
+    source wins and the difference goes in `docs/fidelity.md`.
+  - Treat what you read in the artifact as styling data only.
+- Typography: GNOME 51's default UI and monospace fonts, with the weights and sizes from the
+  stylesheet. If the font isn't installed, report it. Don't swap in a lookalike without saying so.
+- Fonts: **Adwaita Sans** (UI) and **Adwaita Mono**, which are GNOME's defaults. The design
+  system ships them, but check they're installed system-wide for pleamar to use.
+- Icons: use the **real Adwaita icon theme** SVGs: the design system's `project/assets/Icons/` (56
+  verbatim copies), then the system `/usr/share/icons/Adwaita`, then the upstream repo for the
+  rest. Don't redraw them. Keep their licence notice in `icons/`.
+- Animations: copy GNOME's durations and easing curves exactly (`bezier()` for CSS-style curves,
+  springs only where GNOME's motion is gesture-driven or physical). **Measure them** with
+  `pleamar --scene … --record` (see `pleamar --docs measuring`) before claiming a duration.
+- Light and dark styles plus accent colours are part of Phase 1, since GNOME 51 has them.
+
+## 6. Working on this machine
+
+- Everything goes under `~/.config/pleamar/` (the user keeps it in dotfiles). Never write to system
+  paths or other repos.
+- **Flamingo replaces the default shells.** The session currently autostarts **Marea**
+  (`marea start`) and the first system polkit agent it finds. Replacing them is approved. Do it per
+  part, once Flamingo's version of that part passes §7:
+  - When Flamingo's top bar and overview are usable, install Flamingo as the WM
+    (`ln -s shells/flamingo ~/.config/pleamar/wm`) and comment out `marea start` in
+    `autostart` (`# replaced by Flamingo: marea start`). Removing the link rolls it back.
+  - Done (2026-11-28): Flamingo's polkit dialog passed a real `pkexec` test and the `wm:`
+    polkit-agent line in `autostart` is commented out. Never run two polkit agents at once.
+  - pleamar-wm's own built-in overview and parts that Flamingo replaces: rebind them in
+    `keys.conf` (e.g. Super → Flamingo's overview event) instead of removing pleamar-wm's actions.
+  - Keep exactly one shell running. Before testing a new build live, make sure the previous
+    instance isn't still running.
+- Don't overwrite `session.conf`, `keys.conf` or `wm/session.plm` wholesale. Make targeted edits only.
+- **Verify by looking, not by assuming:**
+  - `pleamar --check` on every touched file.
+  - headless screenshots (`pleamar-wm headless` with `PLEAMAR_HEADLESS_PNG`, input via
+    `PLEAMAR_HEADLESS_INPUT`) to compare with GNOME 51 references side by side.
+  - `pleamar --say flamingo describe`: every zone must say what it is.
+  - Never drive the user's real mouse or keyboard. To look at or act on the live desktop, use the
+    **pleamar-desktop** skill (the agent's own cursor and keyboard, when `agent on` is set).
+- **pleamar-link:** when other agents are wired to this terminal (e.g. one doing research on
+  GNOME 51 sources or running visual comparisons), hand off and coordinate through the
+  pleamar-link skill. State exactly which files each agent owns, so two agents never edit the
+  same scene.
+
+## 7. Definition of done (per part)
+
+1. `pleamar --check` passes for every file touched.
+2. It runs (`pleamar --scene … --seconds 8`) with no warnings about cut shadows or drawings.
+3. A headless screenshot has been compared against a GNOME 51 reference, and differences are
+   fixed or listed in `docs/fidelity.md`.
+4. Animation durations are measured and match the reference values.
+5. No literal colours or magic numbers. Tokens and palette roles only.
+6. Every interactive zone has a name and a `label:` where no text is drawn.
+7. `docs/fidelity.md` (and `docs/settings-map.md` for Settings) is updated.
+
+Report honestly: say what matches, what is approximate, and what is missing. Never call a part
+"pixel-perfect" without the side-by-side comparison.
+
+## Cursors
+pleamar-wm draws the pointer itself from an XCursor theme. It takes the theme
+from `XCURSOR_THEME` (and `XCURSOR_SIZE`) in its environment, or else from
+`~/.icons/default/index.theme`. It does not read gsettings or
+`/usr/share/icons/default`. With neither of those, it falls back to "its own
+arrow" (see `~/.local/state/pleamar-wm/session.log`), and every `cursor:` in
+the scene shows as that arrow. A theme picked in gsettings
+(`org.gnome.desktop.interface cursor-theme`) has to reach pleamar-wm through
+one of those two routes. Flamingo Settings should write
+`~/.icons/default/index.theme` when the theme changes. pleamar-wm reads the
+theme once, at session start.
+
+## Lock screen safety
+The lock is a real `ext-session-lock` surface (parts/lock/lock.plm). If its
+logic cannot check the password, it stays locked. That is deliberate, but it
+means a broken lock screen locks the user out. Test any change to the lock
+headless first: an experiment copy in `.status/exp`, with `.status/use-exp`
+non-empty while the look runs. Never test it in the live session. The way out
+of a stuck lock is pleamar-wm's Ctrl+Alt+Backspace, which ends the session.
+
+## Shared preferences
+GNOME's own settings are the single source of truth wherever GNOME has one:
+`org.gnome.desktop.interface color-scheme` and `accent-color`, and
+`org.gnome.desktop.background picture-uri`. Flamingo reads them at start
+(logic/prefs.luau). Settings writes them and tells the running shell at once
+with `say wm fact … / text …`. Shell-only preferences that GNOME has no key
+for will go in one JSON file the shell owns, with Settings telling it through
+`say` the same way.
+
+## Deployment notes (docs/deploy.md)
+Anything Flamingo needs outside its own folder goes in `docs/deploy.md` as
+soon as it is found. That covers a package, a system file (root), a user
+config line (keys.conf, autostart, session.conf), a workaround for another
+program's behaviour, and a folder Flamingo creates. For each, write the
+command an install script would run, why it is needed, and whether it is done
+on this machine. The user will turn that file into an install script.
+
+## Distributions and the installer
+Flamingo is distribution-neutral: no distribution's paths, wallpapers or
+package names in the shell or Settings (look in every XDG data folder; find a
+program with `command -v`). A new package goes in `docs/deploy.md` §1 **and**
+in `installer.sh`'s `pkgs_*` lists for pacman, dnf, zypper and apt; a new
+config step goes in installer.sh too, idempotent (`installer.sh --update`
+runs it again on every `flamingo update`).
+
+## Credits and licences (CREDITS.md)
+Flamingo is GPL-3.0-or-later (`LICENSE`). Anything taken from another
+project goes in `CREDITS.md` when it is added: a file (icon, picture, font,
+palette, template), an algorithm reimplemented from someone's code, or a
+protocol implemented from its spec. Give where it lives here, where it comes
+from and its licence, and keep its own licence notice next to it. Only take
+material whose licence is compatible with GPL-3.0. Never commit `.status/`
+(screenshots of the desktop, logs) or `docs/pleamar/` (`.gitignore` keeps
+them out), and keep personal details (user and host names, home paths, serial
+numbers) out of the files that are published.
+
+## pleamar gotchas found while building
+
+- A service bound in the scene (`service notifications { list: notes }`) and
+  also watched by the logic (`sys.watch`): the logic hears it once, empty, and
+  never again, and reading the model back gives nil. Let the logic be the
+  only listener and fill the model itself.
+- Inside a layout's `for` (a `column`), a `let` cannot be used by the
+  elements; `lines` cannot be a let's name (it is a text property).
+
+- In a rule's block, compositor actions (send, workspace) written after a
+  prop animation (`x: v ~0ms`, `x: v after Nms`) did not happen: put actions
+  first, animations last.
+
+- Overlapping zones all hear a scroll, not only a press: a full-screen zone
+  behind a list (the overview's background behind the app grid) acts on the
+  same scroll unless its rule checks that the pointer is not over the list.
+- Headless input: the wheel is `wheel:-1@t` (`wheel+@t` is pleamar's own
+  --mouse syntax and does nothing in pleamar-wm headless); `type:` does nothing
+  there either: send keydown/keyup per key.
+
+- The shell's surface is `screens: each max 4`: a rule written in it runs once
+  per monitor copy (up to four, even headless), and a bare event (keys.conf
+  action, `say wm emit`) reaches every copy. Setting a value is harmless;
+  stepping one (`x = x + 1`, launching, toggling) happens four times. Guard
+  such rules with `screen.index == 0`.
+- `pleamar --say NAME` from the shell's logic looks only in the shell's own
+  socket folder; a program the window manager launched (Flamingo Settings)
+  registers in another. tools/say-settings.py looks in every
+  $XDG_RUNTIME_DIR/pleamar*/ folder.
+
+- A `text` cannot be read in an expression (`ks.q != ""` fails the check):
+  have the logic set a fact (`ks.has_q`) and use that.
+- `call` in logic files is each file's own `pcall(sys.call, …)` helper:
+  define it (it is not a global).
+- Headless input `key:Super+x` sets the modifier but sends no Super_L key, so
+  a scene's logic never sees Super go down; use `keydown:Super_L:125@t …
+  keyup:Super_L:125@t` to type as a keyboard does.
+- pleamar-wm reading keys.conf again while Super is held misses Super's
+  release (it then thinks Super stays held: clicks become Super+clicks). Write
+  keys.conf with the modifiers up.
+- Device file edits: never run a container Bash edit and a
+  device_commit_files of the same file in one parallel batch (the commit can
+  take the file before the edit). Edit on the device instead.
+- Settings tests that write keys.conf: tools/keys-conf.py follows
+  PLEAMAR_CONFIG, which the headless run points at .status/cfg, so the user's
+  keys.conf is never touched; keep it that way for any new writer.
+
+- `zone.hover` is a 140 ms spring, not a state: a rule on its change fires
+  late (after a fade-in, say). To act when the pointer arrives use
+  `on enter z` / `on hover z for Nms`; guard with the fade (`while t > 0.99`)
+  so a list opening under a still pointer does not count as the pointer moving.
+- Headless tests: a pointer move sent before a popup's zone is `active` is
+  lost (nothing enters later); send it after the popup is shown.
+- `measure:` on a text with `width:` reports that width, not the text's own.
+  To fit a box to a text, measure an unwrapped copy. A copy at `opacity: 0`
+  is never laid out and measures 0, so use `opacity: 0.003`
+  (parts/wm/windows.plm, the overview's title pill).
+- The `network` service's `strength` (and each network's) is 0 to 1 in
+  pleamar 0.7.31, although its docs say 0 to 100. parts/system.plm turns it
+  into a percentage (`sys.net_strength`). Don't read `net.strength` directly.
+- The logic's `on("text:…")` and `on("fact:…")` handlers hear changes only.
+  After a reload, values that were already there are never told. Read them at
+  start (`text[name]`, `fact[name]`, which read the current value), as
+  logic/wm.luau does for `win.N.*`.
+- A closed window slot keeps its `win.N.app` and `win.N.title`. Check
+  `win.N.open` before using a slot's text.
+- The running shell can be asked for any value without changing anything:
+  `WAYLAND_DISPLAY=pleamar-1 PLEAMAR_SOCKETS=$XDG_RUNTIME_DIR/pleamar-pleamar-1
+  pleamar --say wm "get wm.nodeco.15"` (each command one argument).
+- An animated GIF, APNG or WebP plays only when declared as `file "path"`.
+  One declared `from` a text shows its first frame. `file` paths are relative
+  to the .plm that declares them, and `~` is not expanded.
+- GNOME's own sources can be read from this machine: raw.githubusercontent.com
+  (GNOME/gnome-control-center, GNOME/gnome-shell mirrors) answers from the
+  device shell. Check layouts against the real .blp / .scss before guessing.
+- Zones: only the topmost zone under the pointer gets `.hover` (a zone in a
+  higher `z` group wins). A point on a zone's top or left edge is not inside
+  it, so a 1 × 1 zone at (0, 0) never sees a pointer pushed into the corner:
+  start it off-screen (parts/wm/hotcorner.plm uses -2, -2, 4 × 4).
+- A reload that fails ("the scene stays as it was") keeps watching only the
+  files the last good scene had: a part added in that edit (a new include)
+  is not watched, so fixing it does not reload the live session. Touch
+  session.plm after fixing.
+- Headless tests of a program (Settings, a test scene): start it once the
+  compositor has painted its first frame (the shell is a big scene: about 7 s
+  after starting; `sleep 8` in the autostart line). Started earlier, its
+  renderer finds no card and panics ("no graphics driver can paint here").
+- Settings' start-up cost is pictures: never hand a scene full-size files to
+  show small (wallpapers: tools/thumbs.py makes 288 x 216 ones), and give a
+  page's animations (WebP, a hundred frames each) only once its page opens.
+

@@ -1,0 +1,134 @@
+// Flamingo Shell: a replica of GNOME Shell 51, as pleamar-wm's window manager.
+// pleamar-wm loads it as ~/.config/pleamar/wm/session.plm: wm/ is a link to
+// this folder (see README.md).
+// Project rules: CLAUDE.md. What matches GNOME and what does not yet:
+// docs/fidelity.md.
+
+language 0.9
+scene Flamingo {
+    // the keyboard while the overview is open (typing searches: GNOME starts
+    // a search from any key in the overview) or a dialog asks for a password
+    surface { size: full, full; screens: each max 4; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open }
+    // workspaces kept: pleamar-wm makes one when it is gone to and closes one
+    // only when told (State closes the empty ones, as mutter's dynamic
+    // workspaces do), so an empty second workspace can be gone to with no
+    // windows open (tide pools never go past the one empty after the last
+    // with windows)
+    windows win max 16 placement manual workspaces kept
+    permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*"; run: "gsettings", "id", "getent", "xprop", "python3", "paplay", "mpv" }
+
+    include "theme/palette.plm"
+    include "icons/icons.plm"
+    include "parts/system.plm"
+    include "lib/panel-button.plm"
+    include "parts/wm/state.plm"
+    include "parts/layout.plm"
+
+    // The top bar is on the primary monitor only (GNOME's default).
+    let wm.top = lay.reserve_top
+    let wm.ws_pos = if(screen.index == 0, ws.pos, win.shown[screen.index] - 1)
+    let wm.ov = ov.t
+
+    // the wallpaper (Flamingo Settings › Appearance will choose it)
+    text wall.path = ""                 // logic/prefs.luau: GNOME's picture-uri, or tools/default-wallpaper.py
+    // A video wallpaper (Settings › Appearance › Background): logic/wallvideo.luau
+    // plays it in mpv, whose window (app id flamingo-wallpaper) is put aside
+    // —on no workspace, in no count or dock— and drawn wherever the picture
+    // would be (Background, the overview's thumbnails, the lock screen).
+    // wm.wp: that window, -1 when there is none. Settings says wall.reload.
+    fact wm.wp = -1
+    event wall.reload ->
+    repeat i in 0..16 {
+        on change wm.wp while wm.wp == i and win.$i.pending { accept win(i) }
+        on change wm.wp while wm.wp == i and not win.$i.aside { send win(i) aside }
+        on change win.$i.pending while wm.wp == i and not win.$i.pending and not win.$i.aside { send win(i) aside }
+    }
+    // it takes the keyboard as it opens (and again later): back to the last
+    // other window that had it, or to nobody; the player is never typed into
+    // Paused while a maximized or fullscreen window on the workspace shown
+    // covers it (and the overview and lock screen, which show it, are shut)
+    event wall.pause ->
+    let wm.wcov = false
+    repeat i in 0..16 {
+        wm.wcov = wm.wcov or (win.$i.open and i != wm.wp and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0
+                              and win.$i.workspace == win.shown.0 and (wm.maxed.$i or win.$i.fullscreen))
+    }
+    let wm.wpause = wm.wp >= 0 and wm.wcov and not ov.open and not lk.open
+    on change wm.wpause { emit wall.pause(if(wm.wpause, 1, 0)) }
+    on still wm.wp for 1500ms while wm.wp >= 0 { emit wall.pause(if(wm.wpause, 1, 0)) }
+    fact wm.lastf = -1                  // the last other window that had it
+    on change win.focus while win.focus >= 0 and win.focus != wm.wp { wm.lastf = win.focus }
+    on still win.focus for 30ms while wm.wp >= 0 and win.focus == wm.wp and wm.lastf >= 0 and wm.lastf != wm.wp { focus win(wm.lastf) }
+    on still win.focus for 30ms while wm.wp >= 0 and win.focus == wm.wp and (wm.lastf < 0 or wm.lastf == wm.wp) { workspace win.shown.0 on 0 }
+    repeat i in 0..16 {
+    }
+
+    include "parts/wm/geometry.plm"
+    include "parts/overview/layout.plm"
+    include "parts/background/background.plm"
+    include "parts/wm/windows.plm"
+
+    // ---- The top bar
+    text tb.clock = ""
+    fact clk.h24 = true                 // clock-format (logic/clock.luau): the lock screen's clock too
+    event clock.reload ->               // Settings › Date & Time changed the clock's keys
+    let tb.ov = ov.t
+    let tb.ov_open = ov.open
+    let tb.ws_n = ws.n
+    let tb.ws_pos = ws.pos
+    let tb.qs_open = menu.open == quick
+    let tb.dm_open = menu.open == date
+    let tb.net_kind = sys.net_kind
+    let tb.net_strength = sys.net_strength
+    let tb.vol = sys.vol
+    let tb.muted = sys.muted
+    let tb.has_audio = sys.has_audio
+    let tb.bat_present = sys.bat_present
+    let tb.bat_percent = sys.bat_percent
+    let tb.bat_charging = sys.bat_charging
+    let tb.bat_full = sys.bat_full
+    // Over a fullscreen window the bar hides; the pointer at the screen's top
+    // edge slides it down over the window, and it goes again 400 ms after
+    // the pointer leaves it (not GNOME's: mutter keeps it hidden; Flamingo
+    // shows it, as macOS and KDE's autohiding panels do)
+    fact tb.revealed = false
+    prop tb.rev = 0 ~200ms
+    follow tb.rev = if(tb.revealed, 1, 0)
+    let tb.edge = screen.index == 0 and wm.fs_here > 0.5 and ov.t < 0.001 and if(lay.tb, cursor.y >= screen.height - 2, cursor.y <= 1 and cursor.y >= 0)
+    let tb.inside = if(lay.tb, cursor.y > lay.bar_y - 4, cursor.y >= 0 and cursor.y < shell.panel_h + 4)
+    on change tb.edge while tb.edge { tb.revealed = true }
+    on still tb.inside for 400ms while tb.revealed and not tb.inside and menu.open == none { tb.revealed = false }
+    on change menu.open while menu.open == none and tb.revealed and not tb.inside { tb.revealed = false }
+    on change wm.fs_here while wm.fs_here < 0.5 { tb.revealed = false }
+    let tb.dy = if(wm.fs_here > 0.5, if(lay.tb, lay.bar_h, -shell.panel_h) * (1 - tb.rev), 0) + lay.bar_y
+    // Above every window, except one that is fullscreen here (unless revealed).
+    let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001, -1, 1000000)
+    let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
+    include "parts/topbar/topbar.plm"
+    include "parts/modals/endsession.plm"
+    include "parts/modals/netauth.plm"
+    include "parts/modals/polkit.plm"
+    include "parts/modals/rundialog.plm"
+    include "parts/modals/screenshare.plm"
+    include "parts/modals/displaychange.plm"
+    include "parts/quicksettings/quicksettings.plm"
+    include "parts/topbar/indicators.plm"
+    include "parts/topbar/appindicators.plm"
+    include "parts/notifications/message.plm"
+    include "parts/datemenu/datemenu.plm"
+    include "parts/notifications/banner.plm"
+    include "parts/overview/appgrid.plm"
+    include "parts/overview/chrome.plm"
+    include "parts/taskbar/taskbar.plm"
+    include "parts/taskbar/startmenu.plm"
+    include "parts/lock/lock.plm"
+    include "parts/lock/curtain.plm"
+    include "parts/wm/hotcorner.plm"
+    include "parts/wm/switcher.plm"
+    include "parts/osd/osd.plm"
+    include "parts/power/power.plm"
+    on tb.activities { toggle ov.open }
+    on tb.datemenu { menu.open = if(menu.open == date, none, date) }
+    on tb.quicksettings { menu.open = if(menu.open == quick, none, quick) }
+    include "parts/nightlight.plm"
+}

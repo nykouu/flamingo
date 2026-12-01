@@ -1,0 +1,338 @@
+// Settings › Keyboard › Keyboard Shortcuts (gnome-control-center main:
+// panels/keyboard cc-keyboard-shortcut-page.blp, -group.blp, -row.blp,
+// -editor.blp and .c). The shortcuts are keys.conf's lines (tools/keys-conf.py),
+// which pleamar-wm reads again at once.
+//
+// The page: a search entry (always shown, 400 px at most); the sections, each
+// with how many of its shortcuts are changed; Activities Overview Shortcut;
+// Reset All…. A section: its shortcuts (the keys dim on the right, bold when
+// changed, with a button to put the default back; the edit icon). Custom
+// Shortcuts: an empty page with Add Shortcut…, or the list and Add Shortcut.
+// The editor (an AdwDialog, 500 × 350): "Enter new keyboard shortcut for …",
+// the keyboard picture, Esc cancels and Backspace disables; then the keys
+// pressed as keycaps (or Shortcut Disabled), what else uses them, Cancel / Done.
+// While it waits, keys.conf is set aside so pleamar-wm catches nothing
+// (GNOME inhibits its shortcuts the same way; logic/keyhold.luau in the shell
+// puts it back if Settings goes away).
+
+part SettingsShortcuts {
+    event ks.open ->
+    event ks.section ->
+    event ks.edit ->
+    event ks.reset ->
+    event ks.reset_all ->
+    event ks.overlay_ev ->
+    event ks.done ->
+    event ks.cancel ->
+    event ks.custom_new ->
+    event ks.custom_edit ->
+    event ks.custom_save ->
+    event ks.custom_remove ->
+    event ks.capture ->
+    event ks.alert
+    event ks.alert_no
+    model ks.secs max 8 { name: text; mod: text }
+    model ks.items max 24 { title: text; label: text; modified: bool }
+    model ks.found max 40 { title: text; label: text; modified: bool; head: text; gi: number; gn: number; first: bool; last: bool }
+    fact ks.groups = 0                   // the search results' sections
+    model ks.custom max 24 { name: text; label: text }
+    model ks.caps max 6 { k: text; x: number; w: number }
+    fact ks.sec = 0
+    fact ks.overlay = true
+    fact ks.scroll = 0
+    fact ks.alert_on = false             // Reset All Shortcuts?
+    fact ks.ed = 0                       // the editor: 0 closed, 1 a shortcut, 2 a new custom one, 3 a custom one
+    fact ks.pg = 0                       // its page: 0 waiting for keys, 1 the keys pressed, 2 the custom one's fields
+    fact ks.ok = false                   // something to apply (Done / Add)
+    fact ks.off = false                  // Backspace: no keys
+    fact ks.capw = 0                     // the keycaps' width
+    fact ks.dirty = false                // a custom one changed (Cancel / Done instead of the close button)
+    text ks.q = ""
+    fact ks.has_q = false                // the logic: something is typed in the search
+    text ks.ed_for = ""                  // the shortcut's name
+    text ks.conflict = ""
+    text ks.cname = ""
+    text ks.ccmd = ""
+    text ks.ckeys = ""                   // the custom one's keys, as a label
+
+    let ks.here = st.page == pg.keyboard and st.sub
+    let ks.free = ks.here and st.free and ks.ed == 0 and not ks.alert_on
+    let ks.custom_sec = ks.sec == ks.secs.count - 1
+    let ks.searching = ks.has_q and not st.sub2
+    let ks.th = round(font.base * 1.25) + 12
+    // the search bar under the header (SearchBar: 6 around a 34 px entry)
+    let ks.sbw = min(400, st.cw - 24)
+    let ks.sbx = round(st.cx + st.cw / 2 - ks.sbw / 2)
+    let ks.top = st.hb + if(st.sub2, 0, 46)
+    let ks.y0 = ks.top + 24 - ks.scroll
+    let ks.ns = ks.secs.count
+    let ks.c2 = ks.y0 + ks.ns * sx.row + 24
+    let ks.c3 = ks.c2 + sx.row2 + 24
+    let ks.ni = if(st.sub2, if(ks.custom_sec, ks.custom.count + 1, ks.items.count), if(ks.searching, ks.found.count, 0))
+    let ks.max = max(if(st.sub2 or ks.searching, ks.y0 + ks.ni * sx.row + if(st.sub2, 0, ks.groups * (ks.th + 24)), ks.c3 + sx.row) + 24 + ks.scroll - st.H, 0)
+    let ks.destructive = mix(#c30000, #ff938c, dk)          // $destructive_color (the text)
+
+    group {
+        show: ks.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box ks.sz { from: st.cx, ks.top; size: st.cw, st.H - ks.top; label: "Keyboard Shortcuts"; role: region }
+
+        // ---- the search entry
+        group {
+            show: not st.sub2
+            SEntryBox(ks.sbx, st.hb + 6, ks.sbw, false)
+            image iw_edit_find { at: ks.sbx + 9, st.hb + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            input ks.q { at: ks.sbx + 34, st.hb + 6 + 17 - font.base * 0.65; width: ks.sbw - 44; size: font.input; family: font.ui; color: st.fg; placeholder: "Search shortcuts"; label: "Search Shortcuts" }
+        }
+
+        group {
+            clip box { from: st.cx, ks.top; size: st.cw, st.H - ks.top }
+
+            // ---- the sections
+            group {
+                show: not st.sub2 and not ks.searching
+                SCard(st.px, ks.y0, st.pw, ks.ns * sx.row)
+                for s in ks.secs {
+                    let ry = ks.y0 + s.index * sx.row
+                    SPress(st.px, ry, st.pw, sx.row, s.index == 0, s.index == ks.ns - 1, ks.free, ks.section, s.index, "{s.name}")
+                    SSep(st.px, ry + sx.row - 1, st.pw)
+                    text s.name { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 200; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text s.mod { at: st.px + st.pw - 12 - 16 - 12, ry + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    image iw_go_next { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+                // Activities Overview Shortcut
+                SCard(st.px, ks.c2, st.pw, sx.row2)
+                SText(st.px + 12, ks.c2, sx.row2, st.pw - 90, "Activities Overview Shortcut", "Use the Super key to open the overview", true)
+                SSwitch(st.px + st.pw - 12 - 46, ks.c2 + sx.row2 / 2 - 13, ks.overlay, ks.free, ks.overlay_ev, "Activities Overview Shortcut")
+                // Reset All… (an AdwButtonRow, .destructive-action)
+                SCard(st.px, ks.c3, st.pw, sx.row)
+                SPress(st.px, ks.c3, st.pw, sx.row, true, true, ks.free, ks.alert, 0, "Reset All")
+                text "Reset All…" { at: st.px + st.pw / 2, ks.c3 + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: ks.destructive }
+            }
+
+            // ---- search results: every section's shortcuts that match
+            group {
+                show: ks.searching
+                for f in ks.found {
+                    // each section a group: its title, then its card
+                    let ry = ks.y0 + f.gi * (ks.th + 24) + ks.th + f.index * sx.row
+                    group {
+                        show: f.first
+                        text f.head { at: st.px, ry - ks.th + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        SCard(st.px, ry, st.pw, f.gn * sx.row)
+                    }
+                    SPress(st.px, ry, st.pw, sx.row, f.first, f.last, ks.free, ks.edit, f.index, "{f.title}")
+                    SSep(st.px, ry + sx.row - 1, st.pw)
+                    text f.title { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 240; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text f.label { at: st.px + st.pw - 12 - 16 - 6, ry + sx.row / 2; anchor: right center; size: font.base; weight: if(f.modified, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(f.modified, 1, adw.dim_a) }
+                    image iw_document_edit { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+                // Adw.StatusPage empty_results_page
+                image iw_edit_find_128 { at: st.cx + st.cw / 2 - 64, st.hb + 46 + (st.H - st.hb - 46) / 2 - 150; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a; show: ks.found.count == 0 }
+                group {
+                    show: ks.found.count == 0
+                    SStatus(st.cx + st.cw / 2, st.hb + 46 + (st.H - st.hb - 46) / 2 - 150, st.cw - 48, "No Results Found", "Try a different search")
+                }
+            }
+
+            // ---- a section's shortcuts
+            group {
+                show: st.sub2 and not ks.custom_sec
+                SCard(st.px, ks.y0, st.pw, ks.items.count * sx.row)
+                for r in ks.items {
+                    let ry = ks.y0 + r.index * sx.row
+                    let rx = st.px + st.pw - 12 - 16 - 6 - if(r.modified, 34 + 6, 0)
+                    group {
+                        clip box { from: st.px, ry; size: st.pw, sx.row }
+                        box { from: st.px, ry - if(r.index == 0, 0, 20); size: st.pw, sx.row + if(r.index == 0, 0, 20) + if(r.index == ks.items.count - 1, 0, 20); corner: adw.card_radius; color: st.fg
+                              opacity: (adw.hover_a * ksr.hover + 0.09 * ksr.pressed) * if(ks.free, 1, 0) }
+                    }
+                    SSep(st.px, ry + sx.row - 1, st.pw)
+                    text r.title { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 260; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    // the keys: dim, bold when changed ("heading")
+                    text r.label { at: rx, ry + sx.row / 2; anchor: right center; size: font.base; weight: if(r.modified, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(r.modified, 1, adw.dim_a) }
+                    // Reset Shortcut (revealed when changed: flat, circular)
+                    group {
+                        show: r.modified
+                        ellipse { at: st.px + st.pw - 12 - 16 - 6 - 17, ry + sx.row / 2; radius: 17; color: st.fg; opacity: adw.hover_a * ksx.hover + 0.09 * ksx.pressed }
+                        image iw_edit_clear { at: st.px + st.pw - 12 - 16 - 6 - 17 - 8, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    }
+                    image iw_document_edit { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    zone box ksr { from: st.px, ry; size: st.pw, sx.row; cursor: pointer; active: ks.free; label: "{r.title}"; role: button }
+                    zone box ksx { from: st.px + st.pw - 12 - 16 - 6 - 34, ry + sx.row / 2 - 17; size: 34, 34; corner: 17; cursor: pointer; active: ks.free and r.modified; label: "Reset Shortcut"; role: button }
+                    on press ksr while ksx.hover < 0.5 { emit ks.edit(r.index) }
+                    on press ksx { emit ks.reset(r.index) }
+                }
+            }
+
+            // ---- Custom Shortcuts
+            group {
+                show: st.sub2 and ks.custom_sec and ks.custom.count > 0
+                SCard(st.px, ks.y0, st.pw, (ks.custom.count + 1) * sx.row)
+                for c in ks.custom {
+                    let ry = ks.y0 + c.index * sx.row
+                    SPress(st.px, ry, st.pw, sx.row, c.index == 0, false, ks.free, ks.custom_edit, c.index, "{c.name}")
+                    SSep(st.px, ry + sx.row - 1, st.pw)
+                    text c.name { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 240; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text c.label { at: st.px + st.pw - 12 - 16 - 6, ry + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    image iw_document_edit { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+                // Add Shortcut (the group's last row)
+                let ks.ay = ks.y0 + ks.custom.count * sx.row
+                SPress(st.px, ks.ay, st.pw, sx.row, false, true, ks.free, ks.custom_new, 0, "Add Shortcut")
+                image iw_list_add { at: st.px + 12, ks.ay + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                text "Add Shortcut" { at: st.px + 12 + 16 + 12, ks.ay + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            // empty_custom_shortcut_page: input-keyboard, Add Custom Shortcuts, Add Shortcut…
+            group {
+                show: st.sub2 and ks.custom_sec and ks.custom.count == 0
+                let ks.sy = st.hb + (st.H - st.hb) / 2 - 170
+                image iw_input_keyboard_128 { at: st.cx + st.cw / 2 - 64, ks.sy; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+                SStatus(st.cx + st.cw / 2, ks.sy, st.cw - 48, "Add Custom Shortcuts", "Set up custom shortcuts for launching apps, running scripts, and more")
+                let ks.pw2 = 160
+                let ks.py = ks.sy + 128 + 36 + 16 + 34 + 2 * round(font.base * 1.4) + 24
+                box { from: st.cx + st.cw / 2 - ks.pw2 / 2, ks.py; size: ks.pw2, 40; corner: 20; color: accent_bg_color; opacity: 1 - 0.1 * ks.addz.pressed }
+                text "Add Shortcut…" { at: st.cx + st.cw / 2, ks.py + 20; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
+                zone box ks.addz { from: st.cx + st.cw / 2 - ks.pw2 / 2, ks.py; size: ks.pw2, 40; corner: 20; cursor: pointer; active: ks.free and ks.custom.count == 0; label: "Add Shortcut"; role: button }
+                on press ks.addz { emit ks.custom_new(0) }
+            }
+        }
+    }
+
+    // ---- Reset All Shortcuts? (an AdwAlertDialog)
+    group {
+        show: ks.alert_on
+        let ks.aw = 372
+        let ks.ah = 24 + 30 + 10 + 2 * 22 + 24 + 34 + 24
+        let ks.ax = round(st.W / 2 - ks.aw / 2)
+        let ks.ay2 = round(st.H / 2 - ks.ah / 2)
+        SDialog(ks.aw, ks.ah, ks.alert_on)
+        text "Reset All Shortcuts?" { at: st.W / 2, ks.ay2 + 24 + 15; anchor: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "All changes to keyboard shortcuts will be lost" { at: st.W / 2, ks.ay2 + 24 + 30 + 10; anchor: center top; width: ks.aw - 48; lines: 2; align: center
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let ks.abw = (ks.aw - 48 - 12) / 2
+        let ks.aby = ks.ay2 + ks.ah - 24 - 34
+        SButton(ks.ax + 24, ks.aby, ks.abw, "Cancel", false, false, ks.alert_on, ks.alert_no, 0)
+        box { from: ks.ax + 24 + ks.abw + 12, ks.aby; size: ks.abw, 34; corner: adw.button_radius; color: adw.destructive_bg_color; opacity: 1 - 0.1 * ks.raz.pressed + 0.05 * ks.raz.hover }
+        text "Reset All" { at: ks.ax + 24 + ks.abw + 12 + ks.abw / 2, ks.aby + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: #ffffff }
+        zone box ks.raz { from: ks.ax + 24 + ks.abw + 12, ks.aby; size: ks.abw, 34; corner: adw.button_radius; cursor: pointer; active: ks.alert_on; label: "Reset All"; role: button }
+        on press ks.raz { ks.alert_on = false; st.modal = false; emit ks.reset_all }
+    }
+    on ks.alert { ks.alert_on = true; st.modal = true }
+    on ks.alert_no { ks.alert_on = false; st.modal = false }
+    on key Escape while ks.alert_on { ks.alert_on = false; st.modal = false }
+
+    // ---- the editor (CcKeyboardShortcutEditor: an AdwDialog, 500 × 350)
+    group {
+        show: ks.ed > 0
+        let ks.dw = min(500, st.W - 24)
+        let ks.dh = min(350, st.H - 24)
+        let ks.dx = round(st.W / 2 - ks.dw / 2)
+        let ks.dy = round(st.H / 2 - ks.dh / 2)
+        let ks.cy = ks.dy + 47                     // under its header bar
+        SDialog(ks.dw, ks.dh, ks.ed > 0)
+        // the header: the title; Cancel and Done (or Add) once there is
+        // something to apply, the close button otherwise
+        let ks.btns = (ks.pg == 1) or ks.ed == 2 or (ks.ed == 3 and ks.dirty)
+        text pick(ks.ed, "", "Edit Shortcut", "Add Custom Shortcut", "Custom Shortcut") { at: st.W / 2, ks.dy + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        group {
+            show: not ks.btns
+            ellipse { at: ks.dx + ks.dw - 7 - 17, ks.dy + 23; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * ks.xz.hover + 0.15 * ks.xz.pressed }
+            image iw_window_close { at: ks.dx + ks.dw - 7 - 17 - 8, ks.dy + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        zone box ks.xz { from: ks.dx + ks.dw - 41, ks.dy + 6; size: 34, 34; corner: 17; cursor: pointer; active: ks.ed > 0 and not ks.btns; label: "Close"; role: button }
+        on press ks.xz { emit ks.cancel }
+        group {
+            show: ks.btns
+            SButton(ks.dx + 7, ks.dy + 6, 80, "Cancel", false, false, ks.ed > 0 and ks.btns, ks.cancel, 0)
+            group {
+                show: ks.ed == 2
+                SButton(ks.dx + ks.dw - 7 - 80, ks.dy + 6, 80, "Add", false, true, ks.ed == 2 and ks.ok, ks.done, 0)
+            }
+            group {
+                show: ks.ed != 2
+                SButton(ks.dx + ks.dw - 7 - 80, ks.dy + 6, 80, "Done", false, true, ks.ed > 0 and ks.ed != 2 and ks.btns and ks.ok, ks.done, 0)
+            }
+        }
+
+        // the edit page: waiting for the keys
+        group {
+            show: ks.pg == 0
+            text "Enter new keyboard shortcut for “{ks.ed_for}”" { at: st.W / 2, ks.cy + 24; anchor: center top; width: 200; lines: 4; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image ks.pic { at: st.W / 2 - 128, ks.cy + 24 + 4 * 22 + 6; size: 256, 72 }
+            text "Press Esc to cancel. Press Backspace to disable the keyboard shortcut for this action." { at: st.W / 2, ks.dy + ks.dh - 24 - 22; anchor: center; width: ks.dw - 48; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        }
+        // the standard page: the keys pressed
+        group {
+            show: ks.pg == 1
+            text "Enter new keyboard shortcut for “{ks.ed_for}”" { at: st.W / 2, ks.cy + 24; anchor: center top; width: 200; lines: 4; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let ks.ky = ks.cy + 24 + 4 * 22 + 24
+            // AdwShortcutLabel: each key a .keycap
+            group {
+                show: not ks.off
+                for k in ks.caps {
+                    let kx = st.W / 2 - ks.capw / 2 + k.x
+                    box { from: kx, ks.ky; size: k.w, 28; corner: 6; color: adw.view_bg_color }
+                    box { from: kx, ks.ky + 25; size: k.w, 3; corner: 1.5; color: st.fg; opacity: 0.2 }
+                    box { from: kx + 0.5, ks.ky + 0.5; size: k.w - 1, 27; corner: 6; stroke: 1; color: st.fg; opacity: 0.2 }
+                    text k.k { at: kx + k.w / 2, ks.ky + 13; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text "+" { at: kx + k.w + 7, ks.ky + 13; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: k.index < ks.caps.count - 1 }
+                }
+            }
+            text "Shortcut Disabled" { at: st.W / 2, ks.ky + 14; anchor: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a; show: ks.off }
+            text ks.conflict { at: st.W / 2, ks.ky + 28 + 24; anchor: center top; width: ks.dw - 48; lines: 3; align: center
+                 size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+        // the custom page: Name, Command, Shortcut; Remove
+        group {
+            show: ks.pg == 2
+            let ks.fx = ks.dx + 24
+            let ks.fw = ks.dw - 48
+            let ks.fy = ks.cy + 24
+            SCard(ks.fx, ks.fy, ks.fw, 3 * sx.row2)
+            SSep(ks.fx, ks.fy + sx.row2 - 1, ks.fw)
+            SSep(ks.fx, ks.fy + 2 * sx.row2 - 1, ks.fw)
+            // AdwEntryRow: the title small above what is typed
+            repeat e in 0..2 {
+                let ey = ks.fy + e * sx.row2
+                text pick(e, "Name", "Command") { at: ks.fx + 12, ey + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                zone box kse.$e { from: ks.fx, ey; size: ks.fw, sx.row2; cursor: text; active: ks.ed >= 2 and ks.pg == 2; label: pick(e, "Name", "Command"); role: button }
+            }
+            input ks.cname { at: ks.fx + 12, ks.fy + 38 - font.base * 0.65; width: ks.fw - 24; size: font.input; family: font.ui; color: st.fg; label: "Name" }
+            input ks.ccmd { at: ks.fx + 12, ks.fy + sx.row2 + 38 - font.base * 0.65; width: ks.fw - 24; size: font.input; family: font.ui; color: st.fg; label: "Command" }
+            on press kse.0 { focus ks.cname }
+            on press kse.1 { focus ks.ccmd }
+            // the Shortcut row (.property: the title small, the keys under it)
+            let ks.sy2 = ks.fy + 2 * sx.row2
+            SPress(ks.fx, ks.sy2, ks.fw, sx.row2, false, true, ks.ed >= 2 and ks.pg == 2, ks.capture, 0, "Shortcut")
+            text "Shortcut" { at: ks.fx + 12, ks.sy2 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text ks.ckeys { at: ks.fx + 12, ks.sy2 + 38; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_document_edit { at: ks.fx + ks.fw - 12 - 16, ks.sy2 + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            // Remove (a custom one being edited): .destructive-action .pill
+            let ks.rw = 120
+            let ks.ry2 = ks.sy2 + sx.row2 + 24
+            group {
+                show: ks.ed == 3
+                box { from: st.W / 2 - ks.rw / 2, ks.ry2; size: ks.rw, 40; corner: 20; color: adw.destructive_bg_color; opacity: 1 - 0.1 * ks.rmz.pressed + 0.05 * ks.rmz.hover }
+                text "Remove" { at: st.W / 2, ks.ry2 + 20; anchor: center; size: font.base; weight: 700; family: font.ui; color: #ffffff }
+            }
+            zone box ks.rmz { from: st.W / 2 - ks.rw / 2, ks.ry2; size: ks.rw, 40; corner: 20; cursor: pointer; active: ks.ed == 3 and ks.pg == 2; label: "Remove"; role: button }
+            on press ks.rmz { emit ks.custom_remove }
+            text ks.conflict { at: st.W / 2, ks.ry2 + if(ks.ed == 3, 40 + 12, 0); anchor: center top; width: ks.fw; lines: 3; align: center
+                 size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    image ks.pic = file "assets/keyboard/enter-keyboard-shortcut.svg", 256, 72
+
+    on ks.open { st.sub = true; st.sub2 = false; st.sub_title = "Keyboard Shortcuts"; ks.scroll = 0; ks.q = "" }
+    on ks.section(k) { ks.sec = k; st.sub2 = true; ks.scroll = 0 }
+    on change st.sub2 while not st.sub2 and ks.here { st.sub_title = "Keyboard Shortcuts"; ks.scroll = 0 }
+    on ks.overlay_ev { ks.overlay = not ks.overlay }
+    on ks.edit { blur }
+    on ks.capture { blur }
+    on change ks.ed { st.modal = ks.ed > 0 }
+    on scroll ks.sz { ks.scroll = clamp(ks.scroll - wheel * 48, 0, ks.max) }
+}

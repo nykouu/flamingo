@@ -1,0 +1,174 @@
+// Flamingo Settings › Displays (gnome-control-center 51: panels/display/
+// cc-display-panel.blp, cc-display-settings.blp, cc-display-arrangement.c,
+// cc-night-light-page.blp; shell/style.css's display-arrangement and
+// .night-light-temperature). The pages are list pages (settings/displays.luau
+// fills them); this draws what a list does not:
+//   the arrangement (several monitors): each one as large as it is on the
+//   desktop, fitted with 0.66 of the largest one's size free around them
+//   (MARGIN_MON), the window's colour, a 1 px border of the foreground at
+//   15 %, radius 5, its number in a #ddd circle in the middle; dragged, it
+//   moves, and dropped it snaps against another (the logic);
+//   the monitor rows' numbers (.monitor-label);
+//   Night Light's Times (From / To: vertical spin buttons for the hour and the
+//   minute, AM / PM in 12-hour time) and Color Temperature (the scale
+//   inverted, 4700 K to 1700 K, its trough the colours' gradient, marks at
+//   1700, 2700, 3700 and 4700);
+//   the header bar while changes wait: Cancel, "Apply Changes?" (or "Changes
+//   Cannot be Applied" / "This could be due to hardware limitations."), Apply.
+
+part SettingsDisplays {
+    fact dp.dirty = false               // the panel's configuration differs from the monitors'
+    fact dp.ok = true                   // and it can be applied (wlr-output-management's test)
+    fact dp.multi = false
+    fact dp.arr = false
+    fact dp.bx1 = 0
+    fact dp.by1 = 0
+    fact dp.bx2 = 1
+    fact dp.by2 = 1
+    fact dp.mw = 1
+    fact dp.mh = 1
+    fact dp.di = -1                     // the monitor dragged
+    fact dp.ox = 0
+    fact dp.oy = 0
+    fact dp.ddx = 0                     // where it was dropped, in the monitors' units (for the logic)
+    fact dp.ddy = 0
+    fact dp.tv = -1                     // the temperature scale while dragged (0..1)
+    model dpmon max 8 { x: number; y: number; w: number; h: number; num: number }
+    event dp.apply ->
+    event dp.cancel ->
+    event dp.drop ->
+    event dp.time ->
+    event dp.temp ->
+    on change st.page { dp.di = -1; dp.tv = -1 }
+
+    let dp.here = st.page == pg.displays and not lp.custom
+    let dp.act = dp.here and st.free and lp.pop < 0
+
+    // ---- the rows the list leaves to this panel
+    group {
+        show: dp.here
+        clip box { from: st.cx, st.hb + lp.banh; size: st.cw, st.H - st.hb - lp.banh }
+        for r in lprows {
+            let ry = lp.y0 + r.ng * 24 + r.nh * lp.th + r.nd * lp.dh + r.nb * sx.row + r.n58 * sx.row2 + r.nsc * lp.sch + r.nx
+            let rh = if(r.hh > 0, r.hh, if(r.tall, sx.row2, sx.row))
+            // a monitor row's number (.monitor-label: a circle 1.5em, #ddd, black bold)
+            group {
+                show: r.icon >= 100
+                ellipse { at: st.px + 12 + 11, ry + rh / 2; radius: 11; color: #dddddd }
+                text number(r.icon - 100, 0, "") { at: st.px + 12 + 11, ry + rh / 2; anchor: center; size: round(font.base * 0.9); weight: 700; family: font.ui; color: #000000 }
+            }
+            // Times (kind 10)
+            group {
+                show: r.kind == 10
+                opacity: if(r.sens, 1, 0.5)
+                text r.title { at: st.px + 12, ry + rh / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                let t12 = r.val > 0.5                             // 12-hour time (the logic: val 1)
+                let sw = 40                                     // a spin button (.padded-spinbutton)
+                let apw = if(t12, 4 + 40, 0)                     // AM / PM
+                let half = 34 + 6 + sw + 4 + 6 + 4 + sw + apw    // "From" / "To", the hour, ":", the minute
+                let tx0 = st.px + st.pw - 12 - 2 * half - 6 - 6
+                group {
+                    opacity: if(r.on, 1, 0.5)
+                    repeat side in 0..2 {
+                        let bx = tx0 + side * (half + 12)
+                        text pick(side, "From", "To") { at: bx + 34, ry + rh / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                        repeat part in 0..2 {
+                            let sx0 = bx + 34 + 6 + part * (sw + 4 + 6 + 4)
+                            let sy0 = ry + 12
+                            // a vertical GtkSpinButton: + on top, the value, − under it
+                            box { from: sx0, sy0; size: sw, 102; corner: adw.button_radius; color: st.fg; opacity: 0.1 }
+                            box { from: sx0, sy0; size: sw, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * dpsu.hover + 0.09 * dpsu.pressed }
+                            box { from: sx0, sy0 + 68; size: sw, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * dpsd.hover + 0.09 * dpsd.pressed }
+                            image iw_value_increase { at: sx0 + sw / 2 - 8, sy0 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                            image iw_value_decrease { at: sx0 + sw / 2 - 8, sy0 + 68 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                            text pick(side * 2 + part, r.ta, r.tb, r.tc, r.td) { at: sx0 + sw / 2, sy0 + 51; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                            zone box dpsu { from: sx0, sy0; size: sw, 34; corner: adw.button_radius; cursor: pointer; active: dp.act and r.on and r.kind == 10
+                                            label: pick(side * 2 + part, "From hour up", "From minute up", "To hour up", "To minute up"); role: button }
+                            zone box dpsd { from: sx0, sy0 + 68; size: sw, 34; corner: adw.button_radius; cursor: pointer; active: dp.act and r.on and r.kind == 10
+                                            label: pick(side * 2 + part, "From hour down", "From minute down", "To hour down", "To minute down"); role: button }
+                            on press dpsu { emit dp.time(side * 5 + part * 2) }
+                            on press dpsd { emit dp.time(side * 5 + part * 2 + 1) }
+                        }
+                        text ":" { at: bx + 34 + 6 + sw + 4 + 3, ry + rh / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        group {
+                            show: t12
+                            let ax = bx + 34 + 6 + 2 * sw + 4 + 6 + 4 + 4
+                            box { from: ax, ry + rh / 2 - 17; size: 40, 34; corner: adw.button_radius; color: st.fg; opacity: 0.1 + 0.05 * dpap.hover + 0.2 * dpap.pressed }
+                            text pick(side, r.lo, r.hi) { at: ax + 20, ry + rh / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                            zone box dpap { from: ax, ry + rh / 2 - 17; size: 40, 34; corner: adw.button_radius; cursor: pointer; active: dp.act and r.on and t12 and r.kind == 10
+                                            label: pick(side, r.lo, r.hi); role: button }
+                            on press dpap { emit dp.time(side * 5 + 4) }
+                        }
+                    }
+                }
+            }
+            // Color Temperature (kind 13): the title, then the scale
+            group {
+                show: r.kind == 13
+                opacity: if(r.sens, 1, 0.5)
+                text r.title { at: st.px + 12, ry + 12 + 10; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                let kx = st.px + 12 + 10
+                let kw = st.pw - 24 - 20
+                let ky = ry + 12 + 20 + 6 + 12
+                let kv = if(dp.tv >= 0, dp.tv, r.val)
+                body {
+                    gradient: kx, 0 to kx + kw, 0, rgb(1, 0.882, 0.769), rgb(1, 0.478, 0)
+                    box { from: kx, ky - 4; size: kw, 8; corner: 4 }
+                }
+                repeat q in 0..4 {
+                    box { from: kx + kw * q / 3 - 0.5, ky + 10; size: 1, 6; color: st.fg; opacity: 0.4 }
+                }
+                body {
+                    color: #ffffff
+                    shadow: 0, 1, 3, 0.3
+                    ellipse { at: kx + kw * kv, ky; radius: 10 }
+                }
+                zone box dpt { from: kx - 10, ky - 12; size: kw + 20, 24; cursor: pointer; active: dp.act and r.sens and r.kind == 13; label: "Color Temperature"; role: slider; value: kv }
+                on press dpt { dp.tv = clamp((pointer.x - kx) / kw, 0, 1) }
+                on drag dpt { dp.tv = clamp((pointer.x - kx) / kw, 0, 1) }
+                on release dpt { emit dp.temp(round(dp.tv * 999)); dp.tv = -1 }
+            }
+        }
+    }
+
+    // ---- the arrangement (the first row of a page with several monitors)
+    let dp.ay = lp.y0 + 12
+    let dp.ax = st.px
+    let dp.aw = st.pw
+    let dp.ah = 175
+    let dp.k = min(dp.aw / (dp.bx2 - dp.bx1 + dp.mw * 2 * 0.66), dp.ah / (dp.by2 - dp.by1 + dp.mh * 2 * 0.66))
+    let dp.cxm = (dp.bx1 + dp.bx2) / 2
+    let dp.cym = (dp.by1 + dp.by2) / 2
+    group {
+        show: dp.here and dp.arr and not st.sub
+        clip box { from: st.cx, st.hb + lp.banh; size: st.cw, st.H - st.hb - lp.banh }
+        for m in dpmon {
+            let mx = round(dp.ax + dp.aw / 2 + (m.x - dp.cxm) * dp.k) + if(dp.di == m.index, dp.ox, 0)
+            let my = round(dp.ay + dp.ah / 2 + (m.y - dp.cym) * dp.k) + if(dp.di == m.index, dp.oy, 0)
+            let mw = round(m.w * dp.k) - 1
+            let mh = round(m.h * dp.k) - 1
+            box { from: mx + 1, my; size: mw, mh; corner: 5; color: adw.window_bg_color }
+            box { from: mx + 1, my; size: mw, mh; corner: 5; stroke: 1; color: st.fg; opacity: 0.15 }
+            let lr = round(font.base * 1.2 * 1.5 / 2)
+            ellipse { at: mx + 1 + mw / 2, my + mh / 2; radius: lr; color: #dddddd }
+            text number(m.num, 0, "") { at: mx + 1 + mw / 2, my + mh / 2; anchor: center; size: round(font.base * 1.2); weight: 700; family: font.ui; color: #000000 }
+            zone box dpm { from: mx + 1, my; size: mw, mh; corner: 5; cursor: pointer; active: dp.act and dp.multi; label: "Display {m.num}"; role: button }
+            on press dpm { dp.di = m.index; dp.ox = 0; dp.oy = 0 }
+            on drag dpm { dp.ox = drag.dx; dp.oy = drag.dy }
+            on release dpm { dp.ddx = dp.ox / dp.k; dp.ddy = dp.oy / dp.k; emit dp.drop(m.index); dp.di = -1; dp.ox = 0; dp.oy = 0 }
+        }
+    }
+
+    // ---- the header bar while changes wait (the content's, over the usual one)
+    group {
+        show: dp.dirty and st.page == pg.displays
+        box { from: st.cx, 0; size: st.cw, st.hb; color: adw.window_bg_color }
+        zone box dphb { from: st.cx, 0; size: st.cw, st.hb; active: dp.dirty and st.page == pg.displays; label: "Header bar"; role: region }
+        SButton(st.cx + 6, 6, 90, "Cancel", false, false, dp.dirty and st.free, dp.cancel, 0)
+        SButton(st.W - 6 - 90, 6, 90, "Apply", false, true, dp.dirty and dp.ok and st.free, dp.apply, 0)
+        text if(dp.ok, "Apply Changes?", "Changes Cannot be Applied") { at: st.cx + st.cw / 2, if(dp.ok, st.hb / 2, st.hb / 2 - 8); anchor: center; width: st.cw - 220; lines: 1; align: center
+             size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "This could be due to hardware limitations." { at: st.cx + st.cw / 2, st.hb / 2 + 9; anchor: center; width: st.cw - 220; lines: 1; align: center
+             size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: not dp.ok }
+    }
+}

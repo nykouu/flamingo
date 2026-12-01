@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Flamingo Settings › Apps (gnome-control-center's cc-applications-panel.c,
+cc-default-apps-page.c), through GIO and flatpak.
+
+  apps-panel.py list                    the apps, by name: JSON [{id, name, icon}]
+  apps-panel.py show ID                 one app's page: JSON
+  apps-panel.py perm ID KEY on|off      a permission (the portals' permission store)
+  apps-panel.py search ID on|off        its search provider (org.gnome.desktop.search-providers)
+  apps-panel.py notify ID on|off        its notifications (org.gnome.desktop.notifications.application)
+  apps-panel.py handler-remove ID TYPE  g_app_info_remove_supports_type
+  apps-panel.py handler-reset ID        every type it supports, again
+  apps-panel.py clear-cache ID          a Flatpak app's ~/.var/app/ID/cache
+  apps-panel.py launch ID
+  apps-panel.py defaults                Default Apps: JSON {rows: [{key, apps: [{id, name, icon}], cur}], autorun}
+  apps-panel.py set-default KEY ID
+  apps-panel.py autorun on|off          Media Autostart (autorun-never, inverted)
+
+ID is a desktop file id ("org.gnome.Nautilus.desktop").
+"""
+import configparser
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+import importlib.util
+_spec = importlib.util.spec_from_file_location("icon_path", os.path.join(HERE, "icon-path.py"))
+icon_path = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(icon_path)
+THEMES = icon_path.chain()
+HOME = os.path.expanduser("~")
+DATA = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")] + \
+       (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+
+
+def icon_of(info, size):
+    icon = info.get_icon()
+    if icon is None:
+        return ""
+    if isinstance(icon, Gio.FileIcon):
+        return icon.get_file().get_path() or ""
+    if isinstance(icon, Gio.ThemedIcon):
+        for n in icon.get_names():
+            p = icon_path.find(n, size, THEMES)
+            if p:
+                return p
+    return ""
+
+
+def app(aid):
+    try:
+        return Gio.DesktopAppInfo.new(aid)
+    except TypeError:
+        return None
+
+
+def flatpak_id(info):
+    return info.get_string("X-Flatpak") or ""
+
+
+def gs(*args):
+    try:
+        r = subprocess.run(["gsettings", *args], capture_output=True, text=True, timeout=3)
+        return r.stdout.strip()
+    except Exception:
+        return ""
+
+
+def fmt(n):
+    return GLib.format_size(int(n))
+
+
+def du(path, skip=None):
+    total = 0
+    for root, dirs, files in os.walk(path):
+        if skip and os.path.abspath(root).startswith(skip):
+            continue
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
+# ---- search providers (the same files gnome-shell reads)
+def providers():
+    out = {}
+    for d in DATA:
+        for ini in glob.glob(os.path.join(d, "gnome-shell", "search-providers", "*.ini")):
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                cp.read(ini, encoding="utf-8")
+                s = cp["Shell Search Provider"]
+            except Exception:
+                continue
+            did = s.get("DesktopId", "")
+            if did and did not in out:
+                out[did] = {"bus": s.get("BusName", ""), "path": s.get("ObjectPath", ""),
+                            "default_disabled": s.get("DefaultDisabled", "false").lower() == "true", "ini": ini}
+    return out
+
+
+def strv(key):
+    return re.findall(r"'([^']*)'", gs("get", "org.gnome.desktop.search-providers", key))
+
+
+def search_on(did, prov):
+    if prov.get("default_disabled"):
+        return did in strv("enabled")
+    return did not in strv("disabled")
+
+
+def set_strv(key, items):
+    gs("set", "org.gnome.desktop.search-providers", key, "[" + ", ".join("'%s'" % i for i in items) + "]")
+
+
+def set_search(did, on):
+    prov = providers().get(did, {})
+    if prov.get("default_disabled"):
+        en = [x for x in strv("enabled") if x != did] + ([did] if on else [])
+        set_strv("enabled", en)
+    else:
+        dis = [x for x in strv("disabled") if x != did] + ([] if on else [did])
+        set_strv("disabled", dis)
+
+
+# ---- notifications (the per-app keys the shell obeys)
+def notif_path(did):
+    cid = re.sub(r"[^a-z0-9-]", "-", did.removesuffix(".desktop").lower())
+    return f"org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/{cid}/"
+
+
+# ---- the permission store (xdg-desktop-portal), as cc-applications-panel.c uses it
+PERMS = [
+    # key, table, id, title, subtitle, how "on" is written / read
+    ("background", "background", "background", "Run in Background", "Allow activity when the app is closed", ["yes"], ["no"]),
+    ("screenshot", "screenshot", "screenshot", "Screenshots", "Take pictures of the screen at any time", ["yes"], ["no"]),
+    ("wallpaper", "wallpaper", "wallpaper", "Change Wallpaper", "Change the desktop wallpaper", ["yes"], ["no"]),
+    ("shortcuts", "gnome", "shortcuts-inhibitor", "Inhibit Shortcuts", "Block standard keyboard shortcuts", ["GRANTED"], ["DENIED"]),
+    ("camera", "devices", "camera", "Camera", "Take pictures with the camera", ["yes"], ["no"]),
+    ("microphone", "devices", "microphone", "Microphone", "Record audio with the microphone", ["yes"], ["no"]),
+    ("location", "location", "location", "Location Services", "Access device location data", ["EXACT", "0"], ["NONE", "0"]),
+]
+
+
+def store_lookup(table, oid, app_id):
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        r = bus.call_sync("org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore",
+                          "org.freedesktop.impl.portal.PermissionStore", "Lookup", GLib.Variant("(ss)", (table, oid)),
+                          GLib.VariantType("(a{sas}v)"), Gio.DBusCallFlags.NONE, 2000, None)
+        perms = r.unpack()[0]
+        return perms.get(app_id)
+    except GLib.Error:
+        return None
+
+
+def store_set(table, oid, app_id, value):
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    bus.call_sync("org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore",
+                  "org.freedesktop.impl.portal.PermissionStore", "SetPermission",
+                  GLib.Variant("(sbssas)", (table, True, oid, app_id, value)), None, Gio.DBusCallFlags.NONE, 2000, None)
+
+
+def static_perms(fid):
+    # add_static_permissions: flatpak's own metadata (what it needs to run)
+    try:
+        meta = subprocess.run(["flatpak", "info", "--show-permissions", fid], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return []
+    cp = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
+    try:
+        cp.read_string(meta)
+    except Exception:
+        return []
+    ctx = cp["Context"] if cp.has_section("Context") else {}
+    def items(k):
+        return [x for x in (ctx.get(k, "") if ctx else "").split(";") if x]
+    sockets, devices, shared, fs = items("sockets"), items("devices"), items("shared"), items("filesystems")
+    rows = []
+    if "system-bus" in sockets:
+        rows.append(["System Bus", "Full access"])
+    if "session-bus" in sockets:
+        rows.append(["Session Bus", "Full access"])
+    if "all" in devices:
+        rows.append(["Devices", "Full access to /dev"])
+    if "network" in shared:
+        rows.append(["Network", "Has network access"])
+    if "home" in fs or "home:rw" in fs:
+        rows.append(["Home", "Full access"])
+    elif "home:ro" in fs:
+        rows.append(["Home", "Read-only"])
+    if "host" in fs or "host:rw" in fs:
+        rows.append(["File System", "Full access"])
+    elif "host:ro" in fs:
+        rows.append(["File System", "Read-only"])
+    talk = cp["Session Bus Policy"] if cp.has_section("Session Bus Policy") else {}
+    if talk and talk.get("ca.desrt.dconf", "") == "talk":
+        rows.append(["Settings", "Can change settings"])
+    return rows
+
+
+# ---- Files & Links (update_handler_dialog)
+def globs_of():
+    g = {}
+    for d in DATA:
+        p = os.path.join(d, "mime", "globs")
+        try:
+            with open(p) as f:
+                for line in f:
+                    if line.startswith("#") or ":" not in line:
+                        continue
+                    t, pat = line.strip().split(":", 1)
+                    g.setdefault(t, pat)
+        except OSError:
+            pass
+    return g
+
+
+def handlers(info):
+    types = info.get_supported_types() or []
+    files, links, seen, unrecommended = [], [], set(), False
+    gl = None
+    for t in types:
+        ct = Gio.content_type_from_mime_type(t) or t
+        if ct in seen:
+            continue
+        rec = [a.get_id() for a in Gio.AppInfo.get_recommended_for_type(ct)]
+        if info.get_id() not in rec:
+            unrecommended = True
+            continue
+        seen.add(ct)
+        if Gio.content_type_is_a(ct, "x-scheme-handler/*"):
+            links.append({"type": ct, "title": ct.split("/", 1)[1] + "://", "sub": ""})
+        else:
+            if gl is None:
+                gl = globs_of()
+            files.append({"type": ct, "title": Gio.content_type_get_description(ct), "sub": gl.get(ct, "")})
+    return files, links, unrecommended
+
+
+def show(aid):
+    info = app(aid)
+    if info is None:
+        return {"error": "no such app"}
+    fid = flatpak_id(info)
+    prov = providers()
+    out = {
+        "id": aid, "name": info.get_display_name(), "icon": icon_of(info, 96),
+        "sandboxed": bool(fid), "flatpak": fid,
+        "has_details": bool(shutil.which("gnome-software") or shutil.which("plasma-discover")),
+    }
+    rows = []
+    if aid in prov:
+        rows.append({"key": "search", "title": "Search", "sub": "Receive system searches and send results", "on": search_on(aid, prov[aid])})
+    children = re.findall(r"'([^']*)'", gs("get", "org.gnome.desktop.notifications", "application-children"))
+    cid = re.sub(r"[^a-z0-9-]", "-", aid.removesuffix(".desktop").lower())
+    if info.get_boolean("X-GNOME-UsesNotifications") or cid in children:
+        rows.append({"key": "notify", "title": "Notifications", "sub": "Show system notifications",
+                     "on": gs("get", notif_path(aid), "enable") != "false"})
+    if fid:
+        for key, table, oid, title, sub, yes, no in PERMS:
+            got = store_lookup(table, oid, fid)
+            if got is None:
+                continue
+            rows.append({"key": key, "title": title, "sub": sub, "on": list(got) != no and (got[:1] == yes[:1])})
+    out["perms"] = rows
+    out["static"] = static_perms(fid) if fid else []
+    files, links, unrec = handlers(info)
+    out["files"], out["links"], out["can_reset"] = files, links, unrec
+    n = len(files) + len(links)
+    out["handlers"] = ("%d type" % n if n == 1 else "%d types" % n) if n else ("None" if unrec else "")
+    if fid:
+        base = os.path.join(HOME, ".var", "app", fid)
+        cache = du(os.path.join(base, "cache"))
+        data = du(base, skip=os.path.join(base, "cache"))
+        size = 0
+        try:
+            inst = subprocess.run(["flatpak", "info", "--show-location", fid], capture_output=True, text=True, timeout=5).stdout.strip()
+            size = du(inst) if inst else 0
+        except Exception:
+            pass
+        out["storage"] = {"app": fmt(size), "data": fmt(data), "cache": fmt(cache), "total": fmt(size + data + cache)}
+    else:
+        out["storage"] = None
+    return out
+
+
+# ---- Default Apps (cc-default-apps-page.c: the content type of each row, and
+# what else goes with it when one is chosen)
+DEFAULTS = [
+    ("web", "x-scheme-handler/http", ["x-scheme-handler/https", "text/html", "application/xhtml+xml"]),
+    ("mail", "x-scheme-handler/mailto", []),
+    ("calendar", "text/calendar", []),
+    ("music", "audio/x-vorbis+ogg", ["audio/mpeg", "audio/flac", "audio/x-flac", "audio/mp4", "audio/ogg", "audio/x-wav", "audio/x-mpegurl"]),
+    ("video", "video/x-ogm+ogg", ["video/mp4", "video/webm", "video/x-matroska", "video/mpeg", "video/quicktime", "video/x-msvideo"]),
+    ("photos", "image/jpeg", ["image/png", "image/gif", "image/webp", "image/bmp", "image/tiff"]),
+    ("calls", "x-scheme-handler/tel", []),
+    ("sms", "x-scheme-handler/sms", []),
+]
+
+
+def defaults():
+    rows = []
+    for key, ct, _extra in DEFAULTS:
+        apps = [a for a in Gio.AppInfo.get_all_for_type(ct) if a.should_show()]
+        cur = Gio.AppInfo.get_default_for_type(ct, False)
+        idx = -1
+        lst = []
+        for i, a in enumerate(apps[:16]):
+            lst.append({"id": a.get_id(), "name": a.get_display_name(), "icon": icon_of(a, 16)})
+            if cur and a.get_id() == cur.get_id():
+                idx = i
+        rows.append({"key": key, "apps": lst, "cur": idx})
+    never = gs("get", "org.gnome.desktop.media-handling", "autorun-never") == "true"
+    return {"rows": rows, "autorun": not never}
+
+
+def set_default(key, aid):
+    info = app(aid)
+    if info is None:
+        return 1
+    for k, ct, extra in DEFAULTS:
+        if k != key:
+            continue
+        info.set_as_default_for_type(ct)
+        for e in extra:
+            # only the types the app says it opens (cc-default-apps-row.c)
+            if e in (info.get_supported_types() or []) or k == "web":
+                try:
+                    info.set_as_default_for_type(e)
+                except GLib.Error:
+                    pass
+    return 0
+
+
+def main(a):
+    if not a:
+        print(__doc__, file=sys.stderr)
+        return 2
+    cmd = a[0]
+    if cmd == "list":
+        rows = []
+        for info in Gio.AppInfo.get_all():
+            if not info.should_show():
+                continue
+            rows.append({"id": info.get_id(), "name": info.get_display_name(), "icon": icon_of(info, 32)})
+        rows.sort(key=lambda r: r["name"].lower())
+        print(json.dumps(rows))
+    elif cmd == "show":
+        print(json.dumps(show(a[1])))
+    elif cmd == "perm":
+        info = app(a[1])
+        fid = flatpak_id(info) if info else ""
+        for key, table, oid, _t, _s, yes, no in PERMS:
+            if key == a[2] and fid:
+                store_set(table, oid, fid, yes if a[3] == "on" else no)
+    elif cmd == "search":
+        set_search(a[1], a[2] == "on")
+    elif cmd == "notify":
+        gs("set", notif_path(a[1]), "enable", "true" if a[2] == "on" else "false")
+    elif cmd == "handler-remove":
+        info = app(a[1])
+        if info:
+            info.remove_supports_type(a[2])
+    elif cmd == "handler-reset":
+        info = app(a[1])
+        if info:
+            for t in info.get_supported_types() or []:
+                info.add_supports_type(Gio.content_type_from_mime_type(t) or t)
+    elif cmd == "clear-cache":
+        info = app(a[1])
+        fid = flatpak_id(info) if info else ""
+        if fid:
+            cache = os.path.join(HOME, ".var", "app", fid, "cache")
+            for entry in os.listdir(cache) if os.path.isdir(cache) else []:
+                p = os.path.join(cache, entry)
+                if os.path.isdir(p) and not os.path.islink(p):
+                    shutil.rmtree(p, ignore_errors=True)
+                else:
+                    try:
+                        os.unlink(p)
+                    except OSError:
+                        pass
+    elif cmd == "launch":
+        info = app(a[1])
+        if info:
+            info.launch([], None)
+    elif cmd == "details":
+        info = app(a[1])
+        fid = (flatpak_id(info) if info else "") or a[1].removesuffix(".desktop")
+        if shutil.which("gnome-software"):
+            subprocess.Popen(["gnome-software", "--details=" + fid], start_new_session=True)
+        elif shutil.which("plasma-discover"):
+            subprocess.Popen(["plasma-discover", "--application", "appstream://" + fid], start_new_session=True)
+    elif cmd == "defaults":
+        print(json.dumps(defaults()))
+    elif cmd == "set-default":
+        return set_default(a[1], a[2])
+    elif cmd == "autorun":
+        gs("set", "org.gnome.desktop.media-handling", "autorun-never", "false" if a[1] == "on" else "true")
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

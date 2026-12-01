@@ -1,0 +1,338 @@
+// The shell's state that several parts read: the overview, the menus, the
+// workspace being shown. One place, so a part (or an extension) can read it
+// without knowing which part sets it.
+
+part State {
+    // The overview (js/ui/overview.js; ANIMATION_TIME 250 ms).
+    fact ov.open = false
+    // Settings applied a theme: the logic reads theme.json again (logic/prefs.luau)
+    event th.reload ->
+    // The window buttons on our title bars, as org.gnome.desktop.wm.preferences
+    // button-layout says (Settings › Appearance › Window Button Layout; the
+    // logic reads it): three places each side, 0 none, 1 minimize, 2 maximize,
+    // 3 close, left to right. GNOME's is 'appmenu:close'.
+    event bl.reload ->
+    fact wl.0 = 0
+    fact wl.1 = 0
+    fact wl.2 = 0
+    fact wr.0 = 3
+    fact wr.1 = 0
+    fact wr.2 = 0
+    let wl.n = (wl.0 > 0) + (wl.1 > 0) + (wl.2 > 0)
+    let wr.n = (wr.0 > 0) + (wr.1 > 0) + (wr.2 > 0)
+    prop ov.t = 0 ~250ms
+    follow ov.t = if(ov.open, 1, 0)
+    event overview
+    on overview { toggle ov.open }
+
+    // The overview's states (overviewControls.js ControlsState): the window
+    // picker, and the app grid (Show Apps, Super+A); typing searches.
+    fact ov.app = false
+    prop ov.at = 0 ~250ms                                    // SIDE_CONTROLS_ANIMATION_TIME
+    follow ov.at = if(ov.open and ov.app, 1, 0)
+    fact ov.searching = false                                // the logic says when the query is not empty
+    prop ov.sr = 0 ~200ms
+    follow ov.sr = if(ov.open and ov.searching, 1, 0)
+    text ov.query = ""
+    on change ov.open while not ov.open { ov.app = false; ov.query = ""; ov.searching = false }
+    event app_grid
+    on app_grid { ov.app = not (ov.open and ov.app); ov.open = true }
+    // Three fingers up and down (gnome-shell's touchpad gestures,
+    // overviewControls.js): up steps desktop -> overview -> app grid, down
+    // steps back. pleamar-wm reports a swipe when it ends, so these are steps,
+    // not the 1:1 following GNOME does (docs/fidelity.md).
+    event ov_up
+    event ov_down
+    on ov_up { ov.app = ov.open; ov.open = true }
+    on ov_down { ov.open = ov.open and ov.app; ov.app = false }
+
+    // GNOME's overlay key: Super pressed and released on its own opens (or
+    // closes) the overview; any shortcut used while it is held cancels that
+    // (mutter: overlay-key fires on release with nothing pressed between).
+    // pleamar-wm tells the scene whether Super is held (keys.super); every
+    // action keys.conf binds marks it used (sup.used, set where they are handled).
+    fact keys.super = false
+    fact sup.used = false
+    // Settings › Keyboard › Keyboard Shortcuts: Activities Overview Shortcut
+    // (mutter's overlay-key; Flamingo's own overlay_key), and nothing while
+    // Settings waits for a new shortcut (logic/keyhold.luau)
+    fact ov.super_key = true
+    fact ks.hold = false
+    text ks.beat = ""
+    // Pressed again while the overview is still opening, it goes on to the app
+    // grid (overviewControls.js, the overlay-key handler: shiftState UP when
+    // transitioning to a higher state)
+    let ov.opening = ov.open and not ov.app and ov.t < 0.999
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and lay.mode != 1 { toggle ov.open }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and lay.mode != 1 { ov.app = true }
+    // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts)
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 { menu.open = if(menu.open == start, none, start) }
+    on change keys.super { sup.used = false }
+    on app_grid { sup.used = true }
+    on overview { sup.used = true }
+    on workspace { sup.used = true }
+    on move_to_workspace { sup.used = true }
+    on workspace_next { sup.used = true }
+    on workspace_previous { sup.used = true }
+    // pleamar-wm's other default actions: Flamingo does nothing with them, but
+    // a key bound to one still counts as a shortcut used while Super is held
+    event focus_left
+    event focus_right
+    event focus_up
+    event focus_down
+    event focus_next
+    event focus_previous
+    event move_left
+    event move_right
+    event move_up
+    event move_down
+    event narrower
+    event wider
+    event zoom_in
+    event zoom_out
+    event restore_last
+    event toggle_free
+    event toggle_float
+    event canvas_fit
+    event workspace_to_left
+    event workspace_to_right
+    on focus_left { sup.used = true }
+    on focus_right { sup.used = true }
+    on focus_up { sup.used = true }
+    on focus_down { sup.used = true }
+    on focus_next { sup.used = true }
+    on focus_previous { sup.used = true }
+    on move_left { sup.used = true }
+    on move_right { sup.used = true }
+    on move_up { sup.used = true }
+    on move_down { sup.used = true }
+    on narrower { sup.used = true }
+    on wider { sup.used = true }
+    on zoom_in { sup.used = true }
+    on zoom_out { sup.used = true }
+    on restore_last { sup.used = true }
+    on toggle_free { sup.used = true }
+    on toggle_float { sup.used = true }
+    on canvas_fit { sup.used = true }
+    on workspace_to_left { sup.used = true }
+    on workspace_to_right { sup.used = true }
+
+    // A terminal (keys.conf: Super+T, Super+Return), launched by the scene so
+    // the key counts as used. Flamingo Settings will choose the program.
+    text term.cmd = "xterm"                 // logic/prefs.luau: $TERMINAL, xdg-terminal-exec, kgx, ptyxis…
+    event terminal
+    on terminal { sup.used = true; launch "{term.cmd}" }
+    // Escape: the search first, then the app grid, then the overview
+    // (an app's menu open in the dash closes first: apm.open, OverviewChrome)
+    fact apm.open = -1
+    on key Escape while ov.open and apm.open < 0 and not fd.open and ov.searching { ov.query = ""; ov.searching = false }
+    on key Escape while ov.open and apm.open < 0 and not fd.open and not ov.searching and ov.app { ov.app = false }
+    on key Escape while ov.open and apm.open < 0 and not fd.open and not ov.searching and not ov.app { ov.open = false }
+    on key Escape while apm.open >= 0 { apm.open = -1 }
+    on change ov.open while not ov.open { apm.open = -1 }
+
+    // The top bar's menus: only one open at a time, as in GNOME.
+    fact menu.open: none | quick | date | tray | start | kbd | a11y = none
+
+    // Do Not Disturb (the quick toggle; notifications read it)
+    fact dnd = false
+
+    // Workspaces of the primary monitor (GNOME: workspaces only on primary,
+    // dynamic, always one empty at the end). pleamar-wm's pools are exactly
+    // that: as many as hold windows, plus one.
+    // Settings › Multitasking › Workspaces: dynamic (mutter's dynamic-workspaces),
+    // or a fixed number (org.gnome.desktop.wm.preferences num-workspaces)
+    fact ws.dynamic = true
+    fact ws.count = 4
+    // (windowManager.js WorkspaceTracker: MIN_NUM_WORKSPACES 2, so there are
+    // two even with no windows)
+    let ws.n = if(ws.dynamic, max(max(win.pools.0, win.used.0 + 1), 2), max(ws.count, 1))
+    let ws.active = win.shown.0 - 1
+    prop ws.pos = 0 ~250ms
+    follow ws.pos = ws.active
+    // A window carried off the last of its workspace: that workspace, now
+    // empty and no longer shown, dries up (dynamic workspaces) and the rest
+    // are numbered one less; the view's position moves with them (one less),
+    // so its slide goes on instead of turning back (Background draws the
+    // dried one sliding out)
+    // Only a workspace below the one arrived at shifts the numbers: carried
+    // to the previous one, what dries up is the empty one past the end, and
+    // the view stays (wm.up: the window was carried to a later workspace)
+    fact ws.prev_pools = 1
+    fact wm.up = false
+    on change win.pools.0 while win.pools.0 < ws.prev_pools and wm.carry >= 0 and wm.ct > 0.5 and wm.up and screen.index == 0 {
+        ws.prev_pools = win.pools.0
+        ws.pos: ws.pos - 1 ~0ms
+    }
+    on change win.pools.0 while not (win.pools.0 < ws.prev_pools and wm.carry >= 0 and wm.ct > 0.5 and wm.up) and screen.index == 0 { ws.prev_pools = win.pools.0 }
+
+    // Dynamic workspaces with kept ones (windowManager.js WorkspaceTracker
+    // _checkWorkspaces): an empty workspace that is neither shown nor the last
+    // goes, once nothing is sliding or being carried; the ones after it move
+    // up a number, and the view's position with them at once (no slide)
+    // (how many windows each workspace of the primary monitor holds)
+    let ws.wc1 = 0
+    repeat i in 0..16 {
+        ws.wc1 += if(win.$i.workspace == 1 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc2 = 0
+    repeat i in 0..16 {
+        ws.wc2 += if(win.$i.workspace == 2 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc3 = 0
+    repeat i in 0..16 {
+        ws.wc3 += if(win.$i.workspace == 3 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc4 = 0
+    repeat i in 0..16 {
+        ws.wc4 += if(win.$i.workspace == 4 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc5 = 0
+    repeat i in 0..16 {
+        ws.wc5 += if(win.$i.workspace == 5 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc6 = 0
+    repeat i in 0..16 {
+        ws.wc6 += if(win.$i.workspace == 6 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc7 = 0
+    repeat i in 0..16 {
+        ws.wc7 += if(win.$i.workspace == 7 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc8 = 0
+    repeat i in 0..16 {
+        ws.wc8 += if(win.$i.workspace == 8 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc9 = 0
+    repeat i in 0..16 {
+        ws.wc9 += if(win.$i.workspace == 9 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc10 = 0
+    repeat i in 0..16 {
+        ws.wc10 += if(win.$i.workspace == 10 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc11 = 0
+    repeat i in 0..16 {
+        ws.wc11 += if(win.$i.workspace == 11 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc12 = 0
+    repeat i in 0..16 {
+        ws.wc12 += if(win.$i.workspace == 12 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc13 = 0
+    repeat i in 0..16 {
+        ws.wc13 += if(win.$i.workspace == 13 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc14 = 0
+    repeat i in 0..16 {
+        ws.wc14 += if(win.$i.workspace == 14 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+    let ws.wc15 = 0
+    repeat i in 0..16 {
+        ws.wc15 += if(win.$i.workspace == 15 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    }
+
+    let ws.settled = not ws.switching and wm.ct < 0.5 and wm.goto == 0 and abs(ws.pos - ws.active) < 0.01 and not wm.od.moved
+    // the first that should go (0: none)
+    let ws.fe = if(win.shown.0 != 1 and win.pools.0 > 1 and ws.wc1 == 0, 1, if(win.shown.0 != 2 and win.pools.0 > 2 and ws.wc2 == 0, 2, if(win.shown.0 != 3 and win.pools.0 > 3 and ws.wc3 == 0, 3, if(win.shown.0 != 4 and win.pools.0 > 4 and ws.wc4 == 0, 4, if(win.shown.0 != 5 and win.pools.0 > 5 and ws.wc5 == 0, 5, if(win.shown.0 != 6 and win.pools.0 > 6 and ws.wc6 == 0, 6, if(win.shown.0 != 7 and win.pools.0 > 7 and ws.wc7 == 0, 7, if(win.shown.0 != 8 and win.pools.0 > 8 and ws.wc8 == 0, 8, if(win.shown.0 != 9 and win.pools.0 > 9 and ws.wc9 == 0, 9, if(win.shown.0 != 10 and win.pools.0 > 10 and ws.wc10 == 0, 10, if(win.shown.0 != 11 and win.pools.0 > 11 and ws.wc11 == 0, 11, if(win.shown.0 != 12 and win.pools.0 > 12 and ws.wc12 == 0, 12, if(win.shown.0 != 13 and win.pools.0 > 13 and ws.wc13 == 0, 13, if(win.shown.0 != 14 and win.pools.0 > 14 and ws.wc14 == 0, 14, if(win.shown.0 != 15 and win.pools.0 > 15 and ws.wc15 == 0, 15, 0)))))))))))))))
+    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 {
+        ws.pos: ws.pos - if(win.shown.0 > ws.fe, 1, 0) ~0ms
+        close workspace ws.fe on 0
+    }
+
+    // keys.conf's workspace actions (pleamar-wm's names)
+    event workspace
+    event move_to_workspace
+    event workspace_next
+    event workspace_previous
+    on workspace(v) { workspace v on 0 }
+    // Switched from the keys (or a swipe): the window used last on the
+    // workspace arrived at gets the focus and stays on top (mutter's
+    // workspace.activate_with_focus with the default focus window: the MRU
+    // one there). pleamar-wm hands the focus to a window of its choosing as it
+    // switches; meanwhile the stacking does not follow the focus (Windows)
+    // and, once there, the right one is focused.
+    fact ws.switching = false
+    on workspace(v) while v != win.shown.0 { ws.switching = true }
+    // Moving the focused window to a workspace takes you there with it
+    // (windowManager.js actionMoveWindow: workspace.activate_with_focus): the
+    // workspaces slide, the window stays where it is on the screen (wm.carry,
+    // held still by Windows while ws.pos slides, 250 ms)
+    fact wm.carry = -1
+    fact wm.goto = 0
+    // (sent and shown in one go, pleamar-wm does neither: the workspace is
+    // shown once the window has been on it for a moment, in another round)
+    repeat i in 0..16 {
+        on still win.$i.workspace for 40ms while i == wm.carry and wm.goto > 0 and win.$i.workspace == wm.goto and screen.index == 0 {
+            workspace wm.goto on 0
+            focus win.$i
+            wm.goto = 0
+            wm.ct: 0 after 300ms
+        }
+    }
+    // a window dragged in the overview (Windows: where; OverviewChrome: the drop)
+    fact wm.odrag = -1
+    fact wm.od.moved = false
+    fact wm.od.x0 = 0
+    fact wm.od.y0 = 0
+    fact wm.od.x = 0
+    fact wm.od.y = 0
+    fact wm.od.rel = 0
+    fact wm.od.who = -1                 // the preview last dragged (it keeps its look while it snaps back)
+    fact wm.od.ok = false               // over a place it can be dropped (OverviewChrome says)
+    // its look (dnd.js): the offset it is carried by, how far it has shrunk
+    // (SCALE_ANIMATION_TIME 250 ms) and dimmed (dragActorOpacity)
+    prop wm.odx = 0 ~0ms
+    prop wm.ody = 0 ~0ms
+    prop wm.odk = 0 ~250ms
+    prop wm.oda = 0 ~0ms
+    on change ov.open while not ov.open {
+        wm.odrag = -1
+        wm.od.moved = false
+        wm.odx: 0 ~0ms
+        wm.ody: 0 ~0ms
+        wm.oda: 0 ~0ms
+        wm.odk: 0 ~0ms
+    }
+    prop wm.ct = 0 ~0ms
+    event move_to_workspace_next
+    event move_to_workspace_previous
+    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 {
+        send win(win.focus) to workspace v on 0
+        wm.carry = win.focus
+        wm.goto = v
+        wm.up = v > win.shown.0
+        ws.switching = true
+        wm.ct: 1 ~0ms
+    }
+    on move_to_workspace_next while win.focus >= 0 and screen.index == 0 and win.shown.0 < ws.n {
+        send win(win.focus) to workspace (win.shown.0 + 1) on 0
+        wm.carry = win.focus
+        wm.goto = win.shown.0 + 1
+        wm.up = true
+        ws.switching = true
+        wm.ct: 1 ~0ms
+    }
+    on move_to_workspace_previous while win.focus >= 0 and screen.index == 0 and win.shown.0 > 1 {
+        send win(win.focus) to workspace (win.shown.0 - 1) on 0
+        wm.carry = win.focus
+        wm.goto = win.shown.0 - 1
+        wm.up = false
+        ws.switching = true
+        wm.ct: 1 ~0ms
+    }
+    on move_to_workspace_next { sup.used = true }
+    on move_to_workspace_previous { sup.used = true }
+    on workspace_next while win.shown.0 < ws.n { ws.switching = true }
+    on workspace_previous while win.shown.0 > 1 { ws.switching = true }
+    on workspace_next { workspace min(win.shown.0 + 1, ws.n) on 0 }
+    on workspace_previous { workspace max(win.shown.0 - 1, 1) on 0 }
+    // (never left on: nothing changes for half a second)
+    on still ws.switching for 500ms while ws.switching { ws.switching = false }
+    // The touchpad's sideways swipes (keys.conf: gesture swipe3_left swipe_left…):
+    // the app grid's pages while it is shown and the pointer is over the apps
+    // (appDisplay.js swipe tracker), the workspaces otherwise (the rules
+    // are in AppGrid, beside the zone they ask). Four fingers are always the workspaces (keys.conf)
+    event swipe_left
+    event swipe_right
+}

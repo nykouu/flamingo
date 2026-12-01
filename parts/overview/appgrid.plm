@@ -1,0 +1,465 @@
+// The app grid and the search results (gnome-shell 51.1: js/ui/appDisplay.js,
+// js/ui/iconGrid.js, js/ui/pageIndicators.js, js/ui/search.js;
+// _app-grid.scss, _search-results.scss).
+//
+// Grid modes 8x3, 6x4, 4x6, 3x8 (rows x columns): the one closest to the
+// shape of the space (_findBestModeForSize). Icons 96, 64 or 48: the largest
+// whose items fit (_findBestIconSize); an item is a square .overview-tile
+// (padding 12, radius 24) holding the icon and one line of name. Spacing
+// starts at 12 and grows to 36 (max-row/column-spacing), the rest centres the
+// page; page padding 24 / 18. Pages slide sideways, 300 ms
+// (PAGE_SWITCH_TIME); 10 px page dots under them, the others at 2/3 and 50 %.
+// The grid comes up from below as the overview reaches APP_GRID.
+// Apps and folders are in alphabetical order, as GNOME's grid starts. A
+// folder (appDisplay.js AppFolder) is a tile with its first four apps in a
+// 2 x 2 grid; it opens as a dialog over the grid (AppFolderDialog) with its
+// name, a rename button (the name becomes an entry), a delete button (its
+// apps go back to the grid) and its apps. Dragging an app (8 px, dnd.js)
+// onto a folder puts it in; onto another app, makes a folder of the two;
+// out of a folder's dialog, takes it out (the last one out deletes the
+// folder). Pages turn when a dragged app rests at the side.
+//
+// Needs before it: ov.* (layout, state). Fires to the logic: ag.launch(i),
+// sr.launch(i), ag.drop(from * 1024 + onto), fd.launch(j), fd.out(j),
+// fd.rename, fd.delete. The logic fills `applist`, `folderapps` and `found`.
+
+part AppGrid {
+    model applist max 512 { name: text; local_name: text; icon: image 96, 96; exec: text; kind: number
+                            f0: image 48, 48; f1: image 48, 48; f2: image 48, 48; f3: image 48, 48 }
+    model folderapps max 64 { name: text; local_name: text; icon: image 96, 96 }
+    event ag.drop ->
+    event fd.launch ->
+    event fd.out ->
+    event fd.rename ->
+    event fd.delete ->
+    event fd.new_name ->
+    // (filled by the logic, logic/apps.luau: an icon nothing installed has
+    // becomes the generic one, as GNOME shows it)
+    model found max 8 { name: text; icon: image 96, 96 }
+    // the search providers' answers (logic/searchprov.luau): a section per provider
+    // (start: the results before it; rows: its own), its results (sec, row)
+    model spsec max 8 { name: text; icon: image 32, 32; more: text; more_n: number; start: number; rows: number }
+    model spres max 40 { title: text; desc: text; icon: image 24, 24; sec: number; row: number }
+    fact sp.done = true                 // every provider has answered the last search
+    let sp.n = spsec.count
+    let sp.nr = spres.count
+    event sp.act ->
+    event sp.launch ->
+    event sp.reload ->
+    event ag.launch ->
+    event sr.launch ->
+
+    let ag.y = ov.top + ov.search_h + ov.spacing + ov.small_h + ov.spacing
+    let ag.h = ov.box_h - ov.search_h - ov.spacing - ov.small_h - ov.spacing - ov.dash_h - ov.spacing
+    let ag.ind = 10 + shell.padding + shell.padding * 4        // page dots: size, padding-top, margin-bottom
+    let ag.ph = ag.h - ag.ind                                   // a page
+    let ag.pw = ov.W
+    // page padding 24 top / bottom, 18 left / right
+    let ag.ratio = (ag.pw - 36) / max(ag.ph - 48, 1)
+    // the closest mode by columns / rows: 3/8, 4/6, 6/4, 8/3
+    let ag.m = if(abs(ag.ratio - 2.667) < abs(ag.ratio - 1.5), 3, if(abs(ag.ratio - 1.5) < abs(ag.ratio - 0.667), 2, if(abs(ag.ratio - 0.667) < abs(ag.ratio - 0.375), 1, 0)))
+    let ag.cols = pick(ag.m, 3, 4, 6, 8)
+    let ag.rows = pick(ag.m, 8, 6, 4, 3)
+    let ag.per = ag.cols * ag.rows
+    // an item: 12 + icon + 6 + a line + 12 tall, square
+    let ag.line = round(font.base * 1.25)
+    let ag.fits96 = ag.cols * (96 + 48) + (ag.cols - 1) * 12 + 36 <= ag.pw and ag.rows * (96 + 30 + ag.line) + (ag.rows - 1) * 12 + 48 < ag.ph
+    let ag.fits64 = ag.cols * (64 + 48) + (ag.cols - 1) * 12 + 36 <= ag.pw and ag.rows * (64 + 30 + ag.line) + (ag.rows - 1) * 12 + 48 < ag.ph
+    let ag.icon = if(ag.fits96, 96, if(ag.fits64, 64, 48))
+    let ag.item = max(ag.icon + 2 * shell.padding * 2, shell.padding * 2 + ag.icon + shell.padding + ag.line + shell.padding * 2)
+    let ag.csp = clamp((ag.pw - 36 - ag.cols * ag.item) / max(ag.cols - 1, 1), 12, 36)
+    let ag.rsp = clamp((ag.ph - 48 - ag.rows * ag.item) / max(ag.rows - 1, 1), 12, 36)
+    let ag.gw = ag.cols * ag.item + (ag.cols - 1) * ag.csp
+    let ag.gh = ag.rows * ag.item + (ag.rows - 1) * ag.rsp
+    let ag.x0 = round((ag.pw - ag.gw) / 2)
+    let ag.y0 = round(ag.y + (ag.ph - ag.gh) / 2)
+    let ag.pages = max(ceil(applist.count / ag.per), 1)
+
+    fact ag.pg = 0
+    prop ag.page = 0 ~300ms
+    follow ag.page = ag.pg
+    on change ov.app while ov.app { ag.pg = 0 }
+
+    // ---- Keyboard (St's focus navigation over the grid, iconGrid.js /
+    // appDisplay.js _keyFocusIn): Down or Tab from the search entry focuses
+    // the first app of the page shown; the arrows move between apps, across
+    // to the next or previous page at the side columns; Up from the top row
+    // goes back to the entry; Enter opens the focused app. Typing still goes
+    // to the search, as GNOME's type-to-search does (the logic puts the letter
+    // in the entry and gives it the caret back). ag.kf: the app with the
+    // focus (-1: the entry has it).
+    fact ag.kf = -1
+    let ag.n = applist.count
+    let ag.kpg = floor(max(ag.kf, 0) / ag.per)
+    let ag.kk = max(ag.kf, 0) - ag.kpg * ag.per
+    let ag.kcol = mod(ag.kk, ag.cols)
+    let ag.krow = floor(ag.kk / ag.cols)
+    let ag.knav = ov.open and ov.app and not ov.searching and ov.at > 0.5
+    // where each arrow goes from there
+    let ag.kright = if(ag.kcol < ag.cols - 1, if(ag.kf + 1 < ag.n, ag.kf + 1, ag.kf),
+                       if((ag.kpg + 1) * ag.per + ag.krow * ag.cols < ag.n, (ag.kpg + 1) * ag.per + ag.krow * ag.cols,
+                          if((ag.kpg + 1) * ag.per < ag.n, ag.n - 1, ag.kf)))
+    let ag.kleft = if(ag.kcol > 0, ag.kf - 1, if(ag.kpg > 0, (ag.kpg - 1) * ag.per + ag.krow * ag.cols + ag.cols - 1, ag.kf))
+    let ag.kdown = if(ag.krow < ag.rows - 1 and ag.kpg * ag.per + (ag.krow + 1) * ag.cols < ag.n, min(ag.kf + ag.cols, ag.n - 1), ag.kf)
+    on key Down while ag.knav and ag.kf < 0 and ag.n > 0 { ag.kf = min(ag.pg * ag.per, ag.n - 1) }
+    on key Tab while ag.knav and ag.kf < 0 and ag.n > 0 { ag.kf = min(ag.pg * ag.per, ag.n - 1) }
+    on key Down while ag.knav and ag.kf >= 0 { ag.kf = ag.kdown }
+    on key Right while ag.knav and ag.kf >= 0 { ag.kf = ag.kright }
+    on key Left while ag.knav and ag.kf >= 0 { ag.kf = ag.kleft }
+    on key Up while ag.knav and ag.kf >= 0 { ag.kf = if(ag.krow > 0, ag.kf - ag.cols, -1) }
+    on key Tab while ag.knav and ag.kf >= 0 { ag.kf = if(ag.kf + 1 < ag.n, ag.kf + 1, -1) }
+    // (an app closes the overview, a folder opens its dialog: the logic)
+    on key Return while ag.knav and ag.kf >= 0 and screen.index == 0 and not fd.open { emit ag.launch(ag.kf) }
+    on key KP_Enter while ag.knav and ag.kf >= 0 and screen.index == 0 and not fd.open { emit ag.launch(ag.kf) }
+    // the page follows the focus; anything else gives the focus back
+    // (the search entry lets go of the caret meanwhile, or it would keep Left
+    // and Right; a letter typed brings the search back: logic/apps.luau)
+    on change ag.kf while ag.kf >= 0 { ag.pg = floor(ag.kf / ag.per); blur }
+    on change ag.kf while ag.kf < 0 and ov.open { focus ov.query }
+    on change ov.app { ag.kf = -1 }
+    on change ov.open { ag.kf = -1 }
+    on change ov.searching while ov.searching { ag.kf = -1 }
+
+    // ---- Dragging an app (dnd.js): ag.dsrc pressed, ag.dmv once it has moved
+    // 8 px; ag.tgt the tile under the pointer on the page shown
+    fact ag.dsrc = -1
+    fact ag.dmv = false
+    fact ag.dx0 = 0
+    fact ag.dy0 = 0
+    let ag.hc = floor((cursor.x - ag.x0 + ag.csp / 2) / (ag.item + ag.csp))
+    let ag.hr = floor((cursor.y - ag.y0 + ag.rsp / 2) / (ag.item + ag.rsp))
+    let ag.hk = ag.pg * ag.per + ag.hr * ag.cols + ag.hc
+    let ag.tgt = if(ag.hc >= 0 and ag.hc < ag.cols and ag.hr >= 0 and ag.hr < ag.rows and ag.hk < ag.n, ag.hk, -1)
+    // resting at a side turns the page
+    let ag.edge = if(ag.dmv and cursor.x < 48, -1, if(ag.dmv and cursor.x > ag.pw - 48, 1, 0))
+    on still ag.edge for 500ms while ag.dmv and ag.edge != 0 { ag.pg = clamp(ag.pg + ag.edge, 0, ag.pages - 1) }
+    on change ov.open { ag.dsrc = -1; ag.dmv = false }
+
+    // the grid comes up from below, and leaves for the search results
+    let ag.vis = ov.at * (1 - ov.sr)
+    let ag.dy = (1 - ov.at) * (ov.H - ag.y)
+
+    group {
+        z: 999980
+        show: ag.vis > 0.01 and screen.index == 0
+        opacity: ag.vis
+        move: 0, ag.dy
+        zone box ag.scroll { from: 0, ag.y; size: ag.pw, ag.ph; active: ov.app; label: "App grid"; role: list }
+        for a in applist {
+            let i = a.index
+            let pg = floor(i / ag.per)
+            let k = i - pg * ag.per
+            let col = mod(k, ag.cols)
+            let rw = floor(k / ag.cols)
+            let tx = ag.x0 + col * (ag.item + ag.csp) + (pg - ag.page) * ag.pw
+            let ty = ag.y0 + rw * (ag.item + ag.rsp)
+            group {
+                show: abs(pg - ag.page) < 1.2
+                let drop_on = ag.dmv and ag.tgt == i and ag.dsrc != i
+                box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: if(agz.pressed > 0.5, #38383e, #333339)
+                      opacity: max(agz.hover * (1 - ag.dmv), if(drop_on, 1, 0)) }
+                // focused from the keyboard: focus_ring (2 px, the accent at 80 %) over a 5 % accent tint
+                group {
+                    show: ag.kf == i and ag.knav
+                    box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: accent_bg_color; opacity: 0.05 }
+                    box { from: tx + 1, ty + 1; size: ag.item - 2, ag.item - 2; corner: shell.radius * 3 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8 }
+                }
+                // an app (dimmed while it is the one dragged), or a folder: its
+                // first four apps, 2 x 2, on a translucent rounded square
+                let ix = tx + (ag.item - ag.icon) / 2
+                let iy = ty + shell.padding * 2
+                image a.icon { at: ix, iy; size: ag.icon, ag.icon; show: a.kind == 0; opacity: if(ag.dmv and ag.dsrc == i, 0.3, 1) }
+                group {
+                    show: a.kind == 1
+                    let fs = (ag.icon - 3 * ag.icon * 0.08) / 2
+                    let fp = ag.icon * 0.08
+                    box { from: ix, iy; size: ag.icon, ag.icon; corner: ag.icon * 0.22; color: #ffffff; opacity: if(drop_on, 0.25, 0.12) }
+                    image a.f0 { at: ix + fp, iy + fp; size: fs, fs }
+                    image a.f1 { at: ix + 2 * fp + fs, iy + fp; size: fs, fs }
+                    image a.f2 { at: ix + fp, iy + 2 * fp + fs; size: fs, fs }
+                    image a.f3 { at: ix + 2 * fp + fs, iy + 2 * fp + fs; size: fs, fs }
+                }
+                // an app dragged onto another: the folder they would make
+                box { from: ix - 4, iy - 4; size: ag.icon + 8, ag.icon + 8; corner: ag.icon * 0.24; stroke: 2; color: shell.system_fg_color; opacity: 0.5
+                      show: drop_on and a.kind == 0 }
+                text a.local_name { at: tx + ag.item / 2, ty + shell.padding * 2 + ag.icon + shell.padding + ag.line / 2; anchor: center
+                                    width: ag.item - 2 * shell.padding; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+                zone box agz { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; cursor: pointer; active: ov.app and ov.at > 0.9 and not fd.open
+                               label: if(a.kind == 1, "Folder {a.local_name}", "{a.local_name}"); role: button }
+                // a click opens it (on release, as St's buttons); a drag carries it
+                on press agz { ag.dsrc = i; ag.dmv = false; ag.dx0 = pointer.x; ag.dy0 = pointer.y }
+                on drag agz while ag.dsrc == i and not ag.dmv and a.kind == 0 and abs(pointer.x - ag.dx0) + abs(pointer.y - ag.dy0) > 8 { ag.dmv = true }
+                on release agz while ag.dsrc == i and not ag.dmv { ag.dsrc = -1; emit ag.launch(i) }
+                on release agz while ag.dsrc == i and ag.dmv { ag.dsrc = -1; ag.dmv = false; emit ag.drop(i * 1024 + if(ag.tgt >= 0 and ag.tgt != i, ag.tgt, 1023)) }
+            }
+        }
+        // the app being dragged, under the pointer (dnd.js: the icon follows it)
+        group {
+            show: ag.dmv
+            for a in applist {
+                image a.icon { at: cursor.x - ag.icon / 2, cursor.y - ag.icon / 2; size: ag.icon, ag.icon; show: ag.dsrc == a.index; opacity: 0.9 }
+            }
+        }
+        // page dots
+        let pd.w = 10 + 2 * shell.padding * 2
+        let pd.x0 = round(ov.W / 2 - ag.pages * pd.w / 2)
+        let pd.y = ag.y + ag.ph + shell.padding + 5
+        repeat p in 0..12 {
+            let on = clamp(1 - abs(p - ag.page), 0, 1)
+            group {
+                show: p < ag.pages and ag.pages > 1
+                ellipse { at: pd.x0 + p * pd.w + pd.w / 2, pd.y; radius: 5 * mix(2 / 3, 1, on); color: shell.system_fg_color; opacity: mix(0.5, 1, max(on, pdz.$p.hover)) }
+                zone box pdz.$p { from: pd.x0 + p * pd.w, pd.y - 11; size: pd.w, 22; cursor: pointer; active: ov.app and p < ag.pages; label: "Page {p + 1}"; role: tab; selected: ag.pg == p }
+            }
+            on press pdz.$p { ag.pg = p }
+        }
+    }
+    on scroll ag.scroll { ag.pg = clamp(ag.pg - sign(wheel), 0, ag.pages - 1) }
+    // (an event reaches each monitor's copy of the surface: one copy steps)
+    // the pages when the swipe is over the apps; over the workspaces above
+    // them it moves the workspaces (State)
+    on swipe_left while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = min(ag.pg + 1, ag.pages - 1) }
+    on swipe_right while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = max(ag.pg - 1, 0) }
+    on swipe_left while not (ov.open and ov.app and ag.scroll.hover > 0.5) and screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
+    on swipe_right while not (ov.open and ov.app and ag.scroll.hover > 0.5) and screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
+    on key Page_Down while ov.app { ag.pg = min(ag.pg + 1, ag.pages - 1) }
+    on key Page_Up while ov.app { ag.pg = max(ag.pg - 1, 0) }
+
+    // ---- A folder's dialog (AppFolderDialog, _app-grid.scss .app-folder-dialog):
+    // a card over the dimmed grid, its name at the top with a rename and a
+    // delete button, its apps in pages of up to four by three; it grows in
+    // from its middle (200 ms)
+    fact fd.open = false
+    fact fd.edit = false
+    fact fd.pg = 0
+    text fd.title = ""
+    text fd.name = ""
+    prop fd.t = 0 ~200ms
+    follow fd.t = if(fd.open and ov.app and ov.open, 1, 0)
+    on change ov.app while not ov.app { fd.open = false }
+    on change ov.open while not ov.open { fd.open = false }
+    on change ov.searching while ov.searching { fd.open = false }
+    on change fd.open while not fd.open { fd.edit = false; fd.dsrc = -1; fd.dmv = false }
+    let fd.cols = min(ag.cols, 4)
+    let fd.rows = 3
+    let fd.per = fd.cols * fd.rows
+    let fd.n = folderapps.count
+    let fd.pages = max(ceil(fd.n / fd.per), 1)
+    let fd.pad = 24
+    let fd.head = 64
+    let fd.dots = if(fd.pages > 1, 28, 0)
+    let fd.w = 2 * fd.pad + fd.cols * ag.item + (fd.cols - 1) * ag.csp
+    let fd.h = fd.pad + fd.head + fd.rows * ag.item + (fd.rows - 1) * ag.rsp + fd.dots + fd.pad
+    let fd.x = round(ov.W / 2 - fd.w / 2)
+    let fd.y = round(ag.y + ag.ph / 2 - fd.h / 2)
+    prop fd.page = 0 ~300ms
+    follow fd.page = fd.pg
+    // dragging one of its apps: out of the card takes it out of the folder
+    fact fd.dsrc = -1
+    fact fd.dmv = false
+    fact fd.dx0 = 0
+    fact fd.dy0 = 0
+    let fd.inside = cursor.x >= fd.x and cursor.x < fd.x + fd.w and cursor.y >= fd.y and cursor.y < fd.y + fd.h
+    let fd.bx = fd.x + fd.w - fd.pad - 40
+    let fd.by = fd.y + fd.pad + fd.head / 2 - 8
+    group {
+        z: 999990
+        show: fd.t > 0.01 and screen.index == 0
+        box { from: 0, 0; size: ov.W, ov.H; color: #000000; opacity: 0.45 * fd.t }
+        zone box fd.catch { from: 0, 0; size: ov.W, ov.H; active: fd.open and not fd.dmv; label: "Close folder"; role: region }
+        group {
+            pivot: fd.x + fd.w / 2, fd.y + fd.h / 2
+            scale: mix(0.9, 1, fd.t)
+            opacity: fd.t
+            body {
+                color: #2e2e33
+                shadow: 0, 4, 24, 0.35
+                box { from: fd.x, fd.y; size: fd.w, fd.h; corner: shell.radius * 5.5 }
+            }
+            zone box fd.body { from: fd.x, fd.y; size: fd.w, fd.h; corner: shell.radius * 5.5; active: fd.open; label: "Folder {fd.title}"; role: region }
+            // the name, or the entry renaming it
+            text fd.title { at: fd.x + fd.w / 2, fd.by; anchor: center; width: fd.w - 2 * fd.pad - 2 * 104; lines: 1; align: center
+                            size: 22; weight: 700; family: font.ui; color: shell.system_fg_color; show: not fd.edit }
+            group {
+                show: fd.edit
+                box { from: fd.x + fd.pad + 104, fd.by - 20; size: fd.w - 2 * fd.pad - 208, 40; corner: 12; color: #ffffff; opacity: 0.1 }
+                box { from: fd.x + fd.pad + 104, fd.by - 20; size: fd.w - 2 * fd.pad - 208, 40; corner: 12; stroke: 2; color: accent_bg_color; opacity: 0.8 }
+                input fd.name { at: fd.x + fd.pad + 104 + 14, fd.by - 11; width: fd.w - 2 * fd.pad - 208 - 28; size: 18; family: font.ui
+                                color: shell.system_fg_color; placeholder: "Type new folder name"; label: "Folder name" }
+            }
+            // rename (a toggle: pressed again it takes the name) and delete
+            repeat b in 0..2 {
+                let cx = fd.bx - b * 48 + 20
+                ellipse { at: cx, fd.by; radius: 20; color: shell.system_fg_color
+                          opacity: 0.1 + 0.1 * fdb.$b.hover + if(b == 0 and fd.edit, 0.25, 0) }
+                image iw_document_edit { at: cx - 8, fd.by - 8; size: 16, 16; tint: shell.system_fg_color; show: b == 0 }
+                image iw_user_trash { at: cx - 8, fd.by - 8; size: 16, 16; tint: shell.system_fg_color; show: b == 1 }
+                zone ellipse fdb.$b { at: cx, fd.by; radius: 20; cursor: pointer; active: fd.open
+                                      label: pick(b, "Rename Folder", "Delete Folder"); role: button }
+            }
+            // its apps
+            group {
+                clip box { from: fd.x, fd.y; size: fd.w, fd.h; corner: shell.radius * 5.5 }
+                for a in folderapps {
+                    let j = a.index
+                    let pg = floor(j / fd.per)
+                    let k = j - pg * fd.per
+                    let tx = fd.x + fd.pad + mod(k, fd.cols) * (ag.item + ag.csp) + (pg - fd.page) * fd.w
+                    let ty = fd.y + fd.pad + fd.head + floor(k / fd.cols) * (ag.item + ag.rsp)
+                    group {
+                        show: abs(pg - fd.page) < 1.2
+                        box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: if(fdz.pressed > 0.5, #48484e, #404046); opacity: fdz.hover * (1 - fd.dmv) }
+                        image a.icon { at: tx + (ag.item - ag.icon) / 2, ty + shell.padding * 2; size: ag.icon, ag.icon; opacity: if(fd.dmv and fd.dsrc == j, 0.3, 1) }
+                        text a.local_name { at: tx + ag.item / 2, ty + shell.padding * 2 + ag.icon + shell.padding + ag.line / 2; anchor: center
+                                            width: ag.item - 2 * shell.padding; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+                        zone box fdz { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; cursor: pointer; active: fd.open and fd.t > 0.9; label: "{a.local_name}"; role: button }
+                        on press fdz { fd.dsrc = j; fd.dmv = false; fd.dx0 = pointer.x; fd.dy0 = pointer.y }
+                        on drag fdz while fd.dsrc == j and not fd.dmv and abs(pointer.x - fd.dx0) + abs(pointer.y - fd.dy0) > 8 { fd.dmv = true }
+                        on release fdz while fd.dsrc == j and not fd.dmv { fd.dsrc = -1; emit fd.launch(j) }
+                        on release fdz while fd.dsrc == j and fd.dmv and fd.inside { fd.dsrc = -1; fd.dmv = false }
+                        on release fdz while fd.dsrc == j and fd.dmv and not fd.inside { fd.dsrc = -1; fd.dmv = false; emit fd.out(j) }
+                    }
+                }
+            }
+            // its pages' dots
+            repeat p in 0..6 {
+                let px = round(fd.x + fd.w / 2 - fd.pages * 24 / 2) + p * 24 + 12
+                let on = clamp(1 - abs(p - fd.page), 0, 1)
+                group {
+                    show: fd.pages > 1 and p < fd.pages
+                    ellipse { at: px, fd.y + fd.h - fd.pad - 10; radius: 5 * mix(2 / 3, 1, on); color: shell.system_fg_color; opacity: mix(0.5, 1, max(on, fdp.$p.hover)) }
+                    zone box fdp.$p { from: px - 12, fd.y + fd.h - fd.pad - 21; size: 24, 22; cursor: pointer; active: fd.open and p < fd.pages; label: "Page {p + 1}"; role: tab; selected: fd.pg == p }
+                }
+                on press fdp.$p { fd.pg = p }
+            }
+        }
+        // the app being dragged out
+        group {
+            show: fd.dmv
+            for a in folderapps {
+                image a.icon { at: cursor.x - ag.icon / 2, cursor.y - ag.icon / 2; size: ag.icon, ag.icon; show: fd.dsrc == a.index; opacity: 0.9 }
+            }
+        }
+    }
+    on press fd.catch { fd.open = false }
+    on press fdb.0 while not fd.edit { fd.edit = true; emit fd.new_name; focus fd.name }
+    on press fdb.0 while fd.edit { emit fd.rename }
+    on press fdb.1 { emit fd.delete }
+    on submit fd.name { emit fd.rename }
+    on change fd.edit while not fd.edit and ov.open { focus ov.query }
+    on scroll fd.body { fd.pg = clamp(fd.pg - sign(wheel), 0, fd.pages - 1) }
+    on key Escape while fd.open and fd.edit { fd.edit = false }
+    on key Escape while fd.open and not fd.edit { fd.open = false }
+
+    // ---- Search results: the apps that match, in a centred row of tiles
+    // (search.js GridSearchResults); the first is selected, Enter opens it.
+    let sr.n = found.count
+    // ---- Keyboard over the results (search.js / St focus): the first one is
+    // the default (Enter opens it from the entry); Down or Tab moves the
+    // focus onto the results, Left and Right walk them, Up goes back to the
+    // entry, Enter opens the focused one; typing goes on in the entry (the
+    // logic puts the letter there). sr.kf: the focused result (-1: the entry).
+    fact sr.kf = -1
+    let sr.knav = ov.open and ov.searching and sr.n > 0
+    on key Down while sr.knav and sr.kf < 0 { sr.kf = 0 }
+    on key Tab while sr.knav and sr.kf < 0 { sr.kf = min(1, sr.n - 1) }
+    // While there are results the entry is passive (chrome.plm): the arrows
+    // move among them at once, the first being already the default (Right
+    // from the entry goes to the second), and the logic types the letters
+    on key Right while sr.knav and sr.kf < 0 { sr.kf = min(1, sr.n - 1) }
+    on key Return while sr.knav and sr.kf < 0 and screen.index == 0 { emit sr.launch(0); ov.open = false }
+    on key KP_Enter while sr.knav and sr.kf < 0 and screen.index == 0 { emit sr.launch(0); ov.open = false }
+    on key Right while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = min(sr.kf + 1, sr.n - 1) }
+    on key Left while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = max(sr.kf - 1, 0) }
+    on key Tab while sr.knav and sr.kf >= 0 { sr.kf = if(sr.kf + 1 < sr.n, sr.kf + 1, -1) }
+    on key Up while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = -1 }
+    on key Return while sr.knav and sr.kf >= 0 and sp.kf < 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
+    on key KP_Enter while sr.knav and sr.kf >= 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
+    on change sr.kf while sr.kf >= 0 { blur }
+    on change sr.kf while sr.kf < 0 and ov.open { focus ov.query }
+    on change ov.searching while not ov.searching { sr.kf = -1 }
+    on change ov.open { sr.kf = -1 }
+    let sr.item = 96 + 2 * shell.padding * 2 + 0
+    let sr.gap = 12
+    // #searchResultsContent: 1044 px at most, the sections' cards (.search-section-content:
+    // $system_overlay_bg_color, radius $modal_radius * 1.5, padding 12) 12 px in from its sides,
+    // 18 px apart (.search-section spacing)
+    let sr.cw = min(1044, ov.W - 2 * shell.margin) - 2 * shell.margin * 3
+    let sr.cx = round(ov.W / 2 - sr.cw / 2)
+    let sr.pad = shell.padding * 2
+    let sr.cr = shell.modal_radius * 1.5
+    let sr.th = 96 + shell.padding * 5 + ag.line + shell.padding * 2      // an app tile
+    let sr.x0 = sr.cx + sr.pad
+    let sr.y = ov.top + ov.search_h + ov.spacing * 2
+    let sr.ah = if(sr.n > 0, sr.th + 2 * sr.pad + shell.padding * 3, 0)   // the apps' section and the space after it
+    group {
+        z: 999985
+        show: ov.sr > 0.01 and screen.index == 0
+        opacity: ov.sr
+        // .search-statustext (title_1, the system fg at 80 %)
+        text "No results." { at: ov.W / 2, sr.y + 60; anchor: center; size: 20; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.8; show: sr.n < 0.5 and sp.n < 0.5 and sp.done }
+        box { from: sr.cx, sr.y; size: sr.cw, sr.th + 2 * sr.pad; corner: sr.cr; color: shell.system_overlay_bg_color; show: sr.n > 0 }
+        for f in found {
+            let i = f.index
+            let tx = sr.x0 + i * (sr.item + sr.gap)
+            let ty = sr.y + sr.pad
+            let h = sr.th
+            box { from: tx, ty; size: sr.item, h; corner: shell.radius * 3; color: shell.fg_color; opacity: 0.1 * max(if(i == max(sr.kf, 0) and sp.kf < 0, 1, 0), srz.hover) }
+            // focused from the keyboard: the focus ring (2 px, the accent at 80 %)
+            box { from: tx + 1, ty + 1; size: sr.item - 2, h - 2; corner: shell.radius * 3 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8; show: sr.kf == i }
+            image f.icon { at: tx + shell.padding * 2, ty + shell.padding * 2; size: 96, 96 }
+            text f.name { at: tx + sr.item / 2, ty + shell.padding * 2 + 96 + shell.padding + ag.line / 2; anchor: center; width: sr.item - 2 * shell.padding; lines: 1; align: center
+                          size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+            zone box srz { from: tx, ty; size: sr.item, h; corner: shell.radius * 3; cursor: pointer; active: ov.searching; label: "{f.name}"; role: button }
+            on press srz { emit sr.launch(i); ov.open = false }
+        }
+
+        // ---- the apps' search providers (search.js ListSearchResults): a card each, the
+        // provider (its 32 px icon, its name and "N more", 120 px, a tile button) at the
+        // start, its results (MAX_LIST_SEARCH_RESULTS_ROWS 5: a 24 px icon, the name, the
+        // description in the insensitive colour) beside it
+        let sp.rh = 24 + 2 * shell.padding * 2                 // a result
+        let sp.rs = shell.padding                              // .list-search-results spacing
+        let sp.y0 = sr.y + sr.ah
+        let sp.px = sr.cx + sr.pad
+        let sp.pw = 32 + shell.padding * 2 + 120 + 2 * shell.padding * 2
+        let sp.lx = sp.px + sp.pw + shell.margin
+        let sp.lw = sr.cw - 2 * sr.pad - sp.pw - shell.margin
+        for c in spsec {
+            let cy = sp.y0 + c.index * (2 * sr.pad + shell.padding * 3 - sp.rs) + c.start * (sp.rh + sp.rs)
+            let ch = 2 * sr.pad + c.rows * (sp.rh + sp.rs) - sp.rs
+            box { from: sr.cx, cy; size: sr.cw, ch; corner: sr.cr; color: shell.system_overlay_bg_color }
+            box { from: sp.px, cy + sr.pad; size: sp.pw, 32 + 2 * shell.padding * 2; corner: shell.radius * 1.65; color: shell.fg_color; opacity: 0.1 * spp.hover + 0.05 * spp.pressed }
+            image c.icon { at: sp.px + shell.padding * 2, cy + sr.pad + shell.padding * 2; size: 32, 32 }
+            text c.name { at: sp.px + shell.padding * 2 + 32 + shell.padding * 2, cy + sr.pad + shell.padding * 2 + if(c.more_n > 0, 8, 16); anchor: left center; width: 120; lines: 1
+                          size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+            text c.more { at: sp.px + shell.padding * 2 + 32 + shell.padding * 2, cy + sr.pad + shell.padding * 2 + 26; anchor: left center; width: 120; lines: 1
+                          size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color; show: c.more_n > 0 }
+            zone box spp { from: sp.px, cy + sr.pad; size: sp.pw, 32 + 2 * shell.padding * 2; corner: shell.radius * 1.65; cursor: pointer; active: ov.searching; label: "{c.name}"; role: button }
+            on press spp { emit sp.launch(c.index); ov.open = false }
+        }
+        for r in spres {
+            let ry = sp.y0 + r.sec * (2 * sr.pad + shell.padding * 3 - sp.rs) + sr.pad + r.row * (sp.rh + sp.rs)
+            box { from: sp.lx, ry; size: sp.lw, sp.rh; corner: shell.radius * 1.65; color: shell.fg_color; opacity: 0.1 * max(spz.hover, if(sp.kf == r.index, 1, 0)) + 0.05 * spz.pressed }
+            box { from: sp.lx + 1, ry + 1; size: sp.lw - 2, sp.rh - 2; corner: shell.radius * 1.65 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8; show: sp.kf == r.index }
+            image r.icon { at: sp.lx + shell.padding * 2, ry + sp.rh / 2 - 12; size: 24, 24 }
+            text r.title { at: sp.lx + shell.padding * 2 + 24 + shell.padding * 2, ry + sp.rh / 2; anchor: left center; width: sp.lw * 0.45; lines: 1; tight: true
+                           size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+            text r.desc { at: sp.lx + shell.padding * 2 + 24 + shell.padding * 2 + sp.lw * 0.45 + shell.padding, ry + sp.rh / 2; anchor: left center; width: sp.lw * 0.55 - 24 - shell.padding * 7; lines: 1
+                          size: font.base; weight: 400; family: font.ui; color: shell.insensitive_fg_color }
+            zone box spz { from: sp.lx, ry; size: sp.lw, sp.rh; corner: shell.radius * 1.65; cursor: pointer; active: ov.searching; label: "{r.title}"; role: button }
+            on press spz { emit sp.act(r.index); ov.open = false }
+        }
+    }
+    // the providers' results by keyboard: Down from the last app goes into them,
+    // Up and Down walk them, Enter opens one (sp.kf: the focused result, -1 none)
+    fact sp.kf = -1
+    on key Down while ov.searching and sp.n > 0 and sr.kf >= 0 and sp.kf < 0 { sp.kf = 0 }
+    on key Down while ov.searching and sp.n > 0 and sr.n == 0 and sp.kf < 0 { sp.kf = 0 }
+    on key Down while ov.searching and sp.kf >= 0 { sp.kf = min(sp.kf + 1, sp.nr - 1) }
+    on key Up while ov.searching and sp.kf > 0 { sp.kf = sp.kf - 1 }
+    on key Up while ov.searching and sp.kf == 0 { sp.kf = -1 }
+    on key Return while ov.searching and sp.kf >= 0 and screen.index == 0 { emit sp.act(sp.kf); ov.open = false }
+    on change ov.searching while not ov.searching { sp.kf = -1 }
+    on change ov.open { sp.kf = -1 }
+}

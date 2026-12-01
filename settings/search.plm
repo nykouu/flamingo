@@ -1,0 +1,214 @@
+// Settings › Search (gnome-control-center 51: panels/search/cc-search-panel.blp,
+// cc-search-panel-row.blp, cc-search-locations-page.blp).
+//
+// The page: "App Search" ("Include app-provided search results": the
+// org.gnome.desktop.search-providers disable-external key, inverted) and
+// "Search Locations" (an arrow; only with Tracker, whose settings they are);
+// then "Search Results" ("Results are displayed according to the list
+// order"): each provider's app (its icon, a drag handle, its name, its
+// switch, a separator and "View More" with Move Up / Move Down). A row can
+// also be dragged to its place. "No Apps Found" when there is none.
+// Search Locations: "Filesystem locations which are searched by system apps,
+// such as Files"; Default Locations (Home and the XDG folders), Bookmarked
+// Locations (GTK's bookmarks), Custom Locations (each with its remove
+// button; "Add Location" asks for a folder).
+//
+// The shell's overview search follows the same keys: the enabled providers,
+// in this order, under the apps (logic/searchprov.luau).
+//
+// The logic: settings/search.luau (tools/search-panel.py).
+
+part SettingsSearch {
+    fact sr2.app = true                 // App Search
+    fact sr2.has_loc = false            // Tracker is there
+    fact sr2.menu = -1                  // whose View More menu is open
+    fact sr2.drag = -1                  // the row being dragged
+    fact sr2.dy = 0
+    fact sr2.scroll = 0
+    model srprov max 32 { name: text; icon: image 32, 32; on: bool }
+    event sr2.app_ev ->
+    event sr2.sw ->
+    event sr2.move ->                   // row * 2 + (0 up, 1 down)
+    event sr2.moveto ->                 // from * 100 + to
+    event sr2.locs
+
+    let sr2.here = st.page == pg.search
+    let sr2.act = sr2.here and st.free and not st.sub and sr2.menu < 0
+    let sr2.th = round(font.base * 1.25) + 12
+    let sr2.n = srprov.count
+    let sr2.rh = sx.row2
+    let sr2.y0 = st.hb + 24 - sr2.scroll
+    let sr2.c1 = 2 * sx.row2 - if(sr2.has_loc, 0, sx.row2)
+    let sr2.g2 = sr2.y0 + sr2.c1 + 24
+    let sr2.dh = round(font.base * 1.3) + 6           // the group's description
+    let sr2.c2 = sr2.g2 + sr2.th + sr2.dh
+    let sr2.max = max(sr2.c2 + max(sr2.n, 1) * sr2.rh + 24 + sr2.scroll - st.H, 0)
+    // where a dragged row would land
+    let sr2.to = clamp(sr2.drag + round(sr2.dy / sr2.rh), 0, max(sr2.n - 1, 0))
+
+    group {
+        show: sr2.here and not st.sub
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box sr2.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Search"; role: region }
+        SCard(st.px, sr2.y0, st.pw, sr2.c1)
+        SText(st.px + 12, sr2.y0, sx.row2, st.pw - 90, "App Search", "Include app-provided search results", true)
+        SSwitch(st.px + st.pw - 12 - 46, sr2.y0 + sx.row2 / 2 - 13, sr2.app, sr2.act, sr2.app_ev, "App Search")
+        group {
+            show: sr2.has_loc
+            SSep(st.px, sr2.y0 + sx.row2 - 1, st.pw)
+            SPress(st.px, sr2.y0 + sx.row2, st.pw, sx.row2, false, true, sr2.act and sr2.has_loc, sr2.locs, 0, "Search Locations")
+            SText(st.px + 12, sr2.y0 + sx.row2, sx.row2, st.pw - 60, "Search Locations", "Filesystem locations which are searched by system apps", true)
+            image iw_go_next { at: st.px + st.pw - 12 - 16, sr2.y0 + sx.row2 + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+
+        // Search Results
+        SHead(st.px, sr2.g2, "Search Results")
+        text "Results are displayed according to the list order" { at: st.px, sr2.g2 + sr2.th - 4; anchor: left top; width: st.pw; lines: 1
+             size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        SCard(st.px, sr2.c2, st.pw, max(sr2.n, 1) * sr2.rh)
+        text "No Apps Found" { at: st.px + st.pw / 2, sr2.c2 + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: sr2.n == 0 }
+        for p in srprov {
+            let i = p.index
+            // the others make room for the one being dragged
+            let shift = if(sr2.drag >= 0 and i != sr2.drag, if(i > sr2.drag and i <= sr2.to, -1, if(i < sr2.drag and i >= sr2.to, 1, 0)), 0)
+            let ry = sr2.c2 + (i + shift) * sr2.rh + if(i == sr2.drag, sr2.dy, 0)
+            group {
+                z: if(i == sr2.drag, 2, 0)
+                // a dragged row lifts off the list (.drag-icon: the card's look and a shadow)
+                body {
+                    color: adw.card_bg_color
+                    opacity: if(i == sr2.drag, 1, 0)
+                    shadow: 0, 4, 12, 0.3 * if(i == sr2.drag, 1, 0)
+                    box { from: st.px, ry; size: st.pw, sr2.rh; corner: adw.card_radius }
+                }
+                SSep(st.px, ry + sr2.rh - 1, st.pw) { show: i < sr2.n - 1 and i != sr2.drag }
+                image p.icon { at: st.px + 12, ry + sr2.rh / 2 - 16; size: 32, 32 }
+                image iw_drag_handle { at: st.px + 12 + 32 + 12, ry + sr2.rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+                zone box srh { from: st.px, ry; size: 12 + 32 + 12 + 16 + 12, sr2.rh; cursor: if(sr2.drag == i, grabbing, grab); active: sr2.act or sr2.drag == i; label: "Move {p.name}"; role: button }
+                on drag srh { sr2.drag = i; sr2.dy = drag.dy }
+                on release srh while sr2.drag == i { emit sr2.moveto(i * 100 + sr2.to); sr2.drag = -1; sr2.dy = 0 }
+                text p.name { at: st.px + 12 + 32 + 12 + 16 + 12, ry + sr2.rh / 2; anchor: left center; width: st.pw - 230; lines: 1
+                              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                // the switch, a separator, View More
+                let swx = st.px + st.pw - 12 - 34 - 12 - 1 - 12 - 46
+                box { from: swx, ry + sr2.rh / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(p.on, 0, 0.15 + 0.05 * srs.hover) }
+                box { from: swx, ry + sr2.rh / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(p.on, 1, 0) }
+                ellipse { at: swx + if(p.on, 33, 13), ry + sr2.rh / 2; radius: 10; color: #ffffff }
+                zone box srs { from: swx - 4, ry + sr2.rh / 2 - 17; size: 54, 34; corner: 17; cursor: pointer; active: sr2.act; label: "{p.name}"; role: toggle; checked: p.on }
+                on press srs { emit sr2.sw(i) }
+                box { from: swx + 46 + 12, ry + 12; size: 1, sr2.rh - 24; color: #000006; opacity: sx.shade_a }
+                let mx = st.px + st.pw - 12 - 34
+                box { from: mx, ry + sr2.rh / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * srm.hover + 0.09 * srm.pressed + if(sr2.menu == i, 0.1, 0) }
+                image iw_view_more { at: mx + 9, ry + sr2.rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                zone box srm { from: mx, ry + sr2.rh / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: sr2.act; label: "View More"; role: button }
+                on press srm { sr2.menu = i }
+            }
+        }
+
+        // the View More popover: Move Up, Move Down
+        group {
+            show: sr2.menu >= 0
+            zone box sr2.mc { from: st.cx, st.hb; size: st.cw, st.H - st.hb; active: sr2.menu >= 0; label: "Close"; role: region }
+            let sr2.mw = 160
+            let sr2.mx = st.px + st.pw - 12 - sr2.mw
+            let sr2.my = sr2.c2 + (sr2.menu + 1) * sr2.rh - 8
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: sr2.mx, sr2.my; size: sr2.mw, 12 + 2 * 34; corner: 12 }
+            }
+            repeat m in 0..2 {
+                let oy = sr2.my + 6 + m * 34
+                let ok = if(m == 0, sr2.menu > 0, sr2.menu < sr2.n - 1)
+                box { from: sr2.mx + 6, oy; size: sr2.mw - 12, 34; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * srmo.$m.hover * if(ok, 1, 0) }
+                text pick(m, "Move Up", "Move Down") { at: sr2.mx + 6 + 10, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * if(ok, 1, 0.5) }
+                zone box srmo.$m { from: sr2.mx + 6, oy; size: sr2.mw - 12, 34; corner: adw.menu_radius; cursor: pointer; active: sr2.menu >= 0 and ok; label: pick(m, "Move Up", "Move Down"); role: item }
+                on press srmo.$m { emit sr2.move(sr2.menu * 2 + m); sr2.menu = -1 }
+            }
+        }
+    }
+    on press sr2.mc { sr2.menu = -1 }
+    on key Escape while sr2.menu >= 0 { sr2.menu = -1 }
+    on scroll sr2.sz { sr2.scroll = clamp(sr2.scroll - wheel * 48, 0, sr2.max) }
+    on sr2.locs { st.sub = true; st.sub_title = "Search Locations"; sl.scroll = 0 }
+
+    // ================================================================ Search Locations
+    model slplaces max 8 { title: text; sub: text; on: bool }
+    model slmarks max 16 { title: text; sub: text; on: bool }
+    model slothers max 16 { title: text; sub: text }
+    fact sl.scroll = 0
+    event sl.place ->
+    event sl.mark ->
+    event sl.remove ->
+    event sl.add ->
+
+    let sl.here = sr2.here and st.sub
+    let sl.act = sl.here and st.free
+    let sl.y0 = st.hb + 24 - sl.scroll
+    let sl.dh = 2 * round(font.base * 1.3) + 18
+    let sl.np = slplaces.count
+    let sl.nm = slmarks.count
+    let sl.no = slothers.count
+    let sl.g1 = sl.y0 + sl.dh
+    let sl.c1 = sl.g1 + sr2.th
+    let sl.g2 = sl.c1 + sl.np * sx.row2 + 24
+    let sl.c2 = sl.g2 + sr2.th
+    let sl.g3 = if(sl.nm > 0, sl.c2 + sl.nm * sx.row2 + 24, sl.g2)
+    let sl.c3 = sl.g3 + sr2.th
+    let sl.max = max(sl.c3 + (sl.no + 1) * sx.row2 + 24 + sl.scroll - st.H, 0)
+
+    // a location's row: its name, its path, a switch (or, for a custom one, remove)
+    group {
+        show: sl.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box sl.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Search Locations"; role: region }
+        text "Filesystem locations which are searched by system apps, such as Files" { at: st.px, sl.y0; anchor: left top; width: st.pw; lines: 2
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SHead(st.px, sl.g1, "Default Locations")
+        SCard(st.px, sl.c1, st.pw, sl.np * sx.row2)
+        for l in slplaces {
+            let ry = sl.c1 + l.index * sx.row2
+            SSep(st.px, ry + sx.row2 - 1, st.pw) { show: l.index < sl.np - 1 }
+            SText(st.px + 12, ry, sx.row2, st.pw - 90, "{l.title}", "{l.sub}", true)
+            let swx = st.px + st.pw - 12 - 46
+            box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(l.on, 0, 0.15 + 0.05 * slp.hover) }
+            box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(l.on, 1, 0) }
+            ellipse { at: swx + if(l.on, 33, 13), ry + sx.row2 / 2; radius: 10; color: #ffffff }
+            zone box slp { from: st.px, ry; size: st.pw, sx.row2; cursor: pointer; active: sl.act; label: "{l.title}"; role: toggle; checked: l.on }
+            on press slp { emit sl.place(l.index) }
+        }
+        group {
+            show: sl.nm > 0
+            SHead(st.px, sl.g2, "Bookmarked Locations")
+            SCard(st.px, sl.c2, st.pw, sl.nm * sx.row2)
+            for l in slmarks {
+                let ry = sl.c2 + l.index * sx.row2
+                SSep(st.px, ry + sx.row2 - 1, st.pw) { show: l.index < sl.nm - 1 }
+                SText(st.px + 12, ry, sx.row2, st.pw - 90, "{l.title}", "{l.sub}", true)
+                let swx = st.px + st.pw - 12 - 46
+                box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(l.on, 0, 0.15 + 0.05 * slb.hover) }
+                box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(l.on, 1, 0) }
+                ellipse { at: swx + if(l.on, 33, 13), ry + sx.row2 / 2; radius: 10; color: #ffffff }
+                zone box slb { from: st.px, ry; size: st.pw, sx.row2; cursor: pointer; active: sl.act; label: "{l.title}"; role: toggle; checked: l.on }
+                on press slb { emit sl.mark(l.index) }
+            }
+        }
+        SHead(st.px, sl.g3, "Custom Locations")
+        SCard(st.px, sl.c3, st.pw, (sl.no + 1) * sx.row2)
+        for l in slothers {
+            let ry = sl.c3 + l.index * sx.row2
+            SSep(st.px, ry + sx.row2 - 1, st.pw)
+            SText(st.px + 12, ry, sx.row2, st.pw - 70, "{l.title}", "{l.sub}", true)
+            box { from: st.px + st.pw - 12 - 34, ry + sx.row2 / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * slr.hover + 0.09 * slr.pressed }
+            image iw_edit_delete { at: st.px + st.pw - 12 - 34 + 9, ry + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            zone box slr { from: st.px + st.pw - 12 - 34, ry + sx.row2 / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: sl.act; label: "Remove"; role: button }
+            on press slr { emit sl.remove(l.index) }
+        }
+        // Add Location (Adw.ButtonRow with list-add at its start)
+        let sl.ay = sl.c3 + sl.no * sx.row2
+        SPress(st.px, sl.ay, st.pw, sx.row2, sl.no == 0, true, sl.act, sl.add, 0, "Add Location")
+        image iw_list_add { at: st.px + st.pw / 2 - 50, sl.ay + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        text "Add Location" { at: st.px + st.pw / 2 - 50 + 16 + 8, sl.ay + sx.row2 / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+    }
+    on scroll sl.sz { sl.scroll = clamp(sl.scroll - wheel * 48, 0, sl.max) }
+}

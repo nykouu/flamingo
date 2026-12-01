@@ -1,0 +1,226 @@
+// Flamingo's palette: every colour, alpha, size and font the parts use.
+// Included first by every Flamingo scene. Parts never write a literal colour.
+//
+// Two families of roles, named as their sources name them:
+//   adw.*    libadwaita 1.10 (src/stylesheet/_colors.scss), as ported in the
+//            user's Adwaita design system: for Flamingo Settings and dialogs.
+//   shell.*  gnome-shell 51.1 (data/theme/gnome-shell-sass/_colors.scss,
+//            _default-colors.scss, _common.scss): for the shell itself.
+// pleamar colours are opaque, so a translucent role is a colour plus an
+// alpha (`*_a`), drawn with `opacity:`.
+//
+// A colour scheme (Phase 2) is a file like this that only changes values.
+
+part Palette {
+    // ---- What the user picks (Flamingo Settings › Appearance writes these)
+    // style: "default" is light programs with the shell dark (its top bar,
+    // menus, quick settings, notifications), "light" is all light, "dark" all
+    // dark; "system" follows the portal's color-scheme (color.scheme: 1 dark,
+    // 2 light, 0 none = default).
+    fact style: system | light | dark | default = system
+    fact accent: blue | teal | green | yellow | orange | red | pink | purple | slate = blue
+
+    // ---- A theme (Settings › Appearance: Rewaita's palettes, or Adaptive from
+    // the wallpaper; tools/theme.py writes ~/.config/flamingo/theme.json and
+    // the logic sets these): th.on, whether it is dark, and its roles as
+    // colours (0..1 channels). It themes the shell and libadwaita roles alike.
+    fact th.on = false
+    fact th.dark = true
+    // the theme's darkest colour (of its window, view, header bar, card,
+    // popover and sidebar colours: the logic finds it), and whether it is Yaru
+    fact th.dk.r = 0
+    fact th.dk.g = 0
+    fact th.dk.b = 0
+    fact th.yaru = false
+    fact th.bg.r = 0
+    fact th.bg.g = 0
+    fact th.bg.b = 0
+    fact th.fg.r = 0
+    fact th.fg.g = 0
+    fact th.fg.b = 0
+    fact th.view.r = 0
+    fact th.view.g = 0
+    fact th.view.b = 0
+    fact th.hb.r = 0
+    fact th.hb.g = 0
+    fact th.hb.b = 0
+    fact th.hbfg.r = 0
+    fact th.hbfg.g = 0
+    fact th.hbfg.b = 0
+    fact th.card.r = 0
+    fact th.card.g = 0
+    fact th.card.b = 0
+    fact th.pop.r = 0
+    fact th.pop.g = 0
+    fact th.pop.b = 0
+    fact th.side.r = 0
+    fact th.side.g = 0
+    fact th.side.b = 0
+    fact th.acc.r = 0
+    fact th.acc.g = 0
+    fact th.acc.b = 0
+    fact th.accfg.r = 0
+    fact th.accfg.g = 0
+    fact th.accfg.b = 0
+    fact th.red.r = 0
+    fact th.red.g = 0
+    fact th.red.b = 0
+    fact th.green.r = 0
+    fact th.green.g = 0
+    fact th.green.b = 0
+    fact th.yellow.r = 0
+    fact th.yellow.g = 0
+    fact th.yellow.b = 0
+    let th.bg = rgb(th.bg.r, th.bg.g, th.bg.b)
+    let th.dk = rgb(th.dk.r, th.dk.g, th.dk.b)
+    // a dark theme's top bar and overview take its darkest colour; Yaru's top
+    // bar is Ubuntu's black, its dock Ubuntu's dark aubergine (#2C001E)
+    let th.deep = th.on and th.dark
+    let th.fg = rgb(th.fg.r, th.fg.g, th.fg.b)
+    let th.view = rgb(th.view.r, th.view.g, th.view.b)
+    let th.hb = rgb(th.hb.r, th.hb.g, th.hb.b)
+    let th.hbfg = rgb(th.hbfg.r, th.hbfg.g, th.hbfg.b)
+    let th.card = rgb(th.card.r, th.card.g, th.card.b)
+    let th.pop = rgb(th.pop.r, th.pop.g, th.pop.b)
+    let th.side = rgb(th.side.r, th.side.g, th.side.b)
+    let th.acc = rgb(th.acc.r, th.acc.g, th.acc.b)
+    let th.accfg = rgb(th.accfg.r, th.accfg.g, th.accfg.b)
+    let th.red = rgb(th.red.r, th.red.g, th.red.b)
+    let th.green = rgb(th.green.r, th.green.g, th.green.b)
+    let th.yellow = rgb(th.yellow.r, th.yellow.g, th.yellow.b)
+
+    // dk: the programs (adw.*) are dark; sdk: the shell (shell.*) is dark
+    let dk = if(th.on, if(th.dark, 1, 0), if(style == dark, 1, if(style == light or style == default, 0, if(color.scheme == 1, 1, 0))))
+    let sdk = if(th.on, if(th.dark, 1, 0), if(style == light, 0, if(style == dark or style == default, 1, if(color.scheme == 2, 0, 1))))
+
+    // ---- Fonts (GNOME 48+: Adwaita Sans / Adwaita Mono, 11 pt)
+    font file "fonts/AdwaitaSans-Regular.ttf"
+    font file "fonts/AdwaitaMono-Regular.ttf"
+    font file "fonts/AdwaitaMono-Bold.ttf"
+    text font.ui = "Adwaita Sans"
+    text font.mono = "Adwaita Mono"
+    // org.gnome.desktop.interface text-scaling-factor (Accessibility › Text
+    // Size): GNOME scales its text by it, not its paddings
+    fact ui.text_scale = 1
+    let font.base = 14.667 * ui.text_scale      // 11 pt at 96 dpi
+    // (a field's text size is read once, when the scene loads: the unscaled size)
+    let font.input = 14.667
+
+    // ---- Accent (libadwaita adw-accent-color.c). accent_color is the
+    // standalone (text) colour: OKLab lightness clamped to <= 0.5 light,
+    // >= 0.85 dark, worked out for each accent (tools: see docs/tokens.md).
+    let accent_bg_color = if(th.on, th.acc, pick(accent, #3584e4, #2190a4, #3a944a, #c88800, #ed5b00, #e62d42, #d56199, #9141ac, #6f8396))
+    let accent_fg_color = if(th.on, th.accfg, #ffffff)
+    let accent_color = if(th.on, th.acc, mix(pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678), pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5), dk))
+
+    // the accent as text in the shell's dialogs
+    let shell.accent_color = if(th.on, th.acc, mix(pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678), pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5), sdk))
+
+    // ---- libadwaita roles (light, dark)
+    let adw.window_bg_color = if(th.on, th.bg, mix(#fafafb, #222226, dk))
+    let adw.window_fg_color = if(th.on, th.fg, mix(#000006, #ffffff, dk))
+    let adw.window_fg_a = if(th.on, 1, mix(0.8, 1, dk))
+    let adw.view_bg_color = if(th.on, th.view, mix(#ffffff, #1d1d20, dk))
+    let adw.headerbar_bg_color = if(th.on, th.hb, mix(#ffffff, #2e2e32, dk))
+    let adw.headerbar_shade_a = mix(0.12, 0.36, dk)          // over #000006
+    let adw.headerbar_fg_color = if(th.on, th.hbfg, adw.window_fg_color)
+    let adw.headerbar_fg_a = if(th.on, 1, adw.window_fg_a)
+    let adw.headerbar_backdrop_color = if(th.on, th.hb, adw.window_bg_color)
+    let adw.window_radius = 15                                 // $button_radius + 6
+    let adw.sidebar_bg_color = if(th.on, th.side, mix(#ebebed, #2e2e32, dk))
+    let adw.card_bg_color = if(th.on, th.card, #ffffff)                          // dark: white at 8 %
+    let adw.card_bg_a = if(th.on, 1, mix(1, 0.08, dk))
+    let adw.dialog_bg_color = if(th.on, th.pop, mix(#fafafb, #36363a, dk))
+    let adw.popover_bg_color = if(th.on, th.pop, mix(#ffffff, #36363a, dk))
+    let adw.destructive_bg_color = if(th.on, th.red, mix(#e01b24, #c01c28, dk))
+    let adw.destructive_color = if(th.on, th.red, mix(#c01c28, #ff7b63, dk))     // libadwaita: red_4 / #ff7b63
+    let adw.success_bg_color = if(th.on, th.green, mix(#2ec27e, #26a269, dk))
+    let adw.warning_bg_color = if(th.on, th.yellow, mix(#e5a50a, #cd9309, dk))
+    let adw.error_bg_color = if(th.on, th.red, mix(#e01b24, #c01c28, dk))
+    let adw.dim_a = 0.55
+    let adw.border_a = 0.15
+    let adw.sidebar_fg_color = if(th.on, th.fg, adw.window_fg_color)         // RGB(0 0 6 / 80 %), dark white
+    let adw.sidebar_border_a = mix(0.07, 0.36, dk)           // sidebar_border_color over #000006
+    let adw.sidebar_backdrop_color = if(th.on, th.side, mix(#f2f2f4, #28282c, dk))
+    let adw.view_fg_a = adw.window_fg_a
+    // libadwaita's state tints, of the current foreground (_colors.scss)
+    let adw.hover_a = 0.07
+    let adw.active_a = 0.16
+    let adw.selected_a = 0.10
+    let adw.selected_hover_a = 0.13
+    // %card: 1 px ring and soft shadow (light / dark)
+    let adw.card_ring_a = mix(0.03, 0.09, dk)
+    let adw.card_shadow_a = mix(0.07, 0.18, dk)
+    // metrics (_common.scss)
+    let adw.button_radius = 9
+    let adw.card_radius = 12
+    let adw.menu_radius = 9
+    let adw.headerbar_h = 47
+
+    // ---- gnome-shell roles
+    let shell.base_light = #fafafb                         // $_base_color_light
+    let shell.base_dark = #222226                          // $_base_color_dark
+    let shell.fg_color = if(th.on, th.fg, mix(#222226, #ffffff, sdk))         // $fg_color
+    let shell.bg_color = if(th.on, th.pop, mix(#fafafb, #36363a, sdk))         // $bg_color
+    let shell.base_color = if(th.on, th.bg, mix(#ffffff, #222226, sdk))       // $base_color
+    let shell.system_fg_color = if(th.on, th.fg, #fafafb)                    // overview, lock screen
+    let shell.system_base_color = if(th.on, if(th.dark, th.dk, th.bg), #222226)  // #overviewGroup
+    let shell.system_bg_color = if(th.on, mix(th.bg, th.fg, 0.05), #2e2e33)                    // lighten($system_base_color, 5%)
+    let shell.system_overlay_bg_color = if(th.on, th.card, #38383b)            // the dash: mix(base, fg, 90%)
+    let shell.dash_hover = if(th.on, mix(th.card, th.fg, 0.07), #49494d)                         // flat, always dark: +7 %
+    let shell.dash_active = if(th.on, mix(th.card, th.fg, 0.1), #4e4e53)                        // +9 %
+    let shell.system_entry_bg = if(th.on, mix(th.bg, th.fg, 0.1), mix(#46464b, #404045, sdk))  // %system_entry: mix(fg, bg, 12 / 9 %)
+    let shell.window_close_bg = if(th.on, mix(th.card, th.fg, 0.12), #3f3f46)                    // lighten($system_bg_color, 7%) at 98 %
+    let shell.window_close_hover = if(th.on, mix(th.card, th.fg, 0.2), #505059)
+    let shell.thumbnail_bg = if(th.on, th.card, #46464e)                       // lighten($system_bg_color, 10%)
+    let shell.panel_bg_color = if(th.on, if(th.yaru, #000000, if(th.dark, th.dk, th.bg)), mix(#fafafb, #000000, sdk))   // $panel_bg_color ($dark_5)
+    let shell.panel_fg_color = if(th.on, if(th.yaru, #ffffff, th.fg), mix(#222226, #ffffff, sdk))   // $panel_fg_color
+    // the dock (the dash, the docks of the layouts): Yaru's is Ubuntu's aubergine
+    let shell.dock_bg_color = if(th.on and th.yaru, #2c001e, shell.system_overlay_bg_color)
+    let shell.panel_border_color = #222226                 // light only: 10 %
+    let shell.panel_border_a = 0.1 * (1 - sdk)
+    let shell.osd_bg_color = if(th.on, th.pop, #2e2e33)                       // lighten($_base_color_dark, 5%)
+    let shell.osd_fg_color = if(th.on, th.fg, #ffffff)
+
+    // ---- gnome-shell derived colours (tools/sasscolor.py: sass mix /
+    // lighten / darken over _colors.scss, _drawing.scss button(), the
+    // quick-settings and popover sheets). light, dark.
+    let shell.button = if(th.on, mix(th.pop, th.fg, 0.1), mix(#e0e0e1, #48484c, sdk))    // %button / button(normal)
+    let shell.button_hover = if(th.on, mix(th.pop, th.fg, 0.14), mix(#d6d6d7, #525256, sdk))    // +4 %
+    let shell.button_active = if(th.on, mix(th.pop, th.fg, 0.19), mix(#c9c9ca, #5e5e64, sdk))    // +9 %
+    let shell.button_active_hover = if(th.on, mix(th.pop, th.fg, 0.23), mix(#bfbfc0, #68686f, sdk))    // +13 %
+    let shell.outer_borders_color = if(th.on, mix(th.pop, th.fg, 0.08), mix(#e6e6eb, #424247, sdk))    // $outer_borders_color
+    let shell.qs_menubtn = if(th.on, mix(th.pop, th.fg, 0.16), mix(#d4d4d8, #5a5a5f, sdk))    // quick-toggle-menu-button
+    let shell.qs_menubtn_hover = if(th.on, mix(th.pop, th.fg, 0.2), mix(#c9c9ce, #646469, sdk))
+    let shell.card_bg_color = if(th.on, th.card, mix(#ffffff, #47474c, sdk))    // $card_bg_color
+    let shell.menuitem_hover = if(th.on, mix(th.pop, th.fg, 0.07), mix(#ececf0, #424247, sdk))    // $menuitem_bg_color
+    let shell.submenu_bg_color = if(th.on, mix(th.pop, th.fg, 0.13), mix(#cacad4, #56565c, sdk))    // $submenu_bg_color
+    let shell.shadow_a = mix(0.05, 0.2, sdk)                // $shadow_color (black)
+    let shell.borders_a = mix(0.15, 0.1, sdk)               // $borders_color: $fg_color at this
+    let shell.insensitive_fg_color = if(th.on, mix(th.pop, th.fg, 0.5), mix(#78787b, #9a9a9c, sdk))
+    let shell.card_insensitive_fg_color = if(th.on, mix(th.card, th.fg, 0.6), mix(#6b6b6e, #b1b1b3, sdk))
+    let shell.flat_hover = if(th.on, mix(th.pop, th.fg, 0.07), mix(#e6e6eb, #47474c, sdk))       // button(hover, flat): $bg_color +7 %
+    let shell.flat_active = if(th.on, mix(th.pop, th.fg, 0.09), mix(#e1e1e7, #4c4c52, sdk))      // +9 %
+    let shell.message_bg = if(th.on, th.card, mix(#ffffff, #535359, sdk))       // .message
+    let shell.slider_color = if(th.on, th.fg, mix(#222226, #e8e8e8, sdk))     // .slider color
+    // default button hover (accent +4 %)
+    let shell.accent_hover = if(th.on, mix(th.acc, th.accfg, 0.1), mix(pick(accent, #2379e2, #1e8193, #348543, #b47a00, #d95300, #e41b32, #d1518f, #853b9d, #65798b), pick(accent, #478fe6, #249fb5, #40a351, #dc9600, #ff6302, #e83f52, #d971a3, #9d48ba, #7b8d9f), sdk))
+    // +9 %
+    let shell.accent_active = if(th.on, mix(th.acc, th.accfg, 0.2), mix(pick(accent, #1c6dcf, #196e7e, #2d733a, #9a6900, #bf4900, #cd182d, #cb3d82, #75348b, #5b6c7c), pick(accent, #5d9de9, #29b2ca, #47b55a, #f6a700, #ff731c, #eb5667, #df85b0, #a75ac1, #8a9aa9), sdk))
+    // menu button, checked
+    let shell.qs_menubtn_checked = if(th.on, mix(th.acc, th.bg, 0.15), mix(pick(accent, #337cd5, #21879a, #388b47, #bb8003, #dd5603, #d62c40, #c75c90, #883fa1, #697b8d), pick(accent, #5396e8, #42a1b2, #58a465, #d09a26, #f07426, #ea4d5e, #db79a8, #a25eb8, #8596a6), sdk))
+    //
+    let shell.qs_menubtn_checked_hover = if(th.on, mix(th.acc, th.bg, 0.25), mix(pick(accent, #2a72ca, #1d7889, #327c40, #a77203, #c94e03, #c7273a, #c24d86, #7c3992, #607181), pick(accent, #65a1ea, #4cabbd, #64ac71, #d9a431, #f18039, #ec5f6f, #df89b2, #aa6cbe, #91a0af), sdk))
+    // separator, checked
+    let shell.qs_sep_checked = if(th.on, mix(th.acc, th.accfg, 0.25), mix(pick(accent, #5d9de9, #4da6b6, #61a96e, #d3a033, #f17c33, #eb5768, #dd81ad, #a767bd, #8c9cab), pick(accent, #72a9ec, #64b1bf, #75b480, #d8ac4c, #f28c4c, #ee6c7b, #e290b8, #b27ac5, #9aa8b5), sdk))
+
+    // ---- Shell metrics (_common.scss)
+    let shell.font = font.base                             // $base_font_size: 11pt
+    let shell.padding = 6                                  // $base_padding
+    let shell.margin = 4                                   // $base_margin
+    let shell.radius = 8                                   // $base_border_radius
+    let shell.modal_radius = 16                            // $modal_radius
+    let shell.alert_radius = 18                            // $alert_radius
+    let shell.icon = 16                                    // $base_icon_size
+    let shell.panel_h = round(shell.font * 2.2)            // $panel_height: 2.2em
+}

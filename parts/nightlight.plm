@@ -1,0 +1,29 @@
+// Night Light (gnome-shell js/ui/status/nightLight.js; the colour itself is
+// gnome-settings-daemon's color plugin, which sets the monitors' gamma to a
+// colour temperature). pleamar-wm takes no gamma ramps from the scene, so the
+// same warmth is laid over everything the scene draws (the windows included):
+// a full-screen box in the temperature's white, multiplied, above all of it.
+// It eases in and out over 2 s (gsd fades the temperature).
+// The logic (logic/qsmore.luau) sets nl.on and the colour (nl.r/g/b, from
+// night_light_temperature in ~/.config/flamingo/settings.conf, 2700 K by
+// default as GNOME's).
+
+part NightLight {
+    fact nl.r = 1
+    fact nl.g = 0.65
+    fact nl.b = 0.34
+    // nl.on: Night Light is on (the Quick Settings toggle); nl.act: the
+    // schedule says now, nl.k how far into it (the hour before "from" and
+    // the hour before "to" ease it in and out)
+    fact nl.act = false
+    fact nl.k = 1
+    event nl.reload ->
+    prop nl.t = 0 ~2000ms
+    follow nl.t = if(nl.act, nl.k, 0)
+    group {
+        z: 2147483000
+        show: nl.t > 0.002
+        mode: multiply
+        box { from: 0, 0; size: screen.width, screen.height; color: mix(#ffffff, rgb(nl.r, nl.g, nl.b), nl.t) }
+    }
+}

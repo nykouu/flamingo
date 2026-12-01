@@ -1,0 +1,156 @@
+// Settings › Bluetooth (gnome-control-center 51: panels/bluetooth/
+// cc-bluetooth-panel.blp; gnome-bluetooth 47's BluetoothSettingsWidget,
+// settings-row.ui, bluetooth-settings.ui).
+//
+// The header bar's switch powers the adapter. No adapter: "No Bluetooth
+// Found"; off: "Bluetooth Turned Off" (AdwStatusPage). On: the "Visible as"
+// line, then "Devices": the paired ones first (connected before the rest),
+// then the ones in range; each row the device's name and, at its end, its
+// state: Connected, Disconnected or Not Set Up (a spinner-less "Connecting…"
+// while a connection is asked for). The adapter looks for devices while the
+// panel is open, as GNOME's does.
+// A paired device opens its page (Connection switch, Paired, Type, Address,
+// Forget Device); one not set up pairs and connects at once. Pairing codes
+// are not asked yet (pleamar answers yes for us): docs/settings-map.md.
+//
+// Pairing (gnome-bluetooth's BluetoothPairingDialog): Settings is the one
+// asked (it declares `pairing`); the logic turns the question into bt.pk
+// (1 type a PIN, 2 type a passkey, 3 confirm a code, 4 show a code to type on
+// the device, 5 allow the device) and answers with bt.ok / bt.no.
+//
+// Fires to the logic: bt.toggle, bt.pick(i), bt.conn, bt.forget, bt.ok,
+// bt.no. It fills bt.devs and the bt.* facts and texts.
+
+part SettingsBluetooth {
+    event bt.toggle ->
+    event bt.pick ->
+    event bt.conn ->
+    event bt.forget ->
+    // declaring `pairing` is what makes BlueZ's questions come to Settings
+    service bluetooth as bts { pairing: none | pin | passkey | confirm | display | authorize }
+    event bt.ok ->
+    event bt.no ->
+    fact bt.pk = 0
+    text bt.pk_name = ""
+    text bt.pk_code = ""
+    text bt.pk_entry = ""
+    fact bt.on = false
+    fact bt.present = false
+    text bt.host = ""
+    model bt.devs max 32 { name: text; state: text; paired: bool }
+    fact bt.scroll = 0
+    // the device's page
+    text bt.d_type = ""
+    text bt.d_addr = ""
+    fact bt.d_conn = false
+
+    let bt.here = st.page == pg.bt
+    let bt.act = bt.here and st.free
+    let bt.th = round(font.base * 1.25) + 12
+    let bt.y0 = st.hb + 24 - bt.scroll
+    let bt.cy = bt.y0 + 44 + bt.th
+    let bt.n = bt.devs.count
+    let bt.ch = max(bt.n, 1) * sx.row
+    let bt.max = max(24 + 44 + bt.th + bt.ch + 24 - (st.H - st.hb), 0)
+
+    group {
+        show: bt.here
+        SSwitch(st.sw_x, st.sw_y, bt.on, bt.present and bt.act, bt.toggle, "Bluetooth")
+        group {
+            show: not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box bt.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Bluetooth"; role: region }
+
+            group {
+                show: not bt.on
+                let bt.sy = st.hb + round((st.H - st.hb) / 2) - 150
+                image iw_bluetooth_disabled_128 { at: st.cx + st.cw / 2 - 64, bt.sy; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+                SStatus(st.cx + st.cw / 2, bt.sy, st.pw, "Bluetooth Turned Off", "Turn on to connect devices and receive file transfers.") { show: bt.present }
+                SStatus(st.cx + st.cw / 2, bt.sy, st.pw, "No Bluetooth Found", "Plug in a dongle to use Bluetooth.") { show: not bt.present }
+            }
+
+            group {
+                show: bt.on
+                text "Visible as “{bt.host}” and available for Bluetooth file transfers." { at: st.px + st.pw / 2, bt.y0 + 10; anchor: center top; width: st.pw; lines: 2; align: center
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                SHead(st.px, bt.y0 + 44, "Devices")
+                SCard(st.px, bt.cy, st.pw, bt.ch)
+                text "Searching for devices…" { at: st.px + st.pw / 2, bt.cy + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                     color: st.fg; opacity: st.fg_a * adw.dim_a; show: bt.n == 0 }
+                for d in bt.devs {
+                    let i = d.index
+                    let ry = bt.cy + i * sx.row
+                    SPress(st.px, ry, st.pw, sx.row, i == 0, i == bt.n - 1, bt.act and not st.sub, bt.pick, i, "{d.name}")
+                    SSep(st.px, ry + sx.row - 1, st.pw) { show: i < bt.n - 1 }
+                    SText(st.px + 12, ry, sx.row, st.pw - 24 - 150, "{d.name}", "", false)
+                    text d.state { at: st.px + st.pw - 12, ry + sx.row / 2; anchor: right center; width: 140; lines: 1; align: right
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                }
+            }
+        }
+
+        // ---- a paired device's page
+        group {
+            show: st.sub
+            let bt.dy = st.hb + 24
+            SCard(st.px, bt.dy, st.pw, 4 * sx.row)
+            repeat r in 0..4 {
+                let ry = bt.dy + r * sx.row
+                SSep(st.px, ry + sx.row - 1, st.pw) { show: r < 3 }
+                text pick(r, "Connection", "Paired", "Type", "Address") { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw / 2; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            SSwitch(st.px + st.pw - 12 - 46, bt.dy + sx.row / 2 - 13, bt.d_conn, bt.act and st.sub, bt.conn, "Connection")
+            text "Yes" { at: st.px + st.pw - 12, bt.dy + sx.row * 1.5; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text bt.d_type { at: st.px + st.pw - 12, bt.dy + sx.row * 2.5; anchor: right center; width: st.pw / 2 - 24; lines: 1; align: right
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text bt.d_addr { at: st.px + st.pw - 12, bt.dy + sx.row * 3.5; anchor: right center; width: st.pw / 2 - 24; lines: 1; align: right
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            let bt.fy = bt.dy + 4 * sx.row + 24
+            let bt.fw = 160
+            let bt.fx = st.px + st.pw / 2 - bt.fw / 2
+            box { from: bt.fx, bt.fy; size: bt.fw, 34; corner: adw.button_radius; color: adw.destructive_bg_color; opacity: 1 - 0.1 * bt.fz.pressed + 0.05 * bt.fz.hover }
+            text "Forget Device" { at: bt.fx + bt.fw / 2, bt.fy + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: #ffffff }
+            zone box bt.fz { from: bt.fx, bt.fy; size: bt.fw, 34; corner: adw.button_radius; cursor: pointer; active: bt.act and st.sub; label: "Forget Device"; role: button }
+        }
+    }
+    // ---- the pairing dialog (over any page: a pairing can start from the shell's menu too)
+    group {
+        show: bt.pk > 0
+        let bt.pdw = 372
+        let bt.typing = bt.pk == 1 or bt.pk == 2
+        let bt.pdh = 24 + 26 + 12 + 40 + 18 + 44 + 18 + 34 + 24
+        let bt.pdx = round(st.W / 2 - bt.pdw / 2)
+        let bt.pdy = round(st.H / 2 - bt.pdh / 2)
+        SDialog(bt.pdw, bt.pdh, bt.pk > 0)
+        text pick(bt.pk - 1, "Bluetooth PIN", "Bluetooth Passkey", "Confirm Bluetooth PIN", "Bluetooth PIN", "Bluetooth Pairing Request") {
+             at: st.W / 2, bt.pdy + 24 + 13; anchor: center; width: bt.pdw - 48; lines: 1; align: center; size: 20; weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text pick(bt.pk - 1, "Enter the PIN shown on “{bt.pk_name}”, or one you choose for it.", "Enter the passkey shown on “{bt.pk_name}”.",
+                  "Please confirm that the following PIN matches the one displayed on “{bt.pk_name}”.", "Please enter the following PIN on “{bt.pk_name}”.",
+                  "“{bt.pk_name}” wants to pair with this device. Do you want to allow pairing?") {
+             at: st.W / 2, bt.pdy + 24 + 26 + 12; anchor: center top; width: bt.pdw - 48; lines: 3; align: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        // the code (confirm, display) in big type, or the entry
+        let bt.pcy = bt.pdy + 24 + 26 + 12 + 40 + 18
+        text bt.pk_code { at: st.W / 2, bt.pcy + 22; anchor: center; size: round(font.base * 1.8); weight: 800; family: font.mono; color: st.fg; opacity: st.fg_a; show: bt.pk == 3 or bt.pk == 4 }
+        group {
+            show: bt.typing
+            SEntryBox(bt.pdx + 24, bt.pcy + 5, bt.pdw - 48, true)
+            input bt.pk_entry { at: bt.pdx + 34, bt.pcy + 5 + 17 - font.base * 0.65; width: bt.pdw - 68; size: font.input; family: font.mono; color: st.fg; placeholder: ""; label: "PIN" }
+        }
+        let bt.pbw = (bt.pdw - 48 - 12) / 2
+        let bt.pby = bt.pdy + bt.pdh - 24 - 34
+        // display: only Cancel; the rest: Cancel and the answer
+        SButton(bt.pdx + 24, bt.pby, bt.pbw, "Cancel", false, false, bt.pk > 0 and bt.pk != 4, bt.no, 0) { show: bt.pk != 4 }
+        SButton(bt.pdx + 24, bt.pby, bt.pdw - 48, "Cancel", false, false, bt.pk == 4, bt.no, 0) { show: bt.pk == 4 }
+        SButton(bt.pdx + 24 + bt.pbw + 12, bt.pby, bt.pbw, "Confirm", false, true, bt.pk == 3, bt.ok, 0) { show: bt.pk == 3 }
+        SButton(bt.pdx + 24 + bt.pbw + 12, bt.pby, bt.pbw, "Allow", false, true, bt.pk == 5, bt.ok, 0) { show: bt.pk == 5 }
+        SButton(bt.pdx + 24 + bt.pbw + 12, bt.pby, bt.pbw, "Pair", false, true, bt.typing, bt.ok, 0) { show: bt.typing }
+    }
+    on change bt.pk while bt.pk > 0 { st.modal = true }
+    on change bt.pk while bt.pk == 1 or bt.pk == 2 { bt.pk_entry = ""; focus bt.pk_entry }
+    on change bt.pk while bt.pk == 0 { st.modal = false; blur }
+    on submit bt.pk_entry while bt.pk > 0 { emit bt.ok }
+    on key Escape while bt.pk > 0 { emit bt.no }
+    on press bt.fz { st.sub = false; emit bt.forget }
+    on scroll bt.sz { bt.scroll = clamp(bt.scroll - wheel * 48, 0, bt.max) }
+}

@@ -1,0 +1,8 @@
+# Flamingo: lets the user at the seat read the laptop's hotkey devices — the
+# ones that send keys but are neither a keyboard nor a pointer (the ACPI
+# "Video Bus" brightness keys, vendor WMI hotkeys) — so tools/hotkeys.py can
+# hear the brightness keys pleamar-wm does not open. No keyboard is included:
+# nothing typed can be read through this.
+# Install: sudo install -m 644 70-flamingo-hotkeys.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload && sudo udevadm trigger -s input
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_MOUSE}!="1", TAG+="uaccess"

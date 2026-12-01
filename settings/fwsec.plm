@@ -1,0 +1,174 @@
+// Flamingo Settings › Privacy & Security › Device Security
+// (gnome-control-center 51: panels/privacy/firmware-security/
+// cc-firmware-security-page.blp, -dialog.blp, -boot-dialog.blp,
+// -help-dialog.blp; shell/style.css's .security-level-icon). The page is a
+// list page (settings/privacy.luau fills it); this draws:
+//   the two cards side by side (buttons with .card, 24 apart): the security
+//   level and Secure Boot, each a 64 px circle with its icon (good: the
+//   success colour, its background at 25 %; warning; error; neutral), a
+//   heading and a caption of two lines;
+//   the events' marks (object-select in the success colour, process-stop in
+//   the error colour), an event's description, "No Events", and "Device
+//   Security Unavailable";
+//   the header bar's About Device Security button (help-about);
+//   the dialogs: the level's (Copy Technical Report, a toast), Secure Boot's
+//   and About Device Security.
+
+part SettingsFwSec {
+    fact fs.hsi = -1                    // the host security level (-1: unavailable)
+    fact fs.sb = 2                      // Secure Boot: 0 active, 1 problems, 2 off
+    fact fs.unavail = false
+    fact fs.dlg = 0                     // 1 the level, 2 Secure Boot, 3 About Device Security
+    fact fs.toast = false
+    text fs.report = ""
+    text fs.d_title = ""
+    text fs.d_body = ""
+    event fs.copy ->
+    event fs.close
+    on fs.close { fs.dlg = 0 }
+    on key Escape while fs.dlg > 0 { fs.dlg = 0 }
+    on change fs.dlg while fs.dlg > 0 { st.modal = true; fs.toast = false }
+    on change fs.dlg while fs.dlg == 0 { st.modal = false }
+    on change st.page { fs.dlg = 0 }
+
+    let fs.here = st.page == pg.privacy and pv.pg == 5 and st.sub
+    let fs.act = fs.here and st.free
+    // the state colours (libadwaita: success / warning / error, light and dark)
+    let fs.good = mix(#1b8553, #78e9ab, dk)
+    let fs.warn = mix(#9c6e03, #ffc252, dk)
+    let fs.err = adw.destructive_color
+    // the level: 0 failed (warning sign, error), 1 basic (channel-secure, warning),
+    // 2+ protected (security-high, good), unavailable (question, neutral)
+    let fs.lc = if(fs.hsi < 0, st.fg, if(fs.hsi == 0, fs.err, if(fs.hsi == 1, fs.warn, fs.good)))
+    let fs.la = if(fs.hsi < 0, 0.4, 1)
+    let fs.bc = if(fs.sb == 0, fs.good, fs.err)
+
+    // a 64 px .security-level-icon: the colour's circle at 25 %, the icon in it
+    component LevelIcon(cx: number, cy: number, c: color, a: number, kind: number) {
+        size: 64, 64
+        ellipse { at: cx, cy; radius: 32; color: c; opacity: 0.25 * a + if(a < 1, 0.15, 0) }
+        image iw_dialog_warning_32 { at: cx - 16, cy - 16; size: 32, 32; tint: c; opacity: a; show: kind == 0 }
+        image iw_channel_secure_32 { at: cx - 16, cy - 16; size: 32, 32; tint: c; opacity: a; show: kind == 1 }
+        image iw_security_high_32 { at: cx - 16, cy - 16; size: 32, 32; tint: c; opacity: a; show: kind == 2 }
+        image iw_dialog_question_32 { at: cx - 16, cy - 16; size: 32, 32; tint: c; opacity: a; show: kind == 3 }
+        image iw_channel_insecure_32 { at: cx - 16, cy - 16; size: 32, 32; tint: c; opacity: a; show: kind == 4 }
+    }
+    let fs.lk = if(fs.hsi < 0, 3, if(fs.hsi == 0, 0, if(fs.hsi == 1, 1, 2)))
+    let fs.bk = if(fs.sb == 0, 1, 4)
+
+    group {
+        show: fs.here and not lp.custom
+        clip box { from: st.cx, st.hb + lp.banh; size: st.cw, st.H - st.hb - lp.banh }
+        for r in lprows {
+            let ry = lp.y0 + r.ng * 24 + r.nh * lp.th + r.nd * lp.dh + r.nb * sx.row + r.n58 * sx.row2 + r.nsc * lp.sch + r.nx
+            let rh = if(r.hh > 0, r.hh, if(r.tall, sx.row2, sx.row))
+            // the two cards
+            group {
+                show: r.kind == 15
+                let cw = (st.pw - 24) / 2
+                repeat c in 0..2 {
+                    let cx0 = st.px + c * (cw + 24)
+                    SCard(cx0, ry, cw, rh)
+                    box { from: cx0, ry; size: cw, rh; corner: adw.card_radius; color: st.fg; opacity: adw.hover_a * fsc.$c.hover + 0.09 * fsc.$c.pressed }
+                    LevelIcon(cx0 + cw / 2, ry + 24 + 32, if(c == 0, fs.lc, fs.bc), if(c == 0, fs.la, 1), if(c == 0, fs.lk, fs.bk))
+                    let ti = if(c == 0, fs.lk, 4 + fs.sb)
+                    text pick(ti, "Security Checks Failed", "Basic Security Checks Passed", "Protected", "Security Checks Unavailable",
+                              "Secure Boot is Active", "Secure Boot has Problems", "Secure Boot is Off") {
+                         at: cx0 + cw / 2, ry + 24 + 64 + 12; anchor: center top; width: cw - 24; lines: 2; align: center
+                         size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text pick(ti, "Hardware does not pass basic security checks.", "Hardware has a basic level of protection.", "Hardware has a strong level of protection.", "Security levels are not available for this device.",
+                              "Protected against malicious software when the device starts.", "Some protection when the device is started.", "No protection when the device is started.") {
+                         at: cx0 + cw / 2, ry + 24 + 64 + 12 + round(font.base * 1.3) + 6; anchor: center top; width: cw - 24; lines: 2; align: center
+                         size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    zone box fsc.$c { from: cx0, ry; size: cw, rh; corner: adw.card_radius; cursor: pointer; active: fs.act and r.kind == 15
+                                      label: pick(c, "Security level", "Secure Boot"); role: button }
+                    on press fsc.$c { fs.dlg = c + 1 }
+                }
+            }
+            // an event's mark
+            image iw_object_select { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: fs.good; show: r.icon == 16 }
+            image iw_process_stop { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: fs.err; show: r.icon == 17 }
+            // an event's description (its expander's row: the subtitle alone)
+            text r.title { at: st.px + 12, ry + 12; anchor: left top; width: st.pw - 24; lines: 20; size: sx.sub; weight: 400; family: font.ui
+                           color: st.fg; opacity: st.fg_a * adw.dim_a; show: r.kind == 14 }
+            // No Events (an AdwStatusPage, .compact and dimmed, in a card)
+            group {
+                show: r.kind == 16
+                opacity: adw.dim_a
+                image iw_document_open_recent_32 { at: st.px + st.pw / 2 - 16, ry + 36; size: 32, 32; tint: st.fg; opacity: st.fg_a }
+                text "No Events" { at: st.px + st.pw / 2, ry + 36 + 32 + 28; anchor: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            // Device Security Unavailable
+            group {
+                show: r.kind == 18
+                image iw_security_high_128 { at: st.px + st.pw / 2 - 64, ry + 12; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+                text "Device Security Unavailable" { at: st.px + st.pw / 2, ry + 12 + 128 + 36; anchor: center; width: st.pw; lines: 2; align: center
+                     size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+                text "Device Security is only available on physical hardware. No physical hardware has been detected." {
+                     at: st.px + st.pw / 2, ry + 12 + 128 + 36 + 34; anchor: center top; width: st.pw - 48; lines: 3; align: center
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+        }
+    }
+
+    // the header bar's About Device Security (before the window buttons)
+    let fs.hx = st.W - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 34
+    group {
+        show: fs.here and not fs.unavail
+        box { from: fs.hx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * fshb.hover + 0.09 * fshb.pressed }
+        image iw_help_about { at: fs.hx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box fshb { from: fs.hx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: fs.act and not fs.unavail; label: "About Device Security"; role: button }
+        on press fshb { fs.dlg = 3 }
+    }
+
+    // ---- the dialogs (AdwDialog 420 wide; the level's and Secure Boot's: the
+    // icon, a .title-2, the body; the level's adds Copy Technical Report)
+    measure fs.bm
+    measure fs.bm2
+    let fs.w = min(420, st.W - 40)
+    let fs.tbody = if(fs.dlg == 3, fs.bm.height, fs.bm2.height)
+    let fs.h = min(if(fs.dlg == 3, 47 + 12 + fs.tbody + 24, 47 + 12 + 64 + 24 + round(font.base * 1.36 * 1.3) + 24 + fs.tbody + 24 + if(fs.dlg == 1, 34 + 24, 0)), st.H - 40)
+    let fs.x = round(st.W / 2 - fs.w / 2)
+    let fs.y = round(st.H / 2 - fs.h / 2)
+    group {
+        show: fs.dlg > 0
+        SDialog(fs.w, fs.h, fs.dlg > 0)
+        ellipse { at: fs.x + fs.w - 7 - 17, fs.y + 47 / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * fsx.hover + 0.15 * fsx.pressed }
+        image iw_window_close { at: fs.x + fs.w - 7 - 17 - 8, fs.y + 47 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone ellipse fsx { at: fs.x + fs.w - 7 - 17, fs.y + 47 / 2; radius: 17; active: fs.dlg > 0; label: "Close"; role: button }
+        on press fsx { fs.dlg = 0 }
+        text "About Device Security" { at: fs.x + fs.w / 2, fs.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: fs.dlg == 3 }
+        group {
+            show: fs.dlg == 1 or fs.dlg == 2
+            LevelIcon(fs.x + fs.w / 2, fs.y + 47 + 12 + 32, if(fs.dlg == 1, fs.lc, fs.bc), if(fs.dlg == 1, fs.la, 1), if(fs.dlg == 1, fs.lk, fs.bk))
+            text fs.d_title { at: fs.x + fs.w / 2, fs.y + 47 + 12 + 64 + 24; anchor: center top; width: fs.w - 48; lines: 2; align: center
+                 size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+        let fs.by = if(fs.dlg == 3, fs.y + 47 + 12, fs.y + 47 + 12 + 64 + 24 + round(font.base * 1.36 * 1.3) + 24)
+        text fs.d_body { at: fs.x + 24, fs.by; anchor: left top; width: fs.w - 48; lines: 40; measure: fs.bm
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: fs.dlg == 3 }
+        text fs.d_body { at: fs.x + fs.w / 2, fs.by; anchor: center top; width: fs.w - 48; lines: 40; align: center; measure: fs.bm2
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: fs.dlg != 3 }
+        // Copy Technical Report (.pill)
+        group {
+            show: fs.dlg == 1
+            let fs.py = fs.y + fs.h - 24 - 34
+            let fs.pw = 220
+            box { from: fs.x + fs.w / 2 - fs.pw / 2, fs.py; size: fs.pw, 34; corner: 17; color: st.fg; opacity: 0.1 + 0.05 * fsp.hover + 0.2 * fsp.pressed }
+            text "Copy Technical Report" { at: fs.x + fs.w / 2, fs.py + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box fsp { from: fs.x + fs.w / 2 - fs.pw / 2, fs.py; size: fs.pw, 34; corner: 17; cursor: pointer; active: fs.dlg == 1; label: "Copy Technical Report"; role: button }
+            on press fsp { emit fs.copy; fs.toast = true }
+        }
+        // the toast (AdwToast: a dark pill near the dialog's bottom)
+        group {
+            show: fs.toast and fs.dlg == 1
+            let fs.tw = 260
+            body {
+                color: #1e1e1e
+                shadow: 0, 2, 8, 0.3
+                box { from: fs.x + fs.w / 2 - fs.tw / 2, fs.y + fs.h - 12 - 42; size: fs.tw, 42; corner: 21 }
+            }
+            text "Report copied to clipboard" { at: fs.x + fs.w / 2, fs.y + fs.h - 12 - 21; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff }
+        }
+    }
+}

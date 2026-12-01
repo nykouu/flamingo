@@ -1,0 +1,167 @@
+// Flamingo Settings' main menu (gnome-control-center 51: shell/cc-window.blp
+// primary_menu, shell/shortcuts-dialog.blp, cc-application.c): a popover
+// under the sidebar's ☰ with Keyboard Shortcuts (Ctrl+?), Help (F1) and
+// About Settings.
+//   Keyboard Shortcuts: an Adw.ShortcutsDialog: General (Quit Ctrl+Q,
+//   Search Ctrl+F, Show help F1, Keyboard shortcuts Ctrl+?), Panels (Go back
+//   to previous panel Alt+←), Search (Cancel search Escape); each row's
+//   accelerator as keycaps.
+//   Help: gnome-help's "prefs" page (yelp when installed, else its web copy:
+//   the logic, settings/mainmenu.luau).
+//   About Settings: an Adw.AboutDialog: the icon, the name, the developer, a
+//   line of what it is, and Legal (the Adwaita icons' licence).
+
+part SettingsMenu {
+    fact mm.open = false                // the popover
+    fact mm.dlg = 0                     // 1 Keyboard Shortcuts, 2 About Settings
+    fact mm.legal = false               // About's Legal page
+    event mm.help ->
+    on press st.menu { mm.open = not mm.open }
+    on key Escape while mm.open { mm.open = false }
+    on key Escape while mm.dlg == 2 and mm.legal { mm.legal = false }
+    on key Escape while mm.dlg > 0 and not mm.legal { mm.dlg = 0 }
+    on change mm.dlg while mm.dlg > 0 { st.modal = true; mm.legal = false }
+    on change mm.dlg while mm.dlg == 0 { st.modal = false }
+    // the application's accelerators
+    on key Ctrl+q while mm.dlg == 0 { quit }
+    on key F1 while mm.dlg == 0 { emit mm.help }
+    on key Ctrl+question while mm.dlg == 0 { mm.open = false; mm.dlg = 1 }
+    on key Ctrl+Shift+question while mm.dlg == 0 { mm.open = false; mm.dlg = 1 }
+    on key Alt+Left while st.sub and st.free and not st.sub2 and not st.noback { st.sub = false }
+    on key Alt+Left while st.sub2 and st.free { st.sub2 = false }
+
+    // ---- the popover (a GtkPopoverMenu: 6 px padding, rows of 34, radius 9;
+    // an accelerator dimmed at a row's end)
+    let mm.pw = 220
+    let mm.px = clamp(st.sbw - 41 + 17 - mm.pw / 2, 6, st.W - mm.pw - 6)
+    let mm.py = 6 + 34 + 4
+    group {
+        show: mm.open
+        zone box mm.close { from: 0, 0; size: st.W, st.H; active: mm.open; label: "Close"; role: region }
+        on press mm.close { mm.open = false }
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: mm.px, mm.py; size: mm.pw, 12 + 3 * 34; corner: 12 }
+        }
+        repeat k in 0..3 {
+            let oy = mm.py + 6 + k * 34
+            box { from: mm.px + 6, oy; size: mm.pw - 12, 34; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * mmi.$k.hover + 0.09 * mmi.$k.pressed }
+            text pick(k, "Keyboard Shortcuts", "Help", "About Settings") { at: mm.px + 6 + 12, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(k, "Ctrl+?", "F1", "") { at: mm.px + mm.pw - 6 - 12, oy + 17; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            zone box mmi.$k { from: mm.px + 6, oy; size: mm.pw - 12, 34; corner: adw.menu_radius; cursor: pointer; active: mm.open
+                              label: pick(k, "Keyboard Shortcuts", "Help", "About Settings"); role: item }
+        }
+    }
+    on press mmi.0 { mm.open = false; mm.dlg = 1 }
+    on press mmi.1 { mm.open = false; emit mm.help }
+    on press mmi.2 { mm.open = false; mm.dlg = 2 }
+
+    // a dialog's close button (an AdwDialog's header bar)
+    component MClose(x: number, y: number, on: bool) {
+        size: 34, 34
+        ellipse { at: x + 17, y + 17; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * z.hover + 0.15 * z.pressed }
+        image iw_window_close { at: x + 9, y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone ellipse z { at: x + 17, y + 17; radius: 17; active: on; label: "Close"; role: button }
+        on press z { mm.dlg = 0 }
+    }
+    // an accelerator's keycap (AdwShortcutLabel's .keycap: 6 px radius, a
+    // darker bottom edge)
+    component Keycap(x: number, y: number, w: number, label: text) {
+        size: w, 26
+        box { from: x, y + 2; size: w, 24; corner: 6; color: st.fg; opacity: 0.18 }
+        box { from: x, y; size: w, 24; corner: 6; color: adw.card_bg_color }
+        box { from: x, y; size: w, 24; corner: 6; color: st.fg; opacity: 0.08 }
+        text label { at: x + w / 2, y + 12; anchor: center; size: sx.sub; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+    }
+
+    // ---- Keyboard Shortcuts
+    let ks2.w = min(460, st.W - 40)
+    let ks2.th = round(font.base * 1.25) + 12
+    let ks2.h = min(47 + 24 + 3 * ks2.th + 6 * sx.row + 2 * 24 + 24, st.H - 40)
+    let ks2.x = round(st.W / 2 - ks2.w / 2)
+    let ks2.y = round(st.H / 2 - ks2.h / 2)
+    let ks2.cx = ks2.x + 12
+    let ks2.cw = ks2.w - 24
+    group {
+        show: mm.dlg == 1
+        SDialog(ks2.w, ks2.h, mm.dlg == 1)
+        text "Keyboard Shortcuts" { at: ks2.x + ks2.w / 2, ks2.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        MClose(ks2.x + ks2.w - 7 - 34, ks2.y + 6, mm.dlg == 1)
+        // three sections: General (4), Panels (1), Search (1)
+        repeat sct in 0..3 {
+            let n = pick(sct, 4, 1, 1)
+            let before = pick(sct, 0, 4, 5)
+            let gy = ks2.y + 47 + 24 + sct * (ks2.th + 24) + before * sx.row
+            SHead(ks2.cx, gy, pick(sct, "General", "Panels", "Search"))
+            SCard(ks2.cx, gy + ks2.th, ks2.cw, n * sx.row)
+        }
+        repeat it in 0..6 {
+            let sct = if(it < 4, 0, if(it == 4, 1, 2))
+            let ry = ks2.y + 47 + 24 + (sct + 1) * ks2.th + sct * 24 + it * sx.row
+            SSep(ks2.cx, ry + sx.row - 1, ks2.cw) { show: it < 3 }
+            text pick(it, "Quit", "Search", "Show help", "Keyboard shortcuts", "Go back to previous panel", "Cancel search") { at: ks2.cx + 12, ry + sx.row / 2; anchor: left center; width: ks2.cw - 180; lines: 1
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            // the keycaps, from the row's end
+            let kr = ks2.cx + ks2.cw - 12
+            group {
+                show: it == 0 or it == 1 or it == 3
+                Keycap(kr - 26 - 4 - 40, ry + sx.row / 2 - 13, 40, "Ctrl")
+                Keycap(kr - 26, ry + sx.row / 2 - 13, 26, pick(it, "Q", "F", "", "?"))
+            }
+            group {
+                show: it == 2
+                Keycap(kr - 30, ry + sx.row / 2 - 13, 30, "F1")
+            }
+            group {
+                show: it == 4
+                Keycap(kr - 26 - 4 - 36, ry + sx.row / 2 - 13, 36, "Alt")
+                Keycap(kr - 26, ry + sx.row / 2 - 13, 26, "←")
+            }
+            group {
+                show: it == 5
+                Keycap(kr - 40, ry + sx.row / 2 - 13, 40, "Esc")
+            }
+        }
+    }
+
+    // ---- About Settings (Adw.AboutDialog: 360 wide; the icon 128, the name
+    // .title-1, the developer, a line of comments, then its rows)
+    let ab.w = min(360, st.W - 40)
+    let ab.h = min(47 + 128 + 12 + 34 + 24 + 2 * round(font.base * 1.3) + 24 + sx.row + 24, st.H - 40)
+    let ab.x = round(st.W / 2 - ab.w / 2)
+    let ab.y = round(st.H / 2 - ab.h / 2)
+    group {
+        show: mm.dlg == 2
+        SDialog(ab.w, ab.h, mm.dlg == 2)
+        MClose(ab.x + ab.w - 7 - 34, ab.y + 6, mm.dlg == 2)
+        group {
+            show: not mm.legal
+            image iw_app_settings { at: ab.x + ab.w / 2 - 64, ab.y + 24; size: 128, 128 }
+            let ab.ty = ab.y + 24 + 128 + 12
+            text "Settings" { at: ab.x + ab.w / 2, ab.ty + 16; anchor: center; size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Flamingo" { at: ab.x + ab.w / 2, ab.ty + 46; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "GNOME Settings, remade for pleamar" { at: ab.x + ab.w / 2, ab.ty + 46 + 24; anchor: center top; width: ab.w - 48; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let ab.ry = ab.y + ab.h - 24 - sx.row
+            SCard(ab.x + 12, ab.ry, ab.w - 24, sx.row)
+            SPress(ab.x + 12, ab.ry, ab.w - 24, sx.row, true, true, mm.dlg == 2 and not mm.legal, mm.legal_open, 0, "Legal")
+            text "Legal" { at: ab.x + 24, ab.ry + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_go_next { at: ab.x + ab.w - 24 - 16, ab.ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        // Legal: a page of its own, a back button in the header bar
+        group {
+            show: mm.legal
+            SIconButton(ab.x + 6, ab.y + 6, mm.legal, mm.legal_back, 0, "Back")
+            image iw_go_previous { at: ab.x + 6 + 9, ab.y + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            text "Legal" { at: ab.x + ab.w / 2, ab.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Icons" { at: ab.x + 24, ab.y + 47 + 24; anchor: left top; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "The Adwaita icons and GNOME Settings' own icons, by the GNOME Project. They are licensed under the GNU Lesser General Public License, version 3, or the Creative Commons Attribution-Share Alike 3.0 United States License." {
+                 at: ab.x + 24, ab.y + 47 + 24 + 26; anchor: left top; width: ab.w - 48; lines: 8; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    event mm.legal_open
+    event mm.legal_back
+    on mm.legal_open { mm.legal = true }
+    on mm.legal_back { mm.legal = false }
+}

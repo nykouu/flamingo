@@ -1,0 +1,352 @@
+// Flamingo Settings › System › Users (gnome-control-center 51:
+// panels/system/users/cc-users-page.blp, cc-user-page.blp,
+// cc-avatar-chooser.blp, cc-password-dialog.blp, cc-add-user-dialog.blp).
+// The page is a list page (settings/listpage.plm, filled by
+// settings/users.luau); this draws what a list cannot:
+//   the avatar (Adw.Avatar of 120: the picture, or the initials over its
+//   colour), with its two .cutout-button circles: Change Avatar
+//   (document-edit, bottom end) and Remove Avatar (user-trash,
+//   .destructive-action, top end, only with a picture);
+//   the avatar chooser (a 320 px popover: the stock avatars three to a row,
+//   80 px, 10 apart, then "Select a File…");
+//   Change Password (an AdwDialog 640 × 420: Current Password, then New and
+//   Confirm, the strength bar and its hint; for another user, the two
+//   radios "Allow user to change their password on next login" / "Set a
+//   password now");
+//   Add User (an AdwDialog 500 wide with two pages: User Details, Administrator,
+//   Password; then Set Password);
+//   Remove NAME? (an AdwAlertDialog with Delete Files and Settings).
+
+part SettingsUsers {
+    // the avatar on the page
+    fact us.on = false                  // the logic: a user's page is showing
+    fact us.has_icon = false            // a picture (not the initials): Remove Avatar shows
+    fact us.busy = false
+    text us.icon = ""
+    image us.face = from us.icon, 120, 120
+    event us.remove_icon ->
+    // the avatar chooser
+    fact us.pop = false
+    fact us.pscroll = 0
+    model usfaces max 30 { pic: image 80, 80 }
+    event us.face ->
+    event us.file ->
+    on change st.page { us.pop = false; us.on = false }
+    on key Escape while us.pop { us.pop = false }
+
+    let us.cx = st.px + st.pw / 2
+    let us.ay = st.hb + lp.banh + 24 - lp.scroll
+    let us.act = us.on and lp.act and not us.pop
+
+    group {
+        show: us.on and st.page == pg.system and not lp.custom
+        clip box { from: st.cx, st.hb + lp.banh; size: st.cw, st.H - st.hb - lp.banh }
+        group {
+            show: not us.has_icon
+            image us.face { at: us.cx - 60, us.ay; size: 120, 120 }
+        }
+        group {
+            show: us.has_icon
+            clip ellipse { at: us.cx, us.ay + 60; radius: 60 }
+            image us.face { at: us.cx - 60, us.ay; size: 120, 120; fit: cover }
+        }
+        // Change Avatar: the cutout (the window's colour, 2 px) and a circular button
+        ellipse { at: us.cx + 60 - 19, us.ay + 120 - 19; radius: 19; color: adw.window_bg_color }
+        ellipse { at: us.cx + 60 - 19, us.ay + 120 - 19; radius: 17; color: mix(adw.window_bg_color, st.fg, 0.1 + 0.05 * use.hover + 0.2 * use.pressed + 0.1 * if(us.pop, 1, 0)) }
+        image iw_document_edit { at: us.cx + 60 - 19 - 8, us.ay + 120 - 19 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box use { from: us.cx + 60 - 36, us.ay + 120 - 36; size: 34, 34; corner: 17; cursor: pointer; active: us.act; label: "Change Avatar"; role: button }
+        on press use { us.pop = true; us.pscroll = 0 }
+        // Remove Avatar
+        group {
+            show: us.has_icon
+            ellipse { at: us.cx + 60 - 19, us.ay + 19; radius: 19; color: adw.window_bg_color }
+            ellipse { at: us.cx + 60 - 19, us.ay + 19; radius: 17; color: adw.destructive_bg_color; opacity: 1 - 0.1 * usr.hover - 0.2 * usr.pressed }
+            image iw_user_trash { at: us.cx + 60 - 19 - 8, us.ay + 19 - 8; size: 16, 16; tint: #ffffff }
+            zone box usr { from: us.cx + 60 - 36, us.ay + 2; size: 34, 34; corner: 17; cursor: pointer; active: us.act and us.has_icon; label: "Remove Avatar"; role: button }
+            on press usr { emit us.remove_icon }
+        }
+    }
+
+    // ---- the avatar chooser: a popover under the edit button
+    let us.n = usfaces.count
+    let us.rows = ceil(us.n / 3)
+    let us.pw = 320
+    let us.px = clamp(us.cx + 60 - 19 - us.pw / 2, st.cx + 6, st.W - us.pw - 6)
+    let us.py = us.ay + 120 + 4
+    let us.gh = min(us.rows * 90, max(st.H - us.py - 12 - 12 - 34 - 10 - 12, 90))
+    let us.ph = 12 + us.gh + 10 + 34 + 12
+    let us.pmax = max(us.rows * 90 - us.gh, 0)
+    group {
+        show: us.pop and us.on and st.page == pg.system
+        zone box usclose { from: st.cx, st.hb; size: st.cw, st.H - st.hb; active: us.pop; label: "Close"; role: region }
+        on press usclose { us.pop = false }
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: us.px, us.py; size: us.pw, us.ph; corner: 12 }
+        }
+        group {
+            clip box { from: us.px, us.py + 12; size: us.pw, us.gh }
+            zone box uspz { from: us.px, us.py + 12; size: us.pw, us.gh; active: us.pop; label: "Stock avatars"; role: region }
+            on scroll uspz { us.pscroll = clamp(us.pscroll - wheel * 48, 0, us.pmax) }
+            for f in usfaces {
+                let fx = us.px + 12 + mod(f.index, 3) * ((us.pw - 24) / 3) + ((us.pw - 24) / 3 - 80) / 2
+                let fy = us.py + 12 + floor(f.index / 3) * 90 - us.pscroll
+                group {
+                    clip ellipse { at: fx + 40, fy + 40; radius: 40 }
+                    image f.pic { at: fx, fy; size: 80, 80; fit: cover }
+                }
+                ellipse { at: fx + 40, fy + 40; radius: 40; color: st.fg; opacity: adw.hover_a * usf.hover + 0.09 * usf.pressed }
+                zone box usf { from: fx, fy; size: 80, 80; corner: 40; cursor: pointer; active: us.pop; label: "Avatar {f.index}"; role: button }
+                on press usf { emit us.face(f.index); us.pop = false }
+            }
+        }
+        SButton(us.px + us.pw / 2 - 70, us.py + 12 + us.gh + 10, 140, "Select a File…", false, false, us.pop, us.file, 0)
+    }
+    on us.file { us.pop = false }
+
+    // ---- Change Password
+    fact upw.open = false
+    fact upw.mode = 0                    // 0 the user's own (Current Password first), 1 another's (the two radios)
+    fact upw.now = true                  // another's: "Set a password now"
+    fact upw.lvl = 0                     // the strength bar: 0 to 4
+    fact upw.ok = false                  // Change can be pressed
+    fact upw.bad = false                 // the current password was wrong
+    fact upw.mismatch = false            // the two differ
+    fact upw.f = 0                       // the field focused (1 current, 2 new, 3 confirm)
+    text upw.cur = ""
+    text upw.new = ""
+    text upw.cfm = ""
+    text upw.hint = ""
+    text upw.err = ""
+    event upw.change ->
+    event upw.cancel
+    event upw.radio ->
+    on change upw.open while upw.open and upw.mode == 0 { st.modal = true; upw.f = 1; focus upw.cur }
+    on change upw.open while upw.open and upw.mode == 1 { st.modal = true; upw.f = 2; focus upw.new }
+    on change upw.open while not upw.open { st.modal = false; blur }
+    on key Escape while upw.open { upw.open = false }
+    on upw.cancel { upw.open = false }
+    on submit upw.cur { upw.f = 2; focus upw.new }
+    on submit upw.new { upw.f = 3; focus upw.cfm }
+    on submit upw.cfm while upw.ok { emit upw.change }
+
+    let upw.w = min(640, st.W - 40)
+    let upw.h = min(420, st.H - 40)
+    let upw.x = round(st.W / 2 - upw.w / 2)
+    let upw.y = round(st.H / 2 - upw.h / 2)
+    let upw.cw = min(upw.w - 24, 600)
+    let upw.cx = upw.x + round((upw.w - upw.cw) / 2)
+    let upw.y1 = upw.y + 47 + 24
+    let upw.a = if(upw.mode == 0, upw.y1 + 58 + if(upw.bad, 26, 0) + 24, upw.y1)      // New / Confirm
+    let upw.lb = upw.a + 116 + 12                                                    // the level bar
+    let upw.r = upw.lb + 8 + 6 + 22 + 24                                             // the radios (another's)
+    group {
+        show: upw.open
+        SDialog(upw.w, upw.h, upw.open)
+        SButton(upw.x + 6, upw.y + 6, 80, "Cancel", false, false, upw.open, upw.cancel, 0)
+        text "Change Password" { at: upw.x + upw.w / 2, upw.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(upw.x + upw.w - 6 - 90, upw.y + 6, 90, "Change", false, true, upw.open and upw.ok, upw.change, 0)
+        // Current Password
+        group {
+            show: upw.mode == 0
+            SCard(upw.cx, upw.y1, upw.cw, 58)
+            text "Current Password" { at: upw.cx + 12, upw.y1 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(upw.f == 1, accent_color, st.fg); opacity: if(upw.f == 1, 1, st.fg_a * adw.dim_a) }
+            input upw.cur { at: upw.cx + 12, upw.y1 + 38 - font.base * 0.65; width: upw.cw - 24; size: font.input; family: font.ui; color: st.fg; secret: true; label: "Current Password"; agent: no }
+            zone box upwz1 { from: upw.cx, upw.y1; size: upw.cw, 58; cursor: text; active: upw.open; label: "Current Password"; role: button }
+            on press upwz1 { upw.f = 1; focus upw.cur }
+            // CcEntryFeedback: the error icon's colour and the message
+            text upw.err { at: upw.cx + 12, upw.y1 + 58 + 6 + 10; anchor: left center; width: upw.cw - 24; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: adw.destructive_color; show: upw.bad }
+        }
+        // New Password, Confirm Password
+        group {
+            opacity: if(upw.mode == 1 and not upw.now, 0.5, 1)
+            SCard(upw.cx, upw.a, upw.cw, 116)
+            SSep(upw.cx, upw.a + 57, upw.cw)
+            text "New Password" { at: upw.cx + 12, upw.a + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(upw.f == 2, accent_color, st.fg); opacity: if(upw.f == 2, 1, st.fg_a * adw.dim_a) }
+            input upw.new { at: upw.cx + 12, upw.a + 38 - font.base * 0.65; width: upw.cw - 24; size: font.input; family: font.ui; color: st.fg; secret: true; label: "New Password"; agent: no }
+            text "Confirm Password" { at: upw.cx + 12, upw.a + 58 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(upw.mismatch, adw.destructive_color, if(upw.f == 3, accent_color, st.fg)); opacity: if(upw.f == 3 or upw.mismatch, 1, st.fg_a * adw.dim_a) }
+            input upw.cfm { at: upw.cx + 12, upw.a + 58 + 38 - font.base * 0.65; width: upw.cw - 24; size: font.input; family: font.ui; color: st.fg; secret: true; label: "Confirm Password"; agent: no }
+            zone box upwz2 { from: upw.cx, upw.a; size: upw.cw, 58; cursor: text; active: upw.open and (upw.mode == 0 or upw.now); label: "New Password"; role: button }
+            zone box upwz3 { from: upw.cx, upw.a + 58; size: upw.cw, 58; cursor: text; active: upw.open and (upw.mode == 0 or upw.now); label: "Confirm Password"; role: button }
+            on press upwz2 { upw.f = 2; focus upw.new }
+            on press upwz3 { upw.f = 3; focus upw.cfm }
+            // the strength bar (GtkLevelBar, continuous, 0..5: weak and low the
+            // error and warning colours, then success)
+            box { from: upw.cx, upw.lb; size: upw.cw, 8; corner: 4; color: st.fg; opacity: 0.1 }
+            box { from: upw.cx, upw.lb; size: max(upw.cw * upw.lvl / 4, 8), 8; corner: 4; show: upw.lvl > 0
+                  color: if(upw.lvl <= 1, adw.error_bg_color, if(upw.lvl == 2, adw.warning_bg_color, adw.success_bg_color)) }
+            text upw.hint { at: upw.cx + 12, upw.lb + 8 + 6 + 11; anchor: left center; width: upw.cw - 24; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        }
+        // another user's: the two radios
+        group {
+            show: upw.mode == 1
+            SCard(upw.cx, upw.r, upw.cw, 100)
+            SSep(upw.cx, upw.r + 49, upw.cw)
+            repeat k in 0..2 {
+                let ky = upw.r + k * 50
+                let on = if(k == 0, not upw.now, upw.now)
+                ellipse { at: upw.cx + 12 + 10, ky + 25; radius: 10; stroke: 2; color: st.fg; opacity: 0.3; show: not on }
+                ellipse { at: upw.cx + 12 + 10, ky + 25; radius: 10; color: accent_bg_color; show: on }
+                ellipse { at: upw.cx + 12 + 10, ky + 25; radius: 4; color: accent_fg_color; show: on }
+                text pick(k, "Allow user to change their password on next login", "Set a password now") { at: upw.cx + 12 + 20 + 12, ky + 25; anchor: left center; width: upw.cw - 60; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                zone box upwr.$k { from: upw.cx, ky; size: upw.cw, 50; cursor: pointer; active: upw.open and upw.mode == 1
+                                  label: pick(k, "Allow user to change their password on next login", "Set a password now"); role: item; selected: on }
+                on press upwr.$k { upw.now = k == 1; emit upw.radio(k) }
+            }
+        }
+    }
+
+    // ---- Add User
+    fact nu.open = false
+    fact nu.pg = 0                      // 0 Add User, 1 Set Password
+    fact nu.admin = false
+    fact nu.later = true                // "User sets password on first login"
+    fact nu.ok = false                  // Add can be pressed (page 0)
+    fact nu.ok2 = false                 // Add can be pressed (page 1)
+    fact nu.bad = false                 // the username is not usable
+    fact nu.lvl = 0
+    fact nu.mismatch = false
+    fact nu.f = 0                       // focused: 1 name, 2 username, 3 password, 4 confirm
+    text nu.name = ""
+    text nu.user = ""
+    text nu.pw = ""
+    text nu.pw2 = ""
+    text nu.msg = "Usernames can only include lower case letters, numbers, hyphens and underscores."
+    text nu.hint = "For a good password, mix upper case, lower case, numbers and punctuation."
+    text nu.vhint = ""
+    event nu.add ->                     // page 0's Add (with "Set password now": to page 1)
+    event nu.create ->                  // page 1's Add
+    event nu.cancel
+    event nu.back
+    on nu.back { nu.pg = 0; nu.f = 1; focus nu.name }
+    event nu.admin_t
+    on change nu.open while nu.open { st.modal = true; nu.pg = 0; nu.f = 1; focus nu.name }
+    on change nu.open while not nu.open { st.modal = false; blur }
+    on key Escape while nu.open and nu.pg == 0 { nu.open = false }
+    on key Escape while nu.open and nu.pg == 1 { nu.pg = 0; nu.f = 1; focus nu.name }
+    on nu.cancel { nu.open = false }
+    on nu.admin_t { toggle nu.admin }
+    on submit nu.name { nu.f = 2; focus nu.user }
+    on submit nu.user while nu.ok { emit nu.add }
+    on submit nu.pw { nu.f = 4; focus nu.pw2 }
+    on submit nu.pw2 while nu.ok2 { emit nu.create }
+    on change nu.pg while nu.pg == 1 { nu.f = 3; focus nu.pw }
+
+    let nu.w = min(500, st.W - 40)
+    let nu.th = round(font.base * 1.25) + 12
+    let nu.fh = 6 + 2 * round(sx.sub * 1.3) + 4                                      // the feedback under Username (two lines)
+    let nu.h = min(47 + 24 + nu.th + 116 + nu.fh + 24 + 50 + 24 + nu.th + 100 + 24, st.H - 40)
+    let nu.x = round(st.W / 2 - nu.w / 2)
+    let nu.y = round(st.H / 2 - nu.h / 2)
+    let nu.cw = min(nu.w - 24, 600)
+    let nu.cx = nu.x + round((nu.w - nu.cw) / 2)
+    let nu.y1 = nu.y + 47 + 24
+    group {
+        show: nu.open
+        SDialog(nu.w, nu.h, nu.open)
+        // page 0: Add User
+        group {
+            show: nu.pg == 0
+            SButton(nu.x + 6, nu.y + 6, 80, "Cancel", false, false, nu.open and nu.pg == 0, nu.cancel, 0)
+            text "Add User" { at: nu.x + nu.w / 2, nu.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SButton(nu.x + nu.w - 6 - 70, nu.y + 6, 70, "Add", false, true, nu.open and nu.pg == 0 and nu.ok, nu.add, 0)
+            SHead(nu.cx, nu.y1, "User Details")
+            let nu.c1 = nu.y1 + nu.th
+            SCard(nu.cx, nu.c1, nu.cw, 116)
+            SSep(nu.cx, nu.c1 + 57, nu.cw)
+            text "Full Name" { at: nu.cx + 12, nu.c1 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(nu.f == 1, accent_color, st.fg); opacity: if(nu.f == 1, 1, st.fg_a * adw.dim_a) }
+            input nu.name { at: nu.cx + 12, nu.c1 + 38 - font.base * 0.65; width: nu.cw - 24; size: font.input; family: font.ui; color: st.fg; label: "Full Name" }
+            text "Username" { at: nu.cx + 12, nu.c1 + 58 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(nu.bad, adw.destructive_color, if(nu.f == 2, accent_color, st.fg)); opacity: if(nu.f == 2 or nu.bad, 1, st.fg_a * adw.dim_a) }
+            input nu.user { at: nu.cx + 12, nu.c1 + 58 + 38 - font.base * 0.65; width: nu.cw - 24; size: font.input; family: font.ui; color: st.fg; label: "Username" }
+            zone box nuz1 { from: nu.cx, nu.c1; size: nu.cw, 58; cursor: text; active: nu.open and nu.pg == 0; label: "Full Name"; role: button }
+            zone box nuz2 { from: nu.cx, nu.c1 + 58; size: nu.cw, 58; cursor: text; active: nu.open and nu.pg == 0; label: "Username"; role: button }
+            on press nuz1 { nu.f = 1; focus nu.name }
+            on press nuz2 { nu.f = 2; focus nu.user }
+            text nu.msg { at: nu.cx + 12, nu.c1 + 116 + 6; anchor: left top; width: nu.cw - 24; lines: 2; size: sx.sub; weight: 400; family: font.ui; color: if(nu.bad, adw.destructive_color, st.fg); opacity: if(nu.bad, 1, st.fg_a * adw.dim_a) }
+            let nu.c2 = nu.c1 + 116 + nu.fh + 24
+            SCard(nu.cx, nu.c2, nu.cw, 50)
+            text "Administrator" { at: nu.cx + 12, nu.c2 + 25; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SSwitch(nu.cx + nu.cw - 12 - 46, nu.c2 + 12, nu.admin, nu.open and nu.pg == 0, nu.admin_t, "Administrator")
+            let nu.c3 = nu.c2 + 50 + 24
+            SHead(nu.cx, nu.c3, "Password")
+            let nu.c4 = nu.c3 + nu.th
+            SCard(nu.cx, nu.c4, nu.cw, 100)
+            SSep(nu.cx, nu.c4 + 49, nu.cw)
+            repeat k in 0..2 {
+                let ky = nu.c4 + k * 50
+                let on = if(k == 0, nu.later, not nu.later)
+                ellipse { at: nu.cx + 12 + 10, ky + 25; radius: 10; stroke: 2; color: st.fg; opacity: 0.3; show: not on }
+                ellipse { at: nu.cx + 12 + 10, ky + 25; radius: 10; color: accent_bg_color; show: on }
+                ellipse { at: nu.cx + 12 + 10, ky + 25; radius: 4; color: accent_fg_color; show: on }
+                text pick(k, "User sets password on first login", "Set password now") { at: nu.cx + 12 + 20 + 12, ky + 25; anchor: left center; width: nu.cw - 60; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                zone box nur.$k { from: nu.cx, ky; size: nu.cw, 50; cursor: pointer; active: nu.open and nu.pg == 0
+                                  label: pick(k, "User sets password on first login", "Set password now"); role: item; selected: on }
+                on press nur.$k { nu.later = k == 0 }
+            }
+        }
+        // page 1: Set Password (pushed: a back button)
+        group {
+            show: nu.pg == 1
+            SIconButton(nu.x + 6, nu.y + 6, nu.open and nu.pg == 1, nu.back, 0, "Back")
+            image iw_go_previous { at: nu.x + 6 + 9, nu.y + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            text "Set Password" { at: nu.x + nu.w / 2, nu.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SButton(nu.x + nu.w - 6 - 70, nu.y + 6, 70, "Add", false, true, nu.open and nu.pg == 1 and nu.ok2, nu.create, 0)
+            SCard(nu.cx, nu.y1, nu.cw, 58)
+            text "Password" { at: nu.cx + 12, nu.y1 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(nu.f == 3, accent_color, st.fg); opacity: if(nu.f == 3, 1, st.fg_a * adw.dim_a) }
+            input nu.pw { at: nu.cx + 12, nu.y1 + 38 - font.base * 0.65; width: nu.cw - 24; size: font.input; family: font.ui; color: st.fg; secret: true; label: "Password"; agent: no }
+            zone box nuz3 { from: nu.cx, nu.y1; size: nu.cw, 58; cursor: text; active: nu.open and nu.pg == 1; label: "Password"; role: button }
+            on press nuz3 { nu.f = 3; focus nu.pw }
+            let nu.lb = nu.y1 + 58 + 12
+            box { from: nu.cx, nu.lb; size: nu.cw, 8; corner: 4; color: st.fg; opacity: 0.1 }
+            box { from: nu.cx, nu.lb; size: max(nu.cw * nu.lvl / 4, 8), 8; corner: 4; show: nu.lvl > 0
+                  color: if(nu.lvl <= 1, adw.error_bg_color, if(nu.lvl == 2, adw.warning_bg_color, adw.success_bg_color)) }
+            text nu.hint { at: nu.cx + 12, nu.lb + 8 + 6 + 11; anchor: left center; width: nu.cw - 24; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            let nu.c5 = nu.lb + 8 + 6 + 22 + 24
+            SCard(nu.cx, nu.c5, nu.cw, 58)
+            text "Confirm Password" { at: nu.cx + 12, nu.c5 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: if(nu.mismatch, adw.destructive_color, if(nu.f == 4, accent_color, st.fg)); opacity: if(nu.f == 4 or nu.mismatch, 1, st.fg_a * adw.dim_a) }
+            input nu.pw2 { at: nu.cx + 12, nu.c5 + 38 - font.base * 0.65; width: nu.cw - 24; size: font.input; family: font.ui; color: st.fg; secret: true; label: "Confirm Password"; agent: no }
+            zone box nuz4 { from: nu.cx, nu.c5; size: nu.cw, 58; cursor: text; active: nu.open and nu.pg == 1; label: "Confirm Password"; role: button }
+            on press nuz4 { nu.f = 4; focus nu.pw2 }
+            text nu.vhint { at: nu.cx + 12, nu.c5 + 58 + 6 + 11; anchor: left center; width: nu.cw - 24; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: adw.destructive_color; show: nu.mismatch }
+        }
+    }
+
+    // ---- Remove NAME? (AdwAlertDialog, its extra child: Delete Files and Settings)
+    fact rm.open = false
+    fact rm.files = false
+    text rm.who = ""
+    event rm.remove ->
+    on change rm.open while rm.open { st.modal = true; rm.files = false }
+    on change rm.open while not rm.open { st.modal = false }
+    on key Escape while rm.open { rm.open = false }
+    let rm.w = 372
+    let rm.h = 24 + 30 + 10 + 2 * round(font.base * 1.3) + 18 + 50 + 24 + 46 + 24
+    let rm.x = round(st.W / 2 - rm.w / 2)
+    let rm.y = round(st.H / 2 - rm.h / 2)
+    let rm.bw = (rm.w - 48 - 12) / 2
+    group {
+        show: rm.open
+        SDialog(rm.w, rm.h, rm.open)
+        text "Remove {rm.who}?" { at: rm.x + rm.w / 2, rm.y + 24 + 15; anchor: center; width: rm.w - 48; lines: 1; align: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "The user will not be able to use this device once their account has been removed" { at: rm.x + rm.w / 2, rm.y + 24 + 30 + 10; anchor: center top; width: rm.w - 48; lines: 2; align: center
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let rm.sy = rm.y + 24 + 30 + 10 + 2 * round(font.base * 1.3) + 18
+        SCard(rm.x + 24, rm.sy, rm.w - 48, 50)
+        text "Delete Files and Settings" { at: rm.x + 24 + 12, rm.sy + 25; anchor: left center; width: rm.w - 48 - 80; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SSwitch(rm.x + rm.w - 24 - 12 - 46, rm.sy + 12, rm.files, rm.open, rm.files_t, "Delete Files and Settings")
+        let rm.by = rm.y + rm.h - 24 - 46
+        box { from: rm.x + 24, rm.by; size: rm.bw, 46; corner: 23; color: st.fg; opacity: 0.10 + 0.05 * rmc.hover + 0.2 * rmc.pressed }
+        text "Cancel" { at: rm.x + 24 + rm.bw / 2, rm.by + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        zone box rmc { from: rm.x + 24, rm.by; size: rm.bw, 46; corner: 23; cursor: pointer; active: rm.open; label: "Cancel"; role: button }
+        box { from: rm.x + 24 + rm.bw + 12, rm.by; size: rm.bw, 46; corner: 23; color: adw.destructive_color; opacity: 0.10 + 0.05 * rmd.hover + 0.2 * rmd.pressed }
+        text "Remove" { at: rm.x + 24 + rm.bw + 12 + rm.bw / 2, rm.by + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: adw.destructive_color }
+        zone box rmd { from: rm.x + 24 + rm.bw + 12, rm.by; size: rm.bw, 46; corner: 23; cursor: pointer; active: rm.open; label: "Remove"; role: button; agent: no }
+    }
+    event rm.files_t
+    on rm.files_t { toggle rm.files }
+    on press rmc { rm.open = false }
+    on press rmd { emit rm.remove(if(rm.files, 1, 0)); rm.open = false }
+}

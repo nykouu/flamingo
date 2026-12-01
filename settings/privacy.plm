@@ -1,0 +1,44 @@
+// Settings › Privacy & Security (gnome-control-center 51: panels/privacy).
+// Its pages are list pages (settings/listpage.plm), filled by
+// settings/privacy.luau; this draws the AdwAlertDialogs of File History &
+// Trash: the heading (title-2), the body, Cancel and the destructive answer
+// side by side (cc-usage-page.blp).
+
+part SettingsPrivacy {
+    fact pv.pg = 0                      // 0 the panel, 1 Screen Lock, 2 Location, 3 File History & Trash, 4 Cameras
+    fact pv.alert = 0                   // 1 Clear File History?, 2 Empty all items from Trash?, 3 Delete all the temporary files?
+    event pv.confirm ->
+    event pv.cancel
+    on change st.page { pv.pg = 0; pv.alert = 0 }
+    on pv.cancel { pv.alert = 0 }
+    on change pv.alert while pv.alert > 0 { st.modal = true }
+    on change pv.alert while pv.alert == 0 { st.modal = false }
+    on key Escape while pv.alert > 0 { pv.alert = 0 }
+
+    // AdwAlertDialog: 300 to 372 px wide, padding 24, the heading and body
+    // centred, the responses in a row (46 px, 12 apart)
+    let pv.w = 372
+    let pv.h = 24 + 30 + 10 + 2 * round(font.base * 1.3) + 24 + 46 + 24
+    let pv.x = round(st.W / 2 - pv.w / 2)
+    let pv.y = round(st.H / 2 - pv.h / 2)
+    let pv.bw = (pv.w - 48 - 12) / 2
+    group {
+        show: pv.alert > 0 and st.page == pg.privacy
+        SDialog(pv.w, pv.h, pv.alert > 0)
+        text pick(pv.alert - 1, "Clear File History?", "Empty all items from Trash?", "Delete all the temporary files?") {
+             at: pv.x + pv.w / 2, pv.y + 24 + 15; anchor: center; width: pv.w - 48; lines: 1; align: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text pick(pv.alert - 1, "After clearing, lists of recently used files will appear empty.", "All items in the Trash will be permanently deleted.", "All the temporary files will be permanently deleted.") {
+             at: pv.x + pv.w / 2, pv.y + 24 + 30 + 10; anchor: center top; width: pv.w - 48; lines: 2; align: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let pv.by = pv.y + pv.h - 24 - 46
+        box { from: pv.x + 24, pv.by; size: pv.bw, 46; corner: 23; color: st.fg; opacity: 0.10 + 0.05 * pvc.hover + 0.2 * pvc.pressed }
+        text "Cancel" { at: pv.x + 24 + pv.bw / 2, pv.by + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        zone box pvc { from: pv.x + 24, pv.by; size: pv.bw, 46; corner: 23; cursor: pointer; active: pv.alert > 0; label: "Cancel"; role: button }
+        box { from: pv.x + 24 + pv.bw + 12, pv.by; size: pv.bw, 46; corner: 23; color: adw.destructive_color; opacity: 0.10 + 0.05 * pvd.hover + 0.2 * pvd.pressed }
+        text pick(pv.alert - 1, "Clear History", "Empty Trash", "Purge Temporary Files") { at: pv.x + 24 + pv.bw + 12 + pv.bw / 2, pv.by + 23; anchor: center; width: pv.bw - 12; lines: 1; align: center
+             size: font.base; weight: 700; family: font.ui; color: adw.destructive_color }
+        zone box pvd { from: pv.x + 24 + pv.bw + 12, pv.by; size: pv.bw, 46; corner: 23; cursor: pointer; active: pv.alert > 0
+                       label: pick(pv.alert - 1, "Clear History", "Empty Trash", "Purge Temporary Files"); role: button }
+    }
+    on press pvc { pv.alert = 0 }
+    on press pvd { emit pv.confirm(pv.alert) }
+}

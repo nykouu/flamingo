@@ -1,0 +1,676 @@
+// Windows, as mutter and gnome-shell 51 manage them: floating, centred when
+// they open, raised and focused by a click, carried and stretched from their
+// own header bars, maximized into the work area, tiled to a half by dragging
+// to an edge (or Super+Left / Right).
+//
+// Decorations: programs that draw their own (GTK, libadwaita, browsers)
+// keep them; programs that ask the window manager for a frame (X11, and
+// Wayland programs that ask for server-side decorations) get a libadwaita
+// title bar: 46 px, centred bold title, round close button, dimmed when
+// unfocused (libadwaita 1.10 widgets/_header-bar.scss, _window.scss).
+// mutter gives Wayland programs no frame at all; pleamar-wm does not say
+// which windows are X11, so this cannot be told apart (docs/fidelity.md).
+//
+// Animations (js/ui/windowManager.js):
+//   map, normal window   150 ms EASE_OUT_EXPO: opacity 0 -> 1, scale
+//                        (0.01, 0.05) -> 1 from the bottom centre
+//   map, dialog          100 ms EASE_OUT_QUAD: scale_y 0 -> 1, opacity, centre
+//   destroy, normal      150 ms EASE_OUT_QUAD: scale 0.8, opacity 0, centre
+//   destroy, dialog      100 ms EASE_OUT_QUAD: scale_y 0, opacity 0
+//   size change          250 ms EASE_OUT_QUAD (maximize, tile, restore)
+//   tile preview         250 ms EASE_OUT_QUAD from the window to the tile
+//   workspace switch     250 ms EASE_OUT_CUBIC (workspaceAnimation.js)
+// Here each is a critically damped spring that arrives in the same time;
+// the curves differ (docs/fidelity.md).
+//
+// Needs before it: wm.top (the top bar's height on this monitor), wm.ws_pos
+// (the workspace shown, sliding), wm.ov (the overview, 0..1).
+
+part Windows {
+    // Stacking: the window touched last is drawn on top (`z:` below).
+    fact wm.zc = 0
+    on change win.focus while win.focus >= 0 and not ws.switching {
+        wm.zc = wm.zc + 1
+        wm.stamp[win.focus] = wm.zc + 1
+    }
+    // After a workspace switch from the keys (State: ws.switching): the
+    // window touched last on the workspace now shown takes the focus
+    let ws.fbest = -1
+    let ws.fbs = -1
+    repeat i in 0..16 {
+        let ok = win.$i.open and win.$i.screen == 0 and win.$i.workspace == win.shown.0 and not win.$i.minimized and not win.$i.aside and not win.$i.pending
+        ws.fbest = if(ok and wm.stamp.$i > ws.fbs, i, ws.fbest)
+        ws.fbs = if(ok and wm.stamp.$i > ws.fbs, wm.stamp.$i, ws.fbs)
+    }
+    on still win.shown.0 for 60ms while ws.switching and ws.fbest >= 0 and screen.index == 0 { focus win(ws.fbest) }
+    on still win.shown.0 for 60ms while ws.switching { ws.switching = false }
+
+    // A drag: where the pointer took the window, its box then and now, and
+    // the edge it is held against (tz: 1 left, 2 right, 3 top = maximize).
+    fact wm.drag = -1
+    fact wm.grab.x = 0
+    fact wm.grab.y = 0
+    fact wm.g.x = 0
+    fact wm.g.y = 0
+    fact wm.g.w = 0
+    fact wm.g.h = 0
+    fact wm.dr.x = 0
+    fact wm.dr.y = 0
+    fact wm.dr.w = 0
+    fact wm.dr.h = 0
+    fact wm.tz = 0
+    // Settings › Multitasking › Window Resize (mutter's edge-tiling): dragging
+    // a window against the top, left or right edge maximizes or tiles it
+    fact wm.edge_tile = true
+    // Super + mouse: 1 carrying, 2 stretching; which corner (-1 left / top, 1 right / bottom)
+    fact wm.smode = 0
+    fact wm.rq.x = 1
+    fact wm.rq.y = 1
+    // Double click on a title bar: GNOME's action-double-click-titlebar
+    // is toggle-maximize.
+    fact wm.dcl.w = -1
+    prop wm.dcl.t = 0 ~0ms
+
+    // The tile preview (windowManager.js TilePreview; .tile-preview: the
+    // accent at 50 %, a 1 px accent border). It starts at the window and
+    // grows to the tile.
+    prop wm.tp.x = 0 ~250ms
+    prop wm.tp.y = 0 ~250ms
+    prop wm.tp.w = 0 ~250ms
+    prop wm.tp.h = 0 ~250ms
+    prop wm.tp.a = 0 ~250ms
+    let wm.tz_x = if(wm.tz == 2, wm.x0 + round(wm.aw / 2), wm.x0)
+    let wm.tz_w = if(wm.tz == 3, wm.aw, round(wm.aw / 2))
+    on change wm.tz while wm.tz > 0 {
+        wm.tp.x: wm.dr.x ~0ms
+        wm.tp.y: wm.dr.y ~0ms
+        wm.tp.w: wm.dr.w ~0ms
+        wm.tp.h: wm.dr.h ~0ms
+        wm.tp.x: wm.tz_x after 16ms
+        wm.tp.y: wm.y0 after 16ms
+        wm.tp.w: wm.tz_w after 16ms
+        wm.tp.h: wm.ah after 16ms
+        wm.tp.a: 1
+    }
+    on change wm.tz while wm.tz < 0.5 { wm.tp.a: 0 }
+
+    // Is any window fullscreen on this monitor (the top bar hides under it)?
+    let wm.fs_here = 0
+    repeat i in 0..16 {
+        // (once it has grown to fill it: while it animates, what is under it shows)
+        wm.fs_here += win.$i.open and win.$i.fullscreen and wm.fs.$i > 0.999 and not win.$i.minimized and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index]
+    }
+    // A fullscreen window covers this monitor (and the overview is shut):
+    // nothing under it is drawn, so pleamar-wm can put the window straight on
+    // the screen (scanout: "a window that fills a monitor with nothing over
+    // it"), and the card does no work for what cannot be seen.
+    let wm.fs_cover = wm.fs_here > 0.5 and ov.t < 0.001 and wm.ws_pos == win.shown[screen.index] - 1
+
+    // The window on top under the mouse: when windows overlap, a press reaches
+    // every one of their Super zones, and only this one may take it (or the
+    // windows under it are carried along and end up stacked).
+    let wm.ptop = -1
+    repeat i in 0..16 {
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hy = cursor.y - wm.ry[i]
+        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        wm.ptop = max(wm.ptop, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
+    }
+    fact wm.sw = -1                     // the window Super + the mouse is carrying or stretching
+    // the same with the 8 px resize borders around each window
+    let wm.ptop8 = -1
+    repeat i in 0..16 {
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hy = cursor.y - wm.ry[i]
+        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= -8 and hy >= -8 and hx < wm.rw[i] + 8 and hy < wm.rh[i] + 8
+        wm.ptop8 = max(wm.ptop8, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
+    }
+    fact wm.rsw = -1                    // the window being stretched by an edge
+
+    repeat i in 0..16 {
+        // where it is now, and where the overview puts it
+        let rx = wm.rx[i]
+        let ry = wm.ry[i]
+        let rw = wm.rw[i]
+        let rh = wm.rh[i]
+        let nw = wm.rnw[i]
+        let tbh = wm.rtbh[i]
+        let askw = wm.rask_w[i]
+        let askh = wm.rask_h[i]
+        let edge = wm.redge[i]
+        let full = win.$i.fullscreen
+        let x = rx
+        let y = ry
+        let w = rw
+        let h = rh
+        // in the overview: into its box there (its slot, or its card)
+        let ovp = ov.t * ov.v[i]
+        let ovk = mix(1, ov.ow[i] / rw, ovp)
+        // Workspaces slide sideways (one monitor width apart).
+        // (the window being carried to another workspace stays put while they slide)
+        let dx = if(i == wm.carry and wm.ct > 0.5, 0, (win.$i.workspace - 1 - wm.ws_pos) * wm.W)
+        let here = win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and abs(dx) < wm.W
+
+        // Map / destroy: normal windows grow from the bottom centre; dialogs
+        // unfold from the middle, vertically.
+        let dlg = win.$i.dialog
+        let sx = if(dlg, 1, mix(0.01, 1, wm.map.$i)) * mix(1, 0.8, wm.gone.$i * (1 - dlg))
+        let sy = if(dlg, wm.map.$i, mix(0.05, 1, wm.map.$i)) * mix(1, 0.8, wm.gone.$i * (1 - dlg)) * if(dlg, 1 - wm.gone.$i, 1)
+        let py = if(dlg or wm.gone.$i > 0.001, y + h / 2, y + h)
+        let alpha = wm.map.$i * (1 - wm.gone.$i)
+        let r = if(edge, 0, adw.window_radius)
+        let bd = wm.bd.$i
+
+        // Each window is one group: in the overview it is moved and scaled
+        // into its slot as a whole (title bar too); inside, the map / destroy
+        // animation scales it from its own pivot.
+        image wicon.$i = from wm.ic.$i, 64, 64
+        // dragged in the overview (windowPreview.js makeDraggable, dnd.js): it
+        // turns translucent (DRAGGING_WINDOW_OPACITY 100 of 255), shrinks to
+        // WINDOW_DND_SIZE (256 px at most) about the point it was taken by in
+        // 250 ms (EASE_OUT_QUAD), and follows the pointer; dropped where it
+        // cannot go, it snaps back (SNAP_BACK_ANIMATION_TIME 250 ms)
+        let odw = wm.od.who == i
+        let odr = odw and (wm.od.moved and wm.odrag == i or wm.odk > 0.001)
+        let osd = if(odw, mix(1, min(1, 256 / max(max(ov.ow[i], ov.oh[i]), 1)), wm.odk), 1)
+        group {
+          z: wm.stamp.$i + if(full, 100000, 0) + if(odr, 200000, 0)
+          pivot: wm.od.x0, wm.od.y0
+          scale: osd
+          move: if(odw, wm.odx, 0), if(odw, wm.ody, 0)
+          opacity: if(odw, mix(1, 100 / 255, wm.oda), 1)
+        group {
+            show: (here or ovp > 0.001) and (win.$i.open or wm.gone.$i < 0.999) and (full or not wm.fs_cover)
+            pivot: x, y
+            scale: ovk
+            move: dx * (1 - ovp) + (ov.ox[i] - x) * ovp, (ov.oy[i] - y) * ovp
+            opacity: (1 - ov.t * (1 - ov.v[i])) * (1 - ov.sr * ov.v[i])
+          // hovered in the overview it grows by 5 px each way about its middle
+          // (windowPreview.js showOverlay: WINDOW_ACTIVE_SIZE_INC 5, scale
+          // (size + 10) / size of its longer side, WINDOW_SCALE_TIME 200 ms,
+          // EASE_OUT_QUAD; ovhov is that 200 ms). The chrome over it stays put.
+          group {
+            pivot: x + w / 2, y + h / 2
+            scale: 1 + ovhov.$i * ovp * 10 / max(max(w, h) * ovk, 1)
+          group {
+            pivot: x + w / 2, py
+            scale: if(wm.map.$i > 0.999 and wm.gone.$i < 0.001, 1, sx), if(wm.map.$i > 0.999 and wm.gone.$i < 0.001, 1, sy)
+            opacity: alpha
+
+            // ---- Our frame, for programs that let us draw it
+            group {
+                show: tbh > 0
+                // the window's shadow, under all of it (the program's surface covers
+                // all but the title bar)
+                body {
+                    color: mix(adw.headerbar_bg_color, adw.headerbar_backdrop_color, bd)
+                    shadow: 0, 2, 14, mix(28%, 16%, bd)     // mutter's shadow: approximate
+                    box { from: x, y; size: w, h; corner: r }
+                }
+                box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
+                group {
+                    opacity: mix(1, 0.5, bd)              // :backdrop > windowhandle: opacity(.5)
+                    text win.$i.title { at: x + w / 2, y + 23; anchor: center; width: max(w - 2 * (14 + max(max(wl.n, wr.n), 1) * 34), 40); lines: 1; align: center
+                                       size: font.base; weight: 700; family: font.ui; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a }
+                    // windowcontrols > button: 24 px circles (16 px icon + 4 px), 34 apart,
+                    // fg at 10 / 15 / 30 %; where button-layout puts them (State: wl / wr)
+                    group {
+                        show: wl.0 > 0
+                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb0.$i.hover + 0.15 * wb0.$i.pressed) }
+                        image iw_window_minimize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 1 }
+                        image iw_window_maximize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 3 }
+                    }
+                    group {
+                        show: wl.1 > 0
+                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb1.$i.hover + 0.15 * wb1.$i.pressed) }
+                        image iw_window_minimize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 1 }
+                        image iw_window_maximize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 3 }
+                    }
+                    group {
+                        show: wl.2 > 0
+                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb2.$i.hover + 0.15 * wb2.$i.pressed) }
+                        image iw_window_minimize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 1 }
+                        image iw_window_maximize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 3 }
+                    }
+                    group {
+                        show: wr.0 > 0
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb3.$i.hover + 0.15 * wb3.$i.pressed) }
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 1 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 3 }
+                    }
+                    group {
+                        show: wr.1 > 0
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb4.$i.hover + 0.15 * wb4.$i.pressed) }
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 1 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 3 }
+                    }
+                    group {
+                        show: wr.2 > 0
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb5.$i.hover + 0.15 * wb5.$i.pressed) }
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 1 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 2 and not wm.maxed.$i }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 3 }
+                    }
+                }
+            }
+
+            // ---- Flamingo Settings draws its own header bars (libadwaita,
+            // client-side): rounded corners (15 px) and the window's shadow here
+            let own = wm.own.$i
+            body {
+                show: own
+                color: adw.window_bg_color
+                shadow: 0, 2, 14, mix(28%, 16%, bd)
+                box { from: x, y; size: w, h; corner: r }
+            }
+            // Every window has Adwaita's corners ($window_radius, 15 px), whatever
+            // draws it: clipped while it floats. Maximized, tiled and fullscreen
+            // windows are square (libadwaita's .maximized / .tiled / .fullscreen)
+            // and not clipped, so a fullscreen game still goes straight to the
+            // screen (a clip in front of it would stop that).
+            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: edge }
+            group {
+                show: not edge
+                clip box { from: x, y; size: w, h; corner: r }
+                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
+            }
+            // carried by its header bars: the sidebar's between its two
+            // buttons, the content's up to the close button (cc-window.blp)
+            let osb = clamp(round(w * 0.25), 180, 280)
+            zone box oh1.$i { from: x + 48, y; size: max(osb - 96, 0), adw.headerbar_h; active: own and not ov.open and not full and not wm.rtiled[i]; label: "{win.$i.title}"; role: region }
+            zone box oh2.$i { from: x + osb, y; size: max(w - osb - 48, 0), adw.headerbar_h; active: own and not ov.open and not full and not wm.rtiled[i]; label: "{win.$i.title}"; role: region }
+
+            // Carried from its own header bar (the program asks, held 1:
+            // this zone is pressed for it) or from ours.
+            zone box move.$i { from: x, y; size: w, h; cursor: grabbing; active: win.$i.held > 0.5 and win.$i.held < 1.5 and not ov.open and not wm.rtiled[i]; label: "Move {win.$i.title}"; role: region; handle: i }
+            zone box tbar.$i { from: x + 7 + wl.n * 34, y; size: max(w - 14 - (wl.n + wr.n) * 34, 0), tbh; active: tbh > 0 and not ov.open; label: "{win.$i.title}"; role: region }
+            zone box wb0.$i { at: x + 7 + 17 + 0 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.0 > 0
+                                label: pick(wl.0, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb0.$i while wl.0 == 1 { minimize win.$i }
+            on press wb0.$i while wl.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb0.$i while wl.0 == 3 { close win.$i }
+            zone box wb1.$i { at: x + 7 + 17 + 1 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.1 > 0
+                                label: pick(wl.1, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb1.$i while wl.1 == 1 { minimize win.$i }
+            on press wb1.$i while wl.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb1.$i while wl.1 == 3 { close win.$i }
+            zone box wb2.$i { at: x + 7 + 17 + 2 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.2 > 0
+                                label: pick(wl.2, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb2.$i while wl.2 == 1 { minimize win.$i }
+            on press wb2.$i while wl.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb2.$i while wl.2 == 3 { close win.$i }
+            zone box wb3.$i { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.0 > 0
+                                label: pick(wr.0, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb3.$i while wr.0 == 1 { minimize win.$i }
+            on press wb3.$i while wr.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb3.$i while wr.0 == 3 { close win.$i }
+            zone box wb4.$i { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.1 > 0
+                                label: pick(wr.1, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb4.$i while wr.1 == 1 { minimize win.$i }
+            on press wb4.$i while wr.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb4.$i while wr.1 == 3 { close win.$i }
+            zone box wb5.$i { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.2 > 0
+                                label: pick(wr.2, "", "Minimize", "Maximize", "Close"); role: button }
+            on press wb5.$i while wr.2 == 1 { minimize win.$i }
+            on press wb5.$i while wr.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+            on press wb5.$i while wr.2 == 3 { close win.$i }
+            // Stretched from its edges: mutter's invisible borders, 8 px just
+            // outside every window (and 16 px corners), with the resize
+            // cursors; or the program's own edges (held 2).
+            let rz = (win.$i.held > 1.5 or not edge) and not full and not ov.open and win.$i.open and not win.$i.dialog and not wm.rtiled[i]
+            zone box rs_l.$i { from: x - 8, y + 8; size: 8, h - 16; cursor: ew_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, left }
+            zone box rs_r.$i { from: x + w, y + 8; size: 8, h - 16; cursor: ew_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, right }
+            zone box rs_t.$i { from: x + 8, y - 8; size: w - 16, 8; cursor: ns_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, top }
+            zone box rs_b.$i { from: x + 8, y + h; size: w - 16, 8; cursor: ns_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, bottom }
+            zone box rs_tl.$i { from: x - 8, y - 8; size: 16, 16; cursor: nwse_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, top_left }
+            zone box rs_tr.$i { from: x + w - 8, y - 8; size: 16, 16; cursor: nesw_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, top_right }
+            zone box rs_bl.$i { from: x - 8, y + h - 8; size: 16, 16; cursor: nesw_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_left }
+            zone box rs_br.$i { from: x + w - 8, y + h - 8; size: 16, 16; cursor: nwse_resize; active: rz; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_right }
+          }
+            // Super held: the whole window is a handle (mutter's
+            // mouse-button-modifier): left button carries it, right button
+            // stretches it from the corner nearest the pointer
+            // (resize-with-right-button). Declared last, so the program does
+            // not get the press.
+            zone box smz.$i { from: x, y; size: w, h; cursor: if(wm.smode == 2, nwse_resize, if(wm.smode == 1, grabbing, default))
+                              active: keys.super and not ov.open and not full and win.$i.open; label: "Move or resize {win.$i.title}"; role: region }
+            // in the overview the window is a button: the preview, not the program
+            zone box ovz.$i { from: x, y; size: w, h; cursor: if(odr and wm.odrag == i, if(wm.od.ok, move, no_drop), pointer); active: ov.open and ov.v[i] and not ov.searching; label: "{win.$i.title}"; role: button }
+          }
+        }
+        }
+
+        // ---- The preview's chrome (windowPreview.js), at its own size: the
+        // app icon (64 px, 70 % inside the bottom edge), the title (a tooltip
+        // pill under it) and the close button (top right) while hovered,
+        // fading in 200 ms (WINDOW_OVERLAY_FADE_TIME).
+        prop ovhov.$i = 0 ~200ms
+        // the window's box as it is drawn this frame (the group above: moved,
+        // and scaled by ovk from its top left), so the chrome rides with it
+        // while it flies into its slot and back
+        let ax = x + dx * (1 - ovp) + (ov.ox[i] - x) * ovp
+        let ay = y + (ov.oy[i] - y) * ovp
+        let aw = w * ovk
+        let ah = h * ovk
+        let ix = ax + aw / 2
+        let iby = ay + ah
+        group {
+            // just above its own window (a fullscreen one is drawn 100000 up)
+            z: wm.stamp.$i + if(full, 100000, 0) + 0.5
+            show: ov.v[i] and ov.t > 0.01 and not odr
+            opacity: ov.t * (1 - ov.sr) * (1 - ov.at)
+            image wicon.$i { at: ix - 32, iby - 64 * 0.7; size: 64, 64 }
+            group {
+                opacity: ovhov.$i
+                // the pill hugs the title (measured on its own, unwrapped), up
+                // to the preview's width
+                measure ovcap.$i
+                let cw = min(ovcap.$i.width, aw - 2 * shell.padding * 2) + 2 * shell.padding * 2
+                let cy = iby + 64 * 0.3 + 6 + 15
+                text win.$i.title { at: ix, cy; anchor: center; lines: 1; size: font.base; weight: 400; family: font.ui; color: #ffffff; opacity: 0.003; measure: ovcap.$i }
+                box { from: ix - cw / 2, cy - 15; size: cw, 30; corner: 15; color: #000000; opacity: 0.9 }
+                box { from: ix - cw / 2 + 0.5, cy - 14.5; size: cw - 1, 29; corner: 15; stroke: 1; color: #ffffff; opacity: 0.1 }
+                text win.$i.title { at: ix, cy; anchor: center; width: cw - 2 * shell.padding * 2 + 4; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: #ffffff }
+                // .window-close: 32 px + a 2 px border, shadow, a 24 px icon
+                body {
+                    color: mix(shell.window_close_bg, shell.window_close_hover, ovx.$i.hover)
+                    shadow: 0, 2, 4, 0.2
+                    ellipse { at: ax + aw, ay; radius: 18 }
+                }
+                image iw_window_close_24 { at: ax + aw - 12, ay - 12; size: 24, 24; tint: shell.system_fg_color }
+            }
+            zone ellipse ovx.$i { at: ax + aw, ay; radius: 18; active: ov.open and ovhov.$i > 0.5; label: "Close {win.$i.title}"; role: button }
+        }
+        // (none while a preview is dragged: the drag holds the pointer)
+        follow ovhov.$i = if((ovz.$i.hover > 0.5 or ovx.$i.hover > 0.5) and not (wm.od.moved and wm.odrag >= 0), 1, 0)
+        // a click opens it; a drag (8 px: DND drag threshold) carries it to
+        // another workspace: a thumbnail, or the one beside (OverviewChrome
+        // finds where it was dropped)
+        on press ovz.$i { wm.odrag = i; wm.od.moved = false; wm.od.x0 = pointer.x; wm.od.y0 = pointer.y; wm.od.x = pointer.x; wm.od.y = pointer.y }
+        on drag ovz.$i while wm.odrag == i and not wm.od.moved and abs(pointer.x - wm.od.x0) + abs(pointer.y - wm.od.y0) > 8 {
+            wm.od.moved = true
+            wm.od.who = i
+            wm.odx: pointer.x - wm.od.x0 ~0ms
+            wm.ody: pointer.y - wm.od.y0 ~0ms
+            wm.oda: 1 ~0ms
+            wm.odk: 1 ~250ms
+        }
+        on drag ovz.$i while wm.odrag == i and wm.od.moved {
+            wm.od.x = pointer.x
+            wm.od.y = pointer.y
+            wm.odx: pointer.x - wm.od.x0 ~0ms
+            wm.ody: pointer.y - wm.od.y0 ~0ms
+        }
+        on release ovz.$i while wm.odrag == i and not wm.od.moved { focus win.$i; ov.open = false; wm.odrag = -1 }
+        on release ovz.$i while wm.odrag == i and wm.od.moved { wm.od.rel = wm.od.rel + 1 }
+        on press ovx.$i { close win.$i }
+
+
+        // ---- Super + mouse
+        on press smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            wm.sw = i
+            sup.used = true
+            focus win.$i
+            wm.smode = 1
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
+            wm.grab.y = pointer.y - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.fy.$i = y
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.drag = i
+        }
+        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            wm.sw = i
+            wm.saved.$i = false
+            sup.used = true
+            focus win.$i
+            wm.smode = 2
+            wm.g.x = x
+            wm.g.y = y
+            wm.g.w = w
+            wm.g.h = h
+            wm.rq.x = if(pointer.x > x + w / 2, 1, -1)
+            wm.rq.y = if(pointer.y > y + h / 2, 1, -1)
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.fx.$i = x
+            wm.fy.$i = y
+            wm.fw.$i = w
+            wm.fh.$i = h
+        }
+        on drag smz.$i while wm.smode == 1 and wm.sw == i {
+            wm.fx.$i = pointer.x - wm.grab.x
+            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+            wm.dr.x = x
+            wm.dr.y = y
+            wm.dr.w = w
+            wm.dr.h = h
+            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+        }
+        on drag smz.$i while wm.smode == 2 and wm.sw == i {
+            wm.fw.$i = max(wm.g.w + wm.rq.x * drag.dx, 120)
+            wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120), wm.g.x)
+            wm.fh.$i = max(wm.g.h + wm.rq.y * drag.dy, 60)
+            wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60), wm.g.y)
+        }
+        on release smz.$i while wm.smode == 1 and wm.sw == i {
+            wm.maxed.$i = wm.tz == 3
+            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
+            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
+            wm.tz = 0
+            wm.drag = -1
+            wm.smode = 0
+            wm.sw = -1
+        }
+        on release smz.$i while wm.smode == 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
+
+        // A click focuses and raises it (GNOME: click to focus).
+        on press win.$i { focus win.$i }
+
+        on press move.$i {
+            focus win.$i
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
+            wm.grab.y = pointer.y - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.fy.$i = y
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.drag = i
+        }
+        on drag move.$i {
+            wm.fx.$i = pointer.x - wm.grab.x
+            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+            wm.dr.x = x
+            wm.dr.y = y
+            wm.dr.w = w
+            wm.dr.h = h
+            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+        }
+        on release move.$i {
+            wm.maxed.$i = wm.tz == 3
+            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
+            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
+            wm.tz = 0
+            wm.drag = -1
+        }
+        on press tbar.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            focus win.$i
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
+            wm.grab.y = pointer.y - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.fy.$i = y
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.drag = i
+        }
+        on drag tbar.$i while wm.drag == i {
+            wm.fx.$i = pointer.x - wm.grab.x
+            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+            wm.dr.x = x
+            wm.dr.y = y
+            wm.dr.w = w
+            wm.dr.h = h
+            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+        }
+        on release tbar.$i while wm.drag == i {
+            wm.maxed.$i = wm.tz == 3
+            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
+            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
+            wm.tz = 0
+            wm.drag = -1
+        }
+        on press oh1.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            focus win.$i
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
+            wm.grab.y = pointer.y - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.fy.$i = y
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.drag = i
+        }
+        on drag oh1.$i while wm.drag == i {
+            wm.fx.$i = pointer.x - wm.grab.x
+            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+            wm.dr.x = x
+            wm.dr.y = y
+            wm.dr.w = w
+            wm.dr.h = h
+            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+        }
+        on release oh1.$i while wm.drag == i {
+            wm.maxed.$i = wm.tz == 3
+            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
+            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
+            wm.tz = 0
+            wm.drag = -1
+        }
+        on press oh2.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            focus win.$i
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
+            wm.grab.y = pointer.y - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.fy.$i = y
+            wm.placed.$i = true
+            wm.maxed.$i = false
+            wm.tile.$i = 0
+            wm.drag = i
+        }
+        on drag oh2.$i while wm.drag == i {
+            wm.fx.$i = pointer.x - wm.grab.x
+            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+            wm.dr.x = x
+            wm.dr.y = y
+            wm.dr.w = w
+            wm.dr.h = h
+            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+        }
+        on release oh2.$i while wm.drag == i {
+            wm.maxed.$i = wm.tz == 3
+            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
+            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
+            wm.tz = 0
+            wm.drag = -1
+        }
+        // Double click on our title bar: toggle maximized.
+        on press tbar.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            wm.maxed.$i = not wm.maxed.$i
+            wm.dcl.t: 0 ~0ms
+        }
+        on release tbar.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+            wm.dcl.w = i
+            wm.dcl.t: 1 ~0ms
+            wm.dcl.t: 0 after 400ms
+        }
+
+        // Resizing: from the box it had when the edge was taken.
+        on press rs_l.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_r.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_t.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_b.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_tl.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_tr.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_bl.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_br.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on drag rs_l.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120) }
+        on drag rs_r.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120) }
+        on drag rs_t.$i while wm.rsw == i { wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
+        on drag rs_b.$i while wm.rsw == i { wm.fh.$i = max(wm.g.h + drag.dy, 60) }
+        on drag rs_tl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
+        on drag rs_tr.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
+        on drag rs_bl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120); wm.fh.$i = max(wm.g.h + drag.dy, 60) }
+        on drag rs_br.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120); wm.fh.$i = max(wm.g.h + drag.dy, 60) }
+
+        // The program's own maximize / restore button, and the keys.
+        on window_maximize(v) while v == i { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+        on maximize while win.focus == i and not win.$i.dialog { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+        on unmaximize while win.focus == i { wm.maxed.$i = false; wm.tile.$i = 0 }
+        // Super+Left / Right (mutter's toggle-tiled-left/right): to that
+        // half, or back from it.
+        on tile_left while win.focus == i and not win.$i.dialog { wm.tile.$i = if(wm.tile.$i == 1, 0, 1); wm.side.$i = 1; wm.maxed.$i = false }
+        on tile_right while win.focus == i and not win.$i.dialog { wm.tile.$i = if(wm.tile.$i == 2, 0, 2); wm.side.$i = 2; wm.maxed.$i = false }
+    }
+
+    // The tile preview, above the windows.
+    group {
+        z: 99999
+        show: wm.tp.a > 0.01
+        opacity: wm.tp.a
+        box { from: wm.tp.x, wm.tp.y; size: wm.tp.w, wm.tp.h; color: accent_bg_color; opacity: 0.5 }
+        box { from: wm.tp.x, wm.tp.y; size: wm.tp.w, wm.tp.h; color: accent_bg_color; stroke: 1 }
+    }
+
+    // Window actions keys.conf binds (pleamar-wm's names, and GNOME's extra ones).
+    event close
+    event minimize
+    event maximize
+    event unmaximize
+    event tile_left
+    event tile_right
+    event fullscreen
+    event window_minimize
+    event window_maximize
+    on close { close win(win.focus) }
+    // (any of them used while Super is held: not the overlay key)
+    on close { sup.used = true }
+    on minimize { sup.used = true }
+    on maximize { sup.used = true }
+    on unmaximize { sup.used = true }
+    on tile_left { sup.used = true }
+    on tile_right { sup.used = true }
+    on fullscreen { sup.used = true }
+    on minimize while win.focus >= 0 { minimize win(win.focus) }
+    on window_minimize(v) { minimize win(v) }
+    // Flamingo Settings' own header bar (client-side, as libadwaita's): its
+    // minimize and maximize buttons say these, for the window it is, which
+    // has just been clicked and so has the focus
+    event own_minimize
+    event own_maximize
+    on own_minimize while win.focus >= 0 { minimize win(win.focus) }
+    on own_maximize while win.focus >= 0 { emit window_maximize(win.focus) }
+    on fullscreen while win.focus >= 0 { fullscreen win(win.focus) }
+
+}

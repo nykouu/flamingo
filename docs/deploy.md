@@ -1,0 +1,517 @@
+# Deploying Flamingo: what a machine needs
+
+Everything outside this folder that Flamingo needs to work: system settings,
+packages and user configuration, with the reason for each. An install script
+should do these steps in order. Each step says whether it needs root and
+whether it was done on the development machine (CachyOS, 2026-11-28).
+
+When a new workaround or setting is found, add it here (CLAUDE.md says so).
+
+## 0. Supported distributions
+
+`installer.sh` does everything in this file (see README.md). It supports
+**systemd** distributions with one of these package managers:
+
+| Family | Distributions | Notes |
+| --- | --- | --- |
+| pacman | Arch, CachyOS, EndeavourOS, Manjaro, Garuda | tested (CachyOS); Darkly from the AUR (paru / yay) or built |
+| dnf | Fedora 42+ (Nobara, Ultramarine) | Darkly from the deltacopy/darkly COPR |
+| zypper | openSUSE Tumbleweed | Darkly built from source |
+| apt | Debian 13+, Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04, KDE neon, Zorin 18 | Rust from rustup (the distribution's is too old for pleamar); Darkly needs KDE Frameworks 6 (Debian 13, Ubuntu 25.04+) |
+
+Only CachyOS has been tested end to end. Not supported: distributions without
+systemd (Void, Alpine, Artix, Gentoo with OpenRC: Flamingo uses logind,
+timedatectl, localectl, hostnamectl), NixOS (pleamar's installer does not
+cover it), and immutable systems (Silverblue, Kinoite, MicroOS) unless the
+packages are layered.
+
+## 1. Packages
+
+`installer.sh` installs these (names per family in its `pkgs_*` functions);
+those a distribution lacks are skipped with a warning. pleamar and
+pleamar-wm are built by pleamar's own installer
+(`https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh`) into
+`~/.local`, with Rust ≥ 1.88 (rustup's when the distribution's is older).
+
+| Needed for | Arch | Fedora | openSUSE | Debian / Ubuntu |
+| --- | --- | --- | --- | --- |
+| the tools (Python, GObject, Pillow) | `python python-gobject python-pillow gdk-pixbuf2` | `python3 python3-gobject python3-pillow gdk-pixbuf2` | `python3 python3-gobject python3-Pillow typelib-1_0-GdkPixbuf-2_0` | `python3 python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 python3-pil` |
+| GNOME's settings | `glib2 gsettings-desktop-schemas` | `glib2 gsettings-desktop-schemas` | `glib2-tools gsettings-desktop-schemas` | `libglib2.0-bin gsettings-desktop-schemas` |
+| X11 window hints | `xorg-xprop` | `xprop` | `xprop` | `x11-utils` |
+| Wi-Fi, Network | `networkmanager` | `NetworkManager` | `NetworkManager` | `network-manager` |
+| Sound | `libpulse` | `pulseaudio-utils` | `pulseaudio-utils` | `pulseaudio-utils` |
+| Airplane Mode | `util-linux` | `util-linux` | `util-linux` | `util-linux rfkill` |
+| the password dialog | `polkit` | `polkit` | `polkit` | `polkitd pkexec` |
+| file chooser, settings portal | `xdg-desktop-portal xdg-desktop-portal-gtk` | same | same | same |
+| Users | `accountsservice openssl` | same | same | same |
+| Power | `upower` | same | same | same |
+| Region, Date & Time, Keyboard | `iso-codes tzdata xkeyboard-config` | `iso-codes tzdata xkeyboard-config` | `iso-codes timezone xkeyboard-config` | `iso-codes tzdata xkb-data locales` |
+| Displays (monitor names), About | `hwdata pciutils` | same | same | same |
+| Mouse & Touchpad illustrations | `librsvg ffmpeg` | `librsvg2-tools ffmpeg-free` | `rsvg-convert ffmpeg-7` | `librsvg2-bin ffmpeg` |
+| sounds, icons, fonts, links | `sound-theme-freedesktop adwaita-icon-theme fontconfig xdg-utils git curl` | same | same | same |
+| optional: Power Mode, Bluetooth, Device Security | `power-profiles-daemon bluez bluez-utils fwupd` | `power-profiles-daemon` (or tuned-ppd) `bluez fwupd` | `power-profiles-daemon bluez fwupd` | `power-profiles-daemon bluez fwupd` |
+| optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
+| optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
+| optional: Adaptive theme | `matugen` (AUR / CachyOS) | not packaged | not packaged | not packaged |
+
+When something new needs a package, add it here **and** to `installer.sh`'s
+lists for all four families (CLAUDE.md).
+
+## 2. System settings (root)
+
+### 2.1 pleamar-wm's shell wrapper in `/etc/shells` (pkexec)
+
+```sh
+grep -qxF "$HOME/.local/share/pleamar-wm/shell/fish" /etc/shells \
+  || echo "$HOME/.local/share/pleamar-wm/shell/fish" | sudo tee -a /etc/shells
+```
+
+- **Why:** pleamar-wm gives every program it launches
+  `SHELL=~/.local/share/pleamar-wm/shell/<your shell>`, its own wrapper (it
+  lets agents read terminals). pkexec refuses to run when `SHELL` is not in
+  `/etc/shells` ("The value for the SHELL variable was not found in the
+  /etc/shells file"). It quits before asking the polkit agent, so no password
+  dialog ever appears. Found with the CachyOS package installer
+  (`cachyos-pi`); every pkexec program is affected.
+- **Per user, per shell:** the wrapper's name is the user's login shell
+  (`getent passwd $USER`, the last field, its base name). A script should
+  build the path from that, not hard-code `fish`.
+- **Alternative:** `PLEAMAR_NO_TERM=1` in pleamar-wm's environment appears to
+  turn the wrapper off (not confirmed), and then agents can't read terminals.
+- **Upstream:** pleamar-wm should give the wrapper only to terminals. Remove
+  this step once it does.
+- **Status here:** given to the user to run (2026-11-28).
+
+## 3. User configuration (no root)
+
+`installer.sh` does 3.1, 3.3 and 3.4 (Flamingo's key bindings are
+`tools/keys-flamingo.conf`, appended once); 3.2 is done by the shell itself.
+
+### 3.1 Flamingo as the window manager's scene
+
+```sh
+ln -sfn shells/flamingo ~/.config/pleamar/wm
+```
+
+- **Why:** pleamar-wm loads `~/.config/pleamar/wm/session.plm`.
+- **Status here:** done.
+
+### 3.2 Cursor theme for pleamar-wm
+
+```sh
+theme=$(gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")
+mkdir -p ~/.icons/default
+printf '[Icon Theme]\nInherits=%s\n' "$theme" > ~/.icons/default/index.theme
+```
+
+- **Why:** pleamar-wm draws the pointer itself. It reads only `XCURSOR_THEME`
+  or `~/.icons/default/index.theme`, not gsettings. Without either, it draws its
+  own arrow for every cursor shape. It reads the theme at session start.
+- **Status here:** done by Flamingo itself (2026-11-28): `tools/cursor-theme.py`,
+  run by the shell at start and every minute (logic/prefs.luau), writes this
+  file from gsettings' cursor-theme whenever they differ (a file Flamingo did
+  not write is kept as `index.theme.before-flamingo`). pleamar-wm reads it when
+  it starts, so a new theme shows from the next login. The size is
+  XCURSOR_SIZE's, or 24 (gsettings' cursor-size is not read by pleamar-wm).
+- An install script does not need the snippet above: the first session writes
+  it (the pointer is pleamar-wm's own arrow until the second).
+
+### 3.3 Autostart: no second polkit agent, no Marea, no swaybg
+
+In `~/.config/pleamar/autostart`, comment out:
+
+- the polkit agent line (`wm: for a in …hyprpolkitagent…`). **Why:**
+  Flamingo is the session's polkit agent, and only one agent can be
+  registered. With two, one of them silently never asks.
+- `marea start`. **Why:** Flamingo replaces it.
+- the `swaybg` wallpaper line. **Why:** Flamingo draws the wallpaper, so
+  the overview can shrink it.
+
+- **Keep a backup:** `autostart.before-flamingo` (an uninstall puts it back).
+- **Status here:** done.
+
+### 3.4 Key bindings (`~/.config/pleamar/keys.conf`)
+
+Append the Flamingo block. Keep `defaults` and the user's own lines.
+
+```
+bind Super+a          app_grid
+bind Super+Left       tile_left
+bind Super+Right      tile_right
+bind Super+Up         maximize
+bind Super+Down       unmaximize
+bind Super+h          minimize
+bind Super+Page_Up    workspace_previous
+bind Super+Page_Down  workspace_next
+bind Super+Home       workspace 1
+bind Super+Shift+Home move_to_workspace 1
+bind Super+Shift+Page_Up    move_to_workspace_previous
+bind Super+Shift+Page_Down  move_to_workspace_next
+bind Alt+F4           close
+bind Super+Return     terminal
+bind Super+t          terminal
+unbind Super+space
+unbind Super+Shift+a
+bind Super+l          lock
+unbind Super+c
+unbind Super+Shift+c
+
+gesture swipe3_up      ov_up
+gesture swipe3_down    ov_down
+gesture swipe3_left    swipe_left
+gesture swipe3_right   swipe_right
+gesture swipe4_left    swipe_left
+gesture swipe4_right   swipe_right
+
+bind XF86AudioRaiseVolume   repeat locked vol_up
+bind XF86AudioLowerVolume   repeat locked vol_down
+bind XF86AudioMute          locked vol_mute
+bind XF86AudioMicMute       locked mic_mute
+bind XF86MonBrightnessUp    repeat locked bri_up
+bind XF86MonBrightnessDown  repeat locked bri_down
+bind XF86AudioPlay          locked play_pause
+bind XF86AudioPause         locked play_pause
+bind XF86AudioNext          locked media_next
+bind XF86AudioPrev          locked media_prev
+
+bind Super+Tab          switch_apps
+bind Super+Shift+Tab    switch_apps_back
+bind Alt+Tab            switch_apps
+bind Alt+Shift+Tab      switch_apps_back
+```
+
+- The switch_apps lines replace pleamar-wm's own Super+Tab (the overview) with
+  GNOME's app switcher. pleamar-wm reports only whether Super is held, so with
+  Alt the switcher commits after 500 ms without another Tab; with Super it
+  commits when Super is let go, as in GNOME.
+
+- **Why:**
+  - pleamar-wm's `defaults` send Super+Space, Super+L, the screenshot keys and
+    the media keys to Marea (`launch marea …`). Marea isn't running under
+    Flamingo, so those keys did nothing.
+  - The scene's events are the actions (parts/wm/state.plm,
+    parts/osd/osd.plm).
+- **Still to do:** Print, Shift+Print, Ctrl+Print still go to Marea, until
+  Flamingo has its screenshot UI.
+- **Keep a backup:** `keys.conf.before-flamingo`.
+- **Status here:** done.
+
+### 3.5 Window rules (`~/.config/pleamar/session.conf`)
+
+- **No per-program rules.** Decorations follow the standard hints:
+  xdg-decoration and `_MOTIF_WM_HINTS`, as KWin does. An earlier Steam rule
+  was removed.
+- **Status here:** done.
+
+### 3.6 Folders Flamingo creates itself
+
+These need no setup, but an uninstall should remove them:
+
+- `~/.local/share/backgrounds/`: pictures added in Settings (GNOME's folder).
+- `~/.cache/flamingo/icons/`: window icons read from `_NET_WM_ICON`.
+
+## 4. Preferences (gsettings)
+
+Flamingo shares these with GNOME apps through gsettings. Nothing needs setting
+up, but a fresh install could set defaults:
+
+- `org.gnome.desktop.interface color-scheme`, `accent-color`
+- `org.gnome.desktop.background picture-uri`, `picture-uri-dark`. When it is
+  not a picture pleamar can draw (none, GNOME's .jxl, an XML slideshow),
+  `tools/default-wallpaper.py` finds its PNG twin (installer.sh converts GNOME's
+  wallpapers into `~/.local/share/wallpapers/gnome`), GNOME's Adwaita, the
+  distribution's default (`backgrounds/default.*`, Debian's desktop-base, KDE's
+  Next) or any installed picture, in every XDG data folder.
+
+## 5. Uninstall
+
+1. Put `autostart.before-flamingo` and `keys.conf.before-flamingo` back.
+2. Point `~/.config/pleamar/wm` back, or remove it.
+3. Remove the `/etc/shells` line from step 2.1, but only if nothing else uses
+   it (the wrapper exists without Flamingo too).
+
+## 6. Added with Settings › Power (2026-11-28)
+
+- `power-profiles-daemon` (`powerprofilesctl`): Power Mode. Optional; the group hides without it.
+- Screen Blank writes the `idle` line of `~/.config/pleamar/session.conf` (tools/set-idle.sh: only that line) and `org.gnome.desktop.session idle-delay`.
+
+## 7. Added with the missing Settings options (2026-11-28)
+
+- Packages: `util-linux` (`rfkill`), `networkmanager` (`nmcli`), `libpulse` (`pactl`, `paplay`), `sound-theme-freedesktop` (the speaker test's sounds), `systemd` (`systemd-inhibit`).
+- `keys.conf`: `bind XF86PowerOff locked power_key` (done here).
+- The shell holds logind's `handle-power-key` inhibitor while it runs (tools/hold-power-key.py); it lets go when the shell exits. If Flamingo isn't running, logind's own power-key action applies again.
+- Flamingo's own settings: `~/.config/flamingo/settings.conf` (Automatic Suspend, power button), created by Settings on first change. An uninstall should remove `~/.config/flamingo/`.
+- The user must be allowed to use rfkill (`/dev/rfkill` is `rfkill` group + logind's ACL on CachyOS: it works here).
+- The volume keys' sound: a sound theme (`sound-theme-freedesktop`, or the one `org.gnome.desktop.sound theme-name` names, e.g. KDE's `ocean-sound-theme`) and `paplay` (libpulse).
+
+## 8. Added with Mouse & Touchpad, Keyboard, System (2026-11-28)
+
+- `xkeyboard-config` (base.lst: the layouts the chooser lists), `pciutils` (`lspci`: About's Graphics), `systemd` (`timedatectl`, `hostnamectl`).
+- Settings writes the `keyboard`, `pointer` and `touchpad` lines of `~/.config/pleamar/session.conf` (tools/session-conf.py touches only those lines). pleamar-wm reads them at session start.
+- Settings › Mouse & Touchpad renders GNOME's illustrations: `librsvg` (`rsvg-convert`) and `ffmpeg` with libwebp. Output: `~/.cache/flamingo/mouse/` and `settings/assets/mouse/rendered/` (generated; an install script can leave it out).
+
+## 9. Added with Keyboard Shortcuts and the app switcher (2026-11-28)
+
+- `keys.conf` gains the app switcher's four lines and GNOME's workspace keys
+  (`Super+Home workspace 1`, `Super+Shift+Home move_to_workspace 1`): §3.4.
+- Settings writes keys.conf only through `tools/keys-conf.py`, changing only
+  the lines of the shortcut being edited. Custom shortcuts are
+  `bind KEYS launch CMD  # flamingo custom: NAME` lines (a disabled one stays as
+  a comment). An install script needs nothing more.
+- While Settings waits for a new shortcut, keys.conf is renamed
+  `keys.conf.flamingo-hold` (and an empty keys.conf put in its place) so
+  pleamar-wm catches no key: pleamar windows cannot ask for
+  keyboard-shortcuts-inhibit, which is how GNOME does it. The shell
+  (`logic/keyhold.luau`) puts it back at start and whenever Settings stops
+  saying it is waiting. An uninstall should also put back a leftover
+  `keys.conf.flamingo-hold`.
+- `~/.config/flamingo/settings.conf` may hold `overlay_key=0|1` (Activities
+  Overview Shortcut: the Super key opens the overview).
+
+## 10. Window frames decided before a window shows (2026-11-28)
+
+- A window that lets the window manager draw its frame (X11 programs) waits,
+  unseen, until Flamingo has read whether it wants one (`_MOTIF_WM_HINTS`), at
+  most 400 ms: Steam and other programs that draw their own no longer flash
+  Flamingo's title bar while they open (KWin reads the hint before mapping).
+- What each program wanted last time is kept in `~/.cache/flamingo/nodeco`
+  (`program 1|0|mixed`), so a known program is decided the moment it opens.
+  Deleting the file is harmless: it is learned again.
+
+## 11. GTK programs look as in GNOME (2026-11-28)
+
+- `tools/gtk-look.py`, run by the shell at start: gsettings
+  `org.gnome.desktop.interface gtk-theme 'Adwaita'` and
+  `org.gnome.desktop.wm.preferences button-layout 'appmenu:close'` (read by GTK
+  programs through the GTK settings portal), and the same in
+  `~/.config/gtk-3.0/settings.ini` / `gtk-4.0/settings.ini` (X11 programs),
+  without KDE's `window-decorations-gtk-module` in `gtk-modules`. Adwaita is
+  built into GTK 3 and 4: nothing to install.
+- These are shared with Plasma (kde-gtk-config sets Breeze there): Flamingo
+  overrides them, with the user's agreement, and sets them again at each start.
+  What it replaced is noted in `~/.config/flamingo/replaced-gtk.conf`.
+- KDE's `colors.css` (imported by gtk.css) only defines `*_breeze` colours:
+  harmless with Adwaita.
+
+## 12. Brightness keys and the screen-share chooser (2026-11-30)
+- **Root, once:** the laptop's brightness keys do not come from a keyboard
+  (on this ROG laptop: "Video Bus" and "Asus WMI hotkeys"), and pleamar-wm
+  only opens keyboards and pointers, so keys.conf never hears them.
+  `tools/hotkeys.py` (started by `logic/osd.luau`, one per session) reads
+  those devices itself and emits `bri_up` / `bri_down`. They belong to
+  root:input, so the seat's user needs the udev rule
+  `tools/70-flamingo-hotkeys.rules` (only key devices that are neither
+  keyboards nor pointers; nothing typed can be read through it):
+  `sudo install -m 644 ~/.config/pleamar/shells/flamingo/tools/70-flamingo-hotkeys.rules /etc/udev/rules.d/`
+  then `sudo udevadm control --reload && sudo udevadm trigger -s input`.
+  The helper looks for the devices again every 10 s, so no restart is needed.
+  `python3 tools/hotkeys.py --fg` shows what it reads.
+- The ScreenCast portal is pleamar-wm's (`pleamar-portals.conf`); it asks the
+  shell to choose (`win.picking`), and `parts/modals/screenshare.plm` draws
+  GNOME's chooser. Nothing to install.
+
+## 13. Themes (2026-11-30)
+- `tools/theme.py` applies Settings › Appearance's themes (Rewaita's palettes,
+  `themes/rewaita.json`, GPL-3.0, and its GTK 3 template) and Adaptive. It
+  writes, and owns:
+  - one line of `~/.config/gtk-4.0/gtk.css` and of `~/.config/gtk-3.0/gtk.css`
+    (`@import url("flamingo-theme.css")`, after the file's own imports) and the
+    `flamingo-theme.css` beside each (empty while no theme is on);
+  - the colour keys of `~/.config/kdeglobals` ([Colors:*], [WM]) while a theme
+    is on — Plasma's own, shared with a Plasma session (agreed: Flamingo may
+    override Plasma's settings); what was there is in
+    `~/.config/flamingo/replaced-kdeglobals.json` and goes back when the theme
+    is taken off. KDE programs read them when they start;
+  - `~/.config/flamingo/theme.json` (the shell and Settings read it);
+  - `color-scheme` (prefer-dark / prefer-light, as the theme is).
+  GTK programs reload when high contrast flips (Rewaita's trick); Qt programs
+  that are not KDE's keep their own colours.
+- **Adaptive needs `matugen`** (CachyOS's repositories or the AUR): without it,
+  choosing Adaptive opens a dialog saying so. Zorin OS's colours are in
+  `themes/zorin.json` (GPL-2.0), taken from zorin-desktop-themes' gtk-4.0 CSS;
+  Ubuntu's in `themes/yaru.json` (Yaru, GPL-3.0 / LGPL / CC BY-SA), worked out
+  from its gtk-4.0 SCSS.
+
+## 14. Window button layout (2026-11-30)
+
+Settings › Appearance › Window Button Layout writes
+`org.gnome.desktop.wm.preferences button-layout` and `gtk-decoration-layout`
+in `~/.config/gtk-3.0/settings.ini` and `gtk-4.0/settings.ini` (only that
+line), through `tools/gtk-look.py LAYOUT`. The choice is kept as
+`button_layout=` in `~/.config/flamingo/settings.conf`, so the shell's start
+(which runs gtk-look.py to undo Plasma's values) keeps it instead of putting
+GNOME's 'appmenu:close' back. Nothing to install.
+
+## 15. Qt and Flatpak theming, accents, Dark Style variants (2026-11-30)
+
+- Qt: `QT_QPA_PLATFORMTHEME=kde` (KDE's platform theme, plasma-integration, reads
+  kdeglobals' colours). One line in `~/.config/uwsm/env-pleamar`, which
+  pleamar-session sources at login; also put in systemd's and D-Bus's activation
+  environment at once. Programs started from the shell get it after logging in again.
+- Flatpak: `flatpak override --user` gives every app read access to
+  `xdg-config/gtk-4.0`, `xdg-config/gtk-3.0`, `xdg-config/kdeglobals` and
+  `QT_QPA_PLATFORMTHEME=kde`. Undo: `flatpak override --user --reset`.
+- Both are written by `tools/theme.py` when a theme is applied (only if missing).
+- `themes/accents.json`: each palette's published accents and the light/dark pairs.
+- Add Picture… needs python3 with PyGObject (Gio): `tools/portal-open.py`.
+
+## 16. GNOME's window buttons in Chromium / Electron title bars (2026-11-30)
+
+Programs that draw their own GTK-style title bar take window-close / -minimize /
+-maximize / -restore-symbolic from the icon theme (Breeze: chevrons). The shell
+runs `tools/window-icons.py` at start: Adwaita's four icons
+(/usr/share/icons/Adwaita/symbolic/ui) are copied into
+`~/.local/share/icons/<theme>/<same folders>` for the icon theme in use, its
+light/dark twin and what it inherits, shadowing Breeze's; nothing else of the
+theme changes. List in `~/.config/flamingo/window-icons.json`;
+`python3 tools/window-icons.py remove` takes them away. Running programs pick it
+up when restarted.
+
+## 17. App Indicators (2026-11-30)
+
+The shell is the session's StatusNotifierWatcher when nobody else is (pleamar's
+tray service), else a host to the existing one. Settings keeps the choice in
+`~/.config/flamingo/settings.conf`: `app_indicators=bgapps|topbar|tray`,
+`monochrome_icons=0|1`. Programs already running when the shell starts may need
+restarting to register their icon. Nothing to install.
+
+## 18. Evening batch (2026-11-30)
+
+- Video wallpapers need mpv (installed) and ffmpeg (for their thumbnails in
+  Settings). Add Picture… accepts MP4, WebM, MKV, MOV.
+- `~/.config/flamingo/app-folders.json`: the app grid's folders.
+- `~/.config/flamingo/hidden-wallpapers`: installed pictures taken off the list
+  (delete a line to bring one back).
+- Middle Click writes `gtk-enable-primary-paste` and two marked lines in the
+  user.js of each Firefox / LibreWolf / Zen / Floorp / Waterfox profile found
+  (including Flatpak ones); browsers read it when they start.
+
+## 19. Desktop layouts (2026-11-30)
+
+`desktop_layout=gnome|taskbar|dock|ubuntu` in `~/.config/flamingo/settings.conf`
+(Settings › Appearance › Layout); the shell reads it at start and is told at
+once. Video wallpapers: mpv's IPC socket `$XDG_RUNTIME_DIR/flamingo-wallpaper.sock`
+pauses it under maximized and fullscreen windows.
+
+## 20. Indicators and modals (2026-11-30)
+
+- keys.conf: `bind Alt+F2 run_dialog` and `bind Super+space input_next`
+  (Flamingo's lines; the second replaces its old `unbind Super+space`).
+- Run dialog history: `~/.local/share/flamingo/command-history`.
+- The microphone indicator follows `pactl subscribe` (tools/mic-watch.py:
+  pipewire-pulse or PulseAudio).
+- Lock on suspend needs logind (system D-Bus) and python3-gobject
+  (tools/sleep-watch.py). `org.gnome.desktop.screensaver lock-enabled` and
+  `lock-delay` are read at start.
+- Settings › Power › Screen Blank now tells the shell (`idle.k`) and writes
+  `idle off-after` 10 s later than the blank time (the fade).
+- Keyboard indicator: the sources are session.conf's `keyboard` line; which
+  one is in use is kept in `$XDG_RUNTIME_DIR/flamingo-input-source`. tecla for
+  Show Keyboard Layout, Orca for Screen Reader (optional).
+
+## 21. Settings: Network, Apps, Search (2026-11-30)
+
+- Network uses `nmcli` (NetworkManager) and the `org.gnome.system.proxy`
+  schemas (gsettings-desktop-schemas). VPN import needs the NetworkManager
+  plugin for the file's type (networkmanager-openvpn; WireGuard is built in).
+- Apps uses python3-gobject (GIO), xdg-desktop-portal's permission store and
+  `flatpak`. App Details opens GNOME Software or Discover when installed.
+- Search: `org.gnome.desktop.search-providers`; Search Locations only appears
+  with Tracker (localsearch). The overview runs tools/search-providers.py
+  while the shell runs; providers are the `gnome-shell/search-providers/*.ini`
+  files apps install (Firefox, Claude, Nautilus…), asked over D-Bus; one that
+  is not running and cannot be started simply gives nothing.
+
+## 22. Accessibility, Privacy & Security (2026-12-01)
+
+- Cursor Size writes `export XCURSOR_SIZE=N` (one marked line) to
+  `~/.config/uwsm/env-pleamar`, read at login, besides GNOME's `cursor-size`.
+- Repeat Keys writes session.conf's `keyboard repeat` / `delay` (0 a second:
+  off), read at login.
+- Text Size: the shell and Settings scale their text by
+  `text-scaling-factor` (fields keep 11 pt: pleamar reads a field's size once).
+- Overamplification: `allow-volume-above-100-percent`; the shell's sliders and
+  volume keys reach 150 %.
+- Housekeeping (tools/privacy-tool.py housekeeping): the shell runs it a minute
+  after start and hourly, as gnome-settings-daemon would: old Trash and
+  temporary files when asked, and the file history's age.
+
+## 23. System: Region & Language, Users, Remote Desktop (2026-12-01)
+
+- Region & Language (tools/region.py): your Language goes to AccountsService
+  and to `LANG` / `LANGUAGE` lines in `~/.config/uwsm/env-pleamar`; Formats to
+  `org.gnome.system.locale region` and `LC_NUMERIC`, `LC_TIME`,
+  `LC_MONETARY`, `LC_MEASUREMENT`, `LC_PAPER` lines there (each marked as
+  Flamingo's), read at the next login. The login screen's use `localectl
+  set-locale` (polkit). Names need iso-codes (or glibc's locale sources).
+  Only installed locales are listed: add more with `locale-gen`.
+- Users (tools/users.py): needs accounts-daemon (AccountsService), python3
+  with PyGObject, PIL (Pillow) for the initials avatars and cropping, openssl
+  (password hashes for other users), passwd(1). Initials avatars are cached
+  in `~/.cache/flamingo-settings/avatars`.
+- Remote Desktop (tools/remote-desktop.py): writes Flamingo's own
+  `~/.config/systemd/user/pleamar-remote.service` (`pleamar-wm remote`,
+  `--view-only` when Remote Control is off, wanted by
+  graphical-session.target) and turns it on or off with `systemctl --user`.
+  The first time, and with Generate New Password, it runs `pleamar-wm remote
+  setup` (`~/.config/pleamar/remote.conf`). It listens on 127.0.0.1:8765 only:
+  reach it from elsewhere through something that encrypts, e.g.
+  `tailscale funnel --bg --https=8443 http://127.0.0.1:8765`.
+
+## 24. Displays and Night Light (2026-12-01)
+
+- Settings › Displays talks to pleamar-wm over wlr-output-management
+  (tools/displays.py, plain Python: no Wayland bindings needed). It needs the
+  session's WAYLAND_DISPLAY, which Settings and the shell inherit.
+- Apply changes the monitors at once; the shell's "Keep these display
+  settings?" reverts after 20 s (the configuration before is kept in
+  `~/.cache/flamingo-settings/displays-before.json`). Keep Changes writes the
+  `monitor` lines of `~/.config/pleamar/session.conf` (or
+  $PLEAMAR_WM_CONFIG) for those monitors only, replacing their earlier lines;
+  every other line stays.
+- Night Light: `night_light`, `night_light_schedule_automatic`,
+  `night_light_from`, `night_light_to` (hours, 20.0 and 6.0 by default) and
+  `night_light_temperature` (2700) in `~/.config/flamingo/settings.conf`.
+  Sunset to Sunrise uses tools/sun.py (tzdata's zone1970.tab coordinates)
+  and needs `org.gnome.system.location enabled` true.
+- Testing a layout of several monitors on one: FLAMINGO_DISPLAYS_FAKE=FILE
+  (a `displays.py list` JSON) makes the tool answer from that file.
+
+## 25. Settings: search, main menu, Device Security (2026-12-01)
+
+- Help (F1) runs `yelp help:gnome-help/prefs` when yelp and gnome-help's
+  pages are installed, else `xdg-open https://help.gnome.org/gnome-help/prefs.html`.
+- Device Security needs fwupd running (the row is hidden otherwise);
+  tools/fw-security.py calls `fwupdmgr security --json --force` (a few
+  seconds) and reads `HostSecurityId` over the system bus.
+
+## 26. The monitors off when idle (2026-12-01)
+
+- The shell turns the monitors off once its idle fade (or the lock's black
+  curtain) has made the screen black, and on at the first input:
+  tools/idle-power.py, a Wayland client of wlr-output-power-management and
+  ext-idle-notify (both offered by pleamar-wm), started by logic/lock.luau.
+  It works at once, without a new login. Before this only pleamar-wm's
+  `idle off-after` line did it, and only when Settings had written it
+  (changing Screen Blank) and after logging in again.
+
+## 27. The installer and the `flamingo` command (2026-12-01)
+
+- `installer.sh`: a menu (whiptail or dialog; plain questions without them;
+  `--defaults` for none) that installs the packages above, pleamar and
+  pleamar-wm (pleamar's installer, or `pleamar-update` when it is there),
+  Flamingo (cloned from `FLAMINGO_REPO`, or linked when run from a clone),
+  the config of §3, and optionally: the login-screen session
+  (`pleamar-update --session`), the `/etc/shells` line (§2.1), the hotkeys
+  udev rule (§12), the icon theme (Adwaita, or Adwair from
+  github.com/kusaida/Adwair into `~/.local/share/icons`), the cursor theme
+  (Adwaita, or Bibata Modern Classic / Ice from its GitHub releases into
+  `~/.local/share/icons`), Darkly (§15: `widgetStyle=Darkly` in kdeglobals'
+  [KDE]) and GNOME's wallpapers (converted to PNG in
+  `~/.local/share/wallpapers/gnome`). Its log: `~/.cache/flamingo-install/install.log`.
+- `~/.local/bin/flamingo` runs `tools/flamingo-cli.sh`: `flamingo update`
+  (git pull, then `pleamar-update`, then `installer.sh --update` for new
+  packages and config lines), `flamingo settings`, `flamingo version`.
+- The terminal for Super+Return / Super+T is `$TERMINAL`, else
+  `xdg-terminal-exec`, else the first of kgx, ptyxis, gnome-terminal, kitty,
+  alacritty, foot, wezterm, konsole, xfce4-terminal, xterm.

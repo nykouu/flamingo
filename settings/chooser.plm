@@ -1,0 +1,96 @@
+// Flamingo Settings: Region & Language's two choosers (gnome-control-center 51:
+// panels/common/cc-language-chooser.blp, panels/system/region/
+// cc-format-chooser.blp, cc-format-preview.blp). An AdwDialog without window
+// buttons: Cancel and Select (suggested) in its header bar, a search entry,
+// the list (the chosen one checked; "No languages found" / "No Results
+// Found"); Formats has its Preview beside the list (Dates, Times, Dates &
+// Times, Numbers, Measurement, Paper). The logic: settings/systempanel.luau.
+
+part SettingsChooser {
+    fact ch.open = false
+    fact ch.kind = 0                    // 0 Select Language, 1 Formats
+    fact ch.sel = -1                    // the row chosen
+    fact ch.scroll = 0
+    fact ch.loaded = false
+    text ch.q = ""
+    text ch.q2 = ""                     // (Formats' field: a placeholder of its own)
+    text ch.p_dates = ""
+    text ch.p_times = ""
+    text ch.p_dt = ""
+    text ch.p_num = ""
+    text ch.p_meas = ""
+    text ch.p_paper = ""
+    model chlist max 200 { name: text }
+    event ch.select ->
+    event ch.cancel
+    event ch.row ->                     // a row chosen: the logic fills the preview
+    on change ch.open while ch.open and ch.kind == 0 { st.modal = true; ch.scroll = 0; ch.q = ""; focus ch.q }
+    on change ch.open while ch.open and ch.kind == 1 { st.modal = true; ch.scroll = 0; ch.q2 = ""; focus ch.q2 }
+    on change ch.open while not ch.open { st.modal = false; blur }
+    on key Escape while ch.open { ch.open = false }
+    on ch.cancel { ch.open = false }
+
+    let ch.w = if(ch.kind == 1, 640, 400)
+    let ch.h = min(560, st.H - 40)
+    let ch.x = round(st.W / 2 - ch.w / 2)
+    let ch.y = round(st.H / 2 - ch.h / 2)
+    let ch.lw = if(ch.kind == 1, 360, ch.w)            // the list's column
+    let ch.top = ch.y + 47 + 6 + 34 + 12
+    let ch.rh = sx.row
+    let ch.n = chlist.count
+    let ch.max = max(ch.n * ch.rh + 24 - (ch.y + ch.h - ch.top), 0)
+    group {
+        show: ch.open
+        SDialog(ch.w, ch.h, ch.open)
+        SButton(ch.x + 6, ch.y + 6, 80, "Cancel", false, false, ch.open, ch.cancel, 0)
+        text if(ch.kind == 1, "Formats", "Select Language") { at: ch.x + ch.w / 2, ch.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(ch.x + ch.w - 6 - 80, ch.y + 6, 80, "Select", false, true, ch.open and ch.sel >= 0, ch.select, 0)
+        SEntryBox(ch.x + 12, ch.y + 47 + 6, ch.lw - 24, true)
+        image iw_edit_find { at: ch.x + 12 + 9, ch.y + 47 + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * 0.7 }
+        group {
+            show: ch.kind == 0
+            input ch.q { at: ch.x + 12 + 34, ch.y + 47 + 6 + 17 - font.base * 0.65; width: ch.lw - 24 - 44; size: font.input; family: font.ui; color: st.fg; placeholder: "Language or country"; label: "Search" }
+        }
+        group {
+            show: ch.kind == 1
+            input ch.q2 { at: ch.x + 12 + 34, ch.y + 47 + 6 + 17 - font.base * 0.65; width: ch.lw - 24 - 44; size: font.input; family: font.ui; color: st.fg; placeholder: "Search locales"; label: "Search" }
+        }
+        group {
+            clip box { from: ch.x, ch.top; size: ch.lw, ch.y + ch.h - ch.top - 12 }
+            zone box ch.sz { from: ch.x, ch.top; size: ch.lw, ch.y + ch.h - ch.top; active: ch.open; label: "List"; role: list }
+            SCard(ch.x + 12, ch.top - ch.scroll, ch.lw - 24, ch.n * ch.rh) { show: ch.n > 0 }
+            for r in chlist {
+                let ry = ch.top - ch.scroll + r.index * ch.rh
+                group {
+                    show: ry + ch.rh > ch.top and ry < ch.y + ch.h
+                    SPress(ch.x + 12, ry, ch.lw - 24, ch.rh, r.index == 0, r.index == ch.n - 1, ch.open, ch.row, r.index, "{r.name}")
+                    SSep(ch.x + 12, ry + ch.rh - 1, ch.lw - 24) { show: r.index < ch.n - 1 }
+                    text r.name { at: ch.x + 24, ry + ch.rh / 2; anchor: left center; width: ch.lw - 24 - 60; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    image iw_object_select { at: ch.x + ch.lw - 24 - 16, ry + ch.rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ch.sel == r.index }
+                }
+            }
+            text if(ch.kind == 1, "No Results Found", "No languages found") { at: ch.x + ch.lw / 2, ch.top + 60; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: ch.n == 0 and ch.loaded }
+        }
+        // Formats: the preview (title-4 "Preview", then its rows: the title small, the example)
+        group {
+            show: ch.kind == 1
+            let px = ch.x + ch.lw
+            let pw = ch.w - ch.lw - 12
+            box { from: px, ch.y + 47; size: 1, ch.h - 47; color: #000006; opacity: sx.shade_a }
+            text "Preview" { at: px + 12, ch.top - 24; anchor: left center; size: round(font.base * 1.1); weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            repeat k in 0..6 {
+                let py = ch.top + k * 54
+                text pick(k, "Dates", "Times", "Dates & Times", "Numbers", "Measurement", "Paper") { at: px + 12, py + 12; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            }
+            text ch.p_dates { at: px + 12, ch.top + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text ch.p_times { at: px + 12, ch.top + 54 + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text ch.p_dt { at: px + 12, ch.top + 2 * 54 + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text ch.p_num { at: px + 12, ch.top + 3 * 54 + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text ch.p_meas { at: px + 12, ch.top + 4 * 54 + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text ch.p_paper { at: px + 12, ch.top + 5 * 54 + 32; anchor: left center; width: pw - 12; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    on ch.row(k) { ch.sel = k }
+    on ch.select { ch.open = false }
+    on scroll ch.sz { ch.scroll = clamp(ch.scroll - wheel * 48, 0, ch.max) }
+}

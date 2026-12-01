@@ -1,0 +1,71 @@
+{
+ "source": "Ubuntu Yaru (https://github.com/ubuntu/yaru), gtk/src/default/gtk-4.0/_colors.scss and common/accent-colors.scss.in; GNOME's nine accents mapped to Yaru's accent colours (orange = Yaru's default, teal = prussian green, green = viridian, pink = magenta, slate = bark)",
+ "themes": [
+  {
+   "id": "yaru-dark",
+   "name": "Yaru Dark",
+   "emoji": "",
+   "dark": true,
+   "colors": {
+    "window-bg-color": "#2c2c2c",
+    "window-fg-color": "#f7f7f7",
+    "view-bg-color": "#272727",
+    "view-fg-color": "#ffffff",
+    "headerbar-bg-color": "#242424",
+    "headerbar-fg-color": "#f7f7f7",
+    "headerbar-backdrop-color": "#2c2c2c",
+    "card-bg-color": "#363636",
+    "card-fg-color": "#f7f7f7",
+    "popover-bg-color": "#1d1d1d",
+    "popover-fg-color": "#f7f7f7",
+    "dialog-bg-color": "#2c2c2c",
+    "dialog-fg-color": "#f7f7f7",
+    "sidebar-bg-color": "#2a2a2a",
+    "sidebar-fg-color": "#f7f7f7",
+    "sidebar-backdrop-color": "#2a2a2a",
+    "red-1": "#DA3450",
+    "green-1": "#03875B",
+    "yellow-1": "#C88800",
+    "blue-1": "#0073E5",
+    "blue-2": "#308280",
+    "orange-1": "#E95420",
+    "purple-1": "#B34CB3",
+    "purple-2": "#7764D8",
+    "dark-1": "#787859"
+   }
+  },
+  {
+   "id": "yaru-light",
+   "name": "Yaru Light",
+   "emoji": "",
+   "dark": false,
+   "colors": {
+    "window-bg-color": "#fafafa",
+    "window-fg-color": "#3d3d3d",
+    "view-bg-color": "#ffffff",
+    "view-fg-color": "#000000",
+    "headerbar-bg-color": "#ffffff",
+    "headerbar-fg-color": "#3d3d3d",
+    "headerbar-backdrop-color": "#fafafa",
+    "card-bg-color": "#ffffff",
+    "card-fg-color": "#3d3d3d",
+    "popover-bg-color": "#fafafa",
+    "popover-fg-color": "#3d3d3d",
+    "dialog-bg-color": "#fafafa",
+    "dialog-fg-color": "#3d3d3d",
+    "sidebar-bg-color": "#fcfcfc",
+    "sidebar-fg-color": "#3d3d3d",
+    "sidebar-backdrop-color": "#fcfcfc",
+    "red-1": "#DA3450",
+    "green-1": "#03875B",
+    "yellow-1": "#C88800",
+    "blue-1": "#0073E5",
+    "blue-2": "#308280",
+    "orange-1": "#E95420",
+    "purple-1": "#B34CB3",
+    "purple-2": "#7764D8",
+    "dark-1": "#787859"
+   }
+  }
+ ]
+}

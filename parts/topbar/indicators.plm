@@ -1,0 +1,162 @@
+// The keyboard and accessibility indicators (gnome-shell 51:
+// js/ui/status/keyboard.js InputSourceIndicator, js/ui/status/accessibility.js
+// ATIndicator; panel.js puts them at the right, before the quick settings:
+// … a11y, keyboard, quickSettings).
+//
+// Keyboard: shown with two or more input sources. On the bar the current
+// source's short name (evdev.xml's: "en", "es"), bold like the panel's
+// text; its menu lists the sources (display name, and the short name at the
+// end), the one in use with the check, then "Show Keyboard Layout" (tecla,
+// when it is installed).
+//   pleamar-wm has the XKB group; Super+Space is grp:win_space_toggle and the
+//   shell hears it too (keys.conf: bind Super+space input_next), so it counts:
+//   kb.cur is which one is in use (tools/input-sources.py keeps it across a
+//   reload of the shell). pleamar-wm takes no order to lock another group, so
+//   the menu shows which one is in use but cannot pick one: the other rows
+//   are insensitive.
+// Accessibility: shown when any of its features is on, or always with
+// org.gnome.desktop.a11y always-show-universal-access-status. The person icon;
+// its menu, switches: High Contrast (a11y.interface high-contrast), Large Text
+// (interface text-scaling-factor 1.25), Screen Reader (a11y.applications
+// screen-reader-enabled, with Orca installed). Zoom, Screen Keyboard, Visual
+// Alerts and the keyboard and mouse features are the compositor's, and
+// pleamar-wm has none of them: they are left out rather than drawn dead.
+//
+// Needs before it: tb.* (TopBar), menu.open, lay.*, qs.item_h, qs.sep_h.
+
+part Indicators {
+    model kbsrc max 8 { short: text; name: text }
+    fact kb.cur = 0
+    text kb.short = ""              // the current one's short name (the logic)
+    fact kb.has_tecla = false
+    event input_next
+    event kb.save ->
+    event kb.show ->
+    let kb.n = kbsrc.count
+    on input_next while kb.n > 1 { sup.used = true; kb.cur = mod(kb.cur + 1, kb.n); emit kb.save(kb.cur) }
+
+    fact ax.always = false
+    fact ax.hc = false
+    fact ax.large = false
+    fact ax.sr = false
+    fact ax.has_sr = false
+    event ax.toggle ->              // 0 high contrast, 1 large text, 2 screen reader
+
+    // ---- on the bar, from the quick settings leftwards: keyboard, then a11y
+    measure kb.lm
+    let kb.vis = if(kb.n > 1, 1, 0)
+    let kb.w = kb.vis * (kb.lm.width + 2 * tb.hpad)
+    let kb.x = tb.qs_x - kb.w
+    let ax.vis = if(ax.always or ax.hc or ax.large or ax.sr, 1, 0)
+    let ax.w = ax.vis * (shell.icon + 2 * tb.hpad)
+    let ax.x = kb.x - ax.w
+    let ind.x0 = ax.x                // where the tray's icons end (appindicators.plm)
+    group {
+        z: tb.z
+        show: tb.show
+        move: 0, tb.dy
+        group {
+            show: kb.vis > 0.5
+            PanelButton(kb.x, kb.w, tb.h, 3, menu.open == kbd, kb.press, "Keyboard", tb.fg) {
+                text kb.short { at: kb.x + kb.w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: kb.lm }
+            }
+        }
+        group {
+            show: ax.vis > 0.5
+            PanelButton(ax.x, ax.w, tb.h, 3, menu.open == a11y, ax.press, "Accessibility", tb.fg) {
+                image iw_accessibility { at: ax.x + ax.w / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
+            }
+        }
+    }
+    event kb.press
+    event ax.press
+    on kb.press { menu.open = if(menu.open == kbd, none, kbd) }
+    on ax.press { menu.open = if(menu.open == a11y, none, a11y) }
+
+    // ---- the menus (.popup-menu: min-width 15em, padding 6, radius 18; rows
+    // %menuitem 9 px padding, radius 12; the ornament's room at the start)
+    let im.ih = qs.item_h
+    let im.kn = kb.n + if(kb.has_tecla, 1, 0)
+    let im.kh = 2 * shell.padding + kb.n * im.ih + if(kb.has_tecla, qs.sep_h + im.ih, 0)
+    let im.an = 2 + if(ax.has_sr, 1, 0)
+    let im.ah = 2 * shell.padding + im.an * im.ih
+    let im.kw = round(20 * font.base)
+    let im.aw = round(16 * font.base)
+    let im.open = menu.open == kbd or menu.open == a11y
+    let im.w = if(menu.open == kbd, im.kw, im.aw)
+    let im.h = if(menu.open == kbd, im.kh, im.ah)
+    let im.cx = if(menu.open == kbd, kb.x + kb.w / 2, ax.x + ax.w / 2)
+    let im.mx = clamp(im.cx - im.w / 2, 6, screen.width - im.w - 6)
+    let im.my = if(lay.tb, lay.bar_y - 6 - im.h, shell.panel_h + 6)
+    prop im.t = 0 ~150ms
+    follow im.t = if(im.open, 1, 0)
+    group {
+        z: 1000001
+        show: im.t > 0.005 and screen.index == 0
+        zone box im.catch { from: 0, lay.reserve_top; size: screen.width, if(lay.tb, lay.bar_y, screen.height - shell.panel_h); active: im.open; label: "Close menu"; role: region }
+        group {
+            pivot: im.mx + im.w / 2, im.my
+            scale: mix(0.96, 1, im.t)
+            move: 0, -6 * (1 - im.t)
+            opacity: im.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: im.mx, im.my; size: im.w, im.h; corner: shell.modal_radius * 1.5 }
+            }
+            box { from: im.mx + 0.5, im.my + 0.5; size: im.w - 1, im.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            zone box im.body { from: im.mx, im.my; size: im.w, im.h; corner: shell.modal_radius * 1.5; active: im.open; label: "Menu"; role: region }
+
+            // the input sources
+            group {
+                show: menu.open == kbd
+                for s in kbsrc {
+                    let j = s.index
+                    let y = im.my + shell.padding + j * im.ih
+                    let cur = j == kb.cur
+                    box { from: im.mx + shell.padding, y; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: kbr.hover * if(cur, 1, 0) }
+                    image iw_object_select { at: im.mx + shell.padding * 2.5, y + im.ih / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: cur }
+                    text s.name { at: im.mx + shell.padding * 3.5 + shell.icon, y + im.ih / 2; anchor: left center; width: im.w - shell.padding * 9 - shell.icon - 40; lines: 1
+                                  size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: if(cur, 1, 0.5) }
+                    text s.short { at: im.mx + im.w - shell.padding * 3, y + im.ih / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: if(cur, 1, 0.5) }
+                    zone box kbr { from: im.mx + shell.padding, y; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; active: menu.open == kbd and cur; label: "{s.name}"; role: item; selected: cur }
+                    on press kbr { menu.open = none }
+                }
+                let ky = im.my + shell.padding + kb.n * im.ih
+                group {
+                    show: kb.has_tecla
+                    box { from: im.mx + shell.padding * 2, ky + qs.sep_h / 2; size: im.w - 4 * shell.padding, 1; color: shell.fg_color; opacity: shell.borders_a }
+                    box { from: im.mx + shell.padding, ky + qs.sep_h; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: kbt.hover }
+                    text "Show Keyboard Layout" { at: im.mx + shell.padding * 3.5 + shell.icon, ky + qs.sep_h + im.ih / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    zone box kbt { from: im.mx + shell.padding, ky + qs.sep_h; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; active: menu.open == kbd and kb.has_tecla; label: "Show Keyboard Layout"; role: item }
+                }
+            }
+
+            // the accessibility switches (PopupSwitchMenuItem: the label, the
+            // .toggle-switch at the end, 46 × 26, a 20 px knob)
+            group {
+                show: menu.open == a11y
+                repeat a in 0..3 {
+                    let y = im.my + shell.padding + a * im.ih
+                    let on = pick(a, ax.hc, ax.large, ax.sr)
+                    let sx = im.mx + im.w - shell.padding * 3 - 46
+                    group {
+                        show: a < 2 or ax.has_sr
+                        box { from: im.mx + shell.padding, y; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: axr.$a.hover }
+                        text pick(a, "High Contrast", "Large Text", "Screen Reader") { at: im.mx + shell.padding * 3.5 + shell.icon, y + im.ih / 2; anchor: left center
+                             size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                        box { from: sx, y + im.ih / 2 - 13; size: 46, 26; corner: 13; color: shell.fg_color; opacity: 0.15 * if(on, 0, 1) }
+                        box { from: sx, y + im.ih / 2 - 13; size: 46, 26; corner: 13; color: shell.accent_color; opacity: if(on, 1, 0) }
+                        ellipse { at: sx + if(on, 33, 13), y + im.ih / 2; radius: 10; color: #ffffff }
+                        zone box axr.$a { from: im.mx + shell.padding, y; size: im.w - 2 * shell.padding, im.ih; corner: shell.radius * 1.5; active: menu.open == a11y and (a < 2 or ax.has_sr)
+                                          label: pick(a, "High Contrast", "Large Text", "Screen Reader"); role: toggle; checked: on }
+                    }
+                    on press axr.$a { emit ax.toggle(a) }
+                }
+            }
+        }
+    }
+    on press im.catch { menu.open = none }
+    on key Escape while im.open { menu.open = none }
+    on press kbt { menu.open = none; emit kb.show(kb.cur) }
+}

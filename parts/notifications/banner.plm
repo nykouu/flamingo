@@ -1,0 +1,69 @@
+// Notification banners (gnome-shell 51.1: js/ui/messageTray.js,
+// js/ui/messageList.js; _notifications.scss, _message-list.scss).
+//
+// .notification-banner: 34em wide, min-height 64, radius $modal_radius (16),
+// shadow 0 2px 4px 2px $shadow_color, margin 4, the .message background.
+// It comes from above, under the bar: y from -height to 0 and scale 0.9 -> 1
+// (200 ms EASE_OUT_BACK), fading in (200 ms EASE_OUT_QUAD); it stays 4 s
+// (NOTIFICATION_TIMEOUT), longer while the pointer is on it, and goes back
+// up the same way. Do Not Disturb keeps all but critical ones away; so does
+// the date menu being open (the message list shows them there).
+//
+// Needs before it: notes (System), dnd and menu.open (State).
+// Fires to the logic: bn.invoke(id), bn.dismiss(id).
+
+part Banner {
+    event bn.invoke ->
+    event bn.dismiss ->
+
+    fact bn.show = false
+    fact bn.nobody = false              // the newest one's app hides its content (Settings: Show Content)
+    text nt.reload = ""                 // Settings › Notifications changed an app (logic/notifications.luau)
+    prop bn.t = 0 ~200ms
+    follow bn.t = if(bn.show, 1, 0)
+
+    // .notification-banner: 34em wide, at least 64 tall; the message decides
+    // the rest (NoteCard). Expanded, its body takes up to 6 lines.
+    fact bn.exp = false
+    event bn.expand
+    on bn.expand while screen.index == 0 { bn.exp = not bn.exp }
+    let bn.w = round(34 * font.base)
+    let bn.pic = nt.count > 0.5 and nt.0.haspic
+    measure bn.bm
+    text nt.0.body { at: 0, -400; width: bn.w - 24 - if(bn.pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bn.bm }
+    let bn.lines = if(bn.exp, clamp(round(bn.bm.height / nc.lh), 1, 6), 1)
+    let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines))
+    let bn.x = round(screen.width / 2 - bn.w / 2)
+    let bn.y = lay.reserve_top + shell.margin
+    let bn.urgent = notes.0.urgency >= 2
+
+    // a new notification arrives (the newest is notes.0)
+    on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
+    on change notes.count while notes.count < 0.5 { bn.show = false }
+    // the pointer on it keeps it; 600 ms after it leaves, it goes
+    fact bn.hc = 0
+    fact bn.touched = false
+    event bn.hov
+    on bn.hov(d) while screen.index == 0 { bn.hc = max(bn.hc + d, 0); bn.touched = bn.touched or d > 0 }
+    on change bn.show while bn.show { bn.hc = 0; bn.touched = false }
+    on still notes.0.id for 4s while bn.show and bn.hc < 1 and not bn.urgent { bn.show = false }
+    on still bn.hc for 600ms while bn.show and bn.hc < 1 and bn.touched and not bn.urgent { bn.show = false }
+    on change menu.open while menu.open == date { bn.show = false }
+
+    group {
+        z: 1000000
+        show: bn.t > 0.005 and screen.index == 0
+        group {
+            pivot: bn.x + bn.w / 2, bn.y + bn.h / 2
+            scale: mix(0.9, 1, bn.t)
+            move: 0, -(bn.h + bn.y) * (1 - bn.t)
+            opacity: bn.t
+            NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, nt.0.icon, nt.0.pic, bn.pic, nt.0.app, nt.0.title, nt.0.body, nt.0.ago,
+                     bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, 0)
+        }
+    }
+    event bn.open
+    event bn.close_ev
+    on bn.open while screen.index == 0 { bn.show = false; emit bn.invoke(notes.0.id) }
+    on bn.close_ev while screen.index == 0 { bn.show = false; emit bn.dismiss(notes.0.id) }
+}

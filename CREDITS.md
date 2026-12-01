@@ -1,0 +1,89 @@
+# Credits and third-party material
+
+Flamingo is a remake of GNOME's shell and Settings for
+pleamar and pleamar-wm. It is not part of GNOME and is
+not affiliated with or endorsed by the GNOME Foundation. "GNOME" is a
+trademark of the GNOME Foundation; Ubuntu and Yaru are trademarks of
+Canonical Ltd.; Zorin OS is a trademark of Zorin Group. These names are used
+only to say what Flamingo imitates or which palette a theme comes from.
+
+Flamingo as a whole is distributed under the **GNU General Public License,
+version 3 or (at your option) any later version** (see `LICENSE`). Several
+parts below come from projects under other, compatible licences; their own
+terms still apply to those files, and each is listed with where it lives in
+this repository.
+
+## Bundled files
+
+| What | Where here | From | Licence |
+| --- | --- | --- | --- |
+| Adwaita symbolic icons (most of `icons/w/` and the layered copies in `icons/*.svg`, recoloured) | `icons/` | [adwaita-icon-theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme) 51 | LGPL-3.0 **or** CC BY-SA 3.0 US (`icons/COPYING`, `icons/COPYING_LGPL`, `icons/COPYING_CCBYSA3`) |
+| gnome-shell's own icons: `cog-wheel`, `dark-mode`, `no-notifications`, `screenshooter` | `icons/w/` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`data/icons`) | GPL-2.0-or-later |
+| GNOME Settings' icons: `org.gnome.Settings*.svg`, `background-selected-symbolic.svg` | `icons/w/` | [gnome-control-center](https://gitlab.gnome.org/GNOME/gnome-control-center) 51 / main | GPL-2.0-or-later |
+| `cross-small-symbolic.svg`, `external-link-symbolic.svg` | `icons/w/` | GNOME (the Adwaita / libadwaita icon set) | LGPL-3.0 or CC BY-SA 3.0 US, as Adwaita's |
+| Mouse & Touchpad, Multitasking and Keyboard illustrations (SVG, and the WebP renderings made from them) | `settings/assets/mouse/`, `settings/assets/multitasking/`, `settings/assets/keyboard/` | gnome-control-center (`panels/mouse/assets`, `panels/multitasking/assets`, `panels/keyboard`) | GPL-2.0-or-later |
+| Cursor pictures (`left_ptr`, 24–96 px) | `settings/assets/cursor/` | the Adwaita cursor theme (adwaita-icon-theme) | LGPL-3.0 or CC BY-SA 3.0 US |
+| Adwaita Sans and Adwaita Mono fonts | `theme/fonts/` | [adwaita-fonts](https://gitlab.gnome.org/GNOME/adwaita-fonts) (based on Inter and Iosevka) | SIL Open Font License 1.1 (`theme/fonts/LICENSE`) |
+| GTK 3 colour template | `themes/gtk3-template.css` | [Rewaita](https://github.com/SwordPuffin/Rewaita) (`src/themes/gtk3-template.css`) | GPL-3.0 |
+| Theme palettes (colour values) | `themes/rewaita.json` | Rewaita (`src/themes/dark`, `light`) | GPL-3.0 |
+| Yaru palette and accents | `themes/yaru.json` | [Yaru](https://github.com/ubuntu/yaru) (`gtk/src/default/gtk-4.0/_colors.scss`, `common/accent-colors.scss.in`) | GPL-3.0 (Yaru's code; its icons are CC BY-SA 4.0 and none are bundled) |
+| Zorin palettes | `themes/zorin.json` | [Zorin OS desktop themes](https://github.com/ZorinOS/zorin-desktop-themes) (`gtk-4.0/gtk.css` colours) | GPL-2.0 (colour values only) |
+| Accent sets per theme | `themes/accents.json` | each theme's own published palette: Catppuccin, Dracula/Alucard, Nord, Gruvbox, Rosé Pine, Solarized, Tokyo Night, Everforest, Kanagawa, One Dark, Material, Nightfox, SynthWave '84 (sources listed in the file) | MIT or Apache-2.0, per project (colour values only) |
+
+## Code and designs it follows
+
+Flamingo is written from scratch in pleamar's language, Luau and Python. To
+look and behave like GNOME it follows GNOME's sources closely: its layouts,
+sizes, colours, animation timings and user-interface text are taken from
+them, and some algorithms are reimplemented from them. All of these come
+from GPL-2.0-or-later or LGPL-2.1-or-later projects:
+
+- **gnome-shell** (GPL-2.0-or-later): the top bar, Quick Settings, calendar,
+  notifications, overview and app grid, dash, lock screen, modal dialogs
+  (polkit, network, end session, run dialog, display change), window
+  animations; the stylesheet (`data/theme/gnome-shell-sass`).
+- **gnome-control-center** (GPL-2.0-or-later): every Settings panel's
+  `.blp` layout and strings, the panel list's search (`cc-panel-list.c`), the
+  display arrangement, Night Light, Users, Region & Language, Device
+  Security (and its technical report format), the panels' `.desktop` names,
+  descriptions and keywords (`settings/find.luau`).
+- **libadwaita** (LGPL-2.1-or-later): widget metrics and colours
+  (`src/stylesheet`), the avatar colours and initials (`tools/users.py`), the
+  dialog, banner, toast and toggle-group designs.
+- **mutter** (GPL-2.0-or-later): window behaviour; the supported display
+  scales (`settings/displays.luau`).
+- **gnome-settings-daemon** (GPL-2.0-or-later): Night Light's schedule and
+  sunrise / sunset equations (`gsd-night-light*.c`, NOAA's solar calculator;
+  `tools/sun.py`, `logic/qsmore.luau`), housekeeping (`tools/privacy-tool.py`).
+- **GLib** (LGPL-2.1-or-later): `g_str_hash`, reimplemented for the avatar
+  colour (`tools/users.py`).
+- **Tanner Helland's** colour-temperature-to-RGB approximation
+  (tannerhelland.com, 2012), for Night Light's tint (`logic/qsmore.luau`).
+- **Wayland protocols** implemented directly from their specifications:
+  wlr-output-management, wlr-output-power-management (wlr-protocols, MIT)
+  and ext-idle-notify (wayland-protocols, MIT) in `tools/displays.py` and
+  `tools/idle-power.py`.
+
+## Downloaded by installer.sh, on request
+
+Not part of this repository: the installer fetches them from their own
+projects onto the user's machine, under their own terms.
+
+| What | From | Licence |
+| --- | --- | --- |
+| pleamar, pleamar-wm, Marea | [k4ditano/pleamar](https://github.com/k4ditano/pleamar) (its install.sh) | see the project |
+| Darkly Qt style | [Bali10050/Darkly](https://github.com/Bali10050/Darkly), the AUR's darkly-bin, or the deltacopy/darkly COPR | GPL-2.0-or-later |
+| Adwair icons | [kusaida/Adwair](https://github.com/kusaida/Adwair) | no licence published by the project |
+| Bibata cursors | [ful1e5/Bibata_Cursor](https://github.com/ful1e5/Bibata_Cursor) releases | GPL-3.0 |
+| GNOME's wallpapers (converted to PNG on the machine) | [GNOME/gnome-backgrounds](https://gitlab.gnome.org/GNOME/gnome-backgrounds) | CC BY-SA (per picture, as GNOME publishes them) |
+| Rust (when the distribution's is too old) | [rustup](https://rustup.rs) | MIT / Apache-2.0 |
+
+## Used at runtime, not bundled
+
+These are read from the system when present and are not part of this
+repository: the user's icon, cursor and sound themes; GNOME's stock avatars
+(`/usr/share/pixmaps/faces`) or Plasma's (`/usr/share/plasma/avatars`);
+wallpapers in `/usr/share/backgrounds` and `/usr/share/wallpapers`;
+[matugen](https://github.com/InioX/matugen) for the Adaptive theme; iso-codes,
+tzdata, xkeyboard-config, fwupd, AccountsService, NetworkManager and the
+other system services named in `docs/deploy.md`.

@@ -1,0 +1,46 @@
+// Automatic Suspend and the power button (gnome-settings-daemon's power
+// plugin does these in GNOME: sleep-inactive-{battery,ac}-{type,timeout},
+// power-button-action). Flamingo Settings › Power sets them
+// (~/.config/flamingo/settings.conf, read by logic/power.luau; changes come
+// as `say wm fact …`).
+//
+// Suspend: after the delay with no input, on battery or plugged in, each
+// with its own switch and delay (15 minutes to 2 hours). It locks first, as
+// the Quick Settings' Suspend does. Not done while a window is fullscreen
+// on screen (a film, a game: GNOME waits for the program's idle inhibitor,
+// which pleamar does not report).
+// Power button (keys.conf: `bind XF86PowerOff locked power_key`): suspend,
+// the Power Off dialog, or nothing. logic/power.luau holds logind's
+// handle-power-key inhibitor while the shell runs, so logind does not act
+// on its own.
+//
+// Needs before it: lk.open (Lock), es.* (End session), wm.fs_here.
+
+part Power {
+    fact su.bat_on = true
+    fact su.bat_k = 0                   // 15, 20, 25, 30, 45, 60, 80, 90, 100, 120 minutes
+    fact su.ac_on = false
+    fact su.ac_k = 0
+    fact su.on_bat = false              // the logic: no AC power
+    fact pb.action = 0                  // 0 suspend, 1 power off (the dialog), 2 nothing
+    event su.now ->                     // to the logic: suspend
+    event power_key
+
+    // which delay applies now, or -1
+    let su.k = if(su.on_bat, if(su.bat_on, su.bat_k, -1), if(su.ac_on, su.ac_k, -1))
+    let su.ok = wm.fs_here < 0.5
+
+    on idle for 900s while su.k == 0 and su.ok { lk.open = true; emit su.now }
+    on idle for 1200s while su.k == 1 and su.ok { lk.open = true; emit su.now }
+    on idle for 1500s while su.k == 2 and su.ok { lk.open = true; emit su.now }
+    on idle for 1800s while su.k == 3 and su.ok { lk.open = true; emit su.now }
+    on idle for 2700s while su.k == 4 and su.ok { lk.open = true; emit su.now }
+    on idle for 3600s while su.k == 5 and su.ok { lk.open = true; emit su.now }
+    on idle for 4800s while su.k == 6 and su.ok { lk.open = true; emit su.now }
+    on idle for 5400s while su.k == 7 and su.ok { lk.open = true; emit su.now }
+    on idle for 6000s while su.k == 8 and su.ok { lk.open = true; emit su.now }
+    on idle for 7200s while su.k == 9 and su.ok { lk.open = true; emit su.now }
+
+    on power_key while pb.action == 0 { lk.open = true; emit su.now }
+    on power_key while pb.action == 1 and not lk.open { es.kind = poweroff; es.open = true }
+}

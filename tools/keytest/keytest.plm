@@ -1,0 +1,13 @@
+// A key tester: shows (and writes to .status/keytest.txt) every key that
+// reaches this window. Keys pleamar-wm binds never get here; any other key
+// does, with the name pleamar-wm gives it.
+scene KeyTest {
+    surface { size: 460, 220; kind: window; title: "Key Test"; app_id: "org.flamingo.KeyTest"; keyboard: exclusive }
+    permissions { services: "env"; run: "python3" }
+    text kt.last = "(nothing yet)"
+    text kt.all = ""
+    box { from: 0, 0; size: 460, 220; color: #242428 }
+    text "Press the brightness keys (and any other key)" { at: 230, 40; anchor: center; size: 15; weight: 700; color: #ffffff }
+    text kt.last { at: 230, 100; anchor: center; size: 22; weight: 800; color: #ffffff }
+    text kt.all { at: 230, 160; anchor: center; width: 420; lines: 3; align: center; size: 12; color: #ffffff; opacity: 0.6 }
+}

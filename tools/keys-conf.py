@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Settings › Keyboard › Keyboard Shortcuts, on pleamar-wm's keys.conf.
+
+GNOME keeps its shortcuts in gsettings (org.gnome.desktop.wm.keybindings,
+org.gnome.shell.keybindings, gsd media-keys); under Flamingo they are lines of
+~/.config/pleamar/keys.conf, which pleamar-wm reads again as soon as it changes.
+This tool is the only thing Settings uses to read or write them, and it changes
+only the lines of the shortcut being edited:
+
+  list                      JSON: the sections, each shortcut (its keys, its
+                            defaults, the label GNOME shows), the custom ones
+  set ID [COMBO]            that shortcut on COMBO only (none: disabled); a
+                            shortcut using COMBO loses it. A reverse entry
+                            (Switch applications) gets Shift+COMBO too
+  reset ID | reset-all      back to Flamingo's defaults (custom ones are kept)
+  custom-add NAME CMD [COMBO] | custom-edit N NAME CMD [COMBO] | custom-remove N
+  check COMBO [ID]          JSON: is it valid, and what uses it now
+  hold | release            while Settings waits for a key: keys.conf set aside
+                            (empty: nothing is caught by pleamar-wm), and back.
+                            The session puts it back by itself if Settings stops
+                            saying it is waiting (logic/keyhold.luau)
+
+The catalogue keeps GNOME's sections, names and order (the .xml key lists of
+mutter, gnome-shell and gnome-settings-daemon), with only what Flamingo does.
+"""
+import json, os, re, subprocess, sys
+
+HOME = os.path.expanduser("~")
+# pleamar's folder (PLEAMAR_CONFIG when a session names another: a headless test's)
+PDIR = os.environ.get("PLEAMAR_CONFIG") or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "pleamar")
+CONF = os.path.join(PDIR, "keys.conf")
+HOLD = CONF + ".flamingo-hold"
+
+# (id, section, GNOME's description, keys.conf action, defaults, flags, reverse)
+SECTIONS = ["Launchers", "Navigation", "Sound and Media", "System", "Windows"]
+CAT = [
+    ("terminal", "Launchers", "Launch terminal", "terminal", ["Super+Return", "Super+t"], "", None),
+
+    ("switch-applications", "Navigation", "Switch applications", "switch_apps", ["Super+Tab", "Alt+Tab"], "", "switch-applications-backward"),
+    ("switch-applications-backward", "Navigation", "Switch to previous application", "switch_apps_back", ["Super+Shift+Tab", "Alt+Shift+Tab"], "", "hidden"),
+    ("move-to-workspace-1", "Navigation", "Move window to workspace 1", "move_to_workspace 1", ["Super+Shift+Home"], "", None),
+    ("move-to-workspace-2", "Navigation", "Move window to workspace 2", "move_to_workspace 2", [], "", None),
+    ("move-to-workspace-3", "Navigation", "Move window to workspace 3", "move_to_workspace 3", [], "", None),
+    ("move-to-workspace-4", "Navigation", "Move window to workspace 4", "move_to_workspace 4", [], "", None),
+    ("move-to-workspace-left", "Navigation", "Move window one workspace to the left", "move_to_workspace_previous", ["Super+Shift+Page_Up"], "", None),
+    ("move-to-workspace-right", "Navigation", "Move window one workspace to the right", "move_to_workspace_next", ["Super+Shift+Page_Down"], "", None),
+    ("switch-to-workspace-1", "Navigation", "Switch to workspace 1", "workspace 1", ["Super+Home"], "", None),
+    ("switch-to-workspace-2", "Navigation", "Switch to workspace 2", "workspace 2", [], "", None),
+    ("switch-to-workspace-3", "Navigation", "Switch to workspace 3", "workspace 3", [], "", None),
+    ("switch-to-workspace-4", "Navigation", "Switch to workspace 4", "workspace 4", [], "", None),
+    ("switch-to-workspace-left", "Navigation", "Switch to workspace on the left", "workspace_previous", ["Super+Page_Up"], "", None),
+    ("switch-to-workspace-right", "Navigation", "Switch to workspace on the right", "workspace_next", ["Super+Page_Down"], "", None),
+
+    ("volume-mute", "Sound and Media", "Volume mute/unmute", "vol_mute", ["XF86AudioMute"], "locked", None),
+    ("volume-down", "Sound and Media", "Volume down", "vol_down", ["XF86AudioLowerVolume"], "repeat locked", None),
+    ("volume-up", "Sound and Media", "Volume up", "vol_up", ["XF86AudioRaiseVolume"], "repeat locked", None),
+    ("mic-mute", "Sound and Media", "Microphone mute/unmute", "mic_mute", ["XF86AudioMicMute"], "locked", None),
+    ("play", "Sound and Media", "Play (or play/pause)", "play_pause", ["XF86AudioPlay", "XF86AudioPause"], "locked", None),
+    ("next", "Sound and Media", "Next track", "media_next", ["XF86AudioNext"], "locked", None),
+    ("previous", "Sound and Media", "Previous track", "media_prev", ["XF86AudioPrev"], "locked", None),
+
+    ("screensaver", "System", "Lock screen", "lock", ["Super+l"], "", None),
+    ("toggle-overview", "System", "Show the overview", "overview", [], "", None),
+    ("toggle-application-view", "System", "Show all apps", "app_grid", ["Super+a"], "", None),
+
+    ("toggle-fullscreen", "Windows", "Toggle fullscreen mode", "fullscreen", [], "", None),
+    ("maximize", "Windows", "Maximize window", "maximize", ["Super+Up"], "", None),
+    ("unmaximize", "Windows", "Restore window", "unmaximize", ["Super+Down"], "", None),
+    ("close", "Windows", "Close window", "close", ["Alt+F4"], "", None),
+    ("minimize", "Windows", "Hide window", "minimize", ["Super+h"], "", None),
+    ("toggle-tiled-left", "Windows", "View split on left", "tile_left", ["Super+Left"], "", None),
+    ("toggle-tiled-right", "Windows", "View split on right", "tile_right", ["Super+Right"], "", None),
+]
+BY_ID = {c[0]: c for c in CAT}
+BY_ACTION = {c[3]: c for c in CAT}
+CUSTOM = "# flamingo custom: "
+
+MODS = {"super": "Super", "ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift"}
+# GTK's label order (gtk_accelerator_get_label): Shift, Ctrl, Alt, Super
+LABEL_ORDER = ["Shift", "Ctrl", "Alt", "Super"]
+FILE_ORDER = ["Super", "Ctrl", "Alt", "Shift"]
+KEY_LABELS = {
+    "Page_Up": "Page Up", "Page_Down": "Page Down", "Return": "Return", "space": "Space", "Tab": "Tab",
+    "BackSpace": "Backspace", "Escape": "Escape", "Delete": "Delete", "Print": "Print", "Home": "Home", "End": "End",
+    "XF86AudioRaiseVolume": "Raise Volume", "XF86AudioLowerVolume": "Lower Volume", "XF86AudioMute": "Mute Volume",
+    "XF86AudioMicMute": "Microphone Mute", "XF86AudioPlay": "Play", "XF86AudioPause": "Pause",
+    "XF86AudioNext": "Next", "XF86AudioPrev": "Previous", "XF86AudioStop": "Stop",
+    "XF86MonBrightnessUp": "Brightness Up", "XF86MonBrightnessDown": "Brightness Down", "XF86PowerOff": "Power Off",
+    "minus": "-", "plus": "+", "equal": "=", "comma": ",", "period": ".", "slash": "/", "backslash": "\\",
+    "semicolon": ";", "apostrophe": "'", "grave": "`", "bracketleft": "[", "bracketright": "]",
+}
+# GNOME's is_valid_binding: with no modifier (or only Shift) these would stop typing
+NAV = {"Home", "Left", "Up", "Right", "Down", "Page_Up", "Page_Down", "End", "Tab", "KP_Enter", "Return", "Mode_switch"}
+
+
+def parse_combo(s):
+    """'Super+Shift+Tab' -> (frozenset({'Super','Shift'}), 'Tab'), or None."""
+    if not s:
+        return None
+    parts = s.split("+")
+    key = parts[-1]
+    if key == "" and len(parts) >= 2:  # 'Ctrl++'
+        key = "plus"; parts = parts[:-2]
+    else:
+        parts = parts[:-1]
+    mods = set()
+    for p in parts:
+        m = MODS.get(p.lower())
+        if not m:
+            return None
+        mods.add(m)
+    if len(key) == 1:
+        key = key.lower()
+    return (frozenset(mods), key)
+
+
+def fmt_file(c):
+    mods, key = c
+    return "+".join([m for m in FILE_ORDER if m in mods] + [key])
+
+
+def fmt_label(c):
+    if not c:
+        return "Disabled"
+    mods, key = c
+    k = KEY_LABELS.get(key)
+    if k is None:
+        if len(key) == 1:
+            k = key.upper()
+        elif key.startswith("XF86"):
+            k = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", key[4:])
+        else:
+            k = key.replace("_", " ")
+    return "+".join([m for m in LABEL_ORDER if m in mods] + [k])
+
+
+def valid(c, from_keys=False):
+    """GNOME's is_valid_binding and is_valid_accel."""
+    mods, key = c
+    if key in ("Super_L", "Super_R", "Control_L", "Control_R", "Alt_L", "Alt_R", "Shift_L", "Shift_R", "Meta_L", "Meta_R", "ISO_Level3_Shift"):
+        return False
+    if not mods or mods == {"Shift"}:
+        if (len(key) == 1 and key.isalnum()) or key in NAV or (key == "space" and not mods):
+            return False
+    return True
+
+
+# ---- keys.conf
+LINE = re.compile(r"^\s*bind\s+(\S+)\s+((?:(?:repeat|locked)\s+)*)(.*?)\s*$")
+UNBIND = re.compile(r"^\s*unbind\s+(\S+)\s*$")
+
+
+def read_lines():
+    path = HOLD if os.path.exists(HOLD) else CONF
+    try:
+        with open(path) as f:
+            return f.read().split("\n")
+    except FileNotFoundError:
+        return ["defaults", ""]
+
+
+def write_lines(lines):
+    target = HOLD if os.path.exists(HOLD) else CONF
+    tmp = target + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines))
+    os.replace(tmp, target)
+
+
+def split_line(l):
+    """A bind line: (combo, flags, action, comment) or None."""
+    m = LINE.match(l)
+    if not m:
+        return None
+    rest = m.group(3)
+    comment = ""
+    if "#" in rest:
+        rest, comment = rest.split("#", 1)
+        rest = rest.strip(); comment = "#" + comment
+    c = parse_combo(m.group(1))
+    if not c:
+        return None
+    return (c, m.group(2).split(), " ".join(rest.split()), comment)
+
+
+_defaults = None
+def defaults():
+    """pleamar-wm's own bindings (what `defaults` keeps): combo -> action."""
+    global _defaults
+    if _defaults is None:
+        _defaults = {}
+        try:
+            out = subprocess.run(["pleamar-wm", "keys"], capture_output=True, text=True, timeout=5).stdout
+        except Exception:
+            out = ""
+        for l in out.split("\n"):
+            b = split_line(l)
+            if b:
+                _defaults[b[0]] = b[2]
+    return _defaults
+
+
+def effective(lines):
+    """combo -> (action, line index or -1 for pleamar-wm's own)."""
+    eff = {}
+    for i, l in enumerate(lines):
+        s = l.strip()
+        if s == "defaults":
+            for c, a in defaults().items():
+                eff[c] = (a, -1)
+            continue
+        b = split_line(l)
+        if b:
+            eff[b[0]] = (b[2], i)
+            continue
+        u = UNBIND.match(l)
+        if u:
+            c = parse_combo(u.group(1))
+            if c:
+                eff.pop(c, None)
+    return eff
+
+
+def combos_of(eff, action):
+    """Its keys: keys.conf's lines first, in their order, then pleamar-wm's own."""
+    mine = [(i, c) for c, (a, i) in eff.items() if a == action]
+    return [c for i, c in sorted(mine, key=lambda t: (t[0] < 0, t[0]))]
+
+
+def taken_by_others(action):
+    """Keys Flamingo gives other shortcuts by default (pleamar-wm's Super+Tab
+    is the app switcher's, not the overview's)."""
+    out = set()
+    for c in CAT:
+        if c[3] != action:
+            out |= {parse_combo(x) for x in c[4]}
+    return out
+
+
+def own_defaults(action):
+    """pleamar-wm's own keys for it (`defaults`): not a change made here."""
+    return [c for c, a in defaults().items() if a == action]
+
+
+def describe(action):
+    if action in BY_ACTION:
+        return BY_ACTION[action][2]
+    if action.startswith("launch "):
+        return action[7:]
+    return action
+
+
+def custom_entries(lines):
+    out = []
+    for i, l in enumerate(lines):
+        if CUSTOM in l:
+            b = split_line(l)
+            name = l.split(CUSTOM, 1)[1].strip()
+            if b and b[2].startswith("launch "):
+                out.append({"line": i, "name": name, "command": b[2][7:], "combo": b[0]})
+            elif l.lstrip().startswith("#"):  # a disabled one: '# flamingo custom: NAME ⟶ CMD'
+                n, _, cmd = name.partition(" ⟶ ")
+                out.append({"line": i, "name": n, "command": cmd, "combo": None})
+    return out
+
+
+def insert_at(lines):
+    """Where new lines go: after the last Flamingo line, else at the end."""
+    last = -1
+    for i, l in enumerate(lines):
+        b = split_line(l)
+        if (b and (b[2] in BY_ACTION or CUSTOM in l)) or CUSTOM in l:
+            last = i
+    if last >= 0:
+        return last + 1
+    while lines and lines[-1] == "":
+        lines.pop()
+    return len(lines)
+
+
+def free_combo(lines, combo, keep_action):
+    """Nothing but keep_action on combo: its other lines go (pleamar-wm's own
+    are covered by the new line, which comes after `defaults`)."""
+    out = []
+    for l in lines:
+        b = split_line(l)
+        if b and b[0] == combo and b[2] != keep_action:
+            continue
+        u = UNBIND.match(l)
+        if u and parse_combo(u.group(1)) == combo:
+            continue
+        out.append(l)
+    return out
+
+
+def set_action(lines, action, new, flags, reset=False):
+    """The action on exactly the combos `new` (in that order)."""
+    eff = effective(lines)
+    old = combos_of(eff, action)
+    # already so: its lines stay as they are
+    mine = [b[0] for b in map(split_line, lines) if b and b[2] == action]
+    own = set(own_defaults(action)) - taken_by_others(action)
+    if mine == new and (set(old) - set(new) <= own if reset else set(old) <= set(new)):
+        return lines
+    pos = None
+    keep_flags = None
+    out = []
+    for l in lines:
+        b = split_line(l)
+        if b and b[2] == action:
+            if pos is None:
+                pos = len(out)
+            if keep_flags is None:
+                keep_flags = b[1]
+            continue
+        out.append(l)
+    lines = out
+    if reset:  # pleamar-wm's own keys for it, unbound here before: back
+        own = set(own_defaults(action))
+        lines = [l for l in lines if not (UNBIND.match(l) and parse_combo(UNBIND.match(l).group(1)) in own)]
+    for c in new:
+        lines = free_combo(lines, c, action)
+    if pos is None or pos > len(lines):
+        pos = insert_at(lines)
+    fl = keep_flags if keep_flags is not None else flags.split()
+    add = []
+    for c in new:
+        add.append(" ".join(["bind", fmt_file(c).ljust(20)] + fl + [action]))
+    # one of pleamar-wm's own that would come back: unbound
+    d = defaults()
+    has_defaults = any(l.strip() == "defaults" for l in lines)
+    for c in old:
+        if reset and d.get(c) == action:
+            continue
+        if c not in new and has_defaults and c in d:
+            add.append("unbind " + fmt_file(c))
+    return lines[:pos] + add + lines[pos:]
+
+
+def item_json(eff, cid):
+    c = BY_ID[cid]
+    cur = combos_of(eff, c[3])
+    dfl = [parse_combo(x) for x in c[4]]
+    own = set(own_defaults(c[3])) - taken_by_others(c[3])
+    base = set(map(fmt_file, dfl)) | (set(map(fmt_file, own)) if any(l.strip() == "defaults" for l in read_lines()) else set())
+    return {
+        "id": cid, "section": c[1], "title": c[2], "hidden": c[6] == "hidden",
+        "label": fmt_label(cur[0]) if cur else "Disabled",
+        "modified": set(map(fmt_file, cur)) != base,
+    }
+
+
+def cmd_list():
+    lines = read_lines()
+    eff = effective(lines)
+    items = [item_json(eff, c[0]) for c in CAT]
+    sections = []
+    for s in SECTIONS:
+        its = [i for i in items if i["section"] == s and not i["hidden"]]
+        sections.append({"name": s, "modified": sum(1 for i in its if i["modified"])})
+    custom = [{"name": e["name"], "command": e["command"], "label": fmt_label(e["combo"]),
+               "file": fmt_file(e["combo"]) if e["combo"] else ""} for e in custom_entries(lines)]
+    print(json.dumps({"sections": sections, "items": [i for i in items if not i["hidden"]], "custom": custom}))
+
+
+def shifted(c):
+    return (frozenset(set(c[0]) | {"Shift"}), c[1])
+
+
+def cmd_set(cid, combo):
+    c = BY_ID[cid]
+    lines = read_lines()
+    new = [parse_combo(combo)] if combo else []
+    lines = set_action(lines, c[3], new, c[5])
+    if c[6] and c[6] != "hidden":  # its reverse: the same with Shift
+        r = BY_ID[c[6]]
+        rnew = [shifted(x) for x in new if "Shift" not in x[0]]
+        lines = set_action(lines, r[3], rnew, r[5])
+    write_lines(lines)
+
+
+def cmd_reset(cid):
+    c = BY_ID[cid]
+    lines = read_lines()
+    lines = set_action(lines, c[3], [parse_combo(x) for x in c[4]], c[5], True)
+    if c[6] and c[6] != "hidden":
+        r = BY_ID[c[6]]
+        lines = set_action(lines, r[3], [parse_combo(x) for x in r[4]], r[5], True)
+    write_lines(lines)
+
+
+def cmd_reset_all():
+    lines = read_lines()
+    for c in CAT:
+        lines = set_action(lines, c[3], [parse_combo(x) for x in c[4]], c[5], True)
+    write_lines(lines)
+
+
+def custom_line(name, cmd, combo):
+    name = " ".join(name.split())
+    if combo:
+        return "bind %s launch %s  %s%s" % (fmt_file(combo).ljust(20), " ".join(cmd.split()), CUSTOM, name)
+    return "%s%s ⟶ %s" % (CUSTOM, name, " ".join(cmd.split()))
+
+
+def cmd_custom(op, args):
+    lines = read_lines()
+    ents = custom_entries(lines)
+    if op == "add":
+        name, cmd = args[0], args[1]
+        combo = parse_combo(args[2]) if len(args) > 2 and args[2] else None
+        if combo:
+            lines = free_combo(lines, combo, None)
+        pos = insert_at(lines)
+        lines = lines[:pos] + [custom_line(name, cmd, combo)] + lines[pos:]
+    elif op == "edit":
+        n = int(args[0]); e = ents[n]
+        combo = parse_combo(args[3]) if len(args) > 3 and args[3] else None
+        line = custom_line(args[1], args[2], combo)
+        lines[e["line"]] = line
+        if combo:
+            mine = lines[e["line"]]
+            lines[e["line"]] = "\0"
+            lines = free_combo(lines, combo, None)
+            lines[lines.index("\0")] = mine
+    elif op == "remove":
+        n = int(args[0])
+        del lines[ents[n]["line"]]
+    write_lines(lines)
+
+
+def cmd_check(combo, cid=None):
+    c = parse_combo(combo)
+    if not c:
+        print(json.dumps({"valid": False})); return
+    eff = effective(read_lines())
+    used = eff.get(c)
+    mine = BY_ID[cid][3] if cid and cid in BY_ID else None
+    other = ""
+    if used and used[0] != mine:
+        other = describe(used[0])
+        lines = read_lines()
+        if used[1] >= 0 and CUSTOM in lines[used[1]]:
+            other = lines[used[1]].split(CUSTOM, 1)[1].strip()
+    print(json.dumps({"valid": valid(c), "label": fmt_label(c), "file": fmt_file(c), "used_by": other}))
+
+
+def cmd_hold():
+    if not os.path.exists(HOLD) and os.path.exists(CONF):
+        os.replace(CONF, HOLD)
+    with open(CONF + ".tmp", "w") as f:
+        f.write("# Flamingo Settings is waiting for a new shortcut: your keys.conf is\n"
+                "# keys.conf.flamingo-hold, and comes back as soon as it is done.\n")
+    os.replace(CONF + ".tmp", CONF)
+
+
+def cmd_release():
+    if os.path.exists(HOLD):
+        os.replace(HOLD, CONF)
+
+
+def main(a):
+    if not a or a[0] == "list":
+        cmd_list()
+    elif a[0] == "set":
+        cmd_set(a[1], a[2] if len(a) > 2 else "")
+    elif a[0] == "reset":
+        cmd_reset(a[1])
+    elif a[0] == "reset-all":
+        cmd_reset_all()
+    elif a[0].startswith("custom-"):
+        cmd_custom(a[0][7:], a[1:])
+    elif a[0] == "check":
+        cmd_check(a[1], a[2] if len(a) > 2 else None)
+    elif a[0] == "hold":
+        cmd_hold()
+    elif a[0] == "release":
+        cmd_release()
+    else:
+        sys.exit("unknown: " + a[0])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

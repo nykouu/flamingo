@@ -1,0 +1,101 @@
+// Settings › Notifications (gnome-control-center main, read 2026-11-28:
+// panels/notifications/cc-notifications-panel.blp, cc-app-notifications-page.blp).
+//   Do Not Disturb (org.gnome.desktop.notifications show-banners, inverted:
+//     the shell's Quick Settings toggle is the same thing);
+//   App Notifications: every app that has sent one or says it will
+//     (tools/notif-apps.py), its icon and name, and whether it may; each
+//     opens its page: Notifications ("Show in notifications list"), then
+//     Banners: Show Banners ("Show notifications above apps") and Show
+//     Content ("Include message details in notification banners"),
+//     insensitive while the app's notifications or banners are off, or Do
+//     Not Disturb is on. GNOME's per-app keys
+//     (org.gnome.desktop.notifications.application, /…/application/<id>/:
+//     enable, show-banners, force-expanded); the shell reads them.
+// Left out: Lock Screen Notifications and each app's Lock Screen group
+// (Flamingo's lock screen shows no notifications yet) and Sound (Flamingo
+// plays no notification sounds): docs/settings-map.md.
+//
+// Fires to the logic: nt.dnd_ev, nt.open(i), nt.enable, nt.banners,
+// nt.content. It fills nt.apps and the nt.* facts.
+
+part SettingsNotifications {
+    event nt.dnd_ev ->
+    event nt.open ->
+    event nt.enable ->
+    event nt.banners ->
+    event nt.content ->
+    fact nt.dnd = false
+    model nt.apps max 64 { name: text; icon: image 32, 32; on: bool }
+    fact nt.a_enable = true
+    fact nt.a_banners = true
+    fact nt.a_content = true
+    fact nt.scroll = 0
+
+    let nt.here = st.page == pg.notifications
+    let nt.act = nt.here and st.free
+    let nt.th = round(font.base * 1.25) + 12
+    let nt.n = nt.apps.count
+    let nt.y0 = st.hb + 24 - nt.scroll
+    let nt.g2 = nt.y0 + sx.row + 24
+    let nt.c2 = nt.g2 + nt.th
+    let nt.max = max(nt.c2 + max(nt.n, 1) * sx.row + 24 + nt.scroll - st.H, 0)
+
+    group {
+        show: nt.here
+        // ---- the panel
+        group {
+            show: not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box nt.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Notifications"; role: region }
+            SCard(st.px, nt.y0, st.pw, sx.row)
+            text "Do Not Disturb" { at: st.px + 12, nt.y0 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SSwitch(st.px + st.pw - 12 - 46, nt.y0 + sx.row / 2 - 13, nt.dnd, nt.act and not st.sub, nt.dnd_ev, "Do Not Disturb")
+
+            SHead(st.px, nt.g2, "App Notifications")
+            SCard(st.px, nt.c2, st.pw, max(nt.n, 1) * sx.row)
+            text "No applications have sent notifications" { at: st.px + st.pw / 2, nt.c2 + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                 color: st.fg; opacity: st.fg_a * adw.dim_a; show: nt.n == 0 }
+            for a in nt.apps {
+                let ry = nt.c2 + a.index * sx.row
+                SPress(st.px, ry, st.pw, sx.row, a.index == 0, a.index == nt.n - 1, nt.act and not st.sub, nt.open, a.index, "{a.name}")
+                SSep(st.px, ry + sx.row - 1, st.pw) { show: a.index < nt.n - 1 }
+                image a.icon { at: st.px + 12, ry + sx.row / 2 - 16; size: 32, 32 }
+                SText(st.px + 12 + 32 + 12, ry, sx.row, st.pw - 140, "{a.name}", "", false)
+                text pick(if(a.on, 0, 1), "On", "Off") { at: st.px + st.pw - 12 - 16 - 12, ry + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui
+                     color: st.fg; opacity: st.fg_a * adw.dim_a }
+                image iw_go_next { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+        }
+
+        // ---- an app's page
+        group {
+            show: st.sub
+            let nt.py = st.hb + 24
+            SCard(st.px, nt.py, st.pw, sx.row2)
+            SText(st.px + 12, nt.py, sx.row2, st.pw - 90, "Notifications", "Show in notifications list", true)
+            SSwitch(st.px + st.pw - 12 - 46, nt.py + sx.row2 / 2 - 13, nt.a_enable, nt.act and st.sub, nt.enable, "Notifications")
+            let nt.bg = nt.py + sx.row2 + 24
+            SHead(st.px, nt.bg, "Banners")
+            let nt.bc = nt.bg + nt.th
+            SCard(st.px, nt.bc, st.pw, 2 * sx.row2)
+            SSep(st.px, nt.bc + sx.row2 - 1, st.pw)
+            let nt.ok1 = nt.a_enable and not nt.dnd
+            let nt.ok2 = nt.ok1 and nt.a_banners
+            group {
+                opacity: if(nt.ok1, 1, 0.5)
+                SText(st.px + 12, nt.bc, sx.row2, st.pw - 90, "Show Banners", "Show notifications above apps", true)
+                SSwitch(st.px + st.pw - 12 - 46, nt.bc + sx.row2 / 2 - 13, nt.a_banners and nt.ok1, nt.act and st.sub and nt.ok1, nt.banners, "Show Banners")
+            }
+            group {
+                opacity: if(nt.ok2, 1, 0.5)
+                SText(st.px + 12, nt.bc + sx.row2, sx.row2, st.pw - 90, "Show Content", "Include message details in notification banners", true)
+                SSwitch(st.px + st.pw - 12 - 46, nt.bc + sx.row2 + sx.row2 / 2 - 13, nt.a_content and nt.ok2, nt.act and st.sub and nt.ok2, nt.content, "Show Content")
+            }
+        }
+    }
+    on nt.dnd_ev { nt.dnd = not nt.dnd }
+    on nt.enable { nt.a_enable = not nt.a_enable }
+    on nt.banners { nt.a_banners = not nt.a_banners }
+    on nt.content { nt.a_content = not nt.a_content }
+    on scroll nt.sz { nt.scroll = clamp(nt.scroll - wheel * 48, 0, nt.max) }
+}

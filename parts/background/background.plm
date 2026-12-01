@@ -1,0 +1,106 @@
+// The desktop background, and the overview's workspace cards
+// (gnome-shell 51.1: js/ui/workspace.js WorkspaceBackground,
+// js/ui/workspacesView.js, js/ui/workspaceAnimation.js; _overview.scss,
+// _window-picker.scss).
+//
+// Flamingo draws the wallpaper itself, once per workspace, so that it moves
+// with its workspace: on the desktop the workspaces sit a monitor apart and
+// slide when the workspace changes (workspaceAnimation.js, 250 ms); in the
+// overview each one shrinks into its card, radius 30 at full size
+// (BACKGROUND_CORNER_RADIUS_PIXELS, scaled with the card), shadow 0 4 16 4,
+// over #overviewGroup's $system_base_color. The cards sit side by side
+// (workspacesView.js), the ones off the middle at 0.94
+// (WORKSPACE_INACTIVE_SCALE), and the strip slides to the workspace shown.
+// Clicking empty space leaves the overview; clicking another card goes to
+// that workspace; the wheel (or two fingers) over the overview goes to the
+// one before or after.
+//
+// Needs before it: ov.* (parts/overview/layout.plm), wm.ws_pos, wall.path.
+
+part Background {
+    image wall = from wall.path, 0, 0
+
+    let bg.shown = win.shown[screen.index]
+    let bg.pools = win.pools[screen.index]
+    // there is always one more, empty, after the last that holds windows
+    // (the primary's: State's ws.n, at least two, or Settings' fixed number)
+    let bg.n = if(screen.index == 0, max(ws.n, bg.pools), max(bg.pools, win.used[screen.index] + 1))
+
+    group {
+        z: -1000000
+        show: not wm.fs_cover
+        box { from: 0, 0; size: ov.W, ov.H; color: shell.system_base_color }
+        zone box ov.bgz { from: 0, 0; size: ov.W, ov.H; active: ov.open; label: "Leave the overview"; role: region }
+
+        // the workspaces leave while searching (search.js: the results replace them)
+        group {
+            opacity: 1 - ov.sr
+            repeat k in 0..8 {
+                let d = k - wm.ws_pos
+                let s = mix(1, 0.94, min(abs(d), 1))
+                // its card in the overview, and the whole monitor on the desktop
+                let cw = ov.cw * s
+                let ch = ov.ch * s
+                let ccx = ov.ccx + d * ov.step
+                let x = mix(d * ov.W, ccx - cw / 2, ov.t)
+                let y = mix(0, ov.ccy - ch / 2, ov.t)
+                let w = mix(ov.W, cw, ov.t)
+                let h = mix(ov.H, ch, ov.t)
+                let r = 30 * ov.t * w / ov.W
+                let seen = k < bg.n and abs(d) < if(ov.t > 0.001, 1.6, 1)
+                group {
+                    show: seen
+                    body {
+                        color: shell.system_base_color
+                        shadow: 0, 4 * ov.t, 20 * ov.t, shell.shadow_a * ov.t
+                        box { from: x, y; size: w, h; corner: r }
+                    }
+                    group {
+                        clip box { from: x, y; size: w, h; corner: r }
+                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 }
+                        repeat vi in 0..16 {
+                            window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
+                        }
+                    }
+                    zone box ov.ws.$k { from: x, y; size: w, h; corner: r; cursor: pointer; active: ov.open and seen and k != bg.shown - 1
+                                        label: "Workspace {k + 1}"; role: button }
+                }
+                on press ov.ws.$k { workspace k + 1 on screen.index }
+            }
+            // the workspace a carried window left, which dried up as it slid
+            // away (State: ws.pos then runs from below 0): its wallpaper goes on
+            // sliding out
+            group {
+                let d = -1 - wm.ws_pos
+                let x = mix(d * ov.W, ov.ccx + d * ov.step - ov.cw * 0.94 / 2, ov.t)
+                let y = mix(0, ov.ccy - ov.ch * 0.94 / 2, ov.t)
+                let w = mix(ov.W, ov.cw * 0.94, ov.t)
+                let h = mix(ov.H, ov.ch * 0.94, ov.t)
+                let r = 30 * ov.t * w / ov.W
+                show: screen.index == 0 and wm.ws_pos < -0.001
+                clip box { from: x, y; size: w, h; corner: r }
+                image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 }
+                repeat vi in 0..16 {
+                    window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
+                }
+            }
+        }
+    }
+    on press ov.bgz { ov.open = false }
+
+    // the wheel over the overview: down (or two fingers up) to the next
+    // workspace, up to the one before; one step per 300 ms
+    prop ov.wcd = 0 ~0ms
+    // (not over the app grid's apps: the scroll is the pages' there, and
+    // overlapping zones all hear it)
+    on scroll ov.bgz while ov.open and ov.wcd < 0.5 and wheel <= -0.5 and bg.shown < bg.n and not (ov.app and ag.scroll.hover > 0.5) {
+        workspace bg.shown + 1 on screen.index
+        ov.wcd: 1 ~0ms
+        ov.wcd: 0 after 300ms
+    }
+    on scroll ov.bgz while ov.open and ov.wcd < 0.5 and wheel >= 0.5 and bg.shown > 1 and not (ov.app and ag.scroll.hover > 0.5) {
+        workspace bg.shown - 1 on screen.index
+        ov.wcd: 1 ~0ms
+        ov.wcd: 0 after 300ms
+    }
+}

@@ -1,0 +1,237 @@
+// The screen-share chooser (xdg-desktop-portal-gnome 49: src/screencastdialog.ui,
+// screencastwidget.ui / .c / .css). pleamar-wm answers the ScreenCast portal
+// itself and asks the scene what to share (win.picking: 1 a display, 2 a
+// window, 3 either); this draws GNOME's dialog and answers with `pick`.
+//
+// An AdwWindow 660 wide, not resizable: a header bar (Cancel; "Share Screen";
+// Share, suggested, insensitive until something is chosen), then 32 px in, 17
+// apart: the heading, the inline view switcher (Window | Display, when both
+// may be shared) and the page. Window: a boxed list of the windows (icon 32,
+// title, a check on the chosen one, whose row is tinted with the accent at
+// 25 %). Display: the monitors drawn as their shapes in a bordered box (radius
+// 9, padding 11 11 5.5 11; one alone: 50 100), each a button (radius 12,
+// margin 3.5 7, padding 5; chosen: a 3 px accent border) holding its name on
+// monitor_button_bg (radius 7; the primary one with an 8.5 px black top). A
+// single display is chosen at once. Escape cancels. libadwaita's colours: it
+// is a program's window (Style's dk, not the shell's).
+//
+// Needs before it: the palette, wm.ic.* (Windows' icons), icons.
+
+part ScreenShare {
+    let ss.on = win.picking > 0
+    fact ss.page = 0                     // 0 windows, 1 displays
+    fact ss.selw = -1
+    fact ss.selm = -1
+    fact ss.scroll = 0
+    prop ss.t = 0 ~150ms
+    follow ss.t = if(ss.on, 1, 0)
+    on change win.picking while win.picking > 0 {
+        ss.page = if(win.picking == 1, 1, 0)
+        ss.selw = -1
+        ss.selm = if(win.picking == 1 and screens.count == 1, 0, -1)
+        ss.scroll = 0
+    }
+    // a single display is chosen as its page shows (auto_select_singular_monitor)
+    on change ss.page while ss.page == 1 and screens.count == 1 { ss.selm = 0 }
+
+    let ss.both = win.picking == 3
+    let ss.w = 660
+    let ss.hb = adw.headerbar_h
+    let ss.lh = round(font.base * 1.36)
+    let ss.head_h = ss.lh * 2
+    let ss.sw_h = 34
+    let ss.row_h = 56
+    // the windows that can be shared, counted (not dialogs, not waiting)
+    let ss.n = 0
+    repeat i in 0..16 {
+        ss.n += win.$i.open and not win.$i.dialog and not win.$i.pending
+    }
+    let ss.list_h = max(ss.n, 1) * ss.row_h
+    // the displays: side by side, each its own shape
+    let ss.mc = clamp(screens.count, 1, 4)
+    let ss.mw_sum = 0
+    repeat s in 0..4 {
+        ss.mw_sum += if(s < ss.mc, max(screen[s].width, 1) / max(screen[s].height, 1), 0)
+    }
+    let ss.cw = ss.w - 64
+    let ss.single = ss.mc == 1
+    let ss.mpx = if(ss.single, 100, 11)
+    let ss.mpt = if(ss.single, 50, 11)
+    let ss.mpb = if(ss.single, 50, 5.5)
+    // a monitor's height, so they fill the box's width (minus their margins)
+    let ss.mh = (ss.cw - 2 * ss.mpx - ss.mc * 14) / max(ss.mw_sum, 0.1)
+    let ss.disp_h = ss.mpt + ss.mh + 7 + ss.mpb
+    let ss.page_h = if(ss.page == 0, ss.list_h, ss.disp_h)
+    let ss.content = 32 + ss.head_h + 17 + if(ss.both, 5 + ss.sw_h + 17, 0) + ss.page_h + if(ss.both, 5, 0) + 32
+    let ss.view = min(ss.content, 500)
+    let ss.h = ss.hb + ss.view
+    let ss.x = round(screen.width / 2 - ss.w / 2)
+    let ss.y = round(screen.height / 2 - ss.h / 2)
+    let ss.can = if(ss.page == 0, ss.selw >= 0, ss.selm >= 0)
+
+    group {
+        z: 2000001
+        show: ss.t > 0.005 and screen.index == 0
+        opacity: ss.t
+        zone box ss.block { from: 0, 0; size: screen.width, screen.height; active: ss.on; label: "Share Screen"; role: region }
+        body {
+            color: adw.window_bg_color
+            shadow: 0, 2, 14, 0.35
+            box { from: ss.x, ss.y; size: ss.w, ss.h; corner: adw.window_radius }
+        }
+        box { from: ss.x + 0.5, ss.y + 0.5; size: ss.w - 1, ss.h - 1; corner: adw.window_radius; stroke: 1; color: #000000; opacity: 0.1 * dk + 0.05 }
+        zone box ss.win { from: ss.x, ss.y; size: ss.w, ss.h; corner: adw.window_radius; active: ss.on; label: "Share Screen"; role: region }
+
+        // ---- the header bar
+        box { from: ss.x, ss.y; size: ss.w, ss.hb; corner: adw.window_radius; color: adw.headerbar_bg_color }
+        box { from: ss.x, ss.y + adw.window_radius; size: ss.w, ss.hb - adw.window_radius; color: adw.headerbar_bg_color }
+        box { from: ss.x, ss.y + ss.hb - 1; size: ss.w, 1; color: #000006; opacity: adw.headerbar_shade_a }
+        text "Share Screen" { at: ss.x + ss.w / 2, ss.y + ss.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui
+                              color: adw.window_fg_color; opacity: adw.window_fg_a }
+        // Cancel: a flat text button; Share: suggested
+        measure ss.cm
+        measure ss.sm
+        text "Cancel" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.cm }
+        text "Share" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.sm }
+        let ss.cbw = ss.cm.width + 34
+        let ss.sbw = ss.sm.width + 34
+        let ss.by = ss.y + round((ss.hb - 34) / 2)
+        box { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; color: adw.window_fg_color
+              opacity: adw.hover_a * ssc.hover + adw.active_a * ssc.pressed }
+        text "Cancel" { at: ss.x + 7 + ss.cbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui
+                        color: adw.window_fg_color; opacity: adw.window_fg_a }
+        zone box ssc { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; cursor: pointer; active: ss.on; label: "Cancel"; role: button }
+        group {
+            opacity: if(ss.can, 1, 0.5)
+            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius
+                  color: mix(accent_bg_color, mix(accent_bg_color, #000000, 0.2), sss.pressed * ss.can) }
+            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; color: #ffffff; opacity: 0.1 * sss.hover * ss.can }
+            text "Share" { at: ss.x + ss.w - 7 - ss.sbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
+        }
+        zone box sss { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; cursor: if(ss.can, pointer, default)
+                       active: ss.on and ss.can; label: "Share"; role: button }
+
+        // ---- the content (scrolls past 500 px)
+        zone box ss.cz { from: ss.x, ss.y + ss.hb; size: ss.w, ss.view; active: ss.on; label: "What to share"; role: region }
+        group {
+            clip box { from: ss.x, ss.y + ss.hb; size: ss.w, ss.view; corner: adw.window_radius }
+            let ss.ccx = ss.x + 32
+            let ss.ccy = ss.y + ss.hb + 32 - ss.scroll
+            text "An app wants to share your screen. Choose what you'd like to share." {
+                at: ss.x + ss.w / 2, ss.ccy; anchor: center top; width: ss.cw; lines: 2; align: center
+                size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
+            // the inline view switcher: Window | Display, homogeneous
+            let ss.tsy = ss.ccy + ss.head_h + 17 + 5
+            let ss.tw = 150
+            let ss.tx0 = ss.x + ss.w / 2 - ss.tw
+            group {
+                show: ss.both
+                box { from: ss.tx0, ss.tsy; size: ss.tw * 2, ss.sw_h; corner: adw.button_radius; color: adw.window_fg_color; opacity: 0.1 }
+                repeat p in 0..2 {
+                    let px = ss.tx0 + 3 + p * (ss.tw - 3)
+                    body {
+                        color: mix(#ffffff, #ffffff, dk)
+                        opacity: mix(1, 0.15, dk) * (ss.page == p)
+                        shadow: 0, 1, 3, 0.12 * (ss.page == p)
+                        box { from: px, ss.tsy + 3; size: ss.tw - 3, ss.sw_h - 6; corner: adw.button_radius - 3 }
+                    }
+                    box { from: px, ss.tsy + 3; size: ss.tw - 3, ss.sw_h - 6; corner: adw.button_radius - 3; color: adw.window_fg_color
+                          opacity: adw.hover_a * sstg.$p.hover * (ss.page != p) }
+                    measure sstl.$p
+                    text pick(p, "Window", "Display") { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: sstl.$p }
+                    let gx = px + (ss.tw - 3) / 2 - (16 + 6 + sstl.$p.width) / 2
+                    image iw_focus_windows { at: gx, ss.tsy + ss.sw_h / 2 - 8; size: 16, 16; tint: adw.window_fg_color; opacity: adw.window_fg_a; show: p == 0 }
+                    image iw_video_display { at: gx, ss.tsy + ss.sw_h / 2 - 8; size: 16, 16; tint: adw.window_fg_color; opacity: adw.window_fg_a; show: p == 1 }
+                    text pick(p, "Window", "Display") { at: gx + 22, ss.tsy + ss.sw_h / 2; anchor: left center; size: font.base; weight: 700; family: font.ui
+                                                        color: adw.window_fg_color; opacity: adw.window_fg_a }
+                    zone box sstg.$p { from: px, ss.tsy + 3; size: ss.tw - 3, ss.sw_h - 6; corner: adw.button_radius - 3; cursor: pointer; active: ss.on and ss.both
+                                       label: pick(p, "Window", "Display"); role: tab; selected: ss.page == p }
+                    on press sstg.$p { ss.page = p }
+                }
+            }
+            let ss.py = ss.ccy + ss.head_h + 17 + if(ss.both, 5 + ss.sw_h + 17, 0)
+
+            // -- Window: a boxed list (.content)
+            group {
+                show: ss.page == 0
+                body {
+                    color: adw.card_bg_color
+                    opacity: adw.card_bg_a
+                    shadow: 0, 1, 3, adw.card_shadow_a
+                    box { from: ss.ccx, ss.py; size: ss.cw, ss.list_h; corner: adw.card_radius }
+                }
+                text "No windows to share" { at: ss.ccx + ss.cw / 2, ss.py + ss.row_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                                             color: adw.window_fg_color; opacity: adw.dim_a; show: ss.n == 0 }
+                group {
+                    clip box { from: ss.ccx, ss.py; size: ss.cw, ss.list_h; corner: adw.card_radius }
+                    let ss.k = 0
+                    repeat i in 0..16 {
+                        let ok = win.$i.open and not win.$i.dialog and not win.$i.pending
+                        let ry = ss.py + ss.k * ss.row_h
+                        group {
+                            show: ok
+                            box { from: ss.ccx, ry; size: ss.cw, ss.row_h; color: accent_color; opacity: 0.25 * (ss.selw == i) }
+                            box { from: ss.ccx, ry; size: ss.cw, ss.row_h; color: adw.window_fg_color; opacity: adw.hover_a * ssr.$i.hover + adw.active_a * ssr.$i.pressed }
+                            box { from: ss.ccx, ry; size: ss.cw, 1; color: #000006; opacity: adw.sidebar_border_a * (ss.k > 0) }
+                            image ssi.$i = from wm.ic.$i, 32, 32
+                            image ssi.$i { at: ss.ccx + 12, ry + ss.row_h / 2 - 16; size: 32, 32 }
+                            text win.$i.title { at: ss.ccx + 12 + 32 + 12, ry + ss.row_h / 2; anchor: left center; width: ss.cw - 12 - 32 - 12 - 12 - 16 - 12; lines: 1
+                                                size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
+                            image iw_object_select { at: ss.ccx + ss.cw - 12 - 16, ry + ss.row_h / 2 - 8; size: 16, 16; tint: adw.window_fg_color; opacity: adw.window_fg_a
+                                                     show: ss.selw == i }
+                            zone box ssr.$i { from: ss.ccx, ry; size: ss.cw, ss.row_h; cursor: pointer; active: ss.on and ok and ss.page == 0
+                                              label: "{win.$i.title}"; role: item; selected: ss.selw == i }
+                        }
+                        ss.k += ok
+                        // single selection: choosing one lets the other go; choosing it again lets it go
+                        on press ssr.$i { ss.selw = if(ss.selw == i, -1, i) }
+                    }
+                }
+            }
+
+            // -- Display: the monitors in a bordered box
+            group {
+                show: ss.page == 1
+                box { from: ss.ccx, ss.py; size: ss.cw, ss.disp_h; corner: 9; color: adw.view_bg_color }
+                box { from: ss.ccx + 0.5, ss.py + 0.5; size: ss.cw - 1, ss.disp_h - 1; corner: 9; stroke: 1; color: adw.window_fg_color; opacity: adw.border_a }
+                let ss.mx = 0
+                repeat s in 0..4 {
+                    let mwid = ss.mh * max(screen[s].width, 1) / max(screen[s].height, 1)
+                    let bx = ss.ccx + ss.mpx + ss.mx + 7
+                    let by = ss.py + ss.mpt + 3.5
+                    group {
+                        show: s < ss.mc
+                        // .monitor: shade(view_bg, 0.8); checked: a 3 px accent border, padding 2
+                        box { from: bx, by; size: mwid, ss.mh; corner: 12; color: mix(adw.view_bg_color, #000000, 0.2) }
+                        box { from: bx + 1.5, by + 1.5; size: mwid - 3, ss.mh - 3; corner: 10.5; stroke: 3; color: accent_bg_color; show: ss.selm == s }
+                        let ip = if(ss.selm == s, 5, 5)
+                        // .text: monitor_button_bg (light: window bg; dark: window bg + 15 % of its fg)
+                        box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7
+                              color: mix(mix(adw.window_bg_color, mix(adw.window_bg_color, adw.window_fg_color, 0.15), dk), adw.window_fg_color, 0.04 * ssm.$s.hover + 0.04 * ssm.$s.pressed) }
+                        group {
+                            show: s == 0
+                            clip box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7 }
+                            box { from: bx + ip, by + ip; size: mwid - 2 * ip, 8.5; color: #000000 }
+                        }
+                        text if(s == 0 and screens.count == 1, "Built-in Display", "Display {s + 1}") { at: bx + mwid / 2, by + ss.mh / 2 + if(s == 0, 4, 0); anchor: center
+                             width: mwid - 2 * ip - 16; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
+                        zone box ssm.$s { from: bx, by; size: mwid, ss.mh; corner: 12; cursor: pointer; active: ss.on and ss.page == 1 and s < ss.mc
+                                          label: "Display {s + 1}"; role: toggle; checked: ss.selm == s }
+                    }
+                    ss.mx += if(s < ss.mc, mwid + 14, 0)
+                    on press ssm.$s { ss.selm = if(ss.selm == s and screens.count > 1, -1, s) }
+                }
+            }
+        }
+    }
+    on scroll ss.cz while ss.on { ss.scroll = clamp(ss.scroll - wheel * 40, 0, max(ss.content - ss.view, 0)) }
+    // the answers (the scene's one copy on the primary monitor gives them)
+    on press ssc while screen.index == 0 { pick none }
+    on key Escape while ss.on and screen.index == 0 { pick none }
+    repeat i in 0..16 {
+        on press sss while ss.page == 0 and ss.selw == i and screen.index == 0 { pick win.$i }
+    }
+    repeat s in 0..4 {
+        on press sss while ss.page == 1 and ss.selm == s and screen.index == 0 { pick screen s }
+    }
+}

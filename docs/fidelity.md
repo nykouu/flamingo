@@ -1,0 +1,566 @@
+# Fidelity log
+
+What each part copies from GNOME 51, where the value came from, and what still differs.
+References are cloned from GitHub at these tags: gnome-shell **51.1**, gnome-control-center
+**51.2**, libadwaita **1.10.0**, adwaita-icon-theme **51.0**, adwaita-fonts, gnome-desktop,
+gsettings-desktop-schemas (main).
+
+Status: ✅ matches · 🟡 approximate · ❌ missing
+
+## Top bar (`parts/topbar/topbar.plm`)
+
+Checked against a headless screenshot at 1920×1080 (dark style), 2026-11-27.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Height 2.2em of 11 pt = 32 px | `_panel.scss` `$panel_height` | ✅ |
+| Colours light/dark (#fafafb / #000000 bg, #222226 / #fff fg), light-only 0.5 px inset line | `_colors.scss`, `_panel.scss` | ✅ |
+| Transparent bar and system-colour text in the overview, 250 ms | `_panel.scss` `:overview` | 🟡 spring, not St's ease-in-out-quad |
+| Button pill: 3 px inset, round, fg at 17 / 28 / 32 % | `_drawing.scss` `panel_button` | ✅ |
+| Pill transition 150 ms | `_drawing.scss` | 🟡 critically damped 150 ms spring vs St ease-in-out-quad |
+| Button padding 12 px (`-natural-hpadding`) | `panelMenu.js` ButtonBox | ✅ |
+| Workspace dots: 8 px, active ×3.625/3.25/2.75, inactive 0.75 scale 50 %, 5 px spacing, 3 px box padding | `panel.js` WorkspaceDot/Indicators | ✅ measured: active 29 px at x 15, inactive 6 px |
+| Dot expansion follows the sliding workspace position | `panel.js` `_updateExpansion` | ✅ |
+| Dot scale-in/out 500 ms ease-out-cubic | `panel.js` | 🟡 spring |
+| Clock text `%b %-e` EN SPACE `%R`, bold, centred | `gnome-wall-clock.c`, `dateMenu.js` | ✅ (English month names only for now) |
+| Clock tabular figures (`%numeric`) | `_panel.scss` `@extend %numeric` | ❌ pleamar has no font-feature control: digits are proportional |
+| Clock pill on the label only (highlighted child) | `_drawing.scss` | ✅ |
+| Quick settings icons: order, 16 px, 4 px margin, 4 px spacing | `panel.js` QuickSettings, `_panel.scss` | ✅ |
+| Network icon logic (wired / wifi buckets / hidden offline) | `status/network.js` | ✅ |
+| Volume icon logic (ceil 3v) | `status/volume.js` | ✅ |
+| Battery icon (UPower nearest 10 %), power-off icon on desktops | `status/system.js` | ✅ except `battery-level-100-charged`: pleamar's battery service does not report UPower's fully-charged state |
+| Icons are Adwaita's own SVGs | adwaita-icon-theme 51.0, gnome-shell `data/icons` | ✅ drawn as tinted pictures (`icons/w/`): pleamar figures lose holes |
+| Other indicators (bluetooth, VPN, DND, privacy, keyboard layout, a11y) | `panel.js` | ✅ (parts/topbar/indicators.plm: see "Indicators and modals") |
+
+
+## Quick settings (`parts/quicksettings/quicksettings.plm`)
+
+Checked against a headless screenshot (dark style), 2026-11-27.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Popover: $bg_color, 1 px outer border, radius 36, padding 18, shadow 0 2 4 | `_quick-settings.scss`, `_popovers.scss` | ✅ |
+| Position: 6 px below the bar and from the screen edge | `boxpointer.js` (-arrow-rise) | ✅ |
+| Open/close: 150 ms, scale 0.96, 6 px slide, fade | `boxpointer.js` | 🟡 spring |
+| System row: battery pill (laptops), screenshot, settings, lock, power; 37 px round buttons, 12 px apart | `status/system.js`, `.icon-button` | ✅ look · 🟡 screenshot / settings do nothing yet (lock locks with Flamingo's own lock screen; power works) |
+| Power Off submenu: card below the row, rows move down, the rest dims (-0.4); Suspend, Restart…, Power Off…, separator, Log Out… | `quickSettings.js` QuickToggleMenu, `status/system.js` | ✅ (Switch User… hidden: single-user) · 🟡 75 ms + 75 ms as springs |
+| Volume and brightness sliders: 4 px trough at 10 %, accent fill, 16 px handle | `_slider.scss`, `quickSettings.js` QuickSlider | ✅ (they set the system volume / backlight) |
+| Microphone slider (while recording) | `status/volume.js` | ❌ |
+| Toggles: 12em x 48 px pills, accent when on, split menu button with separator | `_quick-settings.scss` | ✅ |
+| Toggle colours (button, hover, menu button, separators) for both styles and nine accents | `_drawing.scss` button(), `_quick-settings.scss` | ✅ computed by `tools/sasscolor.py` |
+| Network (Wired / Wi-Fi + SSID), Bluetooth (+ connected device), Dark Style, Do Not Disturb | `status/network.js` etc. | ✅ |
+| Wi–Fi menu: header (accent while on), up to 8 networks sorted known / strength / secure / name, signal + half-size padlock + check, separator, All Networks; scans while open | `status/network.js` NMWirelessToggle, NMWirelessNetworkItem | ✅ · 🟡 no scanning spinner in the header · 🟡 All Networks waits for Flamingo Settings · hotspot / VPN / wired menus ❌ |
+| Bluetooth menu: paired devices, connected first, device icon, Connect / Disconnect at 50 %; placeholder (title_4, 2em 4em) when none or off; Bluetooth Settings | `status/bluetooth.js` | ✅ · 🟡 no spinner while (dis)connecting |
+| Toggle menus open under their own row, the rows below move down | `quickSettings.js` QuickSettingsLayout | ✅ |
+| Wi-Fi password dialog: Authentication required, the network's sentence, one password entry (20em), Cancel / Connect | `components/networkAgent.js` | ✅ asked for new secure networks, again after a wrong password (iwd reports it; NetworkManager does not) · 🟡 no peek icon (`secret:` is fixed in pleamar) |
+| Power Mode, Night Light, Keyboard backlight, Airplane mode toggles | | ❌ pleamar has no service for them yet |
+| Background apps section | `status/backgroundApps.js` | 🟡 lists the tray's programs (StatusNotifierItem), not the background portal's; each with its menu (⋮) instead of a close button |
+
+## Date menu (`parts/datemenu/datemenu.plm`)
+
+Checked against headless screenshots, 2026-11-27.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Popover radius 30, centred under the clock, 6 px below the bar | `_calendar.scss`, `dateMenu.js` | ✅ |
+| Message list 29em with a 1 px border; "No Notifications" with the 96 px icon at 45 % | `calendar.js` Placeholder, `_message-list.scss` | ✅ |
+| Notifications listed newest first; Clear button | `calendar.js`, `messageList.js` | ✅ · ❌ not grouped by app (GNOME 48+), no timestamps, no expand / actions, app icons not symbolic |
+| Today button: weekday (bold) and "%B %-d %Y" (title_2) | `dateMenu.js` TodayButton | ✅ |
+| Month: pager, "%OB" ("%OB %Y" another year), S M T W T F S, six weeks always, today in the accent, weekends dimmed, other months at 50 % | `calendar.js` | ✅ (Sunday first; GNOME takes the locale's first weekday) |
+| Events, world clocks, weather | `dateMenu.js` | ❌ (GNOME shows them only once set up) |
+
+## Notifications (`parts/notifications/banner.plm`)
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Banner 34em, min 64 px, radius 16, shadow, under the bar; app icon + name, title, body | `_notifications.scss`, `messageTray.js` | ✅ checked with a real `notify-send` |
+| In: 200 ms ease-out-back from above + scale 0.9; out the same; 4 s timeout; held while hovered | `messageTray.js` | 🟡 critically damped springs (no overshoot) |
+| Do Not Disturb hides all but critical | `messageTray.js` | ✅ |
+| Notification actions (buttons), expanding, sounds | | ❌ |
+
+## End-session dialog (`parts/modals/endsession.plm`)
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Lightbox black 40 %; 24em sheet, radius 18, padding 24; title_2 title; countdown text; Cancel + action, dialog-style buttons | `endSessionDialog.js`, `_dialogs.scss` | ✅ checked on screen |
+| 60 s countdown, then acts; Escape cancels | `endSessionDialog.js` | ✅ |
+| Battery warning, updates checkbox, other sessions list | | ❌ |
+
+## Authentication dialogs (`parts/modals/polkit.plm`, `parts/modals/netauth.plm`)
+
+Checked against headless screenshots with a request faked, 2026-11-28.
+Flamingo is the session's polkit agent (`service polkit`): tested end to end
+with a real `pkexec` (wrong and right password), 2026-11-28; the other
+agent's autostart line is commented out.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| prompt-dialog 28em, radius 18, padding 24, content box padding-top 12, spacing 18 | `_dialogs.scss` | ✅ |
+| "Authentication Required" + polkit's message, centred | `polkitAgent.js` | ✅ |
+| 96 px avatar (fg 5 %, padding 12), name (title_4), "Administrator" in warning colour for root | `polkitAgent.js`, `_misc.scss` .user-icon | ✅ · 🟡 default avatar always |
+| Entry 20em, "Password" hint, error / info line (caption, 10 % tint, radius 8) | `.prompt-dialog-password-entry`, `-error-label`, `-info-label` | ✅ · 🟡 the hint is always "Password" (PAM's other prompts not shown) |
+| Cancel (Escape) / Authenticate (insensitive while empty or checking) | `polkitAgent.js` | ✅ |
+| Entry wiggles after a wrong password | `polkitAgent.js` wiggle() | ❌ |
+
+## Overview (`parts/overview/`, `parts/background/background.plm`)
+
+Checked against a headless screenshot with three windows, 2026-11-27.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Layout of the controls: search, thumbnails, workspace, dash, spaced by 2 % of the height | `overviewControls.js` ControlsManagerLayout | ✅ |
+| The workspace card: the wallpaper shrinks from the whole monitor, radius 30 (scaled), shadow, over $system_base_color | `workspace.js` WorkspaceBackground, `_window-picker.scss` | ✅ |
+| Window layout: UnalignedLayoutStrategy (sort by centre y, greedy rows, best row count, per-row scale, compensation) | `workspace.js` | ✅ ported as written, up to six rows |
+| Windows move and scale from where they are into their slots, 250 ms | `workspace.js`, `overview.js` | 🟡 spring |
+| Preview chrome: app icon 64 px 70 % inside, title tooltip and close button on hover (200 ms) | `windowPreview.js`, `_window-picker.scss` | ✅ · ❌ the 5 px hover growth |
+| Clicking a window goes to it; empty space leaves; Escape leaves | `windowPreview.js`, `overview.js` | ✅ |
+| Neighbouring workspaces peek in at 0.94 with their windows; clicking one goes there | `workspacesView.js` | ✅ · 🟡 a neighbour keeps the layout it had when last shown; one never shown draws its windows as on the desktop, scaled into the card, and they move into their slots as it comes in |
+| Workspace switching inside the overview slides the strip (250 ms), scale 1 ⇄ 0.94 | `workspacesView.js` | ✅ · 🟡 spring, not ease-out-cubic |
+| The wheel over the overview changes the workspace | `workspacesView.js` | ✅ one step per 300 ms |
+| Desktop workspace switch: windows and wallpaper slide together | `workspaceAnimation.js` | ✅ · 🟡 no 100 px gap between them (WORKSPACE_SPACING) |
+| Touchpad: 3 fingers up/down step desktop ⇄ overview ⇄ app grid; left/right change the workspace | `overviewControls.js`, `workspaceAnimation.js` swipe trackers | ✅ the steps · ❌ no 1:1 following of the fingers: pleamar-wm reports a swipe only when it ends |
+| Search entry: 24em, round, system entry colours, find icon, "Type to search"; typing in the overview goes there | `search.js`, `_search-entry.scss` | ✅ checked on screen |
+| Search results: matching apps as a row of tiles, the first selected, Enter opens it; the workspaces fade out | `search.js` GridSearchResults, the applications provider | ✅ apps only · ❌ other providers (files, settings, calculator), GNOME's exact ranking |
+| App grid: modes 8x3 / 6x4 / 4x6 / 3x8, icons 96 / 64 / 48, spacing 12 to 36, pages sliding 300 ms, page dots, small workspace above (0.15) | `iconGrid.js`, `appDisplay.js`, `pageIndicators.js` | ✅ checked on screen (8x3, 96 px) · ❌ folders, rearranging by drag, page arrows, the default GNOME folders |
+| Super+A opens it; Escape: search, then grid, then overview | GNOME keys | ✅ |
+| Workspace thumbnails (more than two workspaces): 5 %, live windows, 3 px accent frame sliding | `workspaceThumbnail.js` | ✅ (untested on screen yet) · ❌ dragging windows to them |
+| Dash: favourites (pleamar-wm's pinned programs), separator, running, Show Apps; 64 px, running dots, name tooltips, hover tiles | `dash.js`, `_dash.scss` | ✅ · ❌ drag and drop |
+| Overview on Super: on release, only if no shortcut was used while it was held | mutter overlay-key | ✅ from pleamar-wm's `keys.super`; a shortcut counts when it is bound to one of the scene's actions (programs launched straight from keys.conf would not cancel it: Flamingo launches the terminal itself for that reason) |
+| GNOME's window keys: Super+Left/Right tile, Super+Up/Down, Super+H, Super+Page Up/Down, Alt+F4, Super+A | GNOME keybindings | ✅ in keys.conf |
+| Speed | | 🟡 26 ms a frame in the headless test (drawing, not reading the scene): measure on real hardware |
+
+## Lock screen (`parts/lock/lock.plm`, `logic/lock.luau`)
+
+Checked against headless screenshots (clock, prompt, a wrong password), 2026-11-28.
+It is a real `ext-session-lock` surface: the compositor keeps everything else
+hidden. Opened by Super+L, the Lock button, and before Suspend.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Wallpaper blurred (90) and darkened (0.65) | `unlockDialog.js` BLUR_RADIUS / BLUR_BRIGHTNESS | ✅ |
+| System indicators on the right of a bar with no background | unlock-dialog session mode, `panel.js` | ✅ shown · ❌ no quick settings menu while locked |
+| Clock: time 72 pt 800, date "%A %B %-d" title_1 400, 2em apart | `unlockDialog.js` Clock, `_login-lock.scss` | ✅ · ❌ tabular figures (no font features in pleamar) |
+| Hint "Click or press a key" after 4 s idle, 300 ms fade | `unlockDialog.js` HINT_TIMEOUT | ✅ |
+| Clock ⇄ prompt crossfade 300 ms (scale 0.3, 200 px), prompt 50 px lower | `unlockDialog.js` _setTransitionProgress, UnlockDialogLayout | ✅ · 🟡 spring, not ease-out-quad |
+| A key typed on the clock goes into the field | `unlockDialog.js` | ✅ |
+| Prompt: 160 px avatar circle (fg 13 %), real name (20 pt), lockscreen entry (fg 10 %, radius 12, focus ring), "Password" hint, next arrow, spinner while checking | `authPrompt.js`, `userWidget.js` | ✅ · 🟡 always the default avatar (AccountsService's picture is outside pleamar's reach) |
+| "Sorry, that didn’t work. Please try again." | gdm | ✅ |
+| Escape / 2 minutes idle back to the clock | `unlockDialog.js` IDLE_TIMEOUT | ✅ |
+| Shield slides down on lock / up on unlock (250 ms) | `screenShield.js` | ❌ appears and goes at once (the lock surface covers everything from its first frame) |
+| Notifications on the lock screen | `unlockDialog.js` NotificationsBox | ❌ |
+| Clock only on the primary monitor | `screenShield.js` | 🟡 every monitor shows the clock |
+| Lock when idle / on lid close | `screenShield.js` + settings-daemon | ✅ idle fade and lock, and logind's Lock / PrepareForSleep (tools/sleep-watch.py) |
+
+## Window manager (`parts/wm/windows.plm`)
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Decorations: none for programs that ask (Wayland xdg-decoration, X11 `_MOTIF_WM_HINTS` without border/title), as KWin decides | KWin `x11window.cpp` (Motif::noBorder) | ✅ Wayland through pleamar-wm's `framed`; X11 read by `logic/wm.luau` with xprop, since pleamar-wm reports every X11 window as framed · 🟡 an X11 window is paired with its slot by program and title (pleamar-wm does not give the X11 window id); identical windows pair in mapping order; only open slots take part (a closed slot keeps its program and title: a closed Steam window used to take the open one's hint), and the logic reads the current slots when it (re)starts |
+| Floating windows, centred on open | mutter `place.c` (centre first) | 🟡 always centred; mutter cascades when the centre is taken |
+| Size on open: the program's own | mutter (the client chooses) | 🟡 a window that opens with both sides under a quarter of the work area (Firefox with no saved size takes its minimum here) gets 60 × 70 % of it |
+| Click to focus and raise | mutter default | ✅ |
+| Super + left drag carries a window from anywhere (out of maximized / tiled under the pointer, edge tiling as usual); Super + right drag resizes from the nearest corner | mutter mouse-button-modifier, resize-with-right-button | ✅ carry checked headless · 🟡 resize untested (the headless input has no right button) |
+| Move from client-side header bars | — | ✅ |
+| Resize from invisible borders: 8 px outside every window, 16 px corners, with the matching resize cursor | mutter's invisible borders | ✅ corner resize checked headless (cursor not visible in headless pictures) |
+| Maximize (button, Super+Up), drag a maximized window out under the pointer | mutter | ✅ |
+| Map: scale (0.01, 0.05) → 1 from bottom centre, opacity, 150 ms ease-out-expo | `windowManager.js` | 🟡 spring |
+| Destroy: scale 0.8, opacity 0, 150 ms | `windowManager.js` | 🟡 spring |
+| Dialogs: unfold vertically 100 ms | `windowManager.js` | 🟡 spring, and 150 ms |
+| Size change animation 250 ms | `windowManager.js` | 🟡 spring |
+| Workspaces dynamic, slide 250 ms | `workspaceAnimation.js` | 🟡 spring |
+| Title bars for programs that ask the WM for one: libadwaita header bar (46 px, bold title, round close button, backdrop at 50 %) | libadwaita `_header-bar.scss` | ✅ · 🟡 mutter gives Wayland programs none; pleamar-wm does not tell X11 from Wayland |
+| Window shadow for those | mutter shadows | 🟡 approximate |
+| Edge tiling: drag to the top (maximize) or a side (half), tile preview in the accent; Super+Left/Right | mutter, `windowManager.js` TilePreview | ✅ (untested by hand) |
+| Minimize animation | `windowManager.js` (400 ms ease-out-expo) | ❌ |
+| Modal dialogs attached to their parent | mutter | ❌ (pleamar-wm does not say a dialog's parent) |
+| Icons for windows no .desktop file names (Proton games `steam_app_N`, anything with only `application-x-executable`) | GNOME shows the generic icon; KWin uses `_NET_WM_ICON` | ✅ goes past GNOME on purpose: `tools/window-icon.py`, run by `logic/wm.luau`, tries Steam's installed `steam_icon_N`, then the window's `_NET_WM_ICON` (written as a PNG in `~/.cache/flamingo/icons`), then Steam's library cache. Checked headless: alacritty under an unknown class shows its own icon in the overview and dash |
+
+
+## Why springs
+
+pleamar animates with springs: they can be interrupted and survive a hot reload. `~150ms`
+is the critically damped spring that settles in 150 ms. GNOME's curves (ease-out-expo for
+map, ease-out-quad for most) start faster. pleamar's gestures take exact bezier curves
+(`bezier(x1, y1, x2, y2)`); whether one can run per window at the same time as others is
+not verified yet. Trying that is the way to close these 🟡.
+
+## Flamingo Settings (`settings.plm`, `settings/`)
+
+Checked against headless screenshots, 2026-11-28. Panel by panel coverage is in
+`docs/settings-map.md`.
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Window 980 × 640, split view, sidebar 25 % (180–280 px) with its border | `cc-window.blp`, libadwaita `AdwNavigationSplitView` | ✅ · ❌ no collapsed (narrow) mode yet |
+| Client-side header bars (47 px, flat in their pane): sidebar's search and main menu, content's title and close | `cc-window.blp`, `_header-bar.scss`, `_toolbars.scss` | ✅ drawn by Settings; the window manager carries it by them and rounds its corners · ❌ search and main menu do nothing yet |
+| Sidebar rows (36 px min, radius 9, 12 px icon gap, hover 7 % / selected 10 %) | `cc-panel-list.c`, `_sidebars.scss` | ✅ |
+| Preferences page (600 px clamp, 24 / 12 margins, 24 between groups), group titles, cards | `_preferences.scss`, `_lists.scss` %card | ✅ · 🟡 the card's shadow is one soft shadow, not libadwaita's three |
+| Appearance: style previews, accent buttons, wallpaper flowbox with the selected check | `cc-background-panel.blp`, `style.css` | ✅ (see settings-map.md for what is left out) |
+| Content scrolls with the wheel | `GtkScrolledWindow` | ✅ · ❌ no scrollbar or undershoot shadow |
+
+## On-screen display (`parts/osd/osd.plm`, `logic/osd.luau`)
+
+| Thing | GNOME 51 source | Status |
+| --- | --- | --- |
+| Volume, microphone and brightness keys show the OSD pill at the bottom centre, icon + level bar, fading 100 ms, hiding 1500 ms after the last key | `osdWindow.js` (FADE_TIME, HIDE_TIMEOUT), `_osd.scss` | ✅ checked headless · 🟡 paddings (12/18), icon 24 px, bar 160 × 6 from memory (the source could not be reached) · ❌ not over the lock screen yet (the keys still work there) |
+| Volume step 6 %, held at 100 %, up unmutes | gsd media-keys `volume-step`, `allow-volume-above-100-percent` | ✅ |
+| Volume keys play `audio-volume-change` from the sound theme (`org.gnome.desktop.sound theme-name`, its Inherits, then freedesktop; nothing when `event-sounds` is off) | gsd media-keys (`ca_context_play`) | ✅ checked headless with Ocean · on purpose unlike GNOME: only while no stream is playing (the user asked) · tools/sound-path.py, `paplay` as an event sound |
+| Brightness step 5 % | gsd-power BRIGHTNESS_STEP_AMOUNT | ✅ |
+| Brightness set without root | gsd-backlight through logind `Session.SetBrightness` | ✅ pleamar's own (brightnessctl) first; when it fails, `tools/backlight.py` asks logind (checked: brightnessctl is not installed here) |
+| Microphone icons | Adwaita `microphone-sensitivity-*` | 🟡 drawn for Flamingo, close to Adwaita's |
+
+## Settings panels (`settings/`)
+
+| Thing | Source | Status |
+| --- | --- | --- |
+| Settings widgets (`settings/widgets.plm`): rows 50 / 58 px, switch 46 × 26, scale trough 4 px, popovers radius 12 | libadwaita 1.10 `_lists.scss`, `_switch.scss`, `_scale.scss` | 🟡 from memory (no network here); checked by eye against GNOME |
+| Settings › Wi-Fi, Bluetooth, Sound, Power | gnome-control-center 51 panels | ✅ drawn and fed by the real services (checked headless) · 🟡 clicks untested headless (the window opens too late for scripted clicks) · what is left out: docs/settings-map.md |
+| Settings dialogs (AdwAlertDialog: 372 px, radius 18, title-2, buttons side by side) | libadwaita 1.10 `_dialogs.scss` | 🟡 from memory · the pairing dialog's wording approximates gnome-bluetooth's |
+| Automatic Suspend | gnome-settings-daemon power plugin | 🟡 no idle inhibitors (pleamar does not report them): skipped while a window is fullscreen instead |
+| Mouse & Touchpad illustrations | gnome-control-center main `panels/mouse/assets` (GtkSvg: SMIL, `gpa:` paints) | ✅ the same SVGs, rendered by tools/svg-anim.py (SMIL transforms with their splines, 30 fps, the accent and foreground for gpa:, the dark @media block left out as GtkSvg does) into a still PNG and an animated WebP shown on hover · 🟡 the animation picks up a new accent the next time Settings opens (pleamar plays only `file` images, at a fixed path) |
+| Hot corner: the overview toggles at the primary monitor's top-left corner, with the three ripples (delays 0/50/350 ms, 830/1000/1000 ms, scales 0.25→1.5, 0→1.25, 0→1, √opacity fading in-quad, scale out-quad; 52 px quarter disc, white 20 %) | gnome-shell `layout.js`, `ripples.js`, `_corner-ripple.scss` | ✅ the trigger checked headless (the overview opens); the ripple timeline logged · 🟡 no pressure barrier (reaching the corner is enough) |
+| App switcher (Super+Tab, Alt+Tab, Shift for back) | gnome-shell main altTab.js, switcherPopup.js, _switcher-popup.scss | ✅ one entry per app, most recent first, the previous app chosen; shown after 150 ms; 96 px icons shrinking to fit, names, the selected tile at 20 %, the several-windows arrow; Super release commits; Escape, Return, arrows, clicks · 🟡 Alt release cannot be seen: commits 500 ms after the last Tab; window previews (ThumbnailSwitcher: Down, or 500 ms on an app with several windows; live windows fitted in 256 px with titles, under the chosen icon; Left/Right, Up back, a click); the pointer moving onto an icon chooses it (at once; 200 ms while windows are shown), not one resting where the list opens |
+| Settings › Keyboard › Keyboard Shortcuts | gnome-control-center main `cc-keyboard-shortcut-page.blp`, `-row.blp`, `-editor.blp/.c`, `keyboard-shortcuts.c` (is_valid_binding); mutter / gnome-shell key lists | ✅ the page, sections, search, rows (bold when changed, Reset Shortcut), the editor and its pages, GNOME's validity rules, conflicts ("This key combination is already being used for …"), reverse entries (Switch applications sets Shift too), custom shortcuts, Reset All; search as GNOME: every word in the name or the keys, results under their section titles; verified headless: Super+[ captured, Done, keys.conf written; a custom shortcut typed, Super+E captured, Add, written; search · 🟡 the inhibit: pleamar windows cannot ask for keyboard-shortcuts-inhibit, so keys.conf is set aside while the editor waits (and comes back once the modifiers are up; the shell restores it if Settings goes away) · 🟡 Shift+digit on non-US layouts may be read as the symbol |
+| Settings › Multitasking, Notifications | gnome-control-center main `.blp` | ✅ layouts from the sources; real data · 🟡 clicks untested headless |
+
+## Added 2026-11-28 (behaviours seen in GNOME)
+
+| What | GNOME source | State |
+|---|---|---|
+| The overview opens when the session starts | overview.js runStartupAnimation | ✅ the first shell start of a login (a marker in XDG_RUNTIME_DIR); the startup fade itself is the overview's usual opening |
+| Super pressed again while the overview opens goes to the app grid | overviewControls.js overlay-key handler (shiftState UP while transitioning up) | ✅ |
+| Always two workspaces at least (dynamic) | windowManager.js WorkspaceTracker, MIN_NUM_WORKSPACES 2 | ✅ the second peeks in the overview with no windows; a fixed number shows that many; thumbnails: more than two (dynamic), more than one (fixed) |
+| Sideways touchpad swipes in the app grid | appDisplay.js / workspacesView.js swipe trackers | ✅ over the apps they turn the pages; over the small workspaces above them (and everywhere else) they switch workspaces (keys.conf gestures: swipe_left / swipe_right). Two-finger scrolling: pages over the apps, workspaces over the rest |
+| The battery in Quick Settings opens Settings › Power; Wi-Fi and Bluetooth Settings open theirs | status/system.js (gnome-power-panel.desktop), network.js, bluetooth.js | ✅ a running Settings is told the panel and raised (one Settings, as gnome-control-center) |
+| An X11 program that hides the frame (Steam) never shows ours first | kwin x11window.cpp (Motif::noBorder read before mapping) | ✅ the window is held (pleamar-wm's pending) until the hint is read, 400 ms at most; known programs decided from a cache at once |
+| Fullscreen (Super+F, and leaving it) animates | windowManager.js _sizeChangeWindow (WINDOW_ANIMATION_TIME 250 ms) | ✅ the box eases between its own and the whole monitor in 250 ms, as maximize does; what is under it stops being drawn (scanout) only once it is full; a program that opens fullscreen does so at once · 🟡 the content is the live window stretched, not GNOME's fading snapshot of the old size on top |
+| Every window has Adwaita's corners | libadwaita $window_radius (15 px); .maximized/.tiled/.fullscreen square | ✅ by choice (the user's): all floating windows are clipped to 15 px, whatever draws them (GNOME rounds only libadwaita/GTK 4 windows, mutter clips nothing); maximized, tiled and fullscreen windows square and unclipped (scanout kept). The shadow of a window with our title bar now covers the whole window |
+| GTK programs' own title bars: Adwaita, close only | GNOME's defaults (gtk-theme Adwaita, button-layout 'appmenu:close') | ✅ set at each start over Plasma's Breeze (tools/gtk-look.py) |
+| Moving a window to a workspace by key takes you there with it | windowManager.js actionMoveWindow (activate_with_focus) | ✅ Super+Shift+Home / Page Up / Page Down (and any "Move window to workspace N"): the window stays put while the workspaces slide (250 ms) and keeps focus; when it leaves its workspace empty, that one dries up mid-slide without the view turning back |
+| Windows dragged between workspaces in the overview | windowPreview.js makeDraggable, dnd.js, workspace.js / workspaceThumbnail.js acceptDrop | ✅ past 8 px the preview turns translucent (100/255), shrinks to 256 px about the grab point in 250 ms (EASE_OUT_QUAD) and follows the pointer; its overlay and the others' hover overlays hide; the cursor says move over a thumbnail or the workspace peeking at either side, no-drop elsewhere; dropped on one it moves there (the overview stays where it was), elsewhere it snaps back in 250 ms; a click still opens the window · ❌ dropping between thumbnails to make a new workspace |
+| Notifications: banner and message list | messageList.js Message / NotificationMessage, _message-list.scss, _notifications.scss, dateUtils.js formatTimeSpan | ✅ one NoteCard for both (parts/notifications/message.plm): header with the app's icon (16 px, grey; the app's own or application-x-executable when the notification brings none), bold app name, the time ("Just now", "5 minutes ago"… refreshed every 30 s), round 28 px expand (only when the body does not fit) and close buttons always shown; content with the 48 px picture when there is one, the title in bold, the body on one line (up to 6 expanded); padding 6, radius 16 (18 in the list); the banner grows with its content; force-expanded apps and critical ones open expanded · fixed: the logic never heard the notifications (per-app switches did nothing) · ❌ grouping by app (message-notification-group stacks), action buttons |
+| Settings › Appearance › Style | cc-background-panel.blp, cc-background-preview.c | ✅ the previews' wallpaper fills its frame (declared 0, 0 with fit: cover; the background thumbnails too) · ➕ three styles instead of GNOME's two: Default (light programs, the shell's top bar, menus and notifications dark: theme/palette.plm sdk), Light (all light, color-scheme prefer-light) and Dark; each preview has the top bar's colour; Quick Settings' Dark Style turned off goes back to whichever of Default and Light was last chosen |
+| Dash: an app's menu (right click) | appMenu.js AppMenu (favoritesSection, showSingleWindows), appDisplay.js AppIcon.popupMenu, _popovers.scss .app-menu | ✅ above the item, centred on it, 6 px from the dash; 15em to 27.25em wide, padding 6, radius 20, 1 px border, shadow; "Open Windows" heading and the item's windows (choosing one shows its workspace and leaves the overview), New Window (running, without a new-window action), the .desktop actions, Pin to Dash / Unpin, App Details (with GNOME Software), Quit (running); separators hidden where nothing is on one side; the item stays highlighted and its tooltip hidden while it is open; a click elsewhere or Escape closes it (Escape no longer also leaves the overview); fades and rises 6 px in 150 ms · ❌ long press, the GPU launch item, keyboard navigation · the windows listed are those pleamar-wm's dock counts for the item (the workspace shown) |
+| Programs' names and icons (dash, switcher, app grid) | shell-window-tracker.c get_app_for_window, shell-app-system.c lookup_desktop_wmclass | ✅ a window's program matched to its .desktop file as GNOME does (app id, StartupWMClass, WM_CLASS with spaces as dashes) and further (Steam's rungameid shortcuts, the Name without spaces, the Exec): the dash's label and the switcher's are that file's Name ("Mina the Hollower", not MinaTheHollower) · every icon name found as a file (tools/icon-path.py, one walk per theme), so one only in an odd size still shows; one installed nowhere is application-x-executable, as GNOME draws it (the app grid is filled by logic/apps.luau now) · the overview's close button and title are drawn just above their own window, fullscreen ones too |
+| App grid: keyboard | iconGrid.js, appDisplay.js (_keyFocusIn), St focus navigation, _drawing.scss focus_ring | ✅ Down or Tab from the search entry focuses the first app of the page; arrows move, across pages at the side columns (the page follows); Up from the top row returns to the entry; Tab walks forward; Enter opens; typing goes on to the search (logic/apps.luau puts the letter in the entry); the focused tile has the 2 px accent ring at 80 % over a 5 % accent tint · ❌ Shift+Tab, Home/End, the page dots and dash by keyboard |
+| Screen share chooser | xdg-desktop-portal-gnome screencastdialog.ui, screencastwidget.ui/.c/.css | ✅ "Share Screen" window 660 wide: Cancel / Share (suggested, insensitive until chosen) in the header bar; the heading; Window / Display inline switcher when both may be shared; the windows as a boxed list (icon 32, title, check and 25 % accent tint on the chosen one); the displays as their shapes in a bordered box, the chosen one with a 3 px accent border, the primary with its black top; a single display chosen at once; Escape cancels; answers pleamar-wm with `pick` · ❌ the requesting app's name in the heading (pleamar-wm does not say it), "Remember this selection", several displays at once, the monitors' real names and arrangement |
+| New windows on screen | mutter constraints.c (onscreen, title bar visible) | ✅ a window bigger than the work area is given its size; one that will not shrink starts at its top left, title bar in |
+| Top bar over fullscreen | (not GNOME: mutter keeps it hidden) | ➕ the pointer at the top edge slides the bar down over a fullscreen window; it leaves 400 ms after the pointer does, or when its menu closes |
+| App grid from another workspace | overviewControls.js (thumbnails in the window picker only) | ✅ fixed: the workspace thumbnails no longer show over the small workspaces under the app grid; a neighbour's kept window slots are stored in card widths, so they fit the small and large cards alike |
+| Appearance: themes | (not GNOME: Rewaita's palettes, src/themes/dark and light; Zorin OS's desktop themes, gtk-4.0 colours) | ➕ Style is one card of tiles, all drawn alike (tools/theme.py makes a picture of each): GNOME's Default, Light and Dark; Ubuntu's Yaru Dark and Light (its GTK 4 colours; its accents under GNOME's nine names: orange = Yaru's own, teal = prussian green, green = viridian, pink = magenta, slate = bark); Adaptive Dark and Light (matugen, from the wallpaper, following it; without matugen a dialog says so); Rewaita's 40 palettes, dark then light; Zorin OS's 16. A theme colours the shell and Settings (palette.plm th.*), GTK 4 (libadwaita's variables), GTK 3 (Rewaita's template) and KDE's colours (kdeglobals). With a Rewaita palette the accent swatches are its own (blue-1, blue-2, green-1, yellow-1, orange-1, red-1, purple-1, purple-2, dark-1, as Rewaita maps GNOME's nine); Adaptive and Zorin OS have a single accent of their own, so Accent Color goes |
+| Search results: keyboard | search.js, St focus | ✅ the first result is the default (Enter from the entry opens it); Down or Tab moves the focus onto the results, Left / Right walk them, Up returns to the entry, Enter opens the focused one; typing (and Backspace) carries on in the entry; the focused tile has the 2 px accent ring |
+
+
+## Window Button Layout (Settings › Appearance, 2026-11-30)
+
+From Refine (widgets/window-buttons-row.blp, window_buttons_row.py), between
+Accent Color and Background. Matches: the row (a small header bar with the
+buttons each side and "Header Bar" in the middle; Hidden and the hidden
+buttons; Reset, flat with edit-undo, only when not 'appmenu:close'), the menus
+(Move Left / Move Right / Hide; Move to Left Corner / Move to Right Corner),
+moves crossing the title into the other side's inner end, ids it doesn't know
+(appmenu) kept in place, an empty side showing the dimmed drag handle.
+Missing: dragging buttons between sides (the menus do every move). The
+edit-undo and list-drag-handle icons are drawn here (no icon theme on the
+system has them). Our own title bars (programs that let us draw the frame)
+follow the layout: minimize, maximize/restore and close, 34 px apart.
+
+## Overview hover, accents, Dark Style (2026-11-30)
+
+- Overview: a hovered preview grows 5 px each way about its middle
+  (windowPreview.js WINDOW_ACTIVE_SIZE_INC, 200 ms); ours rides the 200 ms
+  overlay spring (critically damped, not EASE_OUT_QUAD exactly).
+- Accent Color: a palette theme shows all its own accents (up to 16, wrapping),
+  not GNOME's nine. GNOME's accent-color is set to the nearest of its nine.
+- Quick Settings › Dark Style with a theme on switches to the theme's other
+  variant (themes/accents.json pairs), else takes the theme off for GNOME's style.
+- Flamingo Settings' header bar follows button-layout; minimize and maximize go
+  through the shell (own_minimize / own_maximize). Its maximize icon doesn't turn
+  into restore when maximized (the scene isn't told).
+
+## App Indicators (2026-11-30)
+
+Settings › Appearance › App Indicators (under Window Button Layout): where the
+tray's icons go — Background Apps (Quick Settings, GNOME's row and menu),
+Topbar Icons (as the AppIndicator and KStatusNotifierItem Support extension:
+left click the menu, or activate when there is none; middle click secondary;
+right click the menu; wheel scrolls), or Tray Menu (a chevron opening a grid,
+as Windows 11's hidden icons: left click activates, right click the menu).
+Monochrome Icons tints them in the theme's text colour. Item menus are popup
+menus from com.canonical.dbusmenu, one level of submenus shown indented under
+their title. Passive items are hidden. Checked with a test item
+(.status/sni/sni.py): all three modes, the menu, a pick reaching the program.
+
+## 2026-11-30 (evening batch)
+
+- App grid folders (appDisplay.js AppFolder / AppFolderDialog): folders by
+  freedesktop main category at first (one per category with three apps or
+  more: Utilities, System, Development, Graphics, Office, Games, Sound & Video,
+  Internet, Education, Science; GNOME starts with only Utilities and System),
+  mixed with the apps alphabetically; a 2 x 2 icon of the first four apps;
+  the dialog with its name, rename (pencil: the entry starts empty, the name
+  as its placeholder) and delete (trash; GNOME has no delete button, it
+  deletes a folder when its last app is dragged out, which also happens
+  here); dragging an app onto a folder, onto an app (a new folder named after
+  a category both share, else "Unnamed Folder"), out of the dialog. Missing:
+  reordering the grid by dragging (GNOME's app-picker-layout); folders can't
+  be dragged.
+- Search: while there are results the entry is passive and Left/Right move
+  among them at once (GNOME moves the entry's caret); typing still searches.
+- Wallpapers: hovered, a remove button; an added one is deleted, an installed
+  one hidden (~/.config/flamingo/hidden-wallpapers).
+- Video wallpapers: mpv (through XWayland: on Wayland pleamar-wm drops it for
+  a zero-size wp_viewport) in a window put aside and drawn where the picture
+  would be: desktop, overview cards and thumbnails, lock screen. It keeps
+  playing under fullscreen windows (not paused yet).
+- Workspaces: `workspaces kept`, the empty ones closed by the shell as mutter's
+  dynamic workspaces do, so an empty second workspace can be reached with no
+  windows open.
+- Mouse & Touchpad › Middle Click: Paste / Autoscroll (GNOME's
+  gtk-enable-primary-paste and the Gecko browsers' prefs; Qt programs still
+  paste: pleamar-wm can't turn the primary selection off as KWin does).
+- The overview opens at every login (the start marker names the window
+  manager's process, not just the runtime folder).
+
+## Desktop layouts (2026-11-30)
+
+Settings › Appearance › Layout (Zorin Appearance › Layout), parts/layout.plm:
+- GNOME: as before.
+- Taskbar (Simple Taskbar's Taskbar mode): the top bar moved to the bottom,
+  48 px: a start button (the theme's start-here / distribution logo, else the
+  app grid icon), the dock's items as 48 px buttons with a running line (the
+  accent and longer for the focused one; a click on the focused single window
+  minimizes it), the tray, the system menu and the clock at the right end.
+  Quick Settings, the calendar and the tray's menus open upwards. Super opens
+  the start menu. Missing: window titles beside the icons, Show Desktop,
+  hover previews, drag-to-reorder.
+- Start menu (Zorin Menu / ArcMenu Zorin layout): categories with the icon
+  theme's colour category icons, a category's apps with Back, search (Enter
+  opens the first), the user, places, Software (when Discover / GNOME
+  Software is installed), Settings, Appearance; Log Out, Lock, Restart, Power
+  Off. Keyboard navigation of the list is not there yet.
+- Top Bar & Dock: the dash, always shown and fixed at the bottom (48 px icons);
+  windows keep its room.
+- Ubuntu: a dock as tall as the screen along the left, Show Apps at its end,
+  the running dots at the left in the accent; windows keep its room. The
+  overview still lays itself out as GNOME's (the dock sits over its left edge).
+Both docks open the app menu on a right click (beside a left dock).
+
+## Indicators and modals (2026-11-30)
+
+Checked against gnome-shell main on GitHub (the GitLab copy was unreachable;
+main, not the 51.1 tag).
+- Top bar, in panel.js's order: the microphone (only while something records;
+  `$privacy_indicator_color` unless muted), network, Do Not Disturb, Bluetooth
+  (powered and something connected), volume, system. Then, left of the quick
+  settings, keyboard and accessibility (below), then the tray.
+- Quick Settings: the microphone slider under the volume one, while there is
+  a microphone (mute on its icon).
+- Wrong password: the entry wiggles (animationUtils.js: −6 px in 65 ms
+  ease-out-quad, ±6 px four passes of 65 ms linear, back in 65 ms
+  ease-in-quad), on the polkit dialog and the lock screen.
+- Run dialog, Alt+F2 (runDialog.js): "Run a Command", the entry, "Press ESC to
+  close" or the error in its place (wrapping); Close. Enter runs (split as a
+  shell would, ~ expanded), and on failure tries the text as a file or folder
+  (from home) with its default app; Ctrl+Enter runs it in the terminal; Up /
+  Down the history (512, no repeats back to back); Tab completes programs in
+  PATH, or files once there is a "/". Left out: the internal commands (lg, r,
+  rt, debugexit), which are gnome-shell's own.
+- Lock (screenShield.js): it slides down from above in 250 ms, ease-out-quad,
+  and the session locks when it lands; unlocking it slides up in 300 ms. The
+  slides are drawn on the session's surface (ext-session-lock shows nothing
+  else while it is up). Locks from the power menu and suspend are at once.
+- Idle: after Screen Blank's time a black lightbox fades in over 10 s
+  (ease-out-quad) and takes input (any lifts it); then, with
+  lock-enabled, the session locks (after max(10 s, lock-delay)) and stays
+  black until touched; the monitors go off then (`idle off-after` = Screen
+  Blank + 10 s). Not while a window is fullscreen here (no idle inhibitors in
+  pleamar). Whether a key typed into a window counts as activity is up to
+  pleamar-wm's idle (`on idle for`).
+- Suspend and lid: tools/sleep-watch.py holds logind's sleep delay inhibitor,
+  locks on PrepareForSleep and lets go once the lock is up; logind's Lock /
+  Unlock session signals (loginctl lock-session, HandleLidSwitch=lock) lock and
+  unlock.
+- Keyboard indicator (keyboard.js), with two or more sources: the short name
+  ("en", "es"), its menu with the sources and the check on the one in use,
+  "Show Keyboard Layout" when tecla is installed. pleamar-wm keeps the XKB
+  group and says nothing of it: the shell counts Super+Space
+  (grp:win_space_toggle, which it hears too), so the menu cannot pick a
+  source (the other rows are insensitive), and the InputSourcePopup switcher
+  is not there.
+- Accessibility indicator (accessibility.js): shown with a feature on or
+  always-show-universal-access-status; High Contrast, Large Text (1.25), and
+  Screen Reader when Orca is installed. The compositor's features (zoom,
+  screen keyboard, visual alerts, sticky/slow/bounce/mouse keys) are left out.
+
+## Settings: Network, Apps, Search; the overview's search providers (2026-11-30)
+
+Read from gnome-control-center main's .blp files (fetched raw from the GitHub
+mirror) and gnome-shell main's search.js / _search-results.scss.
+- Sidebar: Network after Wi-Fi; Apps, Notifications, Search as one section
+  (cc-panel-list.c). It scrolls now.
+- Network, Apps, Search: as docs/settings-map.md lists, item by item.
+- Overview search: the apps' card (.search-section-content: the system overlay
+  colour, radius 24, padding 12; 1044 px at most, 12 px in) and under it one
+  card per provider: the provider (32 px icon, its name and "N more", 120 px)
+  and up to 5 results (24 px icon, the name, the description's first line in
+  the insensitive colour). Providers in Settings' order; App Search off shows
+  none. Clicking a result activates it in its app (ActivateResult); the
+  provider's own tile opens the search there (LaunchSearch). Down from the app
+  tiles walks the results, Enter opens one. Left out: the description's term
+  highlighting, the column right after each title (descriptions line up in a
+  column instead), subsearches (each keystroke asks afresh).
+
+## Accessibility, Privacy & Security, System › Date & Time (2026-12-01)
+
+From gnome-control-center main's .blp/.c files (panels/universal-access,
+panels/privacy, panels/system/datetime, secure-shell), fetched raw.
+- Those panels' pages are drawn from lists (settings/listpage.plm): switch,
+  list, scale, button, entry, expander, drop-down, toggle-group, copy and
+  placeholder rows, groups with titles and descriptions. Descriptions'
+  lines are estimated (about 95 characters a line).
+- The top bar's clock now follows GNOME's clock keys (clock-format,
+  weekday, date, seconds) instead of a fixed 24-hour clock; the calendar
+  follows week-start-day (or the locale's first weekday) and shows ISO week
+  numbers with show-weekdate.
+- Time zones: tzdata's zone list by city (GNOME uses libgweather's cities).
+
+## Tiling, and themes' top bar and dock (2026-12-01)
+
+- Quick Settings › Tiling (Flamingo's own toggle, after Do Not Disturb; GNOME
+  has none): on, every window in the layout (not dialogs, not put away) gets a
+  tile 8 px apart, without our title bar, and programs' own title bars lose
+  their buttons (button-layout ':' while it lasts: tools/gtk-look.py
+  --tiling; the layout chosen in Appearance comes back after). Its menu:
+  Tiling (master and stack) or Scrolling (half-width columns in a strip,
+  the focused one centred). Windows ease to and between their tiles in
+  250 ms; moving and resizing by hand are off while tiled. Off, each window
+  goes back to the box it had floating, or the centre of the work area.
+  Kept in settings.conf (`tiling`, `tiling_layout`).
+- Themes: a dark theme's top bar and overview background take its darkest
+  colour; Yaru's top bar is Ubuntu's black (white text) and its dock (the
+  dash and the layouts' docks) Ubuntu's dark aubergine, #2C001E.
+
+## Quick Settings: GNOME's other toggles (2026-12-01)
+
+From gnome-shell main's js/ui/status/ (powerProfiles.js, nightLight.js,
+backlight.js, rfkill.js, volume.js) and panel.js's order: network,
+bluetooth, Power Mode, Night Light, Dark Style, Do Not Disturb, Keyboard,
+Airplane Mode (then Flamingo's Tiling).
+- Power Mode (power-profiles-daemon over D-Bus: tools/qs-system.py): the
+  profile's name and icon; checked unless Balanced; the toggle goes to
+  Balanced and back to the last other one; its menu lists the profiles
+  (Performance first) with the check, then Power Settings.
+- Night Light: on/off (settings.conf `night_light`), its colour from
+  `night_light_temperature` (2700 K, GNOME's default). pleamar-wm takes no
+  gamma ramps, so it is a multiplied full-screen tint over everything the
+  scene draws, easing in over 2 s. Its schedule (Settings › Displays) is not
+  built yet.
+- Keyboard: UPower's keyboard backlight; off or back to the last level; its
+  menu is the slider (stepped to the device's levels).
+- Airplane Mode: shown while every radio is blocked (rfkill); turning it off
+  unblocks them.
+- The volume and microphone sliders get their menu button with two or more
+  devices: Sound Output / Sound Input, the devices with the check, Sound
+  Settings.
+- Not here: Auto Rotate (no accelerometer / iio-sensor-proxy on this
+  machine), the camera / location / remote access / thunderbolt indicators.
+
+## System: Region & Language, Users, Remote Desktop (2026-12-01)
+
+From gnome-control-center main: panels/system/region/ (cc-region-page,
+cc-format-chooser, cc-format-preview), panels/common/cc-language-chooser,
+panels/system/users/ (cc-users-page, cc-user-page, cc-avatar-chooser,
+cc-password-dialog, cc-add-user-dialog), panels/system/remote-desktop/.
+- Region & Language: GNOME's groups, rows and banner. Locale names come from
+  iso-codes ("Language (Country)", the formats row shows the country), else
+  glibc's locale sources. The chooser lists the installed locales (`locale
+  -a`); GNOME's "More…" (every locale) has nothing to add when only the
+  installed ones can be used. The Formats preview uses GNOME's formats (%x,
+  %X, %c, "%'.2f" of 123456789.00, US Customary / Metric, the paper's name).
+- Users: the page is GNOME's current-user page with Other Users and Add User
+  under it. Avatars without a picture are libadwaita's: the initials over one
+  of its 14 gradients, picked by g_str_hash of the name (drawn to a PNG by
+  tools/users.py, so the 32 px rows use the same picture). Stock avatars are
+  GNOME's /usr/share/pixmaps/faces when installed, else Plasma's
+  /usr/share/plasma/avatars (KWin's desktop's own). A file is cropped to its
+  centre square (GNOME shows a crop dialog). The password strength bar uses
+  a length-and-kinds estimate (libpwquality is not installed); its hints are
+  GNOME's wording. GNOME's "Unlock…" infobar is not drawn: each change asks
+  polkit itself, through the shell's dialog. Hidden as GNOME hides them: Automatic
+  Login for "set at next login" and locked accounts; Administrator when it
+  would demote the only administrator.
+- Remote Desktop: GNOME's Desktop Sharing page adapted to `pleamar-wm
+  remote` (a web page, password plus authenticator code, on 127.0.0.1): no
+  view switcher (Remote Login, RDP logins to a new session, has no
+  counterpart), no Username (there is none), no Verify Fingerprint (no TLS
+  certificate of its own: the tunnel encrypts). The password and code key are
+  only kept as a hash, so they show once, when made (Generate New Password).
+
+## Displays and Night Light (2026-12-01)
+
+From gnome-control-center main: panels/display/ (cc-display-panel,
+cc-display-settings, cc-display-arrangement, cc-night-light-page), shell/
+style.css (display-arrangement, .monitor-label, .night-light-temperature),
+and gnome-shell's windowManager.js DisplayChangeDialog.
+- The monitors are pleamar-wm's, through wlr-output-management (the protocol
+  wlr-randr and kanshi use): tools/displays.py speaks it directly. A
+  monitor's mutter "modes" are its heads' modes; VRR is the head's
+  adaptive-sync state rather than separate variable modes, so the expander's
+  label is "Variable (up to N Hz)" (no minimum is reported).
+- Scale follows mutter's supported scales (quarter steps, whole logical
+  pixels, at least 800 × 480 logical). GNOME offers only whole scales unless
+  fractional scaling is turned on; pleamar-wm scales fractionally, so they
+  are all offered, as KDE does.
+- Apply: GNOME's header bar, then the shell's 20-second dialog, as mutter
+  and gnome-shell do. "Keep Changes" writes session.conf's `monitor` lines
+  (pleamar-wm's own way to remember them; mutter keeps monitors.xml).
+- Left out, as pleamar-wm cannot do them: Join / Mirror (no mirroring),
+  Primary Display (the top bar is on every monitor), turning a monitor off
+  from Settings (pleamar-wm refuses it; a monitor's settings page shows its
+  switch on and insensitive, as GNOME does for the last one), HDR, Adjust for
+  TV, Auto Rotate.
+- The arrangement is drawn as cc-display-arrangement draws it (fitted with
+  0.66 of the largest monitor free around, the window's colour, 1 px border
+  at 15 %, radius 5, the number in a #ddd circle). Dropping a monitor snaps it
+  to the nearest place touching another, edges lined up when close.
+- Night Light: the page is GNOME's. Its settings live in Flamingo's
+  settings.conf (gnome-settings-daemon's schema is not installed). Sunset and
+  sunrise use NOAA's equations as gsd does; the place is the time zone's
+  city (tzdata), since there is no GeoClue. As in GNOME, Sunset to Sunrise
+  needs location services on (Privacy & Security › Location); without them
+  the Schedule row is hidden and the manual hours apply. The shell eases in
+  over the hour before "from" and out over the hour before "to", as gsd's
+  smear does. The tint itself stays a multiplied overlay (pleamar-wm takes no
+  gamma ramps).
+
+## Settings: search, main menu, Device Security (2026-12-01)
+
+From gnome-control-center main: shell/cc-window.blp, cc-panel-list.c,
+shortcuts-dialog.blp, cc-application.c; panels/privacy/firmware-security/.
+- Search: GNOME's GtkSearchBar slides in under the sidebar's header bar;
+  matching and sorting are cc-panel-list.c's, with every panel's Name,
+  Comment and Keywords copied from GNOME's .desktop files. GNOME also starts
+  a search when typing anywhere in the window (key capture); here only the
+  button and Ctrl+F do.
+- Keyboard Shortcuts: Adw.ShortcutsDialog's sections and rows, accelerators
+  drawn as keycaps; its own search field is left out.
+- About Settings: Adw.AboutDialog's layout, with Flamingo's own details
+  (no version, website or issue tracker of its own yet); Legal names the
+  icons' licence.
+- Help opens gnome-help's prefs page in yelp when both are installed, else
+  the same page on help.gnome.org.
+- Device Security: the page, its cards, its three dialogs and the technical
+  report are GNOME's, from fwupd (`HostSecurityId` over D-Bus, `fwupdmgr
+  security --json`). The events' success mark is object-select (GNOME's
+  check-plain is not in Adwaita any more). The toast is drawn inside the
+  dialog, as AdwToastOverlay does.
+
+## The monitors off when idle (2026-12-01)
+
+gnome-shell fades the screen at idle-delay and mutter's DPMS turns the
+monitors off. Flamingo's fade is the shell's (parts/lock/curtain.plm); once
+it is black, tools/idle-power.py turns every output off through
+wlr-output-power-management, and the first input (ext-idle-notify's
+`resumed`, or the shell's own handlers clearing the black state) turns them
+on. Fullscreen windows hold it off, as they hold the fade.

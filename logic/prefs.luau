@@ -1,0 +1,250 @@
+-- The preferences the shell shares with GNOME and Flamingo Settings, read at
+-- start from where GNOME keeps them (gsettings). Settings changes them there
+-- and tells the shell at once (`say wm fact accent …`, `text wall.path …`).
+local ACCENTS = { blue = true, teal = true, green = true, yellow = true, orange = true, red = true, pink = true, purple = true, slate = true }
+
+local function unquote(s)
+	s = (s or ""):gsub("%s+$", "")
+	return (s:gsub("^'(.*)'$", "%1"))
+end
+
+-- A theme (Settings › Appearance, tools/theme.py): ~/.config/flamingo/theme.json
+-- as the palette's th.* facts (the same in settings/appearance.luau)
+local ROLE = { bg = "window-bg-color", fg = "window-fg-color", view = "view-bg-color", hb = "headerbar-bg-color",
+	hbfg = "headerbar-fg-color", card = "card-bg-color", pop = "popover-bg-color", side = "sidebar-bg-color",
+	acc = "accent", accfg = "accent-fg", red = "red-1", green = "green-1", yellow = "yellow-1" }
+local function channels(hex)
+	hex = tostring(hex or "#000000"):gsub("#", "")
+	if #hex == 3 then hex = hex:gsub(".", "%0%0") end
+	return (tonumber(hex:sub(1, 2), 16) or 0) / 255, (tonumber(hex:sub(3, 4), 16) or 0) / 255, (tonumber(hex:sub(5, 6), 16) or 0) / 255
+end
+local function theme_facts(st)
+	if type(st) ~= "table" or not st.roles or st.id == "default" then
+		fact["th.on"] = false
+		return
+	end
+	for k, key in pairs(ROLE) do
+		local r, g, b = channels(st.roles[key])
+		fact["th." .. k .. ".r"] = r
+		fact["th." .. k .. ".g"] = g
+		fact["th." .. k .. ".b"] = b
+	end
+	fact["th.dark"] = st.dark ~= false
+	-- its darkest colour (relative luminance), and Yaru
+	local best, br, bg_, bb = 9, 0, 0, 0
+	for _, key in ipairs({ "window-bg-color", "view-bg-color", "headerbar-bg-color", "card-bg-color", "popover-bg-color", "sidebar-bg-color" }) do
+		if st.roles[key] then
+			local r, g, b = channels(st.roles[key])
+			local l = 0.2126 * r + 0.7152 * g + 0.0722 * b
+			if l < best then best, br, bg_, bb = l, r, g, b end
+		end
+	end
+	fact["th.dk.r"] = br
+	fact["th.dk.g"] = bg_
+	fact["th.dk.b"] = bb
+	fact["th.yaru"] = tostring(st.id or ""):match("^yaru") ~= nil
+	fact["th.on"] = true
+end
+
+return function()
+	do
+		local THEME = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/theme.py"
+		local function read_theme()
+			run("python3", { THEME, "current" }, function(out)
+				local ok, st = pcall(json.decode, out or "")
+				if ok then theme_facts(st) end
+			end)
+		end
+		read_theme()
+		-- Settings applied one (say wm emit th.reload)
+		on("th.reload", read_theme)
+		-- Dark Style in Quick Settings with a theme on: the theme's other variant
+		-- (Catppuccin Mocha ↔ Latte, Yaru Dark ↔ Light, Adaptive Dark ↔ Light…),
+		-- or GNOME's own light or dark style when it has none (theme.py toggle
+		-- takes the theme off; the scene's rule has set the style already)
+		on("qs.dark", function()
+			if not fact["th.on"] then return end
+			local wall = text["wall.path"] or ""
+			fact["th.dark"] = not fact["th.dark"]   -- the toggle answers at once; the colours follow
+			run("python3", { THEME, "toggle", wall }, function(out, code)
+				if code ~= 0 then log("Dark Style: theme.py toggle:", out) return end
+				local ok, st = pcall(json.decode, out or "")
+				if ok and type(st) == "table" then theme_facts(st) end
+			end)
+		end)
+	end
+	run("gsettings", { "get", "org.gnome.desktop.interface", "accent-color" }, function(out, code)
+		local name = unquote(out)
+		if code == 0 and ACCENTS[name] then fact["accent"] = name end
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.interface", "show-battery-percentage" }, function(out, code)
+		if code == 0 then fact["tb.bat_pct"] = (out or ""):match("true") ~= nil end
+	end)
+	-- Settings › Multitasking
+	run("gsettings", { "get", "org.gnome.desktop.interface", "enable-hot-corners" }, function(out, code)
+		if code == 0 then fact["hc.on"] = (out or ""):match("true") ~= nil end
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "num-workspaces" }, function(out, code)
+		local n = tonumber((out or ""):match("(%d+)"))
+		if code == 0 and n then fact["ws.count"] = n end
+	end)
+	-- mutter's edge-tiling and dynamic-workspaces live in Flamingo's own file
+	-- (mutter's schema is not installed)
+	local home = sys.ask("env", "HOME") or ""
+	local gtk_look_fn
+	local function gtk_look_later() after(50, function() if gtk_look_fn then gtk_look_fn() end end) end
+	run("python3", { home .. "/.config/pleamar/wm/tools/flamingo-conf.py", "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local c = {}
+		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+		if c["edge_tiling"] then fact["wm.edge_tile"] = c["edge_tiling"] == "1" end
+		if c["dynamic_workspaces"] then fact["ws.dynamic"] = c["dynamic_workspaces"] == "1" end
+		if c["overlay_key"] then fact["ov.super_key"] = c["overlay_key"] == "1" end
+		-- Settings › Appearance › Layout (parts/layout.plm)
+		local LAYOUTS = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
+		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
+		-- Quick Settings › Tiling: on or off, and its layout
+		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
+		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end
+		if fact["tl.on"] == true then gtk_look_later() end
+	end)
+	-- Do Not Disturb is GNOME's show-banners, the other way round: read it, and
+	-- write it back when the Quick Settings toggle (or Settings) changes it
+	local dnd_known = false
+	run("gsettings", { "get", "org.gnome.desktop.notifications", "show-banners" }, function(out, code)
+		if code == 0 then fact["dnd"] = (out or ""):match("false") ~= nil end
+		dnd_known = true
+	end)
+	on("fact:dnd", function(v)
+		if not dnd_known then return end
+		run("gsettings", { "set", "org.gnome.desktop.notifications", "show-banners", tostring(v ~= true) }, function() end)
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.background", "picture-uri" }, function(out, code)
+		local p = unquote(out):gsub("^file://", "")
+		local ext = (p:match("%.(%w+)$") or ""):lower()
+		local ok = ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" or ext == "gif" or ext == "apng"
+		if code == 0 and ok and p:sub(1, 1) == "/" then
+			text["wall.path"] = p
+		elseif not ({ mp4 = 1, webm = 1, mkv = 1, mov = 1, m4v = 1 })[ext] then
+			-- not one pleamar can draw (none, a .jxl, an XML slideshow): its PNG twin,
+			-- GNOME's default or the distribution's (tools/default-wallpaper.py)
+			run("python3", { home .. "/.config/pleamar/wm/tools/default-wallpaper.py", p }, function(o)
+				local d = (o or ""):gsub("%s+$", "")
+				if d ~= "" then text["wall.path"] = d end
+			end)
+		end
+	end)
+	-- the terminal Super+Return / Super+T open: $TERMINAL, then the desktop's
+	-- default (xdg-terminal-exec), then GNOME's Console and the usual ones
+	run("python3", { "-c", "import os,shutil\n"
+		.. "for t in (os.environ.get('TERMINAL'), 'xdg-terminal-exec', 'kgx', 'ptyxis', 'gnome-terminal', 'kitty', 'alacritty', 'foot', 'wezterm', 'konsole', 'xfce4-terminal', 'xterm'):\n"
+		.. "    if t and shutil.which(t): print(t); break" }, function(out)
+		local t = (out or ""):gsub("%s+$", "")
+		if t ~= "" then text["term.cmd"] = t end
+	end)
+	-- The pointer: pleamar-wm reads ~/.icons/default/index.theme (not gsettings)
+	-- when it starts; keep that file on GNOME's cursor-theme, as mutter follows it
+	local function cursor_sync()
+		run("python3", { home .. "/.config/pleamar/wm/tools/cursor-theme.py" }, function(out, code)
+			if code == 0 and (out or ""):match("^changed") then log("cursor theme for pleamar-wm:", out) end
+		end)
+	end
+	cursor_sync()
+	every(60000, cursor_sync)
+	-- GTK programs that draw their own title bar take GNOME's theme (Adwaita) and
+	-- buttons (close only), not Plasma's Breeze (tools/gtk-look.py)
+	-- and the window buttons' layout, which our title bars follow too (State:
+	-- wl / wr). Settings › Appearance changes it and says bl.reload.
+	local CODE = { minimize = 1, maximize = 2, close = 3 }
+	local function layout_facts(layout)
+		local l, r = (layout or "appmenu:close"):match("^([^:]*):?(.*)$")
+		local function side(str, pre)
+			local k = 0
+			for id in (str or ""):gmatch("[^,]+") do
+				if CODE[id] and k < 3 then fact[pre .. k] = CODE[id]; k = k + 1 end
+			end
+			for j = k, 2 do fact[pre .. j] = 0 end
+		end
+		side(l, "wl.")
+		side(r, "wr.")
+	end
+	local function gtk_look()
+		local args = { home .. "/.config/pleamar/wm/tools/gtk-look.py" }
+		if fact["tl.on"] == true then args[2] = "--tiling" end
+		run("python3", args, function(out, code)
+			if code ~= 0 then return end
+			if (out or ""):match("^changed") then log("GTK look: GNOME's") end
+			layout_facts((out or ""):match("^%S+%s+(%S+)"))
+		end)
+	end
+	gtk_look_fn = gtk_look
+	gtk_look()
+	on("bl.reload", gtk_look)
+	-- Tiling turned on or off, or its layout changed: kept, and the programs'
+	-- own buttons go (or come back)
+	on("tl.changed", function()
+		local conf = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+		run("python3", { conf, "set", "tiling", fact["tl.on"] == true and "1" or "0" }, function()
+			run("python3", { conf, "set", "tiling_layout", (tonumber(fact["tl.mode"]) == 1) and "scrolling" or "tiling" }, function() end)
+		end)
+		gtk_look()
+	end)
+	-- GNOME's window buttons for programs that draw them from the icon theme
+	-- (Chromium, Electron): tools/window-icons.py shadows Breeze's four
+	run("python3", { home .. "/.config/pleamar/wm/tools/window-icons.py" }, function(out, code)
+		if code ~= 0 then log("window icons:", out) end
+	end)
+	-- GNOME opens the overview when the session starts (overview.js
+	-- runStartupAnimation). Only the first start in a login: a marker in
+	-- XDG_RUNTIME_DIR, which goes at logout (the shell reloading keeps it shut)
+	-- The marker names the window manager's process (its pid and start time):
+	-- XDG_RUNTIME_DIR outlives a logout while anything of the user's still
+	-- runs, so a bare marker kept the overview shut at every later login
+	run("python3", { "-c", [[
+import os
+p = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'flamingo-started')
+def wm():
+    # the outermost pleamar process above this one: the window manager
+    pid, found = os.getppid(), None
+    for _ in range(8):
+        try:
+            comm = open('/proc/%d/comm' % pid).read().strip()
+            stat = open('/proc/%d/stat' % pid).read().rsplit(')', 1)[1].split()
+        except OSError:
+            break
+        if comm.startswith('pleamar'):
+            found = '%d %s' % (pid, stat[19])
+        pid = int(stat[1])
+        if pid <= 1:
+            break
+    return found or str(os.getppid())
+me = wm()
+try:
+    old = open(p).read().strip()
+except OSError:
+    old = ''
+open(p, 'w').write(me)
+print('again' if old == me else 'first')
+]] }, function(out, code)
+		if code == 0 and (out or ""):match("first") then fact["ov.open"] = true end
+	end)
+
+	-- Accessibility: Text Size (text-scaling-factor) and Overamplification
+	-- (allow-volume-above-100-percent: the volume goes to 150 %); Settings
+	-- also says them at once (say wm fact ui.text_scale / au.vmax)
+	run("gsettings", { "get", "org.gnome.desktop.interface", "text-scaling-factor" }, function(out, code)
+		local f = tonumber((out or ""):match("[%d%.]+") or "")
+		if code == 0 and f and f > 0 then fact["ui.text_scale"] = math.max(0.5, math.min(3, f)) end
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.sound", "allow-volume-above-100-percent" }, function(out, code)
+		if code == 0 then fact["au.vmax"] = (out or ""):match("true") and 1.5 or 1 end
+	end)
+
+	-- housekeeping, as gnome-settings-daemon's (Privacy & Security › File
+	-- History & Trash): old Trash and temporary files, the file history's
+	-- age; a minute after start, then every hour
+	local HK = home .. "/.config/pleamar/wm/tools/privacy-tool.py"
+	local function housekeeping() run("python3", { HK, "housekeeping" }, function() end) end
+	after(60000, housekeeping)
+	every(3600000, housekeeping)
+end

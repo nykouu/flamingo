@@ -1,0 +1,323 @@
+// Flamingo Settings' window: the split view (Adw.NavigationSplitView), the
+// sidebar (cc-panel-list.c rows in a .navigation-sidebar), the two header
+// bars, and the content pane each panel draws into.
+//
+// libadwaita 1.10 metrics: header bars 47 px, flat inside a ToolbarView (they
+// take the colour of their pane); sidebar width 25 % of the window, 180 to
+// 280 px, with a 1 px border; sidebar rows 36 px minimum, 0 8 px padding,
+// 6 px side margins, 2 px apart, radius 9 ($menu_radius), the row's grid with
+// 12 / 6 px margins and 12 px between icon and name; hover 7 %, selected
+// 10 % of the foreground; a separator (1 px, 6 px each side) between
+// cc-panel-list's sections. The window's corners are rounded by the window
+// manager (15 px).
+//
+// Panels read: st.W / st.H (the window), st.sbw (the sidebar), st.cx / st.cw
+// (the content pane), st.pw / st.px (an Adw.PreferencesPage's column: 600 px
+// at most, 12 px from the sides), st.page and pg.* (which panel), st.sw_x /
+// st.sw_y (where a panel's header-bar switch goes), st.fg / st.fg_a, and draw
+// inside `st.page == pg.theirs`, below st.hb. A panel with a subpage sets
+// st.sub (and the text st.sub_title); the back button clears it.
+
+part SettingsFrame {
+    let st.W = screen.width
+    let st.H = screen.height
+    let st.hb = adw.headerbar_h
+    let st.sbw = clamp(round(st.W * 0.25), 180, 280)
+    let st.cx = st.sbw
+    let st.cw = st.W - st.sbw
+    let st.pw = min(st.cw - 24, 600)
+    let st.px = st.cx + round((st.cw - st.pw) / 2)
+    let st.fg = adw.window_fg_color
+    let st.fg_a = adw.window_fg_a
+
+    // The panels built so far, in cc-panel-list.c's order (docs/settings-map.md)
+    let pg.wifi = 0
+    let pg.bt = 1
+    let pg.sound = 2
+    let pg.power = 3
+    let pg.multitasking = 4
+    let pg.appearance = 5
+    let pg.notifications = 6
+    let pg.mouse = 7
+    let pg.keyboard = 8
+    let pg.system = 9
+    let pg.network = 10
+    let pg.apps = 11
+    let pg.search = 12
+    let pg.access = 13
+    let pg.privacy = 14
+    let pg.displays = 15
+    let st.n = 16
+    // the sidebar's order (cc-panel-list.c): slot → panel, and its sections
+    // Wi-Fi, Network, Bluetooth | Displays, Sound, Power, Multitasking, Appearance |
+    // Apps, Notifications, Search | Mouse & Touchpad, Keyboard | Accessibility, Privacy & Security, System
+    fact st.sbs = 0                     // the sidebar scrolled (it is taller than the window)
+    fact st.page = 0
+    fact st.sub = false                 // a panel's subpage is open
+    fact st.sub2 = false                // and one under it (Back goes to the first)
+    fact st.noback = false              // the subpage cannot be left (Proxy, modified: Cancel / Save instead)
+    fact st.modal = false               // a dialog is open: nothing under it takes presses
+    // pleamar-wm reads session.conf when the session starts: after a change
+    // there, an AdwBanner on those panels says so
+    fact st.relogin = false
+    let st.ban = if(st.relogin and (st.page == pg.mouse or st.page == pg.keyboard) and not st.sub, 46, 0)
+    let st.free = not st.modal
+    text st.sub_title = ""
+    on change st.page { st.sub = false }
+
+    // ---- search (cc-window.blp's GtkSearchBar under the sidebar's header bar;
+    // cc-panel-list.c's search view): Ctrl+F or the button; while there is a
+    // query the sidebar lists the panels that match (every word a keyword's
+    // start, or inside the name or the description), each with its
+    // description; Enter opens the first; Escape ends the search
+    fact st.find = false
+    fact st.qon = false                 // there is a query (the logic: texts are not compared here)
+    text st.q = ""
+    model stfound max 16 { k: number; name: text; desc: text }
+    event st.find_first ->
+    prop st.fr = 0 ~200ms
+    follow st.fr = if(st.find, 1, 0)
+    let st.sbar = round(46 * st.fr)       // 6 + the 34 px entry + 6
+    on press st.search while not st.find { st.find = true; focus st.q }
+    on press st.search while st.find { st.find = false; st.q = ""; st.qon = false; blur }
+    on key Ctrl+f while not st.find { st.find = true; focus st.q }
+    on key Ctrl+f while st.find { focus st.q }
+    on key Escape while st.find { st.find = false; st.q = ""; st.qon = false; blur }
+    on submit st.q while st.qon { emit st.find_first }
+
+    let st.row_h = 12 + round(font.base * 1.25) + 12
+    // 13 px between sections
+    let st.slot_y0 = st.hb + st.sbar + 6 - st.sbs
+    let st.sep_y = st.slot_y0 + 3 * (st.row_h + 2) + 6
+    let st.sep_y2 = st.slot_y0 + 8 * (st.row_h + 2) + 13 + 6
+    let st.sep_y3 = st.slot_y0 + 11 * (st.row_h + 2) + 26 + 6
+    let st.sep_y4 = st.slot_y0 + 13 * (st.row_h + 2) + 39 + 6
+    let st.sb_h = 6 + 16 * (st.row_h + 2) + 4 * 13 + 6
+    let st.sb_max = max(st.sb_h - (st.H - st.hb - st.sbar), 0)
+
+    // the window buttons, as button-layout says (Appearance's logic fills
+    // ap.bl / ap.br: 0 none, 1 minimize, 2 maximize, 3 close): the start
+    // ones on the sidebar's header bar, the end ones on the content's
+    // (AdwNavigationSplitView: each header bar shows its own side's)
+    let st.bln = (ap.bl.0 > 0) + (ap.bl.1 > 0) + (ap.bl.2 > 0)
+    let st.brn = (ap.br.0 > 0) + (ap.br.1 > 0) + (ap.br.2 > 0)
+    let st.lx = 7 + st.bln * 34
+    // where a panel's header-bar switch goes (before the window buttons)
+    let st.sw_x = st.W - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 46
+    let st.sw_y = round(st.hb / 2 - 13)
+
+    // ---- the content pane (window_bg) and the sidebar (sidebar_bg)
+    box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color }
+    box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color }
+    box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a }
+
+    // ---- the sidebar's header bar: search (start), main menu (end), "Settings"
+    text "Settings" { at: st.sbw / 2, st.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+    box { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.search.hover + 0.09 * st.search.pressed + if(st.find, 0.1, 0) }
+    image iw_edit_find { at: st.lx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    zone box st.search { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; label: "Search"; role: toggle; checked: st.find }
+    box { from: st.sbw - 41, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.menu.hover + 0.09 * st.menu.pressed }
+    image iw_open_menu { at: st.sbw - 41 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    zone box st.menu { from: st.sbw - 41, 6; size: 34, 34; corner: adw.button_radius; label: "Main Menu"; role: button }
+
+    // ---- the sidebar's rows (a scrolled window under its header bar)
+    zone box st.sbz { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar; label: "Sidebar"; role: list }
+    on scroll st.sbz { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
+    // the search bar (it slides down under the header bar)
+    group {
+        show: st.fr > 0.01
+        clip box { from: 0, st.hb; size: st.sbw - 1, st.sbar }
+        let st.ey = st.hb + st.sbar - 40
+        SEntryBox(6 + 6, st.ey, st.sbw - 24, st.find)
+        image iw_edit_find { at: 6 + 6 + 9, st.ey + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * 0.7 }
+        input st.q { at: 6 + 6 + 34, st.ey + 17 - font.base * 0.65; width: st.sbw - 24 - 34 - 34; size: font.input; family: font.ui; color: st.fg
+                     placeholder: "Search settings"; label: "Search settings" }
+        zone box st.qz { from: 6 + 6, st.ey; size: st.sbw - 24 - 30, 34; cursor: text; active: st.find; label: "Search settings"; role: button }
+        on press st.qz { focus st.q }
+        group {
+            show: st.qon
+            image iw_edit_clear { at: st.sbw - 12 - 9 - 16, st.ey + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * (0.7 + 0.3 * st.qclr.hover) }
+            zone box st.qclr { from: st.sbw - 12 - 30, st.ey + 2; size: 30, 30; cursor: pointer; active: st.find and st.qon; label: "Clear entry"; role: button }
+            on press st.qclr { st.q = ""; st.qon = false; focus st.q }
+        }
+    }
+    // the search view: the panels that match, each with its description
+    let st.res_h = 6 + round(font.base * 1.25) + 3 + round(sx.sub * 1.25) + 6 + 12
+    group {
+        show: st.find and st.qon
+        clip box { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar }
+        for f in stfound {
+            let y = st.hb + st.sbar + 6 + f.index * (st.res_h + 2)
+            box { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; color: st.fg
+                  opacity: if(st.page == f.k, adw.selected_a + 0.03 * stf.hover, adw.hover_a * stf.hover) }
+            let ix = 6 + 8 + 6
+            let iy = y + st.res_h / 2 - 8
+            image iw_network_wireless { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 0 }
+            image iw_gs_network { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 10 }
+            image iw_gs_bluetooth { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 1 }
+            image iw_gs_sound { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 2 }
+            image iw_gs_power { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 3 }
+            image iw_gs_multitasking { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 4 }
+            image iw_settings_appearance { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 5 }
+            image iw_gs_apps { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 11 }
+            image iw_gs_notifications { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 6 }
+            image iw_gs_search { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 12 }
+            image iw_gs_mouse { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 7 }
+            image iw_gs_keyboard { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 8 }
+            image iw_gs_access { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 13 }
+            image iw_gs_privacy { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 14 }
+            image iw_gs_system { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 9 }
+            image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 15 }
+            text f.name { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
+                          size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text f.desc { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) + 3; anchor: left top; width: st.sbw - 12 - 50; lines: 1
+                          size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            zone box stf { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; cursor: pointer; active: st.free; label: "{f.name}"; role: tab; selected: st.page == f.k }
+            on press stf { st.page = f.k }
+        }
+        // AdwStatusPage.compact: No Results Found
+        group {
+            show: stfound.count == 0
+            let st.ny = st.hb + st.sbar + round((st.H - st.hb - st.sbar) / 2) - 60
+            image iw_edit_find_32 { at: st.sbw / 2 - 16, st.ny; size: 32, 32; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            text "No Results Found" { at: st.sbw / 2, st.ny + 32 + 24; anchor: center; width: st.sbw - 24; lines: 1; align: center
+                 size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Try a different search" { at: st.sbw / 2, st.ny + 32 + 24 + 28; anchor: center; width: st.sbw - 24; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    group {
+    show: not (st.find and st.qon)
+    clip box { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar }
+    box { from: 6 + 6, st.sep_y; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
+    box { from: 6 + 6, st.sep_y2; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
+    box { from: 6 + 6, st.sep_y3; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
+    box { from: 6 + 6, st.sep_y4; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
+    repeat d in 0..16 {
+        let k = pick(d, 0, 10, 1, 15, 2, 3, 4, 5, 11, 6, 12, 7, 8, 13, 14, 9)
+        let y = st.slot_y0 + d * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 11, 13, 0) + if(d >= 13, 13, 0)
+        box { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; color: st.fg
+              opacity: if(st.page == k, adw.selected_a + 0.03 * str.$d.hover, adw.hover_a * str.$d.hover) }
+        let ix = 6 + 8 + 6
+        let iy = y + st.row_h / 2 - 8
+        image iw_network_wireless { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 0 }
+        image iw_gs_network { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 10 }
+        image iw_gs_bluetooth { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 1 }
+        image iw_gs_sound { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 2 }
+        image iw_gs_power { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 3 }
+        image iw_gs_multitasking { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 4 }
+        image iw_settings_appearance { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 5 }
+        image iw_gs_apps { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 11 }
+        image iw_gs_notifications { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 6 }
+        image iw_gs_search { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 12 }
+        image iw_gs_mouse { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 7 }
+        image iw_gs_keyboard { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 8 }
+        image iw_gs_access { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 13 }
+        image iw_gs_privacy { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 14 }
+        image iw_gs_system { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 9 }
+        image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 15 }
+        text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        zone box str.$d { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; cursor: pointer; active: st.free and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
+                          label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays"); role: tab; selected: st.page == k }
+        on press str.$d { st.page = k }
+        on scroll str.$d { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
+    }
+    }
+
+    // ---- the content's header bar: back (on a subpage), the title, the close button
+    text pick(st.page, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
+         size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: not st.sub and st.page != pg.mouse }
+    text st.sub_title { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
+         size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: st.sub }
+    group {
+        show: st.sub and not st.noback
+        box { from: st.cx + 7, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.back.hover + 0.09 * st.back.pressed }
+        image iw_go_previous { at: st.cx + 7 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    }
+    zone box st.back { from: st.cx + 7, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: st.sub and st.free and not st.noback; label: "Back"; role: button }
+    on press st.back while not st.sub2 { st.sub = false }
+    on press st.back while st.sub2 { st.sub2 = false }
+    on key Escape while st.sub and st.free and not st.sub2 and not st.noback and not st.find { st.sub = false }
+    on key Escape while st.sub2 and st.free and not st.find { st.sub2 = false }
+    on change st.sub while not st.sub { st.sub2 = false }
+    // windowcontrols > button: 24 px circles 34 apart, the foreground at 10 / 15 / 30 %;
+    // minimize and maximize are asked of the window manager (the logic says
+    // own_minimize / own_maximize to it), close ends Settings
+    group {
+        show: ap.bl.0 > 0
+        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.0.hover + 0.15 * stwb.0.pressed }
+        image iw_window_minimize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 1 }
+        image iw_window_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 2 }
+        image iw_window_close { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 3 }
+    }
+    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0; label: pick(ap.bl.0, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.0 while ap.bl.0 == 1 { emit st.wmin }
+    on press stwb.0 while ap.bl.0 == 2 { emit st.wmax }
+    on press stwb.0 while ap.bl.0 == 3 { quit }
+    group {
+        show: ap.bl.1 > 0
+        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.1.hover + 0.15 * stwb.1.pressed }
+        image iw_window_minimize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 1 }
+        image iw_window_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 2 }
+        image iw_window_close { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 3 }
+    }
+    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0; label: pick(ap.bl.1, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.1 while ap.bl.1 == 1 { emit st.wmin }
+    on press stwb.1 while ap.bl.1 == 2 { emit st.wmax }
+    on press stwb.1 while ap.bl.1 == 3 { quit }
+    group {
+        show: ap.bl.2 > 0
+        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.2.hover + 0.15 * stwb.2.pressed }
+        image iw_window_minimize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 1 }
+        image iw_window_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 2 }
+        image iw_window_close { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 3 }
+    }
+    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0; label: pick(ap.bl.2, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.2 while ap.bl.2 == 1 { emit st.wmin }
+    on press stwb.2 while ap.bl.2 == 2 { emit st.wmax }
+    on press stwb.2 while ap.bl.2 == 3 { quit }
+    group {
+        show: ap.br.0 > 0
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.3.hover + 0.15 * stwb.3.pressed }
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 1 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 2 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 3 }
+    }
+    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0; label: pick(ap.br.0, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.3 while ap.br.0 == 1 { emit st.wmin }
+    on press stwb.3 while ap.br.0 == 2 { emit st.wmax }
+    on press stwb.3 while ap.br.0 == 3 { quit }
+    group {
+        show: ap.br.1 > 0
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.4.hover + 0.15 * stwb.4.pressed }
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 1 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 2 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 3 }
+    }
+    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0; label: pick(ap.br.1, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.4 while ap.br.1 == 1 { emit st.wmin }
+    on press stwb.4 while ap.br.1 == 2 { emit st.wmax }
+    on press stwb.4 while ap.br.1 == 3 { quit }
+    group {
+        show: ap.br.2 > 0
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.5.hover + 0.15 * stwb.5.pressed }
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 1 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 2 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 3 }
+    }
+    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0; label: pick(ap.br.2, "", "Minimize", "Maximize", "Close"); role: button }
+    on press stwb.5 while ap.br.2 == 1 { emit st.wmin }
+    on press stwb.5 while ap.br.2 == 2 { emit st.wmax }
+    on press stwb.5 while ap.br.2 == 3 { quit }
+    event st.wmin ->
+    event st.wmax ->
+
+    // ---- the AdwBanner (under the header bar): accent at 30 %, centred title
+    group {
+        show: st.ban > 0
+        box { from: st.cx, st.hb; size: st.cw, st.ban; color: accent_bg_color; opacity: 0.3 }
+        text "Changes take effect at your next login" { at: st.cx + st.cw / 2, st.hb + st.ban / 2; anchor: center; width: st.cw - 48; lines: 1; align: center
+             size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+    }
+}

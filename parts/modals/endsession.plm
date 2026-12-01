@@ -1,0 +1,67 @@
+// The end-session dialog (gnome-shell 51.1: js/ui/endSessionDialog.js,
+// js/ui/modalDialog.js, js/ui/lightbox.js; _dialogs.scss).
+//
+// A lightbox (black at 40 %, at once), then the .modal-dialog: $bg_color,
+// radius 18 ($alert_radius), padding 24, 18 between content and buttons;
+// .end-session-dialog is 24em wide. The title is title_2 (15 pt, 800), the
+// description is centred. Buttons: Cancel and the action, dialog style
+// ($fg_color at 10 / 13 / 16 %), bold, 12 px padding, radius 12, sharing the
+// width. It fades in over 100 ms (OPEN_AND_CLOSE_TIME). After 60 seconds it
+// does what it says, as GNOME's does. Escape cancels.
+//
+// Fires to the logic: es.confirm(kind): 0 restart, 1 power off, 2 log out.
+
+part EndSession {
+    fact es.open = false
+    fact es.kind: restart | poweroff | logout = poweroff
+    fact es.left = 60
+    event es.confirm ->
+    prop es.t = 0 ~100ms
+    follow es.t = if(es.open, 1, 0)
+
+    on change es.open while es.open { es.left = 60 }
+    every 1s while es.open { es.left = es.left - 1 }
+    on change es.left while es.open and es.left <= 0 { es.open = false; emit es.confirm(es.kind) }
+    on key Escape while es.open { es.open = false }
+
+    let es.w = round(24 * font.base)
+    let es.pad = shell.padding * 4
+    let es.btn_h = font.base + 4 + 2 * shell.padding * 2
+    let es.h = es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 42 + shell.padding * 3 + shell.padding + es.btn_h + es.pad
+    let es.x = round(screen.width / 2 - es.w / 2)
+    let es.y = round(screen.height / 2 - es.h / 2)
+    let es.bw = (es.w - 2 * es.pad - shell.padding) / 2
+
+    group {
+        z: 2000000
+        show: es.t > 0.005 and screen.index == 0
+        // the lightbox covers every monitor in GNOME; here, this one
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(es.open, 1, es.t) }
+        zone box es.block { from: 0, 0; size: screen.width, screen.height; active: es.open; label: "Dialog"; role: region }
+        group {
+            opacity: es.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 12, 20, 0.15
+                box { from: es.x, es.y; size: es.w, es.h; corner: shell.alert_radius }
+            }
+            text pick(es.kind, "Restart", "Power Off", "Log Out") { at: es.x + es.w / 2, es.y + es.pad + shell.padding * 2 + 12; anchor: center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            text pick(es.kind, "The system will restart automatically in {es.left} seconds", "The system will power off automatically in {es.left} seconds", "You will be logged out automatically in {es.left} seconds") {
+                 at: es.x + es.w / 2, es.y + es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 21; anchor: center; width: es.w - 2 * es.pad; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+            let by = es.y + es.h - es.pad - es.btn_h
+            repeat b in 0..2 {
+                let bx = es.x + es.pad + b * (es.bw + shell.padding)
+                box { from: bx, by; size: es.bw, es.btn_h; corner: shell.radius * 1.5; color: shell.fg_color
+                      opacity: 0.10 + 0.03 * esb.$b.hover + 0.03 * esb.$b.pressed }
+                text pick(b * (1 + (es.kind == poweroff) + 2 * (es.kind == logout)), "Cancel", "Restart", "Power Off", "Log Out") { at: bx + es.bw / 2, by + es.btn_h / 2; anchor: center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                zone box esb.$b { from: bx, by; size: es.bw, es.btn_h; corner: shell.radius * 1.5; active: es.open
+                                  label: pick(b * (1 + (es.kind == poweroff) + 2 * (es.kind == logout)), "Cancel", "Restart", "Power Off", "Log Out"); role: button; agent: no }
+            }
+        }
+    }
+    on press esb.0 { es.open = false }
+    on press esb.1 { es.open = false; emit es.confirm(es.kind) }
+}

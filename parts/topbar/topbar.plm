@@ -1,0 +1,182 @@
+// The top bar (gnome-shell 51.1: js/ui/panel.js, js/ui/dateMenu.js,
+// js/ui/quickSettings.js; data/theme/gnome-shell-sass/widgets/_panel.scss).
+//
+// The includer defines, before including this part:
+//   tb.ov        0..1, how far the overview has come (it makes the bar transparent
+//                and its text the system colour; GNOME: 250 ms)
+//   tb.ov_open   the overview is showing (Activities is :checked)
+//   tb.ws_n      how many workspaces (GNOME: the used ones + one empty)
+//   tb.ws_pos    the active workspace as a number that slides while switching
+//   tb.qs_open   the quick settings menu is open
+//   tb.dm_open   the date menu is open
+//   tb.net_kind, tb.net_strength, tb.vol, tb.muted, tb.has_audio,
+//   tb.bat_present, tb.bat_percent, tb.bat_charging, tb.bat_full
+//   tb.show      whether this monitor has the bar (GNOME: the primary only)
+//   tb.z         its place in the stack (above windows; below a fullscreen one)
+//   tb.dy        how far up it is slid (hidden over a fullscreen window, revealed by the pointer)
+// It fires tb.activities, tb.datemenu, tb.quicksettings.
+// It needs the live text tb.clock (logic/clock.luau writes it).
+
+part TopBar {
+    event tb.activities
+    event tb.datemenu
+    event tb.quicksettings
+
+    let tb.h = lay.bar_h                                // (48 as a taskbar: parts/layout.plm)
+    let tb.W = screen.width
+    let tb.fg = mix(shell.panel_fg_color, shell.system_fg_color, tb.ov)
+    let tb.hpad = shell.padding * 2                     // -natural-hpadding
+
+    // ---- Activities: the workspace dots (panel.js WorkspaceIndicators)
+    // A dot is 8 px (0.5 x $scalable_icon_size); the active one is wider by a
+    // multiplier that depends on how many there are; the others are scaled to
+    // 0.75 and at 50 %. Expansion follows the sliding workspace position, so
+    // the pill flows from one dot to the next while switching.
+    let tb.dot = shell.icon * 0.5
+    let tb.mult = if(tb.ws_n <= 2, 3.625, if(tb.ws_n <= 5, 3.25, 2.75))
+    let tb.dw[12]
+    let tb.de[12]
+    let tb.dx[12]
+    let tb.dots = 0
+    repeat k in 0..12 {
+        prop tb.din.$k = 0 ~500ms                      // scaleIn / scaleOut: 500 ms ease-out-cubic
+        follow tb.din.$k = if(k < tb.ws_n, 1, 0)
+        tb.de[k] = clamp(1 - abs(k - tb.ws_pos), 0, 1)
+        tb.dw[k] = if(tb.din.$k > 0.001, round(tb.dot * mix(1, tb.mult, tb.de[k])), 0)
+        tb.dx[k] = tb.dots
+        tb.dots += tb.dw[k] + if(tb.din.$k > 0.001, 5, 0)    // spacing: 5px
+    }
+    // the box: padding 0 3px around the dots; the last dot leaves no gap
+    let tb.act_w = 3 + max(tb.dots - 5, 0) + 3 + 2 * tb.hpad
+
+    measure tb.clockm
+    let tb.clock_w = tb.clockm.width + 2 * tb.hpad + 6 + 2 * tb.hpad
+    // in the middle; at the right end of a taskbar
+    let tb.clock_x = if(lay.tb, tb.W - tb.clock_w, round(tb.W / 2 - tb.clock_w / 2))
+    let tb.net_vis = if(tb.net_kind == 1 or tb.net_kind == 2, 1, 0)
+    let tb.net_bucket = if(tb.net_strength < 20, 0, if(tb.net_strength < 40, 1, if(tb.net_strength < 50, 2, if(tb.net_strength < 80, 3, 4))))
+    let tb.vol_n = if(tb.muted or tb.vol <= 0, 0, clamp(ceil(3 * tb.vol), 1, 4))
+    let tb.bat_level = clamp(floor((tb.bat_percent + 5) / 10) * 10, 0, 100)
+    let tb.bat_state = if(tb.bat_full, 2, if(tb.bat_charging, 1, 0))
+    let tb.slot = shell.icon + 2 * shell.margin
+    // panel.js QuickSettings._setupIndicators, in its order: the privacy
+    // ones first (the microphone, while something records: volume.js
+    // InputIndicator, $privacy_indicator_color while unmuted), then network,
+    // Do Not Disturb (while on), Bluetooth (while a device is connected:
+    // bluetooth.js), volume, system
+    let tb.mic_vis = if(mic.rec, 1, 0)
+    let tb.dnd_vis = if(dnd, 1, 0)
+    let tb.bt_vis = if(sys.bt_powered and qs.bt_n_on > 0.5, 1, 0)
+    let tb.qn = tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio + 1
+    // org.gnome.desktop.interface show-battery-percentage (logic/prefs.luau;
+    // Settings › Power tells it): system.js's percentage label after the icon
+    fact tb.bat_pct = false
+    measure tb.pctm
+    let tb.pct_w = if(tb.bat_pct and tb.bat_present, tb.pctm.width + shell.margin, 0)
+    let tb.qs_w = tb.qn * tb.slot + (tb.qn - 1) * shell.margin + 2 * tb.hpad + tb.pct_w
+    let tb.qs_x = if(lay.tb, tb.clock_x, tb.W) - tb.qs_w
+    let tb.q0 = tb.qs_x + tb.hpad + shell.margin + shell.icon / 2
+    let tb.qstep = tb.slot + shell.margin
+    let tb.qx.mic = tb.q0
+    let tb.qx.net = tb.q0 + tb.mic_vis * tb.qstep
+    let tb.qx.dnd = tb.q0 + (tb.mic_vis + tb.net_vis) * tb.qstep
+    let tb.qx.bt = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis) * tb.qstep
+    let tb.qx.vol = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis) * tb.qstep
+    let tb.qx.sys = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio) * tb.qstep
+    // $privacy_indicator_color: $orange_3 (the shell is dark)
+    let tb.privacy = #ff7800
+
+    group {
+        z: tb.z
+        show: tb.show
+        move: 0, tb.dy
+        // ---- The bar itself: opaque, transparent in the overview (250 ms)
+        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: 1 - tb.ov }
+        // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
+        box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) }
+
+        group {
+        show: not lay.tb
+        PanelButton(0, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg) {
+            repeat k in 0..12 {
+                let s = mix(0.75, 1, tb.de[k]) * tb.din.$k
+                box { at: tb.hpad + 3 + tb.dx[k] + tb.dw[k] / 2, tb.h / 2; size: tb.dw[k] * s, tb.dot * s; corner: tb.dot * s / 2
+                      color: tb.fg; opacity: mix(0.5, 1, tb.de[k]); show: tb.din.$k > 0.001 }
+            }
+        }
+        }
+
+        // ---- The clock (dateMenu.js): "Nov 27 21:58", bold, in the middle.
+        // The pill is on the .clock label only (highlighted child): 12 px
+        // padding each side inside a 3 px border, inside the button's 12 px.
+        PanelButton(tb.clock_x, tb.clock_w, tb.h, tb.hpad + 3, tb.dm_open, tb.datemenu, "Date and time", tb.fg) {
+            text tb.clock { at: tb.clock_x + tb.clock_w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.clockm }
+        }
+
+        // ---- Quick settings (panel.js QuickSettings): the indicators, in GNOME's
+        // order. Each icon is 16 px with a 4 px margin each side; 4 px between
+        // indicators.
+        // network.js: wired when there is a connection; wifi by signal
+        // (signalToIcon: <20 none, <40 weak, <50 ok, <80 good, else excellent);
+        // hidden with no connection.
+        // volume.js: muted (or 0), else ceil(3 x volume) clamped to 1..4
+        // system.js: the battery's own icon (UPower: to the nearest 10 %), or
+        // system-shutdown on a machine without one
+
+
+        PanelButton(tb.qs_x, tb.qs_w, tb.h, 3, tb.qs_open, tb.quicksettings, "System", tb.fg) {
+            group {
+                show: tb.mic_vis > 0.5
+                let mc = if(sys.mic_muted, tb.fg, tb.privacy)
+                image iw_microphone_muted { at: tb.qx.mic - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: mc; show: sys.mic_n == 0 }
+                image iw_microphone_low { at: tb.qx.mic - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: mc; show: sys.mic_n == 1 }
+                image iw_microphone_medium { at: tb.qx.mic - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: mc; show: sys.mic_n == 2 }
+                image iw_microphone_high { at: tb.qx.mic - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: mc; show: sys.mic_n == 3 }
+            }
+            image iw_notifications_disabled { at: tb.qx.dnd - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.dnd_vis > 0.5 }
+            image iw_bluetooth_active { at: tb.qx.bt - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bt_vis > 0.5 }
+            group {
+                show: tb.net_vis > 0.5
+                image iw_network_wired { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 1 }
+                image iw_network_wireless_signal_none { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 2 and tb.net_bucket == 0 }
+                image iw_network_wireless_signal_weak { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 2 and tb.net_bucket == 1 }
+                image iw_network_wireless_signal_ok { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 2 and tb.net_bucket == 2 }
+                image iw_network_wireless_signal_good { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 2 and tb.net_bucket == 3 }
+                image iw_network_wireless_signal_excellent { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.net_kind == 2 and tb.net_bucket == 4 }
+            }
+            group {
+                show: tb.has_audio > 0.5
+                image iw_audio_volume_muted { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 0 }
+                image iw_audio_volume_low { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 1 }
+                image iw_audio_volume_medium { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 2 }
+                image iw_audio_volume_high { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 3 }
+                image iw_audio_volume_overamplified { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 4 }
+            }
+            image iw_system_shutdown { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tb.bat_present }
+            image iw_battery_level_0 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0 }
+            image iw_battery_level_0_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0 }
+            image iw_battery_level_10 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10 }
+            image iw_battery_level_10_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 10 }
+            image iw_battery_level_20 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 20 }
+            image iw_battery_level_20_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 20 }
+            image iw_battery_level_30 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 30 }
+            image iw_battery_level_30_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 30 }
+            image iw_battery_level_40 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 40 }
+            image iw_battery_level_40_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 40 }
+            image iw_battery_level_50 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 50 }
+            image iw_battery_level_50_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 50 }
+            image iw_battery_level_60 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 60 }
+            image iw_battery_level_60_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 60 }
+            image iw_battery_level_70 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 70 }
+            image iw_battery_level_70_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 70 }
+            image iw_battery_level_80 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 80 }
+            image iw_battery_level_80_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 80 }
+            image iw_battery_level_90 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 90 }
+            image iw_battery_level_90_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 90 }
+            image iw_battery_level_100 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 100 }
+            text number(tb.bat_percent, 0, " %") { at: tb.qx.sys + shell.icon / 2 + shell.margin, tb.h / 2; anchor: left center
+                 size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.pctm; show: tb.bat_pct and tb.bat_present }
+            image iw_battery_level_100_charged { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.bat_present and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
+        }
+    }
+}

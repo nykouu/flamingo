@@ -1,0 +1,35 @@
+// A top-bar button, as gnome-shell 51 draws `.panel-button`
+// (data/theme/gnome-shell-sass/_drawing.scss, `panel_button` mixin):
+//   - a 3 px transparent border fakes the inset, so the pill is the button
+//     minus 3 px on every side, fully round;
+//   - fill is the foreground at 17 % on hover/focus, 28 % when checked or
+//     pressed, 32 % checked and hovered;
+//   - St transitions it over 150 ms (ease-in-out-quad in St; a 150 ms
+//     critically damped spring here: see docs/fidelity.md).
+// The caller draws the content (icons, text) inside it.
+//
+// x, w     where the button starts and how wide it is (its allocation)
+// inset    from the button's edge to the pill: 3 (the border), or 15 for a
+//          "highlighted child" like the clock (12 px hpadding + 3 px border)
+// checked  whether its menu is open / its state is on
+// press    the event it fires
+// label    what it is, for agents and screen readers
+
+part PanelButtonLib {
+    component PanelButton(x: number, w: number, h: number, inset: number, checked: bool, press: event, label: text, fg: color) {
+        size: w, h
+        fact hot = false
+        fact down = false
+        prop fill = 0 ~150ms
+        follow fill = if(checked or down, if(hot, 0.32, 0.28), if(hot, 0.17, 0))
+
+        box { from: x + inset, 3; size: max(w - 2 * inset, 0), h - 6; corner: (h - 6) / 2; color: fg; opacity: fill }
+        children
+
+        zone box touch { from: x, 0; size: w, h; cursor: default; label: label; role: button; checked: checked }
+        on enter touch { hot = true }
+        on leave touch { hot = false }
+        on press touch { down = true; emit press }
+        on release touch { down = false }
+    }
+}

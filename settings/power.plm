@@ -1,0 +1,239 @@
+// Settings › Power (gnome-control-center 51: panels/power/cc-power-panel.blp,
+// cc-battery-row.blp, cc-power-profile-row.blp).
+//
+// Groups:
+//   Battery (laptops): the state (Charging, Fully Charged, Discharging),
+//     the percentage, and a level bar (warning under 25 %, success over
+//     75 %, the accent between, as GtkLevelBar's offsets);
+//   Power Mode: Performance, Balanced, Power Saver, radio rows, from
+//     power-profiles-daemon (powerprofilesctl); only the ones it offers;
+//   Power Saving Options: Screen Blank (1 to 15 minutes or Never:
+//     org.gnome.desktop.session idle-delay, and pleamar-wm's `idle off-after`
+//     in session.conf), Automatic Suspend (its page: On Battery Power and
+//     When Plugged In, each a switch and a delay; the shell suspends);
+//   General: Power Button Behavior (Suspend, Power Off, Nothing; the shell
+//     holds logind's handle-power-key and does it) and Show Battery
+//     Percentage (org.gnome.desktop.interface show-battery-percentage).
+// Automatic Suspend and the power button are Flamingo's own settings
+// (~/.config/flamingo/settings.conf: gnome-settings-daemon's schema is not
+// installed here); the running shell is told at once.
+//
+// Fires to the logic: pw.mode(k), pw.blank(k), pw.pct, pw.susp (after any
+// change on the Automatic Suspend page), pw.button(k).
+
+part SettingsPower {
+    event pw.mode ->
+    event pw.blank ->
+    event pw.pct ->
+    event pw.susp ->
+    event pw.button ->
+    fact pw.bat = false
+    fact pw.level = 0                  // 0 to 100
+    fact pw.charging = false
+    fact pw.ppd = false                // power-profiles-daemon answers
+    fact pw.has_perf = true            // it offers Performance
+    fact pw.profile = 1                // 0 performance, 1 balanced, 2 power saver
+    fact pw.blank_k = 4                // Screen Blank: which of its choices
+    fact pw.show_pct = false
+    fact pw.sb_on = true               // Automatic Suspend on battery
+    fact pw.sb_k = 0                   // its delay: which of the choices
+    fact pw.sa_on = false              // when plugged in
+    fact pw.sa_k = 0
+    fact pw.btn = 0                    // the power button: 0 suspend, 1 power off, 2 nothing
+    fact pw.pop = 0                    // the open drop-down: 0 none, 1 Screen Blank, 2 battery delay, 3 plugged-in delay, 4 power button
+    fact pw.scroll = 0
+
+    let pw.here = st.page == pg.power
+    let pw.main = pw.here and pw.pop == 0 and st.free and not st.sub
+    let pw.subon = pw.here and pw.pop == 0 and st.free and st.sub
+    let pw.th = round(font.base * 1.25) + 12
+    let pw.bh = 64
+    let pw.y0 = st.hb + 24 - pw.scroll
+    // Battery
+    let pw.g1 = pw.y0
+    let pw.c1 = pw.g1 + pw.th
+    let pw.g2 = if(pw.bat, pw.c1 + pw.bh + 24, pw.y0)
+    // Power Mode
+    let pw.nm = if(pw.has_perf, 3, 2)
+    let pw.c2 = pw.g2 + pw.th
+    let pw.g3 = if(pw.ppd, pw.c2 + pw.nm * sx.row2 + 24, pw.g2)
+    // Power Saving Options: Screen Blank, Automatic Suspend
+    let pw.c3 = pw.g3 + pw.th
+    let pw.g4 = pw.c3 + sx.row + sx.row2 + 24
+    // General: Power Button Behavior, (laptops) Show Battery Percentage
+    let pw.c4 = pw.g4 + pw.th
+    let pw.n4 = if(pw.bat, 2, 1)
+    let pw.end = pw.c4 + pw.n4 * sx.row
+    let pw.max = max(pw.end + pw.scroll + 24 - st.H, 0)
+    let pw.dw = 180
+    let pw.dx = st.px + st.pw - 12 - pw.dw
+    // the subpage's rows
+    let pw.sy = st.hb + 24
+    // where the open drop-down's button is
+    let pw.pby = pick(pw.pop, 0, pw.c3 + 8, pw.sy + pw.th + sx.row + 8, pw.sy + pw.th + 2 * sx.row + 24 + pw.th + sx.row + 8, pw.c4 + 8)
+    let pw.pn = pick(pw.pop, 1, 10, 10, 10, 3)
+
+    // A drop-down button: its choice's name, pan-down
+    component PDrop(y: number, which: number, label: text) {
+        size: pw.dw, 34
+        box { from: pw.dx, y; size: pw.dw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * z.hover + 0.2 * z.pressed }
+        image iw_pan_down { at: pw.dx + pw.dw - 26, y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box z { from: pw.dx, y; size: pw.dw, 34; corner: adw.button_radius; cursor: pointer; active: if(which == 2 or which == 3, pw.subon, pw.main); label: label; role: button }
+        on press z { pw.pop = which }
+    }
+
+    group {
+        show: pw.here
+        group {
+            show: not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box pw.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Power"; role: region }
+
+            // ---- Battery
+            group {
+                show: pw.bat
+                SHead(st.px, pw.g1, "Battery")
+                SCard(st.px, pw.c1, st.pw, pw.bh)
+                text pick(if(pw.charging and pw.level >= 99.5, 0, if(pw.charging, 1, 2)), "Fully Charged", "Charging", "Discharging") {
+                     at: st.px + 12, pw.c1 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                text number(pw.level, 0, " %") { at: st.px + st.pw - 12, pw.c1 + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
+                     color: st.fg; opacity: st.fg_a * adw.dim_a }
+                let pw.lw = st.pw - 24
+                let pw.lc = if(pw.level < 25, adw.warning_bg_color, if(pw.level > 75, adw.success_bg_color, accent_bg_color))
+                box { from: st.px + 12, pw.c1 + 42; size: pw.lw, 8; corner: 4; color: st.fg; opacity: 0.15 }
+                box { from: st.px + 12, pw.c1 + 42; size: max(pw.lw * clamp(pw.level / 100, 0, 1), 8), 8; corner: 4; color: pw.lc }
+            }
+
+            // ---- Power Mode
+            group {
+                show: pw.ppd
+                SHead(st.px, pw.g2, "Power Mode")
+                SCard(st.px, pw.c2, st.pw, pw.nm * sx.row2)
+                repeat m in 0..3 {
+                    // the rows offered: Performance only when power-profiles-daemon has it
+                    let k = if(pw.has_perf, m, m + 1)
+                    let ry = pw.c2 + m * sx.row2
+                    group {
+                        show: m < pw.nm
+                        SPress(st.px, ry, st.pw, sx.row2, m == 0, m == pw.nm - 1, pw.main and pw.ppd and m < pw.nm, pw.mode, k, "Power Mode")
+                        SSep(st.px, ry + sx.row2 - 1, st.pw) { show: m < pw.nm - 1 }
+                        // the radio (GtkCheckButton in a group): 20 px; checked, the accent with a dot
+                        let rx = st.px + 12 + 10
+                        let rcy = ry + sx.row2 / 2
+                        ellipse { at: rx, rcy; radius: 9; stroke: 2; color: st.fg; opacity: 0.25; show: pw.profile != k }
+                        ellipse { at: rx, rcy; radius: 10; color: accent_bg_color; show: pw.profile == k }
+                        ellipse { at: rx, rcy; radius: 4; color: accent_fg_color; show: pw.profile == k }
+                        text pick(k, "Performance", "Balanced", "Power Saver") { at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 - 9; anchor: left center
+                             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        text pick(k, "High performance and power usage.", "Standard performance and power usage.", "Reduced performance and power usage.") {
+                             at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 80; lines: 1
+                             size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    }
+                }
+            }
+
+            // ---- Power Saving Options
+            SHead(st.px, pw.g3, "Power Saving Options")
+            SCard(st.px, pw.c3, st.pw, sx.row + sx.row2)
+            text "Screen Blank" { at: st.px + 12, pw.c3 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            PDrop(pw.c3 + 8, 1, "Screen Blank")
+            text pick(pw.blank_k, "1 minute", "2 minutes", "3 minutes", "4 minutes", "5 minutes", "8 minutes", "10 minutes", "12 minutes", "15 minutes", "Never") {
+                 at: pw.dx + 10, pw.c3 + sx.row / 2; anchor: left center; width: pw.dw - 36; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            SSep(st.px, pw.c3 + sx.row - 1, st.pw)
+            // Automatic Suspend: a row that opens its page; the subtitle says what is on
+            SPress(st.px, pw.c3 + sx.row, st.pw, sx.row2, false, true, pw.main, pw.susp_open, 0, "Automatic Suspend")
+            SText(st.px + 12, pw.c3 + sx.row, sx.row2, st.pw - 60, "Automatic Suspend", "", true)
+            text pick(if(pw.sb_on and pw.bat and pw.sa_on, 3, if(pw.sb_on and pw.bat, 1, if(pw.sa_on, 2, 0))), "Off", "When on battery power", "When plugged in", "On") {
+                 at: st.px + 12, pw.c3 + sx.row + sx.row2 / 2 + 10; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            image iw_go_next { at: st.px + st.pw - 12 - 16, pw.c3 + sx.row + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+
+            // ---- General
+            SHead(st.px, pw.g4, "General")
+            SCard(st.px, pw.c4, st.pw, pw.n4 * sx.row)
+            text "Power Button Behavior" { at: st.px + 12, pw.c4 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            PDrop(pw.c4 + 8, 4, "Power Button Behavior")
+            text pick(pw.btn, "Suspend", "Power Off", "Nothing") { at: pw.dx + 10, pw.c4 + sx.row / 2; anchor: left center; width: pw.dw - 36; lines: 1
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            group {
+                show: pw.bat
+                SSep(st.px, pw.c4 + sx.row - 1, st.pw)
+                text "Show Battery Percentage" { at: st.px + 12, pw.c4 + sx.row * 1.5; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                SSwitch(st.px + st.pw - 12 - 46, pw.c4 + sx.row * 1.5 - 13, pw.show_pct, pw.main and pw.bat, pw.pct, "Show Battery Percentage")
+            }
+        }
+
+        // ---- Automatic Suspend's page: On Battery Power (laptops), When Plugged In
+        group {
+            show: st.sub
+            repeat g in 0..2 {
+                let gy = pw.sy + g * (pw.th + 2 * sx.row + 24)
+                let on = if(g == 0, pw.sb_on, pw.sa_on)
+                let k = if(g == 0, pw.sb_k, pw.sa_k)
+                group {
+                    show: g == 1 or pw.bat
+                    text pick(g, "On Battery Power", "When Plugged In") { at: st.px, gy + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    SCard(st.px, gy + pw.th, st.pw, 2 * sx.row)
+                    SSep(st.px, gy + pw.th + sx.row - 1, st.pw)
+                    text "Automatic Suspend" { at: st.px + 12, gy + pw.th + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text "Delay" { at: st.px + 12, gy + pw.th + sx.row * 1.5; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * if(on, 1, 0.5) }
+                    text pick(k, "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "1 hour", "80 minutes", "90 minutes", "100 minutes", "2 hours") {
+                         at: pw.dx + 10, gy + pw.th + sx.row * 1.5; anchor: left center; width: pw.dw - 36; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * if(on, 1, 0.5) }
+                }
+            }
+            SSwitch(st.px + st.pw - 12 - 46, pw.sy + pw.th + sx.row / 2 - 13, pw.sb_on, pw.subon and pw.bat, pw.sb_tog, "On Battery Power") { show: pw.bat }
+            SSwitch(st.px + st.pw - 12 - 46, pw.sy + 2 * pw.th + 2 * sx.row + 24 + sx.row / 2 - 13, pw.sa_on, pw.subon, pw.sa_tog, "When Plugged In")
+            group {
+                show: pw.bat
+                PDrop(pw.sy + pw.th + sx.row + 8, 2, "Delay on battery power")
+            }
+            PDrop(pw.sy + pw.th + 2 * sx.row + 24 + pw.th + sx.row + 8, 3, "Delay when plugged in")
+        }
+
+        // ---- the open drop-down's popover: its choices, a check on the one chosen
+        group {
+            show: pw.pop > 0
+            zone box pw.catch { from: 0, 0; size: st.W, st.H; active: pw.pop > 0; label: "Close"; role: region }
+            let pw.ph = 6 + pw.pn * 34 + 6
+            let pw.py = min(pw.pby + 34 + 4, st.H - pw.ph - 6)
+            let pw.cur = pick(pw.pop, 0, pw.blank_k, pw.sb_k, pw.sa_k, pw.btn)
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: pw.dx, pw.py; size: pw.dw, pw.ph; corner: 12 }
+            }
+            repeat c in 0..10 {
+                let oy = pw.py + 6 + c * 34
+                group {
+                    show: c < pw.pn
+                    box { from: pw.dx + 6, oy; size: pw.dw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * pwo.$c.hover + 0.09 * pwo.$c.pressed }
+                    text pick(c, "1 minute", "2 minutes", "3 minutes", "4 minutes", "5 minutes", "8 minutes", "10 minutes", "12 minutes", "15 minutes", "Never") {
+                         at: pw.dx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: pw.pop == 1 }
+                    text pick(c, "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "1 hour", "80 minutes", "90 minutes", "100 minutes", "2 hours") {
+                         at: pw.dx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: pw.pop == 2 or pw.pop == 3 }
+                    text pick(c, "Suspend", "Power Off", "Nothing") {
+                         at: pw.dx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: pw.pop == 4 }
+                    image iw_object_select { at: pw.dx + pw.dw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: pw.cur == c }
+                }
+                zone box pwo.$c { from: pw.dx + 6, oy; size: pw.dw - 12, 34; corner: 6; cursor: pointer; active: pw.pop > 0 and c < pw.pn; role: item; selected: pw.cur == c; label: "Choice {c + 1}" }
+            }
+        }
+    }
+    event pw.susp_open
+    event pw.sb_tog
+    event pw.sa_tog
+    on pw.susp_open { st.sub = true; st.sub_title = "Automatic Suspend" }
+    on pw.sb_tog { pw.sb_on = not pw.sb_on; emit pw.susp }
+    on pw.sa_tog { pw.sa_on = not pw.sa_on; emit pw.susp }
+    repeat c in 0..10 {
+        on press pwo.$c while pw.pop == 1 { pw.pop = 0; pw.blank_k = c; emit pw.blank(c) }
+        on press pwo.$c while pw.pop == 2 { pw.pop = 0; pw.sb_k = c; emit pw.susp }
+        on press pwo.$c while pw.pop == 3 { pw.pop = 0; pw.sa_k = c; emit pw.susp }
+        on press pwo.$c while pw.pop == 4 { pw.pop = 0; pw.btn = c; emit pw.button(c) }
+    }
+    on press pw.catch { pw.pop = 0 }
+    on key Escape while pw.pop > 0 { pw.pop = 0 }
+    on change st.page { pw.pop = 0 }
+    on pw.mode(k) { pw.profile = k }
+    on scroll pw.sz { pw.scroll = clamp(pw.scroll - wheel * 48, 0, pw.max) }
+}

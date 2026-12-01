@@ -1,0 +1,97 @@
+// The run dialog, Alt+F2 (gnome-shell 51: js/ui/runDialog.js RunDialog;
+// _dialogs.scss .run-dialog).
+//
+// A ModalDialog (.run-dialog): the lightbox, then $bg_color, radius 18,
+// padding 24. MessageDialogContent's title "Run a Command" (title_2), the
+// entry (.run-dialog-entry, 20em, no hint), and under it the description
+// (.run-dialog-description, %caption, centred, fg at 60 %): "Press ESC to
+// close", or the error of the last try, in the error colour, in its place.
+// One button, Close (Escape).
+// Enter runs the text and closes, unless it failed (then the error shows and
+// the dialog stays); Ctrl+Enter runs it inside the terminal; Up and Down walk
+// the history (HistoryManager, 'command-history'); Tab completes the last
+// word. It fades in over 100 ms like every modal dialog.
+//
+// keys.conf: bind Alt+F2 run_dialog. The logic (logic/rundialog.luau) runs
+// tools/run-command.py and sets rd.err / rd.has_err.
+
+part RunDialog {
+    fact rd.open = false
+    fact rd.has_err = false
+    text rd.cmd = ""
+    text rd.err = ""
+    event run_dialog
+    event rd.run ->
+    event rd.term ->
+    event rd.up ->
+    event rd.down ->
+    event rd.tab ->
+    event rd.opened ->
+    prop rd.t = 0 ~100ms
+    follow rd.t = if(rd.open, 1, 0)
+
+    on run_dialog while not rd.open and not lk.open { rd.open = true; rd.cmd = ""; rd.has_err = false; ov.open = false; menu.open = none; emit rd.opened; focus rd.cmd }
+    on change rd.open while not rd.open { blur }
+    on key Escape while rd.open { rd.open = false }
+    on key Ctrl+Return while rd.open { emit rd.term }
+    on submit rd.cmd while rd.open { emit rd.run }
+    on key Up while rd.open { emit rd.up }
+    on key Down while rd.open { emit rd.down }
+    on key Tab while rd.open { emit rd.tab }
+
+    let rd.pad = shell.padding * 4
+    let rd.entry_w = round(20 * font.base)
+    let rd.w = rd.entry_w + 2 * rd.pad + 2 * shell.padding * 4
+    let rd.x = round(screen.width / 2 - rd.w / 2)
+    let rd.btn_h = font.base + 4 + 2 * shell.padding * 2
+    let rd.title_h = 25
+    let rd.entry_h = round(font.base * 1.25) + 2 * shell.padding * 2
+    let rd.cap = 12
+    measure rd.errm
+    let rd.desc_h = if(rd.has_err, max(rd.errm.height, round(rd.cap * 1.4)), round(rd.cap * 1.4))
+    let rd.h = rd.pad + rd.title_h + shell.padding * 3 + rd.entry_h + shell.padding * 2 + rd.desc_h + rd.pad + rd.btn_h
+    let rd.y = round(screen.height / 2 - rd.h / 2)
+
+    group {
+        z: 2000001
+        show: rd.t > 0.005 and screen.index == 0
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(rd.open, 1, rd.t) }
+        zone box rd.block { from: 0, 0; size: screen.width, screen.height; active: rd.open; label: "Dialog"; role: region }
+        group {
+            opacity: rd.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 12, 20, 0.15
+                box { from: rd.x, rd.y; size: rd.w, rd.h; corner: shell.alert_radius }
+            }
+            text "Run a Command" { at: rd.x + rd.w / 2, rd.y + rd.pad + rd.title_h / 2; anchor: center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            let rd.ex = rd.x + rd.w / 2 - rd.entry_w / 2
+            let rd.ey = rd.y + rd.pad + rd.title_h + shell.padding * 3
+            box { from: rd.ex, rd.ey; size: rd.entry_w, rd.entry_h; corner: shell.radius; color: shell.button }
+            box { from: rd.ex + 1, rd.ey + 1; size: rd.entry_w - 2, rd.entry_h - 2; corner: shell.radius - 1; stroke: 2; color: shell.accent_color }
+            zone box rd.entz { from: rd.ex, rd.ey; size: rd.entry_w, rd.entry_h; cursor: text; active: rd.open; agent: hidden }
+            input rd.cmd { at: rd.ex + shell.padding * 1.5, rd.ey + rd.entry_h / 2 - font.base * 0.65; width: rd.entry_w - shell.padding * 3
+                           size: font.input; family: font.ui; color: shell.fg_color; label: "Command" }
+            let rd.dy = rd.ey + rd.entry_h + shell.padding * 2
+            text "Press ESC to close" { at: rd.x + rd.w / 2, rd.dy; anchor: center top; width: rd.w - 2 * rd.pad; lines: 1; align: center
+                 size: rd.cap; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.6; show: not rd.has_err }
+            text rd.err { at: rd.x + rd.w / 2, rd.dy; anchor: center top; width: rd.w - 2 * rd.pad; lines: 3; measure: rd.errm; align: center
+                 size: rd.cap; weight: 400; family: font.ui; color: adw.error_bg_color; show: rd.has_err }
+
+            // the button row: .modal-dialog-button-box, a line above it, the
+            // buttons flat across the bottom (Close alone)
+            let rd.by = rd.y + rd.h - rd.btn_h
+            box { from: rd.x, rd.by; size: rd.w, 1; color: shell.fg_color; opacity: 0.1 }
+            group {
+                clip box { from: rd.x, rd.by + 1; size: rd.w, rd.btn_h - 1 }
+                box { from: rd.x, rd.y; size: rd.w, rd.h; corner: shell.alert_radius; color: shell.fg_color
+                      opacity: 0.04 * rdb.hover + 0.04 * rdb.pressed }
+            }
+            text "Close" { at: rd.x + rd.w / 2, rd.by + rd.btn_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            zone box rdb { from: rd.x, rd.by; size: rd.w, rd.btn_h; active: rd.open; label: "Close"; role: button }
+        }
+    }
+    on press rd.entz { focus rd.cmd }
+    on press rdb { rd.open = false }
+}

@@ -1,0 +1,390 @@
+// Settings › Apps (gnome-control-center 51: panels/applications/
+// cc-applications-panel.blp, cc-default-apps-page.blp, cc-applications-row).
+//
+// The page: a search bar under the header bar ("Search apps", 400 px at most),
+// then "Default Apps" ("Set which apps open links, files, and media", an
+// arrow), then every app (its 32 px icon, its name, an arrow); "No Results
+// Found" / "Try a different search" when the search finds none.
+// Default Apps: Web, Mail, Calendar, Music, Video, Photos, Calls, SMS (combo
+// rows: the app's icon and name, a drop-down of the apps for that type;
+// Calls and SMS only when some app takes them), and Removable Media › Media
+// Autostart.
+// An app's page ("App Settings"): the banner "App is not sandboxed" for an
+// app that is not a Flatpak; its 96 px icon and name (title-1); Open (pill,
+// suggested) and App Details (when GNOME Software or Discover is installed);
+// Permissions (Search, when it has a search provider; Notifications; and a
+// Flatpak's portal permissions that are stored: Run in Background,
+// Screenshots, Change Wallpaper, Inhibit Shortcuts, Camera, Microphone,
+// Location Services); Required Permissions (a Flatpak's static ones);
+// General: Files & Links (the types it opens, each with its remove button;
+// Reset), Storage (a Flatpak's App, Data, Cache, Total; Clear Cache).
+// Left out: Global Shortcuts (no portal for them here), Sounds (Flamingo
+// plays none).
+//
+// The logic: settings/apps.luau (tools/apps-panel.py).
+
+part SettingsApps {
+    text apg.q = ""
+    model apg.list max 400 { name: text; icon: image 32, 32 }
+    fact apg.sub = 0                    // 1 Default Apps, 2 an app
+    fact apg.sub2 = 0                   // under an app: 1 Required Permissions, 2 Files & Links, 3 Storage
+    fact apg.scroll = 0
+    fact apg.loaded = false
+    event apg.open ->                   // an app (its row)
+    event apg.defaults ->
+    event apg.search_go ->              // Enter in the search: the first app
+
+    let apg.here = st.page == pg.apps
+    let apg.act = apg.here and st.free and not st.sub
+    let apg.th = round(font.base * 1.25) + 12
+    let apg.sbh = 6 + 34 + 6                         // the search bar
+    let apg.n = apg.list.count
+    let apg.top = st.hb + apg.sbh
+    let apg.y0 = apg.top + 24 - apg.scroll
+    let apg.ly = apg.y0 + sx.row2 + 24
+    let apg.max = max(apg.ly + apg.n * sx.row + 24 + apg.scroll - st.H, 0)
+
+    group {
+        show: apg.here and not st.sub
+        // the search bar (GtkSearchBar: the header bar's colour, a 1 px line under it)
+        box { from: st.cx, st.hb; size: st.cw, apg.sbh; color: adw.window_bg_color }
+        let apg.sw = min(400, st.cw - 12)
+        let apg.sx = st.cx + st.cw / 2 - apg.sw / 2
+        SEntryBox(apg.sx, st.hb + 6, apg.sw, true)
+        image iw_edit_find { at: apg.sx + 9, st.hb + 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * 0.7 }
+        input apg.q { at: apg.sx + 34, st.hb + 6 + 17 - font.base * 0.65; width: apg.sw - 34 - 34; size: font.input; family: font.ui; color: st.fg; placeholder: "Search apps"; label: "Search apps" }
+        group {
+            clip box { from: st.cx, apg.top; size: st.cw, st.H - apg.top }
+            zone box apg.sz { from: st.cx, apg.top; size: st.cw, st.H - apg.top; label: "Apps"; role: region }
+            // Default Apps
+            SCard(st.px, apg.y0, st.pw, sx.row2)
+            SPress(st.px, apg.y0, st.pw, sx.row2, true, true, apg.act, apg.defaults, 0, "Default Apps")
+            SText(st.px + 12, apg.y0, sx.row2, st.pw - 60, "Default Apps", "Set which apps open links, files, and media", true)
+            image iw_go_next { at: st.px + st.pw - 12 - 16, apg.y0 + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            // the apps
+            group {
+                show: apg.n > 0
+                SCard(st.px, apg.ly, st.pw, apg.n * sx.row)
+                for a in apg.list {
+                    let ry = apg.ly + a.index * sx.row
+                    group {
+                        show: ry + sx.row > apg.top and ry < st.H
+                        SPress(st.px, ry, st.pw, sx.row, a.index == 0, a.index == apg.n - 1, apg.act, apg.open, a.index, "{a.name}")
+                        SSep(st.px, ry + sx.row - 1, st.pw) { show: a.index < apg.n - 1 }
+                        image a.icon { at: st.px + 12, ry + sx.row / 2 - 16; size: 32, 32 }
+                        SText(st.px + 12 + 32 + 12, ry, sx.row, st.pw - 110, "{a.name}", "", false)
+                        image iw_go_next { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    }
+                }
+            }
+        }
+        // No Results Found
+        group {
+            show: apg.n == 0 and apg.loaded
+            box { from: st.cx, apg.top; size: st.cw, st.H - apg.top; color: adw.window_bg_color }
+            image iw_edit_find_128 { at: st.cx + st.cw / 2 - 64, apg.top + 70; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            SStatus(st.cx + st.cw / 2, apg.top + 70, st.pw, "No Results Found", "Try a different search")
+        }
+        box { from: st.cx, apg.top - 1; size: st.cw, 1; color: #000006; opacity: sx.shade_a }
+    }
+    on press apg.sz { focus apg.q }
+    on scroll apg.sz { apg.scroll = clamp(apg.scroll - wheel * 48, 0, apg.max) }
+    on submit apg.q while apg.act { emit apg.search_go }
+    on change st.page while st.page == pg.apps { apg.scroll = 0; focus apg.q }
+    on apg.open { apg.sub = 2; apg.sub2 = 0; st.sub = true; st.sub_title = "App Settings"; aa.scroll = 0 }
+    on apg.defaults { apg.sub = 1; st.sub = true; st.sub_title = "Default Apps"; df.pop = -1 }
+
+    // ================================================================ Default Apps
+    fact df.n = 0                       // rows shown (Calls and SMS only with an app)
+    fact df.autorun = true
+    fact df.pop = -1                    // the open drop-down's row
+    model dfrows max 8 { title: text; app: text; icon: image 16, 16; has: bool }
+    model dfapps max 16 { name: text; icon: image 16, 16; cur: bool }
+    event df.drop ->                    // a row's drop-down: the logic fills dfapps
+    event df.pick ->                    // (row * 100 + app)
+    event df.autorun_ev ->
+
+    let df.here = apg.here and st.sub and apg.sub == 1
+    let df.act = df.here and st.free and df.pop < 0
+    let df.y0 = st.hb + 24
+    let df.c0 = df.y0 + apg.th
+    let df.nr = dfrows.count
+    let df.g2 = df.c0 + df.nr * sx.row + 24
+    let df.c2 = df.g2 + apg.th
+    group {
+        show: df.here
+        SHead(st.px, df.y0, "Default Apps")
+        SCard(st.px, df.c0, st.pw, df.nr * sx.row)
+        for r in dfrows {
+            let ry = df.c0 + r.index * sx.row
+            SSep(st.px, ry + sx.row - 1, st.pw) { show: r.index < df.nr - 1 }
+            SPress(st.px, ry, st.pw, sx.row, r.index == 0, r.index == df.nr - 1, df.act and r.has, df.drop, r.index, "{r.title}")
+            text r.title { at: st.px + 12, ry + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_pan_down { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            // (the choices line up in a column: the icon, then the name)
+            image r.icon { at: st.px + st.pw * 0.45, ry + sx.row / 2 - 8; size: 16, 16; show: r.has }
+            text r.app { at: st.px + st.pw * 0.45 + 16 + 6, ry + sx.row / 2; anchor: left center; width: st.pw * 0.55 - 22 - 12 - 16 - 6; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * if(r.has, 1, adw.dim_a) }
+        }
+        SHead(st.px, df.g2, "Removable Media")
+        SCard(st.px, df.c2, st.pw, sx.row2)
+        SText(st.px + 12, df.c2, sx.row2, st.pw - 90, "Media Autostart", "Start apps or prompt when media is connected", true)
+        SSwitch(st.px + st.pw - 12 - 46, df.c2 + sx.row2 / 2 - 13, df.autorun, df.act, df.autorun_ev, "Media Autostart")
+
+        // the drop-down's popover, under its row's end
+        group {
+            show: df.pop >= 0
+            zone box df.popc { from: st.cx, st.hb; size: st.cw, st.H - st.hb; active: df.pop >= 0; label: "Close"; role: region }
+            let df.pn = dfapps.count
+            let df.pw = 280
+            let df.px = st.px + st.pw - df.pw
+            let df.py = df.c0 + (df.pop + 1) * sx.row + 4
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: df.px, df.py; size: df.pw, 12 + df.pn * 34; corner: 12 }
+            }
+            for o in dfapps {
+                let oy = df.py + 6 + o.index * 34
+                box { from: df.px + 6, oy; size: df.pw - 12, 34; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * dfo.hover }
+                image o.icon { at: df.px + 6 + 10, oy + 9; size: 16, 16 }
+                text o.name { at: df.px + 6 + 10 + 16 + 8, oy + 17; anchor: left center; width: df.pw - 80; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: df.px + df.pw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: o.cur }
+                zone box dfo { from: df.px + 6, oy; size: df.pw - 12, 34; corner: adw.menu_radius; cursor: pointer; active: df.pop >= 0; label: "{o.name}"; role: item; selected: o.cur }
+                on press dfo { emit df.pick(df.pop * 100 + o.index); df.pop = -1 }
+            }
+        }
+    }
+    on df.drop(k) { df.pop = k }
+    on press df.popc { df.pop = -1 }
+    on key Escape while df.pop >= 0 { df.pop = -1 }
+
+    // ================================================================ An app
+    model aa.icon max 1 { pic: image 96, 96 }
+    text aa.name = ""
+    text aa.handlers = ""
+    text aa.desc = ""                   // Files & Links' description
+    text aa.sdesc = ""                  // Storage's
+    fact aa.sandboxed = true
+    fact aa.details = false
+    fact aa.nstatic = 0
+    fact aa.has_storage = false
+    fact aa.has_handlers = false        // it supports some type: Files & Links is shown
+    fact aa.can_reset = false
+    fact aa.scroll = 0
+    model aaperm max 10 { title: text; sub: text; on: bool }
+    model aastatic max 9 { title: text; sub: text }
+    model aafiles max 120 { title: text; sub: text }
+    model aalinks max 40 { title: text }
+    text aa.st_app = ""
+    text aa.st_data = ""
+    text aa.st_cache = ""
+    text aa.st_total = ""
+    event aa.launch ->
+    event aa.details_ev ->
+    event aa.perm ->
+    event aa.go ->                      // 1 Required Permissions, 2 Files & Links, 3 Storage
+    event aa.rm_file ->
+    event aa.rm_link ->
+    event aa.reset ->
+    event aa.clear ->
+
+    let aa.here = apg.here and st.sub and apg.sub == 2
+    let aa.main = aa.here and not st.sub2
+    let aa.act = aa.main and st.free
+    let aa.ban = if(aa.sandboxed, 0, 46)
+    let aa.top = st.hb + aa.ban
+    let aa.y0 = aa.top + 24 - aa.scroll
+    let aa.nh = round(font.base * 1.8 * 1.3)
+    let aa.by = aa.y0 + 96 + 6 + aa.nh + 12
+    let aa.pg = aa.by + 40 + 12 + 24                 // Permissions
+    let aa.np = aaperm.count
+    let aa.pc = aa.pg + apg.th
+    let aa.rq = aa.pc + aa.np * sx.row2 + if(aa.np > 0, 24, 0)
+    let aa.rh = if(aa.nstatic > 0, sx.row2 + 24, 0)
+    let aa.gg = aa.rq + aa.rh                       // General
+    let aa.gc = aa.gg + apg.th
+    let aa.ng = if(aa.has_handlers, 1, 0) + if(aa.has_storage, 1, 0)
+    let aa.sy = aa.gc + if(aa.has_handlers, sx.row2, 0)
+    let aa.end = aa.gc + aa.ng * sx.row2 + 24
+    let aa.max = max(aa.end + aa.scroll - st.H, 0)
+    group {
+        show: aa.main
+        group {
+            clip box { from: st.cx, aa.top; size: st.cw, st.H - aa.top }
+            zone box aa.sz { from: st.cx, aa.top; size: st.cw, st.H - aa.top; label: "App Settings"; role: region }
+            for i in aa.icon {
+                image i.pic { at: st.cx + st.cw / 2 - 48, aa.y0; size: 96, 96 }
+            }
+            text aa.name { at: st.cx + st.cw / 2, aa.y0 + 96 + 6; anchor: center top; width: st.pw; lines: 2; align: center; size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            // Open (pill, suggested) and App Details (pill)
+            let aa.bw = 110
+            let aa.bx = st.cx + st.cw / 2 - if(aa.details, aa.bw + 9, aa.bw / 2)
+            box { from: aa.bx, aa.by; size: aa.bw, 40; corner: 20; color: accent_bg_color; opacity: 1 - 0.1 * aa.openz.pressed }
+            text "Open" { at: aa.bx + aa.bw / 2, aa.by + 20; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
+            zone box aa.openz { from: aa.bx, aa.by; size: aa.bw, 40; corner: 20; cursor: pointer; active: aa.act; label: "Open"; role: button }
+            group {
+                show: aa.details
+                box { from: aa.bx + aa.bw + 18, aa.by; size: aa.bw, 40; corner: 20; color: st.fg; opacity: 0.10 + 0.05 * aa.detz.hover + 0.2 * aa.detz.pressed }
+                text "App Details" { at: aa.bx + aa.bw + 18 + aa.bw / 2, aa.by + 20; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            zone box aa.detz { from: aa.bx + aa.bw + 18, aa.by; size: aa.bw, 40; corner: 20; cursor: pointer; active: aa.act and aa.details; label: "App Details"; role: button }
+            // Permissions
+            group {
+                show: aa.np > 0
+                SHead(st.px, aa.pg, "Permissions")
+                SCard(st.px, aa.pc, st.pw, aa.np * sx.row2)
+                for p in aaperm {
+                    let ry = aa.pc + p.index * sx.row2
+                    SSep(st.px, ry + sx.row2 - 1, st.pw) { show: p.index < aa.np - 1 }
+                    SText(st.px + 12, ry, sx.row2, st.pw - 90, "{p.title}", "{p.sub}", true)
+                    let swx = st.px + st.pw - 12 - 46
+                    box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(p.on, 0, 0.15 + 0.05 * aap.hover) }
+                    box { from: swx, ry + sx.row2 / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(p.on, 1, 0) }
+                    ellipse { at: swx + if(p.on, 33, 13), ry + sx.row2 / 2; radius: 10; color: #ffffff }
+                    zone box aap { from: st.px, ry; size: st.pw, sx.row2; cursor: pointer; active: aa.act; label: "{p.title}"; role: toggle; checked: p.on }
+                    on press aap { emit aa.perm(p.index) }
+                }
+            }
+            // Required Permissions
+            group {
+                show: aa.nstatic > 0
+                SCard(st.px, aa.rq, st.pw, sx.row2)
+                SPress(st.px, aa.rq, st.pw, sx.row2, true, true, aa.act, aa.go, 1, "Required Permissions")
+                SText(st.px + 12, aa.rq, sx.row2, st.pw - 60, "Required Permissions", "System permissions that the app requires", true)
+                image iw_go_next { at: st.px + st.pw - 12 - 16, aa.rq + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+            // General
+            group {
+            show: aa.ng > 0
+            SHead(st.px, aa.gg, "General")
+            SCard(st.px, aa.gc, st.pw, aa.ng * sx.row2)
+            }
+            group {
+            show: aa.has_handlers
+            SPress(st.px, aa.gc, st.pw, sx.row2, true, not aa.has_storage, aa.act and aa.has_handlers, aa.go, 2, "Files & Links")
+            SText(st.px + 12, aa.gc, sx.row2, st.pw - 160, "Files & Links", "File and link types that are opened by the app", true)
+            text aa.handlers { at: st.px + st.pw - 12 - 16 - 12, aa.gc + sx.row2 / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            image iw_go_next { at: st.px + st.pw - 12 - 16, aa.gc + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            SSep(st.px, aa.gc + sx.row2 - 1, st.pw) { show: aa.has_storage }
+            }
+            group {
+                show: aa.has_storage
+                SPress(st.px, aa.sy, st.pw, sx.row2, not aa.has_handlers, true, aa.act and aa.has_storage, aa.go, 3, "Storage")
+                SText(st.px + 12, aa.sy, sx.row2, st.pw - 160, "Storage", "Disk space being used", true)
+                text aa.st_total { at: st.px + st.pw - 12 - 16 - 12, aa.sy + sx.row2 / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                image iw_go_next { at: st.px + st.pw - 12 - 16, aa.sy + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+        }
+        // the banner (Adw.Banner): "App is not sandboxed"
+        group {
+            show: not aa.sandboxed
+            box { from: st.cx, st.hb; size: st.cw, aa.ban; color: accent_bg_color; opacity: 0.3 }
+            text "App is not sandboxed" { at: st.cx + st.cw / 2, st.hb + aa.ban / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    on press aa.openz { emit aa.launch }
+    on press aa.detz { emit aa.details_ev }
+    on scroll aa.sz { aa.scroll = clamp(aa.scroll - wheel * 48, 0, aa.max) }
+    on aa.go(k) { apg.sub2 = k; st.sub2 = true; ab.scroll = 0 }
+    on aa.go(k) while k == 1 { st.sub_title = "Required Permissions" }
+    on aa.go(k) while k == 2 { st.sub_title = "Files & Links" }
+    on aa.go(k) while k == 3 { st.sub_title = "Storage" }
+    on change st.sub2 while not st.sub2 and apg.here and apg.sub == 2 { st.sub_title = "App Settings" }
+
+    // ================================================================ under an app
+    fact ab.scroll = 0
+    let ab.here = aa.here and st.sub2
+    let ab.act = ab.here and st.free
+    let ab.y0 = st.hb + 24 - ab.scroll
+    // Files & Links
+    let ab.nf = aafiles.count
+    let ab.nl = aalinks.count
+    let ab.dh = 2 * round(font.base * 1.3) + 24       // the description
+    let ab.fg = ab.y0 + ab.dh
+    let ab.fc = ab.fg + apg.th
+    let ab.lg = ab.fc + if(ab.nf > 0, ab.nf * sx.row2 + 24, 0) - if(ab.nf > 0, 0, apg.th)
+    let ab.lc = ab.lg + apg.th
+    let ab.rg = ab.lc + if(ab.nl > 0, ab.nl * sx.row + 24, 0) - if(ab.nl > 0, 0, apg.th)
+    let ab.max = max(if(apg.sub2 == 2, ab.rg + sx.row + 24, if(apg.sub2 == 3, ab.y0 + ab.dh + 4 * sx.row2 + 24 + sx.row + 24, ab.y0 + aa.nstatic * sx.row2 + 24)) + ab.scroll - st.H, 0)
+    group {
+        show: ab.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box ab.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Page"; role: region }
+        // Required Permissions
+        group {
+            show: apg.sub2 == 1
+            SCard(st.px, ab.y0, st.pw, aa.nstatic * sx.row2)
+            for s in aastatic {
+                let ry = ab.y0 + s.index * sx.row2
+                SSep(st.px, ry + sx.row2 - 1, st.pw) { show: s.index < aa.nstatic - 1 }
+                SText(st.px + 12, ry, sx.row2, st.pw - 24, "{s.title}", "{s.sub}", true)
+            }
+        }
+        // Files & Links: the description, File Types, Link Types, Reset
+        group {
+            show: apg.sub2 == 2
+            text aa.desc { at: st.px, ab.y0; anchor: left top; width: st.pw; lines: 3; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            group {
+                show: ab.nf > 0
+                SHead(st.px, ab.fg, "File Types")
+                SCard(st.px, ab.fc, st.pw, ab.nf * sx.row2)
+                for f in aafiles {
+                    let ry = ab.fc + f.index * sx.row2
+                    group {
+                        show: ry + sx.row2 > st.hb and ry < st.H
+                        SSep(st.px, ry + sx.row2 - 1, st.pw) { show: f.index < ab.nf - 1 }
+                        SText(st.px + 12, ry, sx.row2, st.pw - 70, "{f.title}", "{f.sub}", true)
+                        box { from: st.px + st.pw - 12 - 34, ry + sx.row2 / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * abf.hover + 0.09 * abf.pressed }
+                        image iw_edit_delete { at: st.px + st.pw - 12 - 34 + 9, ry + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                        zone box abf { from: st.px + st.pw - 12 - 34, ry + sx.row2 / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ab.act and apg.sub2 == 2; label: "Remove File Type"; role: button }
+                        on press abf { emit aa.rm_file(f.index) }
+                    }
+                }
+            }
+            group {
+                show: ab.nl > 0
+                SHead(st.px, ab.lg, "Link Types")
+                SCard(st.px, ab.lc, st.pw, ab.nl * sx.row)
+                for l in aalinks {
+                    let ry = ab.lc + l.index * sx.row
+                    SSep(st.px, ry + sx.row - 1, st.pw) { show: l.index < ab.nl - 1 }
+                    SText(st.px + 12, ry, sx.row, st.pw - 70, "{l.title}", "", false)
+                    box { from: st.px + st.pw - 12 - 34, ry + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * abl.hover + 0.09 * abl.pressed }
+                    image iw_edit_delete { at: st.px + st.pw - 12 - 34 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    zone box abl { from: st.px + st.pw - 12 - 34, ry + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ab.act and apg.sub2 == 2; label: "Remove Link Type"; role: button }
+                    on press abl { emit aa.rm_link(l.index) }
+                }
+            }
+            // Reset (Adw.ButtonRow.destructive-action, insensitive unless something was removed)
+            SCard(st.px, ab.rg, st.pw, sx.row)
+            group {
+                opacity: if(aa.can_reset, 1, 0.5)
+                box { from: st.px, ab.rg; size: st.pw, sx.row; corner: adw.card_radius; color: st.fg; opacity: (adw.hover_a * ab.rz.hover + 0.09 * ab.rz.pressed) * if(aa.can_reset, 1, 0) }
+                text "Reset" { at: st.px + st.pw / 2, ab.rg + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: adw.destructive_color }
+            }
+            zone box ab.rz { from: st.px, ab.rg; size: st.pw, sx.row; corner: adw.card_radius; cursor: pointer; active: ab.act and apg.sub2 == 2 and aa.can_reset; label: "Reset"; role: button }
+        }
+        // Storage
+        group {
+            show: apg.sub2 == 3
+            text aa.sdesc { at: st.px, ab.y0; anchor: left top; width: st.pw; lines: 3; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let ab.sc = ab.y0 + ab.dh
+            SCard(st.px, ab.sc, st.pw, 4 * sx.row2)
+            repeat r in 0..4 {
+                let ry = ab.sc + r * sx.row2
+                SSep(st.px, ry + sx.row2 - 1, st.pw) { show: r < 3 }
+                text pick(r, "App", "Data", "Cache", "Total") { at: st.px + 12, ry + 18; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            }
+            text aa.st_app { at: st.px + 12, ab.sc + 38; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text aa.st_data { at: st.px + 12, ab.sc + sx.row2 + 38; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text aa.st_cache { at: st.px + 12, ab.sc + 2 * sx.row2 + 38; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text aa.st_total { at: st.px + 12, ab.sc + 3 * sx.row2 + 38; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let ab.cy = ab.sc + 4 * sx.row2 + 24
+            SCard(st.px, ab.cy, st.pw, sx.row)
+            SPress(st.px, ab.cy, st.pw, sx.row, true, true, ab.act and apg.sub2 == 3, aa.clear, 0, "Clear Cache")
+            text "Clear Cache" { at: st.px + st.pw / 2, ab.cy + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    on press ab.rz { emit aa.reset }
+    on scroll ab.sz { ab.scroll = clamp(ab.scroll - wheel * 48, 0, ab.max) }
+}

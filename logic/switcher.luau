@@ -1,0 +1,100 @@
+-- The app switcher's list (parts/wm/switcher.plm): one row per program, most
+-- recently used first, as gnome-shell's AppSwitcherPopup orders them (by its
+-- most recent window). Recency is the window manager's stacking stamp
+-- (wm.stamp.N: raised later, higher). Settings › Multitasking › App
+-- Switching: all workspaces, or the current one only (Flamingo's own
+-- app_switch_current_workspace; org.gnome.shell is not installed).
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	local names = {} -- an app id or class, lower case -> its name
+	sys.watch("apps", function(list)
+		names = {}
+		for _, a in ipairs(list or {}) do
+			local n = a.local_name or a.name
+			if n and a.id then names[a.id:lower()] = n end
+			if n and a.wmclass and a.wmclass ~= "" then names[a.wmclass:lower()] = names[a.wmclass:lower()] or n end
+		end
+	end)
+	local function nice(app)
+		local n = names[(app or ""):lower()]
+		if n then return n end
+		-- org.gnome.Nautilus -> Nautilus; steam_app_620 -> steam_app_620
+		local last = (app or ""):match("([^%.]+)$") or app or ""
+		return (last:gsub("^%l", string.upper))
+	end
+	local current_only = false
+	local function read_conf()
+		run("python3", { CONF, "get-all" }, function(out, code)
+			if code ~= 0 then return end
+			current_only = (out or ""):match("app_switch_current_workspace=1") ~= nil
+		end)
+	end
+	read_conf()
+	on("text:sw.reload", function(v) if v and v ~= "" then text["sw.reload"] = ""; read_conf() end end)
+
+	local function now(kind, name)
+		local ok, v = pcall(function() return (kind == "text" and text or fact)[name] end)
+		return ok and v or nil
+	end
+	local shown = {} -- the rows, each { w = the window, wins = its windows }
+	local placed = {} -- the chosen app's windows, by place: slots
+	-- the chosen app's windows, most recent first, for the previews
+	local function place(k)
+		placed = {}
+		local g = shown[k + 1]
+		local pos = {}
+		if g and g.wins then
+			table.sort(g.wins, function(a, b) return a.stamp > b.stamp end)
+			for p, w in ipairs(g.wins) do placed[p] = w.slot; pos[w.slot] = p - 1 end
+		end
+		for j = 0, 15 do fact["sw.tpos." .. j] = pos[j] or -1 end
+		fact["sw.tn"] = #placed
+		fact["sw.multi"] = #placed > 1
+	end
+	on("sw.build", function()
+		local here = tonumber(now("fact", "win.shown.0")) or 1
+		local groups, order = {}, {}
+		for i = 0, 15 do
+			if now("fact", "win." .. i .. ".open") == true then
+				local app = now("text", "win." .. i .. ".app") or ""
+				local ws = tonumber(now("fact", "win." .. i .. ".workspace")) or 1
+				if not current_only or ws == here then
+					local key = app:lower()
+					local stamp = tonumber(now("fact", "wm.stamp." .. i)) or 0
+					local g = groups[key]
+					if not g then
+						g = { app = app, w = i, stamp = stamp, count = 0 }
+						groups[key] = g
+						order[#order + 1] = g
+					end
+					g.count = g.count + 1
+					g.wins = g.wins or {}
+					table.insert(g.wins, { slot = i, stamp = stamp })
+					if stamp > g.stamp then g.stamp = stamp; g.w = i end
+				end
+			end
+		end
+		table.sort(order, function(a, b) return a.stamp > b.stamp end)
+		shown = {}
+		local rows = {}
+		for k, g in ipairs(order) do
+			if k > 16 then break end
+			shown[k] = g
+			local nm = now("text", "wm.nm." .. g.w) or ""
+			rows[k] = { name = (nm ~= "" and nm) or nice(g.app), icon = now("text", "wm.ic." .. g.w) or "", multi = g.count > 1 }
+		end
+		model["sw.apps"] = rows
+		local sel = tonumber(now("fact", "sw.sel")) or 1
+		local n = #shown
+		place(n < 1 and 0 or (sel < 0 and n - 1 or math.min(sel, n - 1)))
+	end)
+	on("sw.app", function(k) place(tonumber(k) or 0) end)
+	on("sw.pick", function(k)
+		local g = shown[(tonumber(k) or -1) + 1]
+		if not g then return end
+		-- a window chosen among the previews, else the app's most recent
+		local p = tonumber(now("fact", "sw.wsel")) or -1
+		if p >= 0 and placed[p + 1] then fact["sw.target"] = placed[p + 1] else fact["sw.target"] = g.w end
+	end)
+end

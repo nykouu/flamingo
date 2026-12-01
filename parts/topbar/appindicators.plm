@@ -1,0 +1,165 @@
+// App Indicators: the tray icons programs show (StatusNotifierItem; the
+// logic, logic/tray.luau, fills trl and an item's menu, trmenu).
+// Settings › Appearance › App Indicators chooses where (tr.mode):
+//   0 Background Apps: a row at the end of Quick Settings with its own menu
+//     (gnome-shell status/backgroundApps.js; drawn in quicksettings.plm)
+//   1 Topbar Icons: each icon on the bar, left of the system indicators (the
+//     "AppIndicator and KStatusNotifierItem Support" extension: left click its
+//     menu, or activates it when it has none; middle click the secondary
+//     action; right click the menu; the wheel scrolls it)
+//   2 Tray Menu: a chevron on the bar opening a grid of the icons (Windows 11's
+//     hidden icons flyout: left click activates, right click the menu)
+// tr.mono tints them in the text colour. An item's menu is a popup menu
+// (popupMenu.js look: %menuitem rows, separators, a check on checked ones).
+//
+// Needs before it: tb.* (TopBar), qs.item_h / qs.sep_h (QuickSettings),
+// menu.open (State).
+
+part AppIndicators {
+    fact tr.mode = 0
+    fact tr.mono = false
+    fact tr.n = 0
+    model trl max 16 { title: text; icon: image 16, 16; menu: bool }
+    event tr.act ->
+    event tr.sec ->
+    event tr.menu ->
+    event tr.scroll ->
+    event tr.pick ->
+    // an item's menu: where it hangs (its top centre), whose (a bar icon's, to
+    // keep it highlighted; -1 otherwise), and its rows' counts
+    fact trm.open = false
+    fact trm.x = 0
+    fact trm.y = 0
+    fact trm.who = -1
+    fact trm.ni = 0
+    fact trm.ns = 0
+    model trmenu max 40 { label: text; sep: bool; enabled: bool; checked: bool; depth: number; title: bool; yi: number; ys: number }
+
+    // ---- On the bar: 40 px buttons (16 px icon, -natural-hpadding 12)
+    let tr.bw = shell.icon + 2 * tb.hpad
+    let tr.w = if(tr.mode == 1, tr.n * tr.bw, if(tr.mode == 2 and tr.n > 0, tr.bw, 0))
+    let tr.x0 = ind.x0 - tr.w
+    let tr.open = menu.open == tray
+    group {
+        z: tb.z
+        show: tb.show
+        move: 0, tb.dy
+        group {
+            show: tr.mode == 1
+            for t in trl {
+                let i = t.index
+                let bx = tr.x0 + i * tr.bw
+                box { from: bx + 3, 3; size: tr.bw - 6, tb.h - 6; corner: (tb.h - 6) / 2; color: tb.fg
+                      opacity: if(trm.open and trm.who == i, 0.28, 0) + 0.17 * trb.hover }
+                image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; show: not tr.mono }
+                image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.mono }
+                zone box trb { from: bx, 0; size: tr.bw, tb.h; label: "{t.title}"; role: button }
+                on press trb while t.menu { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                on press trb while not t.menu { emit tr.act(i) }
+                on press right trb { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                on press middle trb { emit tr.sec(i) }
+                on scroll trb { emit tr.scroll(i * 10 + if(wheel > 0, 1, 2)) }
+            }
+        }
+        group {
+            show: tr.mode == 2 and tr.n > 0
+            box { from: tr.x0 + 3, 3; size: tr.bw - 6, tb.h - 6; corner: (tb.h - 6) / 2; color: tb.fg; opacity: if(tr.open, 0.28, 0) + 0.17 * trc.hover }
+            image iw_pan_down { at: tr.x0 + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tr.open }
+            image iw_pan_up { at: tr.x0 + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.open }
+            zone box trc { from: tr.x0, 0; size: tr.bw, tb.h; active: tr.mode == 2 and tr.n > 0; label: "Show Hidden Icons"; role: button; checked: tr.open }
+        }
+    }
+    on press trc { menu.open = if(menu.open == tray, none, tray) }
+
+    // ---- Tray Menu's flyout: the icons, four a row, under the chevron
+    let tr.cell = shell.icon + 2 * tb.hpad
+    let tr.pp = shell.padding * 2
+    let tr.cols = clamp(tr.n, 1, 4)
+    let tr.rows = max(ceil(tr.n / 4), 1)
+    let tr.gw = 2 * tr.pp + tr.cols * tr.cell
+    let tr.gh = 2 * tr.pp + tr.rows * tr.cell
+    let tr.gx = clamp(tr.x0 + tr.bw / 2 - tr.gw / 2, 6, screen.width - tr.gw - 6)
+    let tr.gy = if(lay.tb, lay.bar_y - 6 - tr.gh, shell.panel_h + 6)
+    prop tr.t = 0 ~150ms
+    follow tr.t = if(tr.open, 1, 0)
+    group {
+        z: 1000001
+        show: tr.t > 0.005 and screen.index == 0
+        zone box tr.catch { from: 0, lay.reserve_top; size: screen.width, if(lay.tb, lay.bar_y, screen.height - shell.panel_h); active: tr.open; label: "Close menu"; role: region }
+        group {
+            pivot: tr.gx + tr.gw / 2, tr.gy
+            scale: mix(0.96, 1, tr.t)
+            move: 0, -6 * (1 - tr.t)
+            opacity: tr.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5 }
+            }
+            box { from: tr.gx + 0.5, tr.gy + 0.5; size: tr.gw - 1, tr.gh - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            zone box tr.gbody { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5; active: tr.open; label: "Hidden icons"; role: region }
+            for t in trl {
+                let i = t.index
+                let cx = tr.gx + tr.pp + mod(i, 4) * tr.cell
+                let cy = tr.gy + tr.pp + floor(i / 4) * tr.cell
+                box { from: cx, cy; size: tr.cell, tr.cell; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: trg.hover }
+                image t.icon { at: cx + tr.cell / 2 - shell.icon / 2, cy + tr.cell / 2 - shell.icon / 2; size: shell.icon, shell.icon; show: not tr.mono }
+                image t.icon { at: cx + tr.cell / 2 - shell.icon / 2, cy + tr.cell / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tr.mono }
+                zone box trg { from: cx, cy; size: tr.cell, tr.cell; corner: shell.radius * 1.5; active: tr.open; label: "{t.title}"; role: button }
+                on press trg { menu.open = none; emit tr.act(i) }
+                on press right trg { trm.x = cx + tr.cell / 2; trm.y = cy + tr.cell + 4; trm.who = -1; emit tr.menu(i) }
+                on press middle trg { emit tr.sec(i) }
+            }
+        }
+    }
+    on press tr.catch { menu.open = none }
+    on key Escape while tr.open and not trm.open { menu.open = none }
+
+    // ---- An item's menu (dbusmenu): a popup menu under what opened it
+    let trm.w = 280
+    let trm.ih = qs.item_h
+    let trm.h = 2 * shell.padding + trm.ni * trm.ih + trm.ns * qs.sep_h
+    let trm.mx = clamp(trm.x - trm.w / 2, 6, screen.width - trm.w - 6)
+    // (opened from a bar along the bottom it goes up from there)
+    let trm.my = if(lay.tb and trm.y >= lay.bar_y - 10, trm.y - trm.h, max(min(trm.y, screen.height - trm.h - 6), shell.panel_h + 4))
+    prop trm.t = 0 ~150ms
+    follow trm.t = if(trm.open, 1, 0)
+    group {
+        z: 1000003
+        show: trm.t > 0.005 and screen.index == 0
+        zone box trm.catch { from: 0, 0; size: screen.width, screen.height; active: trm.open; label: "Close menu"; role: region }
+        group {
+            pivot: trm.mx + trm.w / 2, trm.my
+            scale: mix(0.96, 1, trm.t)
+            move: 0, -6 * (1 - trm.t)
+            opacity: trm.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: trm.mx, trm.my; size: trm.w, trm.h; corner: shell.modal_radius * 1.5 }
+            }
+            box { from: trm.mx + 0.5, trm.my + 0.5; size: trm.w - 1, trm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            zone box trm.body { from: trm.mx, trm.my; size: trm.w, trm.h; corner: shell.modal_radius * 1.5; active: trm.open; label: "Menu"; role: region }
+            for r in trmenu {
+                let j = r.index
+                let y = trm.my + shell.padding + r.yi * trm.ih + r.ys * qs.sep_h
+                box { from: trm.mx + shell.padding * 2, y + qs.sep_h / 2; size: trm.w - 4 * shell.padding, 1; color: shell.fg_color; opacity: shell.borders_a; show: r.sep }
+                group {
+                    show: not r.sep
+                    box { from: trm.mx + shell.padding, y; size: trm.w - 2 * shell.padding, trm.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover
+                          opacity: trmz.hover * if(r.enabled, 1, 0) }
+                    text r.label { at: trm.mx + shell.padding * 3 + r.depth * shell.padding * 2, y + trm.ih / 2; anchor: left center
+                                   width: trm.w - shell.padding * 8 - shell.icon - r.depth * shell.padding * 2; lines: 1
+                                   size: font.base; weight: if(r.title, 700, 400); family: font.ui; color: shell.fg_color; opacity: if(r.enabled or r.title, 1, 0.5) }
+                    image iw_object_select { at: trm.mx + trm.w - shell.padding * 3 - shell.icon, y + trm.ih / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: r.checked }
+                }
+                zone box trmz { from: trm.mx + shell.padding, y; size: trm.w - 2 * shell.padding, trm.ih; corner: shell.radius * 1.5
+                                active: trm.open and not r.sep and r.enabled; label: "{r.label}"; role: item }
+                on press trmz { trm.open = false; menu.open = none; emit tr.pick(j) }
+            }
+        }
+    }
+    on press trm.catch { trm.open = false }
+    on key Escape while trm.open { trm.open = false }
+    on change trm.open while not trm.open { trm.who = -1 }
+}

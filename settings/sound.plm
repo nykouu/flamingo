@@ -1,0 +1,247 @@
+// Settings › Sound (gnome-control-center 51: panels/sound/cc-sound-panel.blp,
+// cc-device-combo-box, cc-volume-slider.blp, cc-volume-levels-window,
+// cc-stream-row.blp).
+//
+// Three groups:
+//   Output: "Output Device" (a drop-down with the devices) and the volume
+//     (a mute button, then the scale);
+//   Input: "Input Device" and the input volume, the same way;
+//   Sounds: "Volume Levels", which opens the page of what is playing, one
+//     row a stream (its program's name, what it plays, mute, scale).
+// Balance (pactl: the default output's left and right) and the output's
+// Test… dialog (pw-play: freedesktop's channel sounds) come from the sound
+// server's own tools. Fade, the input level meter and Alert Sound are left
+// out: docs/settings-map.md.
+//
+// Fires to the logic: sn.vol(v), sn.mute, sn.ivol(v), sn.imute, sn.out(i),
+// sn.in(i), sn.avol(i) with the value in sn.av, sn.amute(i), sn.levels. The
+// logic fills sn.outs, sn.ins, sn.apps and the facts and texts.
+
+part SettingsSound {
+    event sn.vol ->
+    event sn.mute ->
+    event sn.ivol ->
+    event sn.imute ->
+    event sn.out ->
+    event sn.in ->
+    event sn.amute ->
+    event sn.levels ->
+    fact sn.vol_v = 0
+    fact sn.muted = false
+    fact sn.ivol_v = 0
+    fact sn.imuted = false
+    text sn.out_name = ""
+    text sn.in_name = ""
+    model sn.outs max 16 { name: text; chosen: bool }
+    model sn.ins max 16 { name: text; chosen: bool }
+    model sn.apps max 24 { name: text; title: text; vol: number; muted: bool; icon: image 24, 24 }
+    event sn.bal ->
+    event sn.test ->
+    fact sn.bal_v = 0.5                     // 0 left, 0.5 centred, 1 right
+    fact sn.has_bal = false                 // the output has two channels pactl can set
+    fact sn.testing = false
+
+    fact sn.pop = 0                         // the open drop-down: 0 none, 1 output, 2 input
+    fact sn.scroll = 0
+    fact sn.ascroll = 0
+
+    let sn.here = st.page == pg.sound
+    let sn.main = sn.here and not st.sub and sn.pop == 0 and st.free      // the main page takes presses
+    let sn.orows = if(sn.has_bal, 3, 2)
+    let sn.th = round(font.base * 1.25) + 12
+    let sn.y0 = st.hb + 24 - sn.scroll
+    let sn.c1 = sn.y0 + sn.th                       // Output's card
+    let sn.g2 = sn.c1 + sn.orows * sx.row + 24
+    let sn.c2 = sn.g2 + sn.th                       // Input's card
+    let sn.g3 = sn.c2 + 2 * sx.row + 24
+    let sn.c3 = sn.g3 + sn.th                       // Sounds' card
+    let sn.max = max(24 + 3 * sn.th + (sn.orows + 3) * sx.row + 48 + 24 - (st.H - st.hb), 0)
+    // the drop-downs: a button at the row's end
+    let sn.dw = min(260, st.pw / 2)
+    let sn.dx = st.px + st.pw - 12 - sn.dw
+    // the volume rows: the mute button, then the scale
+    let sn.sx = st.px + 12 + 34 + 12
+    let sn.sw = st.pw - (sn.sx - st.px) - 24
+
+    group {
+        show: sn.here
+        group {
+            show: not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box sn.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Sound"; role: region }
+
+            repeat g in 0..2 {
+                let gy = if(g == 0, sn.y0, sn.g2)
+                let cy = if(g == 0, sn.c1, sn.c2)
+                text pick(g, "Output", "Input") { at: st.px, gy + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                SCard(st.px, cy, st.pw, if(g == 0, sn.orows, 2) * sx.row)
+                SSep(st.px, cy + sx.row - 1, st.pw)
+                text pick(g, "Output Device", "Input Device") { at: st.px + 12, cy + sx.row / 2; anchor: left center; width: st.pw - sn.dw - 36; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                // the drop-down button: the device's name and pan-down
+                box { from: sn.dx, cy + 8; size: sn.dw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * dd.$g.hover + 0.2 * dd.$g.pressed }
+                text sn.out_name { at: sn.dx + 10, cy + sx.row / 2; anchor: left center; width: sn.dw - 10 - 16 - 16; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: g == 0 }
+                text sn.in_name { at: sn.dx + 10, cy + sx.row / 2; anchor: left center; width: sn.dw - 10 - 16 - 16; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: g == 1 }
+                image iw_pan_down { at: sn.dx + sn.dw - 10 - 16, cy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                zone box dd.$g { from: sn.dx, cy + 8; size: sn.dw, 34; corner: adw.button_radius; cursor: pointer; active: sn.main and not st.sub; label: pick(g, "Output Device", "Input Device"); role: button }
+                on press dd.$g { sn.pop = g + 1 }
+                // the volume: mute (the speaker / microphone), then the scale
+                let vy = cy + sx.row
+                let muted = if(g == 0, sn.muted, sn.imuted)
+                let v = if(g == 0, sn.vol_v, sn.ivol_v)
+                let lvl = if(muted or v <= 0, 0, clamp(ceil(3 * v), 1, 3))
+                SIconButton(st.px + 12, vy + 8, sn.main and g == 0, sn.mute, 0, "Mute") { show: g == 0 }
+                SIconButton(st.px + 12, vy + 8, sn.main and g == 1, sn.imute, 0, "Mute Input") { show: g == 1 }
+                let ix = st.px + 12 + 9
+                let iy = vy + 8 + 9
+                image iw_audio_volume_muted { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 0 and lvl == 0 }
+                image iw_audio_volume_low { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 0 and lvl == 1 }
+                image iw_audio_volume_medium { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 0 and lvl == 2 }
+                image iw_audio_volume_high { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 0 and lvl == 3 }
+                image iw_microphone_high { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 1 and not muted }
+                image iw_microphone_muted { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 1 and muted }
+                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 0, sn.vol, "Output Volume") { show: g == 0 }
+                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 1, sn.ivol, "Input Volume") { show: g == 1 }
+            }
+
+            // ---- Output › Balance (a scale centred on its mark) and the group's Test… button
+            group {
+                show: sn.has_bal
+                let sn.by = sn.c1 + 2 * sx.row
+                SSep(st.px, sn.by - 1, st.pw)
+                text "Balance" { at: st.px + 12, sn.by + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                let sn.bx = st.px + 12 + 120
+                let sn.bw = st.pw - 24 - 120
+                box { from: sn.bx + sn.bw / 2 - 0.5, sn.by + sx.row / 2 - 12; size: 1, 6; color: st.fg; opacity: 0.4 }
+                SScale(sn.bx, sn.by + sx.row / 2 - 12, sn.bw, sn.bal_v, sn.main and sn.has_bal, sn.bal, "Balance")
+            }
+            measure sn.testm
+            let sn.tw = 10 + sn.testm.width + 10
+            let sn.tx = st.px + st.pw - sn.tw
+            box { from: sn.tx, sn.y0 - 5; size: sn.tw, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * sn.tz.hover + 0.09 * sn.tz.pressed }
+            text "Test…" { at: sn.tx + 10, sn.y0 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; measure: sn.testm }
+            zone box sn.tz { from: sn.tx, sn.y0 - 5; size: sn.tw, 34; corner: adw.button_radius; cursor: pointer; active: sn.main; label: "Test"; role: button }
+
+            // ---- Sounds › Volume Levels
+            SHead(st.px, sn.g3, "Sounds")
+            SCard(st.px, sn.c3, st.pw, sx.row)
+            SPress(st.px, sn.c3, st.pw, sx.row, true, true, sn.main, sn.levels, 0, "Volume Levels")
+            SText(st.px + 12, sn.c3, sx.row, st.pw - 60, "Volume Levels", "", false)
+            image iw_go_next { at: st.px + st.pw - 12 - 16, sn.c3 + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+
+        // ---- the drop-down's popover: under its button, the devices, a check on the one in use
+        group {
+            show: sn.pop > 0 and not st.sub
+            let sn.pcy = if(sn.pop == 1, sn.c1, sn.c2)
+            let sn.pn = if(sn.pop == 1, sn.outs.count, sn.ins.count)
+            let sn.py = sn.pcy + 8 + 34 + 4
+            let sn.ph = 6 + max(sn.pn, 1) * 34 + 6
+            zone box sn.catch { from: 0, 0; size: st.W, st.H; active: sn.pop > 0; label: "Close"; role: region }
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: sn.dx, sn.py; size: sn.dw, sn.ph; corner: 12 }
+            }
+            for o in sn.outs {
+                let oy = sn.py + 6 + o.index * 34
+                group {
+                    show: sn.pop == 1
+                    box { from: sn.dx + 6, oy; size: sn.dw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * oz.hover + 0.09 * oz.pressed }
+                    text o.name { at: sn.dx + 6 + 10, oy + 17; anchor: left center; width: sn.dw - 12 - 20 - 22; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    image iw_object_select { at: sn.dx + sn.dw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: o.chosen }
+                }
+                zone box oz { from: sn.dx + 6, oy; size: sn.dw - 12, 34; corner: 6; cursor: pointer; active: sn.pop == 1; label: "{o.name}"; role: item; selected: o.chosen }
+                on press oz { emit sn.out(o.index) }
+            }
+            for o in sn.ins {
+                let oy = sn.py + 6 + o.index * 34
+                group {
+                    show: sn.pop == 2
+                    box { from: sn.dx + 6, oy; size: sn.dw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * iz.hover + 0.09 * iz.pressed }
+                    text o.name { at: sn.dx + 6 + 10, oy + 17; anchor: left center; width: sn.dw - 12 - 20 - 22; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    image iw_object_select { at: sn.dx + sn.dw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: o.chosen }
+                }
+                zone box iz { from: sn.dx + 6, oy; size: sn.dw - 12, 34; corner: 6; cursor: pointer; active: sn.pop == 2; label: "{o.name}"; role: item; selected: o.chosen }
+                on press iz { emit sn.in(o.index) }
+            }
+        }
+
+        // ---- Volume Levels: one row a stream
+        group {
+            show: st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box sn.asz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Volume Levels"; role: region }
+            let sn.an = sn.apps.count
+            let sn.ay = st.hb + 24 - sn.ascroll
+            let sn.amax = max(24 + max(sn.an, 1) * sx.row2 + 24 - (st.H - st.hb), 0)
+            SCard(st.px, sn.ay, st.pw, max(sn.an, 1) * sx.row2)
+            text "No applications are playing or recording audio." { at: st.px + st.pw / 2, sn.ay + sx.row2 / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                 color: st.fg; opacity: st.fg_a * adw.dim_a; show: sn.an == 0 }
+            let sn.anw = round(st.pw * 0.38)
+            for a in sn.apps {
+                let ry = sn.ay + a.index * sx.row2
+                SSep(st.px, ry + sx.row2 - 1, st.pw) { show: a.index < sn.an - 1 }
+                image a.icon { at: st.px + 12, ry + sx.row2 / 2 - 12; size: 24, 24 }
+                SText(st.px + 12 + 24 + 12, ry, sx.row2, sn.anw - 12 - 36, "{a.name}", "{a.title}", true)
+                let mx = st.px + sn.anw + 6
+                box { from: mx, ry + sx.row2 / 2 - 17; size: 34, 34; corner: 17; color: st.fg; opacity: adw.hover_a * am.hover + 0.09 * am.pressed }
+                image iw_audio_volume_muted { at: mx + 9, ry + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: a.muted }
+                image iw_audio_volume_high { at: mx + 9, ry + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: not a.muted }
+                zone box am { from: mx, ry + sx.row2 / 2 - 17; size: 34, 34; corner: 17; cursor: pointer; active: sn.here and st.sub; label: "Mute {a.name}"; role: toggle; checked: a.muted }
+                on press am { emit sn.amute(a.index) }
+                let ax0 = mx + 34 + 12
+                let aw = st.px + st.pw - 12 - 10 - ax0
+                let av = if(a.muted, 0, clamp(a.vol, 0, 1))
+                box { from: ax0, ry + sx.row2 / 2 - 2; size: aw, 4; corner: 2; color: st.fg; opacity: 0.15 }
+                box { from: ax0, ry + sx.row2 / 2 - 2; size: max(aw * av, 4), 4; corner: 2; color: accent_bg_color; show: av > 0.001 }
+                body {
+                    color: #ffffff
+                    shadow: 0, 1, 3, 0.3
+                    ellipse { at: ax0 + aw * av, ry + sx.row2 / 2; radius: 10 }
+                }
+                zone box az { from: ax0 - 10, ry + sx.row2 / 2 - 12; size: aw + 20, 24; cursor: pointer; active: sn.here and st.sub; label: "Volume of {a.name}"; role: slider; value: av }
+                on press az { emit sn.avol(a.index * 1000 + round(clamp((pointer.x - ax0) / aw, 0, 1) * 999)) }
+                on drag az { emit sn.avol(a.index * 1000 + round(clamp((pointer.x - ax0) / aw, 0, 1) * 999)) }
+            }
+        }
+    }
+    // ---- Test: the dialog with a button for each speaker
+    group {
+        show: sn.testing
+        let sn.tdw = 372
+        let sn.tdh = 24 + 26 + 24 + 96 + 24 + 34 + 24
+        let sn.tdx = round(st.W / 2 - sn.tdw / 2)
+        let sn.tdy = round(st.H / 2 - sn.tdh / 2)
+        SDialog(sn.tdw, sn.tdh, sn.testing)
+        text "Speaker Testing for {sn.out_name}" { at: st.W / 2, sn.tdy + 24 + 13; anchor: center; width: sn.tdw - 48; lines: 1; align: center; size: 20; weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        repeat c in 0..2 {
+            let bw = (sn.tdw - 48 - 12) / 2
+            let x0 = sn.tdx + 24 + c * (bw + 12)
+            let y0 = sn.tdy + 24 + 26 + 24
+            box { from: x0, y0; size: bw, 96; corner: 12; color: st.fg; opacity: 0.10 + 0.05 * spk.$c.hover + 0.2 * spk.$c.pressed }
+            image iw_audio_speakers { at: x0 + bw / 2 - 8, y0 + 28; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            text pick(c, "Front Left", "Front Right") { at: x0 + bw / 2, y0 + 64; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box spk.$c { from: x0, y0; size: bw, 96; corner: 12; cursor: pointer; active: sn.testing; label: pick(c, "Front Left", "Front Right"); role: button }
+            on press spk.$c { emit sn.test(c) }
+        }
+        SButton(sn.tdx + 24, sn.tdy + sn.tdh - 24 - 34, sn.tdw - 48, "Close", false, false, sn.testing, sn.tclose, 0)
+    }
+    event sn.tclose
+    on press sn.tz { sn.testing = true; st.modal = true }
+    on sn.tclose { sn.testing = false; st.modal = false }
+    on key Escape while sn.testing { sn.testing = false; st.modal = false }
+    event sn.avol ->
+    on press sn.catch { sn.pop = 0 }
+    on sn.out { sn.pop = 0 }
+    on sn.in { sn.pop = 0 }
+    on sn.levels { st.sub = true; st.sub_title = "Volume Levels" }
+    on change st.page { sn.pop = 0 }
+    on key Escape while sn.pop > 0 { sn.pop = 0 }
+    on scroll sn.asz { sn.ascroll = clamp(sn.ascroll - wheel * 48, 0, sn.amax) }
+    on scroll sn.sz { sn.scroll = clamp(sn.scroll - wheel * 48, 0, sn.max) }
+}

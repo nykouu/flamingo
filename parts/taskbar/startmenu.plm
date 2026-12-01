@@ -1,0 +1,182 @@
+// The taskbar's start menu (Zorin Menu: ArcMenu's Zorin layout), above the
+// start button: at the left the categories, each with its colour icon (the
+// icon theme's applications-*) and an arrow, a category's apps (with Back),
+// or what the search finds; at the right the user, the places (Home,
+// Desktop, Documents, Downloads, Music, Pictures, Videos), then Software,
+// Settings and Appearance; along the bottom the search entry and Log Out,
+// Lock, Restart and Power Off. Typing searches as it opens; Enter opens the
+// first app found. It opens like GNOME's popovers (150 ms, scaled from 0.96).
+//
+// The logic (logic/startmenu.luau) fills smcats, smapps and the texts.
+
+part StartMenu {
+    model smcats max 12 { name: text; icon: image 32, 32 }
+    model smapps max 200 { name: text; icon: image 32, 32 }
+    event sm.cat ->
+    event sm.launch ->
+    event sm.place ->
+    event sm.opened ->
+    fact sm.view = 0                  // 0 the categories, 1 a category's apps, 2 the search's
+    fact sm.scroll = 0
+    fact sm.sw = false                // Software is installed
+    fact sm.has_avatar = false
+    fact sm.has_start = false           // the theme has a start-here icon
+    text sm.title = ""
+    text sm.user = ""
+    text sm.avatar = ""
+    text sm.start_icon = ""
+    text sm.q = ""
+    image sm.start = from sm.start_icon, 32, 32
+    image sm.face = from sm.avatar, 32, 32
+    repeat k in 0..12 {
+        text sm.ic.$k = ""
+        image smi.$k = from sm.ic.$k, 16, 16
+    }
+
+    let sm.open = menu.open == start
+    prop sm.t = 0 ~150ms
+    follow sm.t = if(sm.open, 1, 0)
+    on change menu.open while menu.open == start { emit sm.opened; focus sm.q }
+    on change menu.open while menu.open != start and sm.t > 0.5 { blur }
+    on key Escape while sm.open { menu.open = none }
+
+    let sm.w = 580
+    let sm.h = min(540, lay.bar_y - 20)
+    let sm.x = 8
+    let sm.y = lay.bar_y - 8 - sm.h
+    let sm.pad = 12
+    let sm.lw = 320
+    let sm.lx = sm.x + sm.pad
+    let sm.rx = sm.lx + sm.lw + sm.pad
+    let sm.rw = sm.x + sm.w - sm.pad - sm.rx
+    let sm.row = 44
+    let sm.foot = 40
+    let sm.ly = sm.y + sm.pad
+    let sm.lh = sm.h - 2 * sm.pad - sm.foot - sm.pad
+    let sm.n = if(sm.view == 0, smcats.count, smapps.count + if(sm.view == 1, 1, 0))
+    let sm.max = max(sm.n * sm.row - sm.lh, 0)
+    let sm.prow = 34
+
+    group {
+        z: 1000001
+        show: sm.t > 0.005 and screen.index == 0
+        zone box sm.catch { from: 0, 0; size: screen.width, lay.bar_y; active: sm.open; label: "Close menu"; role: region }
+        group {
+            pivot: sm.x, sm.y + sm.h
+            scale: mix(0.96, 1, sm.t)
+            move: 0, 6 * (1 - sm.t)
+            opacity: sm.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 8, shell.shadow_a
+                box { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5 }
+            }
+            box { from: sm.x + 0.5, sm.y + 0.5; size: sm.w - 1, sm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            zone box sm.body { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5; active: sm.open; label: "Start menu"; role: region }
+
+            // ---- the left column: categories, a category's apps, or what was found
+            zone box sm.lz { from: sm.lx, sm.ly; size: sm.lw, sm.lh; active: sm.open; label: "Apps"; role: list }
+            group {
+                clip box { from: sm.lx, sm.ly; size: sm.lw, sm.lh }
+                group {
+                    show: sm.view == 0
+                    for c in smcats {
+                        let i = c.index
+                        let y = sm.ly + i * sm.row - sm.scroll
+                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smcz.hover }
+                        image c.icon { at: sm.lx + 8, y + sm.row / 2 - 16; size: 32, 32 }
+                        text c.name { at: sm.lx + 8 + 32 + 14, y + sm.row / 2; anchor: left center; width: sm.lw - 90; lines: 1
+                                      size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                        image iw_go_next { at: sm.lx + sm.lw - 8 - 16, y + sm.row / 2 - 8; size: 16, 16; tint: shell.fg_color; opacity: 0.7 }
+                        zone box smcz { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and sm.view == 0; label: "{c.name}"; role: button }
+                        on press smcz { emit sm.cat(i) }
+                    }
+                }
+                group {
+                    show: sm.view != 0
+                    // Back, over a category's apps
+                    group {
+                        show: sm.view == 1
+                        let sm.bky = sm.ly - sm.scroll
+                        box { from: sm.lx, sm.bky; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smbk.hover }
+                        image iw_go_previous { at: sm.lx + 8 + 8, sm.bky + sm.row / 2 - 8; size: 16, 16; tint: shell.fg_color }
+                        text sm.title { at: sm.lx + 8 + 32 + 14, sm.bky + sm.row / 2; anchor: left center; width: sm.lw - 90; lines: 1
+                                        size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                        zone box smbk { from: sm.lx, sm.bky; size: sm.lw, sm.row; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and sm.view == 1; label: "Back"; role: button }
+                    }
+                    for a in smapps {
+                        let j = a.index
+                        let y = sm.ly + (j + if(sm.view == 1, 1, 0)) * sm.row - sm.scroll
+                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: max(smaz.hover, if(sm.view == 2 and j == 0, 0.6, 0)) }
+                        image a.icon { at: sm.lx + 8, y + sm.row / 2 - 16; size: 32, 32 }
+                        text a.name { at: sm.lx + 8 + 32 + 14, y + sm.row / 2; anchor: left center; width: sm.lw - 70; lines: 1
+                                      size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                        zone box smaz { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and sm.view != 0; label: "{a.name}"; role: button }
+                        on press smaz { emit sm.launch(j); menu.open = none }
+                    }
+                    text "No apps found" { at: sm.lx + sm.lw / 2, sm.ly + 40; anchor: center; size: font.base; weight: 400; family: font.ui
+                                           color: shell.fg_color; opacity: 0.6; show: sm.view == 2 and smapps.count == 0 }
+                }
+            }
+            box { from: sm.rx - sm.pad / 2, sm.ly; size: 1, sm.lh; color: shell.fg_color; opacity: shell.borders_a }
+
+            // ---- the right column: who, the places, Software, Settings, Appearance
+            let sm.uy = sm.ly
+            ellipse { at: sm.rx + 8 + 16, sm.uy + 24; radius: 16; color: shell.fg_color; opacity: 0.15; show: not sm.has_avatar }
+            image iw_avatar_default_72 { at: sm.rx + 8 + 6, sm.uy + 24 - 10; size: 20, 20; tint: shell.fg_color; show: not sm.has_avatar }
+            group {
+                show: sm.has_avatar
+                clip ellipse { at: sm.rx + 8 + 16, sm.uy + 24; radius: 16 }
+                image sm.face { at: sm.rx + 8, sm.uy + 8; size: 32, 32; fit: cover }
+            }
+            text sm.user { at: sm.rx + 8 + 32 + 12, sm.uy + 24; anchor: left center; width: sm.rw - 60; lines: 1
+                           size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            box { from: sm.rx, sm.uy + 52; size: sm.rw, 1; color: shell.fg_color; opacity: shell.borders_a }
+            repeat k in 0..10 {
+                // 0..6 the places, then (after a line) Software, Settings, Appearance
+                let y = sm.uy + 60 + k * sm.prow + if(k >= 7, 13, 0) - if(k >= 8 and not sm.sw, sm.prow, 0)
+                group {
+                    show: k != 7 or sm.sw
+                    box { from: sm.rx, y; size: sm.rw, sm.prow; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smpl.$k.hover }
+                    image smi.$k { at: sm.rx + 10, y + sm.prow / 2 - 8; size: 16, 16; tint: shell.fg_color }
+                    text pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Software", "Settings", "Appearance") {
+                         at: sm.rx + 10 + 16 + 12, y + sm.prow / 2; anchor: left center; width: sm.rw - 50; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    zone box smpl.$k { from: sm.rx, y; size: sm.rw, sm.prow; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and (k != 7 or sm.sw)
+                                       label: pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Software", "Settings", "Appearance"); role: button }
+                }
+                on press smpl.$k while k < 8 { emit sm.place(k); menu.open = none }
+            }
+            box { from: sm.rx, sm.uy + 60 + 7 * sm.prow + 6; size: sm.rw, 1; color: shell.fg_color; opacity: shell.borders_a }
+
+            // ---- along the bottom: the search, and the session's buttons
+            let sm.fy = sm.y + sm.h - sm.pad - sm.foot
+            box { from: sm.lx, sm.fy; size: sm.lw, sm.foot; corner: sm.foot / 2; color: shell.fg_color; opacity: 0.08 }
+            image iw_edit_find { at: sm.lx + 14, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; opacity: 0.7 }
+            input sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2 - font.base * 0.65; width: sm.lw - 60; size: font.input; family: font.ui
+                         color: shell.fg_color; placeholder: "Type to search…"; label: "Search apps" }
+            zone box sm.qz { from: sm.lx, sm.fy; size: sm.lw, sm.foot; corner: sm.foot / 2; cursor: text; active: sm.open; label: "Search"; role: region }
+            repeat b in 0..4 {
+                let cx = sm.x + sm.w - sm.pad - 18 - (3 - b) * 46
+                ellipse { at: cx, sm.fy + sm.foot / 2; radius: 18; color: shell.fg_color; opacity: 0.08 + 0.08 * smpw.$b.hover }
+                image smi.10 { at: cx - 8, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; show: b == 0 }
+                image iw_system_lock_screen { at: cx - 8, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; show: b == 1 }
+                image smi.11 { at: cx - 8, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; show: b == 2 }
+                image iw_system_shutdown { at: cx - 8, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; show: b == 3 }
+                zone ellipse smpw.$b { at: cx, sm.fy + sm.foot / 2; radius: 18; cursor: pointer; active: sm.open
+                                       label: pick(b, "Log Out…", "Lock", "Restart…", "Power Off…"); role: button }
+            }
+        }
+    }
+    on press sm.catch { menu.open = none }
+    on press sm.qz { focus sm.q }
+    on press smbk { sm.view = 0; sm.scroll = 0 }
+    on press smpl.8 { menu.open = none; emit st.open(-1) }
+    on press smpl.9 { menu.open = none; emit st.open(5) }
+    on press smpw.0 { menu.open = none; es.kind = logout; es.open = true }
+    on press smpw.1 { menu.open = none; emit lock }
+    on press smpw.2 { menu.open = none; es.kind = restart; es.open = true }
+    on press smpw.3 { menu.open = none; es.kind = poweroff; es.open = true }
+    on submit sm.q while sm.view == 2 and smapps.count > 0 { emit sm.launch(0); menu.open = none }
+    on scroll sm.lz { sm.scroll = clamp(sm.scroll - wheel * 48, 0, sm.max) }
+}

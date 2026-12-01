@@ -1,0 +1,285 @@
+// Settings › Wi-Fi (gnome-control-center 51: panels/network/cc-wifi-panel.blp,
+// net-device-wifi.blp, cc-wifi-connection-row.blp, cc-wifi-hotspot-dialog.blp,
+// network-dialogs.c "Connect to Hidden Network").
+//
+// Header bar: the menu (Known Wi-Fi Networks, Connect to Hidden Network…,
+// Turn On / Off Wi-Fi Hotspot…) and the radio's switch.
+// Page: Airplane Mode (rfkill: every radio), then
+//   off: an AdwStatusPage ("Wi-Fi Turned Off", or "Airplane Mode On");
+//   hotspot on: "Wi-Fi Hotspot Active" with its name and password;
+//   on: "Visible Networks", one row a network, known ones first, then by
+//     signal: a check before the one in use, the name, a lock for secured
+//     ones, the signal, and a settings button on the ones joined before
+//     (their page: signal, security, Forget Connection).
+// Picking a network joins it; a secured one never joined asks for its
+// password through the shell's dialog (GNOME's network agent is the
+// shell's too). Hidden networks and the hotspot go through nmcli.
+//
+// Fires to the logic: wf.toggle, wf.pick(i), wf.opts(i), wf.forget,
+// wf.airplane, wf.known, wf.kforget(i), wf.hidden (wf.h_ssid, wf.h_pw),
+// wf.hotspot (wf.hs_name, wf.hs_pw), wf.hs_off. It fills the rest.
+
+part SettingsWifi {
+    event wf.toggle ->
+    event wf.pick ->
+    event wf.opts ->
+    event wf.forget ->
+    event wf.airplane ->
+    event wf.known ->
+    event wf.kforget ->
+    event wf.hidden ->
+    event wf.hotspot ->
+    event wf.hs_off ->
+    fact wf.on = false
+    fact wf.present = true
+    fact wf.air = false                // airplane mode: every radio blocked
+    fact wf.hs = false                 // the hotspot is up
+    text wf.hs_cur_name = ""
+    text wf.hs_cur_pw = ""
+    model wf.nets max 24 { ssid: text; bucket: number; secure: bool; active: bool; known: bool }
+    model wf.knownl max 32 { name: text }
+    fact wf.scroll = 0
+    fact wf.subk = 0                   // the subpage: 0 a network's details, 1 Known Wi-Fi Networks
+    fact wf.menu = false
+    fact wf.dlg = 0                    // the dialog: 0 none, 1 hidden network, 2 hotspot
+    text wf.h_ssid = ""
+    text wf.h_pw = ""
+    text wf.hs_name = ""
+    text wf.hs_pw = ""
+    fact wf.focus = 0                  // which entry has the keyboard (1, 2)
+    // the network's page
+    text wf.d_name = ""
+    text wf.d_signal = ""
+    text wf.d_security = ""
+
+    let wf.here = st.page == pg.wifi
+    let wf.act = wf.here and st.free and not wf.menu     // the page takes presses
+    let wf.th = round(font.base * 1.25) + 12
+    let wf.y0 = st.hb + 24 - wf.scroll
+    // Airplane Mode: a single row with a subtitle
+    let wf.g1 = wf.y0 + sx.row2 + 24
+    let wf.cy = wf.g1 + wf.th
+    let wf.n = wf.nets.count
+    let wf.ch = max(wf.n, 1) * sx.row
+    let wf.max = max(24 + sx.row2 + 24 + wf.th + wf.ch + 24 - (st.H - st.hb), 0)
+    let wf.r = st.px + st.pw - 12
+    let wf.mx = st.sw_x - 12 - 34
+
+    group {
+        show: wf.here
+        SSwitch(st.sw_x, st.sw_y, wf.on, wf.present and wf.act and not wf.air, wf.toggle, "Wi-Fi")
+        // the header bar's menu button (open-menu)
+        SIconButton(wf.mx, 6, wf.act, wf.menu_ev, 0, "Wi-Fi Menu")
+        image iw_open_menu { at: wf.mx + 9, 15; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+
+        group {
+            show: not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box wf.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Wi-Fi"; role: region }
+
+            // ---- Airplane Mode
+            SCard(st.px, wf.y0, st.pw, sx.row2)
+            SText(st.px + 12, wf.y0, sx.row2, st.pw - 90, "Airplane Mode", "Disables Wi-Fi, Bluetooth and mobile broadband", true)
+            SSwitch(st.px + st.pw - 12 - 46, wf.y0 + sx.row2 / 2 - 13, wf.air, wf.act and not st.sub, wf.airplane, "Airplane Mode")
+
+            // ---- off: the status page
+            group {
+                show: not wf.on and not wf.hs
+                let wf.sy = wf.g1 + 24
+                image iw_network_wireless_disabled_128 { at: st.cx + st.cw / 2 - 64, wf.sy; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+                SStatus(st.cx + st.cw / 2, wf.sy, st.pw, "Wi-Fi Turned Off", "Turn on Wi-Fi to connect to a network") { show: not wf.air }
+                SStatus(st.cx + st.cw / 2, wf.sy, st.pw, "Airplane Mode On", "Turn off Airplane Mode to use Wi-Fi") { show: wf.air }
+            }
+
+            // ---- the hotspot
+            group {
+                show: wf.hs
+                SHead(st.px, wf.g1, "Wi-Fi Hotspot Active")
+                SCard(st.px, wf.cy, st.pw, 2 * sx.row)
+                SSep(st.px, wf.cy + sx.row - 1, st.pw)
+                repeat r in 0..2 {
+                    text pick(r, "Network Name", "Password") { at: st.px + 12, wf.cy + r * sx.row + sx.row / 2; anchor: left center
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                }
+                text wf.hs_cur_name { at: wf.r, wf.cy + sx.row / 2; anchor: right center; width: st.pw / 2; lines: 1; align: right
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; selectable: true }
+                text wf.hs_cur_pw { at: wf.r, wf.cy + sx.row * 1.5; anchor: right center; width: st.pw / 2; lines: 1; align: right
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; selectable: true }
+                SButton(st.px + st.pw / 2 - 100, wf.cy + 2 * sx.row + 24, 200, "Turn Off Hotspot", false, false, wf.act and wf.hs and not st.sub, wf.hs_off, 0)
+            }
+
+            // ---- on: the networks in range
+            group {
+                show: wf.on and not wf.hs
+                SHead(st.px, wf.g1, "Visible Networks")
+                SCard(st.px, wf.cy, st.pw, wf.ch)
+                text "Searching for networks…" { at: st.px + st.pw / 2, wf.cy + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                     color: st.fg; opacity: st.fg_a * adw.dim_a; show: wf.n == 0 }
+                for n in wf.nets {
+                    let i = n.index
+                    let ry = wf.cy + i * sx.row
+                    SPress(st.px, ry, st.pw - if(n.known, 52, 0), sx.row, i == 0, i == wf.n - 1, wf.act and wf.on and not st.sub and not n.active, wf.pick, i, "{n.ssid}")
+                    SSep(st.px, ry + sx.row - 1, st.pw) { show: i < wf.n - 1 }
+                    image iw_object_select { at: st.px + 12, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.active }
+                    SText(st.px + 12 + 16 + 12, ry, sx.row, st.pw - 12 - 16 - 12 - 120, "{n.ssid}", "", false)
+                    let sgx = wf.r - 34 - 9 - 16
+                    image iw_network_wireless_encrypted { at: sgx - 6 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.secure }
+                    image iw_network_wireless_signal_none { at: sgx, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.bucket == 0 }
+                    image iw_network_wireless_signal_weak { at: sgx, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.bucket == 1 }
+                    image iw_network_wireless_signal_ok { at: sgx, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.bucket == 2 }
+                    image iw_network_wireless_signal_good { at: sgx, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.bucket == 3 }
+                    image iw_network_wireless_signal_excellent { at: sgx, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: n.bucket == 4 }
+                    group {
+                        show: n.known
+                        SIconButton(wf.r - 34, ry + 8, wf.act and wf.on and not st.sub and n.known, wf.opts, i, "Network Settings")
+                        image iw_emblem_system { at: wf.r - 34 + 9, ry + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    }
+                }
+            }
+        }
+
+        // ---- a network's page (its settings button)
+        group {
+            show: st.sub and wf.subk == 0
+            let wf.dy = st.hb + 24
+            SHead(st.px, wf.dy, "Details")
+            SCard(st.px, wf.dy + wf.th, st.pw, 3 * sx.row)
+            repeat r in 0..3 {
+                let ry = wf.dy + wf.th + r * sx.row
+                SSep(st.px, ry + sx.row - 1, st.pw) { show: r < 2 }
+                text pick(r, "Network Name", "Signal Strength", "Security") { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw / 2; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            text wf.d_name { at: wf.r, wf.dy + wf.th + sx.row / 2; anchor: right center; width: st.pw / 2 - 24; lines: 1; align: right
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text wf.d_signal { at: wf.r, wf.dy + wf.th + sx.row * 1.5; anchor: right center; width: st.pw / 2 - 24; lines: 1; align: right
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text wf.d_security { at: wf.r, wf.dy + wf.th + sx.row * 2.5; anchor: right center; width: st.pw / 2 - 24; lines: 1; align: right
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            // Forget Connection: .destructive-action, centred under the group
+            let wf.fy = wf.dy + wf.th + 3 * sx.row + 24
+            let wf.fw = 180
+            let wf.fx = st.px + st.pw / 2 - wf.fw / 2
+            box { from: wf.fx, wf.fy; size: wf.fw, 34; corner: adw.button_radius; color: adw.destructive_bg_color; opacity: 1 - 0.1 * wf.fz.pressed + 0.05 * wf.fz.hover }
+            text "Forget Connection" { at: wf.fx + wf.fw / 2, wf.fy + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: #ffffff }
+            zone box wf.fz { from: wf.fx, wf.fy; size: wf.fw, 34; corner: adw.button_radius; cursor: pointer; active: wf.act and st.sub and wf.subk == 0; label: "Forget Connection"; role: button }
+        }
+
+        // ---- Known Wi-Fi Networks (the menu): each with a forget button
+        group {
+            show: st.sub and wf.subk == 1
+            let wf.kn = wf.knownl.count
+            let wf.ky = st.hb + 24
+            SCard(st.px, wf.ky, st.pw, max(wf.kn, 1) * sx.row)
+            text "No known networks" { at: st.px + st.pw / 2, wf.ky + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                 color: st.fg; opacity: st.fg_a * adw.dim_a; show: wf.kn == 0 }
+            for k in wf.knownl {
+                let ry = wf.ky + k.index * sx.row
+                SSep(st.px, ry + sx.row - 1, st.pw) { show: k.index < wf.kn - 1 }
+                SText(st.px + 12, ry, sx.row, st.pw - 70, "{k.name}", "", false)
+                SIconButton(wf.r - 34, ry + 8, wf.act and st.sub and wf.subk == 1, wf.kforget, k.index, "Forget {k.name}")
+                image iw_user_trash { at: wf.r - 34 + 9, ry + 17; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+        }
+
+        // ---- the menu's popover, under its button
+        group {
+            show: wf.menu
+            zone box wf.catch { from: 0, 0; size: st.W, st.H; active: wf.menu; label: "Close"; role: region }
+            let wf.pw2 = 250
+            let wf.px2 = wf.mx + 34 - wf.pw2
+            let wf.py2 = st.hb - 2
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: wf.px2, wf.py2; size: wf.pw2, 6 + 3 * 34 + 6; corner: 12 }
+            }
+            repeat m in 0..3 {
+                let oy = wf.py2 + 6 + m * 34
+                box { from: wf.px2 + 6, oy; size: wf.pw2 - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * wfm.$m.hover + 0.09 * wfm.$m.pressed }
+                text pick(m + if(m == 2 and wf.hs, 1, 0), "Known Wi-Fi Networks", "Connect to Hidden Network…", "Turn On Wi-Fi Hotspot…", "Turn Off Wi-Fi Hotspot") {
+                     at: wf.px2 + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                zone box wfm.$m { from: wf.px2 + 6, oy; size: wf.pw2 - 12, 34; corner: 6; cursor: pointer; active: wf.menu; role: button
+                                  label: pick(m, "Known Wi-Fi Networks", "Connect to Hidden Network", "Wi-Fi Hotspot") }
+            }
+        }
+
+        // ---- the dialogs: Connect to Hidden Network, Turn On Wi-Fi Hotspot
+        group {
+            show: wf.dlg > 0
+            let wf.dw = 372
+            measure wf.dbm
+            // title, the description (as tall as it measures), two entries, the buttons
+            let wf.dh = 24 + 34 + wf.dbm.height + 18 + 2 * 64 + 12 + 34 + 24
+            let wf.dx = round(st.W / 2 - wf.dw / 2)
+            let wf.dy2 = round(st.H / 2 - wf.dh / 2)
+            SDialog(wf.dw, wf.dh, wf.dlg > 0)
+            text pick(wf.dlg - 1, "Connect to Hidden Network", "Turn On Wi-Fi Hotspot?") { at: st.W / 2, wf.dy2 + 24 + 13; anchor: center; width: wf.dw - 48; lines: 1; align: center
+                 size: 20; weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(wf.dlg - 1, "Enter the name and password of the hidden network.",
+                      "Others can share this computer's internet connection through the Wi-Fi network it makes. Wi-Fi can't be used for anything else meanwhile.") {
+                 at: st.W / 2, wf.dy2 + 24 + 34; anchor: center top; width: wf.dw - 48; lines: 4; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; measure: wf.dbm }
+            let wf.ey = wf.dy2 + 24 + 34 + wf.dbm.height + 18
+            let wf.ex = wf.dx + 24
+            let wf.ew = wf.dw - 48
+            // two entries: name, password (each with its label above)
+            repeat e in 0..2 {
+                let ly = wf.ey + e * 64
+                text pick(e, "Network Name", "Password") { at: wf.ex, ly + 8; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                SEntryBox(wf.ex, ly + 20, wf.ew, wf.focus == e + 1)
+                zone box wfe.$e { from: wf.ex, ly + 20; size: wf.ew, 34; corner: adw.button_radius; cursor: text; active: wf.dlg > 0; label: pick(e, "Network Name", "Password"); role: region }
+            }
+            group {
+                show: wf.dlg == 1
+                input wf.h_ssid { at: wf.ex + 10, wf.ey + 20 + 17 - font.base * 0.65; width: wf.ew - 20; size: font.input; family: font.ui; color: st.fg; placeholder: ""; label: "Network Name" }
+            }
+            group {
+                show: wf.dlg == 1
+                input wf.h_pw { at: wf.ex + 10, wf.ey + 84 + 17 - font.base * 0.65; width: wf.ew - 20; size: font.input; family: font.ui; color: st.fg; placeholder: ""; secret: true; label: "Password"; agent: no }
+            }
+            group {
+                show: wf.dlg == 2
+                input wf.hs_name { at: wf.ex + 10, wf.ey + 20 + 17 - font.base * 0.65; width: wf.ew - 20; size: font.input; family: font.ui; color: st.fg; placeholder: ""; label: "Network Name" }
+            }
+            group {
+                show: wf.dlg == 2
+                input wf.hs_pw { at: wf.ex + 10, wf.ey + 84 + 17 - font.base * 0.65; width: wf.ew - 20; size: font.input; family: font.ui; color: st.fg; placeholder: "8 characters or more"; label: "Password" }
+            }
+            // responses: Cancel, then Connect / Turn On (suggested)
+            let wf.bw = (wf.dw - 48 - 12) / 2
+            let wf.by = wf.dy2 + wf.dh - 24 - 34
+            SButton(wf.dx + 24, wf.by, wf.bw, "Cancel", false, false, wf.dlg > 0, wf.dcancel, 0)
+            SButton(wf.dx + 24 + wf.bw + 12, wf.by, wf.bw, "Connect", false, true, wf.dlg == 1, wf.dok, 0) { show: wf.dlg == 1 }
+            SButton(wf.dx + 24 + wf.bw + 12, wf.by, wf.bw, "Turn On", false, true, wf.dlg == 2, wf.dok, 0) { show: wf.dlg == 2 }
+        }
+    }
+    event wf.menu_ev
+    event wf.dcancel
+    event wf.dok
+    on wf.menu_ev { wf.menu = true }
+    on press wf.catch { wf.menu = false }
+    on press wfm.0 { wf.menu = false; emit wf.known }
+    on press wfm.1 { wf.menu = false; wf.h_ssid = ""; wf.h_pw = ""; wf.dlg = 1; st.modal = true; wf.focus = 1; focus wf.h_ssid }
+    on press wfm.2 while wf.hs { wf.menu = false; emit wf.hs_off }
+    on press wfm.2 while not wf.hs { wf.menu = false; wf.dlg = 2; st.modal = true; wf.focus = 1; focus wf.hs_name }
+    on wf.known { wf.subk = 1; st.sub = true; st.sub_title = "Known Wi-Fi Networks" }
+    on wf.opts { wf.subk = 0 }
+    on press wfe.0 while wf.dlg == 1 { wf.focus = 1; focus wf.h_ssid }
+    on press wfe.1 while wf.dlg == 1 { wf.focus = 2; focus wf.h_pw }
+    on press wfe.0 while wf.dlg == 2 { wf.focus = 1; focus wf.hs_name }
+    on press wfe.1 while wf.dlg == 2 { wf.focus = 2; focus wf.hs_pw }
+    on submit wf.h_ssid { wf.focus = 2; focus wf.h_pw }
+    on submit wf.hs_name { wf.focus = 2; focus wf.hs_pw }
+    on submit wf.h_pw { emit wf.dok }
+    on submit wf.hs_pw { emit wf.dok }
+    on wf.dcancel { wf.dlg = 0; st.modal = false; wf.focus = 0; blur }
+    on key Escape while wf.dlg > 0 { emit wf.dcancel }
+    on key Escape while wf.menu { wf.menu = false }
+    on wf.dok while wf.dlg == 1 { wf.dlg = 0; st.modal = false; wf.focus = 0; blur; emit wf.hidden }
+    on wf.dok while wf.dlg == 2 { wf.dlg = 0; st.modal = false; wf.focus = 0; blur; emit wf.hotspot }
+    on change st.page { wf.menu = false }
+    on press wf.fz { st.sub = false; emit wf.forget }
+    on scroll wf.sz { wf.scroll = clamp(wf.scroll - wheel * 48, 0, wf.max) }
+    on change wf.n { wf.scroll = clamp(wf.scroll, 0, wf.max) }
+}

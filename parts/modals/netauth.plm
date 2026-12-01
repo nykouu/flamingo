@@ -1,0 +1,91 @@
+// The Wi-Fi password dialog (gnome-shell 51.1: js/ui/components/networkAgent.js
+// NetworkSecretDialog, js/ui/dialog.js MessageDialogContent; _dialogs.scss
+// .prompt-dialog, _entries.scss).
+//
+// Asked when a secure network that was never joined is picked in the Wi-Fi
+// menu (GNOME's agent asks when NetworkManager wants its secrets; here the
+// logic asks first, and again if the password was wrong).
+// A lightbox (black at 40 %), then the .modal-dialog.prompt-dialog: 28em
+// wide, $bg_color, radius 18, padding 24, 18 between its parts. Title
+// (title_2) and description centred; one St.PasswordEntry, 20em wide,
+// centred, "Password" as its hint. Buttons: Cancel
+// (Escape) and Connect (the default: Enter). It fades in over 100 ms.
+//
+// Fires to the logic: na.connect (the password is the text na.pw), na.cancel.
+// The logic sets na.open, the text na.ssid.
+
+part NetAuth {
+    fact na.open = false
+    fact na.wrong = false               // asked again after a wrong password
+    text na.ssid = ""
+    text na.pw = ""
+    text na.request = ""                // Settings › Wi-Fi asks for a network's password (say wm text na.request SSID)
+    event na.connect ->
+    event na.cancel ->
+    prop na.t = 0 ~100ms
+    follow na.t = if(na.open, 1, 0)
+
+    on change na.open while na.open { focus na.pw }
+    on change na.open while not na.open { blur }
+    on key Escape while na.open { na.open = false; emit na.cancel }
+    on submit na.pw while na.open { na.open = false; emit na.connect }
+
+    let na.w = round(28 * font.base)
+    let na.pad = shell.padding * 4
+    let na.x = round(screen.width / 2 - na.w / 2)
+    let na.btn_h = font.base + 4 + 2 * shell.padding * 2
+    measure na.descm
+    let na.title_h = 25
+    let na.entry_w = round(20 * font.base)
+    let na.entry_h = round(font.base * 1.25) + 2 * shell.padding * 2      // padding 12 / 9
+    let na.h = na.pad + na.title_h + shell.padding * 3 + na.descm.height + shell.padding * 3 + na.entry_h + shell.padding * 3 + shell.padding + na.btn_h + na.pad
+    let na.y = round(screen.height / 2 - na.h / 2)
+    let na.bw = (na.w - 2 * na.pad - shell.padding) / 2
+
+    group {
+        z: 2000001
+        show: na.t > 0.005 and screen.index == 0
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(na.open, 1, na.t) }
+        zone box na.block { from: 0, 0; size: screen.width, screen.height; active: na.open; label: "Dialog"; role: region }
+        group {
+            opacity: na.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 12, 20, 0.15
+                box { from: na.x, na.y; size: na.w, na.h; corner: shell.alert_radius }
+            }
+            text "Authentication required" { at: na.x + na.w / 2, na.y + na.pad + na.title_h / 2; anchor: center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            let dy = na.y + na.pad + na.title_h + shell.padding * 3
+            text "Passwords or encryption keys are required to access the wireless network “{na.ssid}”" {
+                 at: na.x + na.w / 2, dy; anchor: center top; width: na.w - 2 * na.pad; lines: 4; align: center
+                 size: font.base; weight: 400; family: font.ui; color: shell.fg_color; measure: na.descm }
+
+            // the entry: %entry (fg mixed into bg, 12 / 9 %), radius 8; a 2 px
+            // accent focus ring while it has the keyboard (always, here)
+            let ex = na.x + na.w / 2 - na.entry_w / 2
+            let ey = dy + na.descm.height + shell.padding * 3
+            box { from: ex, ey; size: na.entry_w, na.entry_h; corner: shell.radius; color: shell.button }
+            box { from: ex + 1, ey + 1; size: na.entry_w - 2, na.entry_h - 2; corner: shell.radius - 1; stroke: 2; color: shell.accent_color }
+            input na.pw { at: ex + shell.padding * 1.5, ey + na.entry_h / 2 - font.base * 0.65; width: na.entry_w - shell.padding * 3
+                          size: font.input; family: font.ui; color: shell.fg_color; placeholder: "Password"; secret: true; label: "Password"; agent: no }
+            // (St.PasswordEntry's peek icon is left out: pleamar's `secret:` cannot
+            // change while it runs)
+            zone box na.entz { from: ex, ey; size: na.entry_w, na.entry_h; cursor: text; active: na.open; label: "Password field"; role: region }
+
+            let na.by = na.y + na.h - na.pad - na.btn_h
+            repeat b in 0..2 {
+                let bx = na.x + na.pad + b * (na.bw + shell.padding)
+                box { from: bx, na.by; size: na.bw, na.btn_h; corner: shell.radius * 1.5; color: shell.fg_color
+                      opacity: 0.10 + 0.03 * nab.$b.hover + 0.03 * nab.$b.pressed }
+                text pick(b, "Cancel", "Connect") { at: bx + na.bw / 2, na.by + na.btn_h / 2; anchor: center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                zone box nab.$b { from: bx, na.by; size: na.bw, na.btn_h; corner: shell.radius * 1.5; active: na.open
+                                  label: pick(b, "Cancel", "Connect"); role: button }
+            }
+        }
+    }
+    on press na.entz { focus na.pw }
+    on press nab.0 { na.open = false; emit na.cancel }
+    on press nab.1 { na.open = false; emit na.connect }
+}

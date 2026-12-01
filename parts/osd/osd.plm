@@ -1,0 +1,80 @@
+// The on-screen display for the volume, microphone and brightness keys
+// (gnome-shell 51: js/ui/osdWindow.js, _osd.scss).
+//
+// .osd-window: a pill (border-radius $forced_circular_radius) in the OSD
+// colours, centred at the bottom of the primary monitor, margin-bottom 4em;
+// an icon, then the level bar (no bar for the microphone). It fades in and
+// out in 100 ms (FADE_TIME) and hides 1500 ms after the last key
+// (HIDE_TIMEOUT). Paddings, the icon size and the bar's width are from
+// memory (the source could not be reached here): see docs/fidelity.md.
+//
+// Needs before it: sys.* (System), the palette, the icons.
+// Fires to the logic (logic/osd.luau): the key events below.
+
+part Osd {
+    // keys.conf binds the keyboard's keys to these
+    event vol_up ->
+    event vol_down ->
+    event vol_mute ->
+    event mic_mute ->
+    event bri_up ->
+    event bri_down ->
+    event play_pause ->
+    event media_next ->
+    event media_prev ->
+
+    fact osd.kind: speaker | mic | backlight = speaker
+    fact osd.show = false
+    fact osd.n = 0                    // counts the keys, so the 1.5 s start again
+    prop osd.t = 0 ~100ms
+    follow osd.t = if(osd.show, 1, 0)
+
+    on vol_up { osd.kind = speaker; osd.show = true; osd.n = osd.n + 1 }
+    on vol_down { osd.kind = speaker; osd.show = true; osd.n = osd.n + 1 }
+    on vol_mute { osd.kind = speaker; osd.show = true; osd.n = osd.n + 1 }
+    on mic_mute { osd.kind = mic; osd.show = true; osd.n = osd.n + 1 }
+    on bri_up while sys.bri_present { osd.kind = backlight; osd.show = true; osd.n = osd.n + 1 }
+    on bri_down while sys.bri_present { osd.kind = backlight; osd.show = true; osd.n = osd.n + 1 }
+    on still osd.n for 1500ms while osd.show { osd.show = false }
+
+    // what the bar shows: the volume (0 when muted), the backlight
+    let osd.lvl = clamp(if(osd.kind == speaker, if(sys.muted, 0, sys.vol / au.vmax), sys.bri), 0, 1)
+    let osd.bar = osd.kind != mic
+    let osd.vn = if(osd.lvl <= 0, 0, clamp(ceil(3 * osd.lvl), 1, 3))
+
+    let osd.ic = 24                   // the icon
+    let osd.px = shell.padding * 3    // 18: the sides
+    let osd.py = shell.padding * 2    // 12: top and bottom
+    let osd.gap = shell.padding * 2   // 12: icon to bar
+    let osd.bw = 160                  // .level min-width
+    let osd.bh = 6                    // -barlevel-height
+    let osd.h = osd.ic + 2 * osd.py
+    let osd.w = 2 * osd.px + osd.ic + if(osd.bar, osd.gap + osd.bw, 0)
+    let osd.x = round(screen.width / 2 - osd.w / 2)
+    let osd.y = round(screen.height - 4 * font.base - osd.h)
+    let osd.ix = osd.x + osd.px
+    let osd.iy = osd.y + osd.py
+    let osd.lx = osd.ix + osd.ic + osd.gap
+    let osd.ly = osd.y + osd.h / 2 - osd.bh / 2
+
+    group {
+        z: 1000001
+        show: osd.t > 0.005 and screen.index == 0
+        opacity: osd.t
+        body {
+            color: shell.osd_bg_color
+            shadow: 0, 2, 6, shell.shadow_a
+            box { from: osd.x, osd.y; size: osd.w, osd.h; corner: osd.h / 2 }
+        }
+        image io_audio_volume_muted { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 0 }
+        image io_audio_volume_low { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 1 }
+        image io_audio_volume_medium { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 2 }
+        image io_audio_volume_high { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 3 }
+        image io_display_brightness { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == backlight }
+        image io_microphone_high { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == mic and not sys.mic_muted }
+        image io_microphone_muted { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == mic and sys.mic_muted }
+        // the level bar: its trough, then the level in the OSD's foreground
+        box { from: osd.lx, osd.ly; size: osd.bw, osd.bh; corner: osd.bh / 2; color: shell.osd_fg_color; opacity: 0.2; show: osd.bar }
+        box { from: osd.lx, osd.ly; size: max(osd.bh, osd.bw * osd.lvl), osd.bh; corner: osd.bh / 2; color: shell.osd_fg_color; show: osd.bar and osd.lvl > 0 }
+    }
+}

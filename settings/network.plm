@@ -1,0 +1,528 @@
+// Settings › Network (gnome-control-center 51: panels/network/
+// cc-network-panel.blp, network-ethernet.blp, net-vpn.c, cc-net-proxy-page.blp,
+// connection-editor/connection-editor.blp, ce-page-details.blp, ce-page-ip4.blp).
+//
+// The page (an Adw.PreferencesPage): a "Wired" group for each Ethernet device
+// (its + button "Add Ethernet Connection"; one row whose title is the
+// device's state, "Connected - 1000 Mb/s", with its switch and the cog button
+// "Network Options"; "Not set up" when it has no profile), "VPN" (+ "Add VPN":
+// import a configuration file; each connection a row with its switch and its
+// options; "Not set up"), and "Proxy" (one row: the icon, "Proxy", the state
+// at its end, an arrow) that opens the Proxy page.
+// NetworkManager not running: the status page "Network Unavailable".
+//
+// Proxy (cc-net-proxy-page.blp): "Network Proxy" (switch), "Configuration"
+// (Automatic | Manual); Automatic: "Configuration URL" and the warning;
+// Manual: HTTP / HTTPS / FTP / SOCKS Proxy (Host, Port), "Ignored Hosts".
+// Once something changes the back button gives way to Cancel and Save (the
+// page cannot be left: can-pop is bound to "modified", inverted).
+//
+// The connection editor (an Adw.Window, 600 x 500, modal; Cancel, the
+// connection's name, Apply): a GtkNotebook with Details (properties of the
+// active connection, Connect automatically, Make available to other users,
+// Metered connection, and the destructive Remove button) and IPv4 (the
+// method, the address when Manual, DNS, DNS Search Domains, Routes). Left
+// out: the Identity, IPv6 and Security tabs, the manual routes table, and
+// the per-type VPN editors (docs/settings-map.md).
+//
+// Fires to the logic: nw.dev_sw(i), nw.dev_opts(i), nw.dev_add(i),
+// nw.vpn_sw(j), nw.vpn_opts(j), nw.vpn_add, nw.proxy, px.*, ed.*.
+
+part SettingsNetwork {
+    fact nw.ok = true                   // NetworkManager answers
+    model nweth max 4 { status: text; on: bool; avail: bool; has: bool }
+    model nwvpn max 8 { name: text; on: bool }
+    text nw.proxy_state = "Off"
+    fact nw.scroll = 0
+    event nw.dev_sw ->
+    event nw.dev_opts ->
+    event nw.dev_add ->
+    event nw.vpn_sw ->
+    event nw.vpn_opts ->
+    event nw.vpn_add ->
+    event nw.proxy ->
+    event nw.test ->                    // (headless checks: fills the lists with made-up rows)
+
+    let nw.here = st.page == pg.network
+    let nw.act = nw.here and st.free and not st.sub
+    let nw.th = round(font.base * 1.25) + 12        // a group's title and its gap
+    let nw.hh = 34 + 6                              // a title with a button at its end
+    let nw.ne = nweth.count
+    let nw.nv = nwvpn.count
+    let nw.eh = nw.hh + sx.row + 24
+    let nw.y0 = st.hb + 24 - nw.scroll
+    let nw.vy = nw.y0 + nw.ne * nw.eh
+    let nw.vh = nw.hh + max(nw.nv, 1) * sx.row + 24
+    let nw.py = nw.vy + nw.vh
+    let nw.max = max(nw.py + nw.th + sx.row + 24 + nw.scroll - st.H, 0)
+
+    group {
+        show: nw.here
+        // ---- NetworkManager is not there
+        group {
+            show: not nw.ok and not st.sub
+            image iw_network_wired { at: st.cx + st.cw / 2 - 64, st.hb + 90; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            SStatus(st.cx + st.cw / 2, st.hb + 90, st.pw, "Network Unavailable", "An error has occurred and network cannot be used.\nError details: NetworkManager not running.")
+        }
+
+        // ---- the page
+        group {
+            show: nw.ok and not st.sub
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box nw.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Network"; role: region }
+
+            // Wired, one group per device
+            for e in nweth {
+                let i = e.index
+                let gy = nw.y0 + i * nw.eh
+                text "Wired" { at: st.px, gy + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                box { from: st.px + st.pw - 34, gy; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * nwea.hover + 0.09 * nwea.pressed }
+                image iw_list_add { at: st.px + st.pw - 34 + 9, gy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                zone box nwea { from: st.px + st.pw - 34, gy; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: nw.act; label: "Add Ethernet Connection"; role: button }
+                on press nwea { emit nw.dev_add(i) }
+                let cy = gy + nw.hh
+                SCard(st.px, cy, st.pw, sx.row)
+                // "Not set up" (.cc-placeholder-row, dimmed)
+                text "Not set up" { at: st.px + st.pw / 2, cy + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: not e.has }
+                group {
+                    show: e.has
+                    text e.status { at: st.px + 12, cy + sx.row / 2; anchor: left center; width: st.pw - 12 - 46 - 12 - 34 - 18; lines: 1
+                                    size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    let swx = st.px + st.pw - 12 - 34 - 6 - 46
+                    group {
+                        opacity: if(e.avail, 1, 0.5)
+                        box { from: swx, cy + sx.row / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(e.on, 0, 0.15 + 0.05 * nwes.hover) }
+                        box { from: swx, cy + sx.row / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(e.on, 1, 0) }
+                        ellipse { at: swx + if(e.on, 33, 13), cy + sx.row / 2; radius: 10; color: #ffffff }
+                    }
+                    zone box nwes { from: swx - 4, cy + sx.row / 2 - 17; size: 54, 34; corner: 17; cursor: pointer; active: nw.act and e.has and e.avail; label: "Wired"; role: toggle; checked: e.on }
+                    on press nwes { emit nw.dev_sw(i) }
+                    box { from: st.px + st.pw - 12 - 34, cy + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * nweo.hover + 0.09 * nweo.pressed }
+                    image iw_cog_wheel { at: st.px + st.pw - 12 - 34 + 9, cy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    zone box nweo { from: st.px + st.pw - 12 - 34, cy + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: nw.act and e.has; label: "Network Options"; role: button }
+                    on press nweo { emit nw.dev_opts(i) }
+                }
+            }
+
+            // VPN
+            text "VPN" { at: st.px, nw.vy + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            box { from: st.px + st.pw - 34, nw.vy; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * nw.vadd.hover + 0.09 * nw.vadd.pressed }
+            image iw_list_add { at: st.px + st.pw - 34 + 9, nw.vy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            zone box nw.vadd { from: st.px + st.pw - 34, nw.vy; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: nw.act; label: "Add VPN"; role: button }
+            on press nw.vadd { emit nw.vpn_add }
+            let nw.vcy = nw.vy + nw.hh
+            SCard(st.px, nw.vcy, st.pw, max(nw.nv, 1) * sx.row)
+            text "Not set up" { at: st.px + st.pw / 2, nw.vcy + sx.row / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: nw.nv == 0 }
+            for v in nwvpn {
+                let j = v.index
+                let ry = nw.vcy + j * sx.row
+                SSep(st.px, ry + sx.row - 1, st.pw) { show: j < nw.nv - 1 }
+                text v.name { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 12 - 46 - 12 - 34 - 18; lines: 1
+                              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                let vsx = st.px + st.pw - 12 - 34 - 6 - 46
+                box { from: vsx, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(v.on, 0, 0.15 + 0.05 * nwvs.hover) }
+                box { from: vsx, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(v.on, 1, 0) }
+                ellipse { at: vsx + if(v.on, 33, 13), ry + sx.row / 2; radius: 10; color: #ffffff }
+                zone box nwvs { from: vsx - 4, ry + sx.row / 2 - 17; size: 54, 34; corner: 17; cursor: pointer; active: nw.act; label: "{v.name}"; role: toggle; checked: v.on }
+                on press nwvs { emit nw.vpn_sw(j) }
+                box { from: st.px + st.pw - 12 - 34, ry + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * nwvo.hover + 0.09 * nwvo.pressed }
+                image iw_cog_wheel { at: st.px + st.pw - 12 - 34 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                zone box nwvo { from: st.px + st.pw - 12 - 34, ry + sx.row / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: nw.act; label: "Options…"; role: button }
+                on press nwvo { emit nw.vpn_opts(j) }
+            }
+
+            // Proxy (a CcListRow: the icon, the title, the state, an arrow)
+            SHead(st.px, nw.py, "Proxy")
+            let nw.pcy = nw.py + nw.th
+            SCard(st.px, nw.pcy, st.pw, sx.row)
+            SPress(st.px, nw.pcy, st.pw, sx.row, true, true, nw.act, nw.proxy, 0, "Proxy")
+            image iw_gs_proxy { at: st.px + 12, nw.pcy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            text "Proxy" { at: st.px + 12 + 16 + 12, nw.pcy + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text nw.proxy_state { at: st.px + st.pw - 12 - 16 - 12, nw.pcy + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            image iw_go_next { at: st.px + st.pw - 12 - 16, nw.pcy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+    }
+    on scroll nw.sz { nw.scroll = clamp(nw.scroll - wheel * 48, 0, nw.max) }
+    on nw.proxy { st.sub = true; st.sub_title = "Proxy"; px.scroll = 0; px.pop = false }
+    on change st.page { nw.scroll = 0 }
+
+    // ================================================================ Proxy
+    fact px.en = false                  // Network Proxy
+    fact px.kind = 0                    // 0 Automatic, 1 Manual
+    fact px.mod = false                 // changed since it was read: Cancel / Save
+    fact px.pop = false                 // the Configuration drop-down
+    fact px.scroll = 0
+    text px.url = ""
+    text px.hh = ""
+    text px.hp = "0"
+    text px.sh = ""
+    text px.sp = "0"
+    text px.fh = ""
+    text px.fp = "0"
+    text px.kh = ""
+    text px.kp = "0"
+    text px.ign = ""
+    event px.toggle ->
+    event px.kind_set ->
+    event px.step ->                    // which port (0..3) * 2 + (0 down, 1 up)
+    event px.save ->
+    event px.cancel ->
+    event px.focus
+
+    let px.here = nw.here and st.sub
+    let px.act = px.here and st.free and not px.pop
+    let px.y0 = st.hb + 24 - px.scroll
+    let px.cy = px.y0 + sx.row + 24                 // Configuration
+    let px.my = px.cy + sx.row + 24                 // the view under it
+    let px.gh = nw.th + sx.row2 + sx.row + 24       // one manual group
+    let px.end = if(not px.en, px.y0 + sx.row, if(px.kind == 0, px.my + sx.row2 + 12 + 40, px.my + 4 * px.gh + sx.row2)) + 24
+    let px.max = max(px.end + px.scroll - st.H, 0)
+    on change px.here while px.here { st.noback = px.mod }
+    on change px.mod while px.here { st.noback = px.mod }
+    on change st.sub while not st.sub { st.noback = false; px.pop = false }
+    on change st.page { st.noback = false }
+
+    // An entry row: the title small above what is typed (the field is placed by the caller)
+    component PEntry(y: number, title: text, on: bool, first: bool, last: bool) {
+        size: st.pw, sx.row2
+        text title { at: st.px + 12, y + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+    }
+    // An Adw.SpinRow's end: the value, then − and + (flat round buttons)
+    component PSpin(y: number, k: number, on: bool) {
+        size: st.pw, sx.row
+        text "Port" { at: st.px + 12, y + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let bx = st.px + st.pw - 12 - 34
+        let ax = bx - 6 - 34
+        box { from: ax, y + sx.row / 2 - 17; size: 34, 34; corner: 17; color: st.fg; opacity: 0.10 + 0.05 * dn.hover + 0.2 * dn.pressed }
+        image iw_value_decrease { at: ax + 9, y + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box dn { from: ax, y + sx.row / 2 - 17; size: 34, 34; corner: 17; cursor: pointer; active: on; label: "Decrease"; role: button }
+        on press dn { emit px.step(k * 2) }
+        box { from: bx, y + sx.row / 2 - 17; size: 34, 34; corner: 17; color: st.fg; opacity: 0.10 + 0.05 * up.hover + 0.2 * up.pressed }
+        image iw_value_increase { at: bx + 9, y + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box up { from: bx, y + sx.row / 2 - 17; size: 34, 34; corner: 17; cursor: pointer; active: on; label: "Increase"; role: button }
+        on press up { emit px.step(k * 2 + 1) }
+    }
+
+    group {
+        show: px.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box px.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Proxy"; role: region }
+        // Network Proxy
+        SCard(st.px, px.y0, st.pw, sx.row)
+        text "Network Proxy" { at: st.px + 12, px.y0 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SSwitch(st.px + st.pw - 12 - 46, px.y0 + sx.row / 2 - 13, px.en, px.act, px.toggle, "Network Proxy")
+
+        group {
+            show: px.en
+            // Configuration (an Adw.ComboRow: the choice and a drop-down arrow)
+            SCard(st.px, px.cy, st.pw, sx.row)
+            SPress(st.px, px.cy, st.pw, sx.row, true, true, px.act, px.focus, 0, "Configuration")
+            text "Configuration" { at: st.px + 12, px.cy + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(px.kind, "Automatic", "Manual") { at: st.px + st.pw - 12 - 16 - 6, px.cy + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_pan_down { at: st.px + st.pw - 12 - 16, px.cy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+
+            // Automatic
+            group {
+                show: px.kind == 0
+                SCard(st.px, px.my, st.pw, sx.row2)
+                PEntry(px.my, "Configuration URL", px.act, true, true)
+                zone box pxe.0 { from: st.px, px.my; size: st.pw, sx.row2; cursor: text; active: px.act and px.kind == 0; label: "Configuration URL"; role: button }
+                input px.url { at: st.px + 12, px.my + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "Configuration URL" }
+                text "Web Proxy Autodiscovery is used when a Configuration URL is not provided. This is not recommended for untrusted public networks." {
+                     at: st.px, px.my + sx.row2 + 12; anchor: left top; width: st.pw; lines: 3; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            }
+            on press pxe.0 { focus px.url }
+
+            // Manual
+            group {
+                show: px.kind == 1
+                repeat g in 0..4 {
+                    let gy = px.my + g * px.gh
+                    SHead(st.px, gy, pick(g, "HTTP Proxy", "HTTPS Proxy", "FTP Proxy", "SOCKS Proxy"))
+                    let gc = gy + nw.th
+                    SCard(st.px, gc, st.pw, sx.row2 + sx.row)
+                    SSep(st.px, gc + sx.row2 - 1, st.pw)
+                    PEntry(gc, "Host", px.act, true, false)
+                    zone box pxh.$g { from: st.px, gc; size: st.pw, sx.row2; cursor: text; active: px.act and px.kind == 1; label: pick(g, "HTTP Proxy Host", "HTTPS Proxy Host", "FTP Proxy Host", "SOCKS Proxy Host"); role: button }
+                    PSpin(gc + sx.row2, g, px.act and px.kind == 1)
+                    zone box pxp.$g { from: st.px + st.pw - 12 - 80 - 80, gc + sx.row2 + 8; size: 80, sx.row - 16; cursor: text; active: px.act and px.kind == 1; label: "Port"; role: button }
+                }
+                // the fields (inputs cannot be made in a repeat: one each)
+                input px.hh { at: st.px + 12, px.my + nw.th + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "HTTP Proxy Host" }
+                input px.sh { at: st.px + 12, px.my + px.gh + nw.th + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "HTTPS Proxy Host" }
+                input px.fh { at: st.px + 12, px.my + 2 * px.gh + nw.th + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "FTP Proxy Host" }
+                input px.kh { at: st.px + 12, px.my + 3 * px.gh + nw.th + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "SOCKS Proxy Host" }
+                let px.portx = st.px + st.pw - 12 - 34 - 6 - 34 - 12 - 70
+                input px.hp { at: px.portx, px.my + nw.th + sx.row2 + sx.row / 2 - font.base * 0.65; width: 70; size: font.input; family: font.ui; color: st.fg; label: "HTTP Proxy Port" }
+                input px.sp { at: px.portx, px.my + px.gh + nw.th + sx.row2 + sx.row / 2 - font.base * 0.65; width: 70; size: font.input; family: font.ui; color: st.fg; label: "HTTPS Proxy Port" }
+                input px.fp { at: px.portx, px.my + 2 * px.gh + nw.th + sx.row2 + sx.row / 2 - font.base * 0.65; width: 70; size: font.input; family: font.ui; color: st.fg; label: "FTP Proxy Port" }
+                input px.kp { at: px.portx, px.my + 3 * px.gh + nw.th + sx.row2 + sx.row / 2 - font.base * 0.65; width: 70; size: font.input; family: font.ui; color: st.fg; label: "SOCKS Proxy Port" }
+                // Ignored Hosts
+                let px.iy = px.my + 4 * px.gh
+                SCard(st.px, px.iy, st.pw, sx.row2)
+                PEntry(px.iy, "Ignored Hosts", px.act, true, true)
+                zone box pxe.1 { from: st.px, px.iy; size: st.pw, sx.row2; cursor: text; active: px.act and px.kind == 1; label: "Ignored Hosts"; role: button }
+                input px.ign { at: st.px + 12, px.iy + 38 - font.base * 0.65; width: st.pw - 24; size: font.input; family: font.ui; color: st.fg; label: "Ignored Hosts" }
+            }
+        }
+
+        // the drop-down's popover: the two choices, the chosen one checked
+        group {
+            show: px.pop
+            zone box px.popc { from: st.cx, st.hb; size: st.cw, st.H - st.hb; active: px.pop; label: "Close"; role: region }
+            let px.pw2 = 200
+            let px.pox = st.px + st.pw - px.pw2
+            let px.poy = px.cy + sx.row + 4
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: px.pox, px.poy; size: px.pw2, 2 * 6 + 2 * 34; corner: 12 }
+            }
+            repeat c in 0..2 {
+                let oy = px.poy + 6 + c * 34
+                box { from: px.pox + 6, oy; size: px.pw2 - 12, 34; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * pxo.$c.hover }
+                text pick(c, "Automatic", "Manual") { at: px.pox + 6 + 10, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: px.pox + px.pw2 - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: px.kind == c }
+                zone box pxo.$c { from: px.pox + 6, oy; size: px.pw2 - 12, 34; corner: adw.menu_radius; cursor: pointer; active: px.pop; label: pick(c, "Automatic", "Manual"); role: item; selected: px.kind == c }
+                on press pxo.$c { px.pop = false; emit px.kind_set(c) }
+            }
+        }
+
+    }
+    // Cancel (start) and Save (end, suggested) in the header bar, once modified
+    group {
+        show: px.here and px.mod
+        SButton(st.cx + 7, 6, 80, "Cancel", false, false, px.here and px.mod and st.free, px.cancel, 0)
+        SButton(st.W - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 80, 6, 80, "Save", false, true, px.here and px.mod and st.free, px.save, 0)
+    }
+    on px.focus { px.pop = not px.pop }
+    on press px.popc { px.pop = false }
+    on key Escape while px.pop { px.pop = false }
+    on press pxh.0 { focus px.hh }
+    on press pxh.1 { focus px.sh }
+    on press pxh.2 { focus px.fh }
+    on press pxh.3 { focus px.kh }
+    on press pxp.0 { focus px.hp }
+    on press pxp.1 { focus px.sp }
+    on press pxp.2 { focus px.fp }
+    on press pxp.3 { focus px.kp }
+    on press pxe.1 { focus px.ign }
+    on scroll px.sz { px.scroll = clamp(px.scroll - wheel * 48, 0, px.max) }
+
+    // ================================================================ The connection editor
+    fact ed.open = false
+    fact ed.tab = 0                     // 0 Details, 1 IPv4
+    fact ed.active = false              // the connection is up: its properties are shown
+    fact ed.auto = true
+    fact ed.all = true
+    fact ed.metered = false
+    fact ed.m4 = 0                      // Automatic (DHCP), Link-Local Only, Manual, Disable, Shared to other computers
+    fact ed.adns = true
+    fact ed.aroutes = true
+    fact ed.never = false
+    fact ed.scroll = 0
+    text ed.title = ""
+    text ed.forget = "Remove Connection Profile"
+    text ed.addr = ""
+    text ed.mask = ""
+    text ed.gw = ""
+    text ed.dns = ""
+    text ed.search = ""
+    model edprops max 9 { title: text; value: text }
+    event ed.apply ->
+    event ed.cancel ->
+    event ed.remove ->
+    event ed.sw ->                      // 0 automatically, 1 all users, 2 metered, 3 automatic DNS, 4 automatic routes, 5 only its network
+    event ed.m4set ->
+
+    on change ed.open while ed.open { st.modal = true; ed.tab = 0; ed.scroll = 0 }
+    on change ed.open while not ed.open { st.modal = false; blur }
+    on key Escape while ed.open { ed.open = false; emit ed.cancel }
+    on ed.sw(k) while k == 0 { ed.auto = not ed.auto }
+    on ed.sw(k) while k == 1 { ed.all = not ed.all }
+    on ed.sw(k) while k == 2 { ed.metered = not ed.metered }
+    on ed.sw(k) while k == 3 { ed.adns = not ed.adns }
+    on ed.sw(k) while k == 4 { ed.aroutes = not ed.aroutes }
+    on ed.sw(k) while k == 5 { ed.never = not ed.never }
+    on ed.m4set(k) { ed.m4 = k }
+
+    let ed.w = 600
+    let ed.h = 500
+    let ed.x = round(st.W / 2 - ed.w / 2)
+    let ed.y = round(st.H / 2 - ed.h / 2)
+    let ed.tab_h = 40
+    let ed.top = ed.y + 47 + ed.tab_h               // where the pages begin
+    let ed.cw = ed.w - 24
+    let ed.cx = ed.x + 12
+    let ed.np = edprops.count
+    let ed.on = ed.open
+    // Details: the properties (active), the switches, Remove
+    let ed.d0 = ed.top + 24 - ed.scroll
+    let ed.ph = if(ed.active and ed.np > 0, ed.np * sx.row2 + 24, 0)
+    let ed.sy = ed.d0 + ed.ph
+    let ed.mh = 74                                  // the metered row: its title and subtitle wrap
+    let ed.ry = ed.sy + 2 * sx.row + ed.mh + 24
+    let ed.dend = ed.ry + sx.row + 24
+    // IPv4
+    let ed.i0 = ed.top + 24 - ed.scroll
+    let ed.show_ip = ed.m4 != 1 and ed.m4 != 3
+    let ed.ay = ed.i0 + nw.th + 5 * sx.row + 24
+    let ed.dy2 = ed.ay + if(ed.m4 == 2, nw.th + sx.row2 + 24, 0)
+    let ed.sy2 = ed.dy2 + nw.th + sx.row + sx.row2 + 24
+    let ed.ry2 = ed.sy2 + nw.th + sx.row2 + 24
+    let ed.iend = if(ed.show_ip, ed.ry2 + nw.th + 2 * sx.row + 24, ed.ay)
+    let ed.max = max(if(ed.tab == 0, ed.dend, ed.iend) + ed.scroll - (ed.y + ed.h), 0)
+
+    // a switch in a card's row, at the row's end
+    component ESwitch(y: number, h: number, on: bool, k: number, label: text) {
+        size: 46, 26
+        let x = ed.cx + ed.cw - 12 - 46
+        box { from: x, y + h / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(on, 0, 0.15 + 0.05 * z.hover) }
+        box { from: x, y + h / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(on, 1, 0) }
+        ellipse { at: x + if(on, 33, 13), y + h / 2; radius: 10; color: #ffffff }
+        zone box z { from: ed.cx, y; size: ed.cw, h; cursor: pointer; active: ed.open; label: label; role: toggle; checked: on }
+        on press z { emit ed.sw(k) }
+    }
+
+    group {
+        show: ed.open and nw.here
+        z: 10
+        box { from: 0, 0; size: st.W, st.H; color: #000000; opacity: 0.25 }
+        zone box ed.block { from: 0, 0; size: st.W, st.H; active: ed.open; label: "Dialog"; role: region }
+        body {
+            color: adw.window_bg_color
+            shadow: 0, 8, 24, 0.3
+            box { from: ed.x, ed.y; size: ed.w, ed.h; corner: 15 }
+        }
+        // the header bar: Cancel, the name, Apply
+        SButton(ed.x + 6, 6 + ed.y, 80, "Cancel", false, false, ed.open, ed.cancel, 0)
+        text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
+        // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
+        repeat t in 0..2 {
+            let tw = 90
+            let tx = ed.x + ed.w / 2 - tw + t * tw
+            box { from: tx, ed.y + 47; size: tw, ed.tab_h; color: st.fg; opacity: adw.hover_a * edt.$t.hover }
+            text pick(t, "Details", "IPv4") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
+            box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
+            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open; label: pick(t, "Details", "IPv4"); role: tab; selected: ed.tab == t }
+            on press edt.$t { ed.tab = t; ed.scroll = 0 }
+        }
+        box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
+
+        group {
+            clip box { from: ed.x, ed.top; size: ed.w, ed.y + ed.h - ed.top }
+            zone box ed.sz { from: ed.x, ed.top; size: ed.w, ed.y + ed.h - ed.top; active: ed.open; label: "Connection"; role: region }
+
+            // ---- Details
+            group {
+                show: ed.tab == 0
+                group {
+                    show: ed.active and ed.np > 0
+                    SCard(ed.cx, ed.d0, ed.cw, ed.np * sx.row2)
+                    for p in edprops {
+                        let py = ed.d0 + p.index * sx.row2
+                        SSep(ed.cx, py + sx.row2 - 1, ed.cw) { show: p.index < ed.np - 1 }
+                        // .property: the title small and dimmed, the value as body text
+                        text p.title { at: ed.cx + 12, py + 18; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                        text p.value { at: ed.cx + 12, py + 38; anchor: left center; width: ed.cw - 24; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; selectable: true }
+                    }
+                }
+                SCard(ed.cx, ed.sy, ed.cw, 2 * sx.row + ed.mh)
+                SSep(ed.cx, ed.sy + sx.row - 1, ed.cw)
+                SSep(ed.cx, ed.sy + 2 * sx.row - 1, ed.cw)
+                text "Connect automatically" { at: ed.cx + 12, ed.sy + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                ESwitch(ed.sy, sx.row, ed.auto, 0, "Connect automatically")
+                text "Make available to other users" { at: ed.cx + 12, ed.sy + sx.row + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                ESwitch(ed.sy + sx.row, sx.row, ed.all, 1, "Make available to other users")
+                let ed.my = ed.sy + 2 * sx.row
+                text "Metered connection: has data limits or can incur charges" { at: ed.cx + 12, ed.my + 12; anchor: left top; width: ed.cw - 24 - 46 - 12; lines: 2
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                text "Software updates and other large downloads will not be started automatically." { at: ed.cx + 12, ed.my + 12 + round(font.base * 1.3) + 2; anchor: left top; width: ed.cw - 24 - 46 - 12; lines: 2
+                     size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                ESwitch(ed.my, ed.mh, ed.metered, 2, "Metered connection")
+                // Adw.ButtonRow.destructive-action
+                SCard(ed.cx, ed.ry, ed.cw, sx.row)
+                box { from: ed.cx, ed.ry; size: ed.cw, sx.row; corner: adw.card_radius; color: st.fg; opacity: adw.hover_a * ed.rmz.hover + 0.09 * ed.rmz.pressed }
+                text ed.forget { at: ed.cx + ed.cw / 2, ed.ry + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: adw.destructive_color }
+                zone box ed.rmz { from: ed.cx, ed.ry; size: ed.cw, sx.row; corner: adw.card_radius; cursor: pointer; active: ed.open and ed.tab == 0; label: "{ed.forget}"; role: button }
+            }
+
+            // ---- IPv4
+            group {
+                show: ed.tab == 1
+                SHead(ed.cx, ed.i0, "IPv4 Method")
+                let ed.mc = ed.i0 + nw.th
+                SCard(ed.cx, ed.mc, ed.cw, 5 * sx.row)
+                repeat m in 0..5 {
+                    let my2 = ed.mc + m * sx.row
+                    SSep(ed.cx, my2 + sx.row - 1, ed.cw) { show: m < 4 }
+                    // a CheckButton in a group: a radio, 14 px, accent when chosen
+                    ellipse { at: ed.cx + 12 + 10, my2 + sx.row / 2; radius: 10; stroke: 2; color: st.fg; opacity: 0.3; show: ed.m4 != m }
+                    ellipse { at: ed.cx + 12 + 10, my2 + sx.row / 2; radius: 10; color: accent_bg_color; show: ed.m4 == m }
+                    ellipse { at: ed.cx + 12 + 10, my2 + sx.row / 2; radius: 4; color: accent_fg_color; show: ed.m4 == m }
+                    text pick(m, "Automatic (DHCP)", "Link-Local Only", "Manual", "Disable", "Shared to other computers") { at: ed.cx + 12 + 20 + 12, my2 + sx.row / 2; anchor: left center
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    zone box edm.$m { from: ed.cx, my2; size: ed.cw, sx.row; cursor: pointer; active: ed.open and ed.tab == 1
+                                      label: pick(m, "Automatic (DHCP)", "Link-Local Only", "Manual", "Disable", "Shared to other computers"); role: item; selected: ed.m4 == m }
+                    on press edm.$m { emit ed.m4set(m) }
+                }
+                // Addresses (Manual): Address, Netmask, Gateway side by side
+                group {
+                    show: ed.m4 == 2
+                    SHead(ed.cx, ed.ay, "Addresses")
+                    let ed.ac = ed.ay + nw.th
+                    SCard(ed.cx, ed.ac, ed.cw, sx.row2)
+                    let fw = (ed.cw - 24 - 2 * 12) / 3
+                    repeat a in 0..3 {
+                        let fx = ed.cx + 12 + a * (fw + 12)
+                        text pick(a, "Address", "Netmask", "Gateway") { at: fx, ed.ac + 14; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                        SEntryBox(fx, ed.ac + 20, fw, false)
+                        zone box eda.$a { from: fx, ed.ac + 20; size: fw, 34; cursor: text; active: ed.open and ed.tab == 1 and ed.m4 == 2; label: pick(a, "Address", "Netmask", "Gateway"); role: button }
+                    }
+                    input ed.addr { at: ed.cx + 12 + 8, ed.ac + 37 - font.base * 0.65; width: fw - 16; size: font.input; family: font.ui; color: st.fg; label: "Address" }
+                    input ed.mask { at: ed.cx + 12 + fw + 12 + 8, ed.ac + 37 - font.base * 0.65; width: fw - 16; size: font.input; family: font.ui; color: st.fg; label: "Netmask" }
+                    input ed.gw { at: ed.cx + 12 + 2 * (fw + 12) + 8, ed.ac + 37 - font.base * 0.65; width: fw - 16; size: font.input; family: font.ui; color: st.fg; label: "Gateway" }
+                }
+                group {
+                    show: ed.show_ip
+                    // DNS
+                    SHead(ed.cx, ed.dy2, "DNS")
+                    let ed.dc = ed.dy2 + nw.th
+                    SCard(ed.cx, ed.dc, ed.cw, sx.row + sx.row2)
+                    SSep(ed.cx, ed.dc + sx.row - 1, ed.cw)
+                    text "Automatic" { at: ed.cx + 12, ed.dc + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    ESwitch(ed.dc, sx.row, ed.adns, 3, "Automatic DNS")
+                    text "Separate IP addresses with commas" { at: ed.cx + 12, ed.dc + sx.row + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    zone box edd.0 { from: ed.cx, ed.dc + sx.row; size: ed.cw, sx.row2; cursor: text; active: ed.open and ed.tab == 1; label: "DNS server address(es)"; role: button }
+                    input ed.dns { at: ed.cx + 12, ed.dc + sx.row + 38 - font.base * 0.65; width: ed.cw - 24; size: font.input; family: font.ui; color: st.fg; label: "DNS server address(es)" }
+                    // DNS Search Domains
+                    SHead(ed.cx, ed.sy2, "DNS Search Domains")
+                    let ed.sc = ed.sy2 + nw.th
+                    SCard(ed.cx, ed.sc, ed.cw, sx.row2)
+                    text "Separate search domains with commas" { at: ed.cx + 12, ed.sc + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    zone box edd.1 { from: ed.cx, ed.sc; size: ed.cw, sx.row2; cursor: text; active: ed.open and ed.tab == 1; label: "DNS Search Domains"; role: button }
+                    input ed.search { at: ed.cx + 12, ed.sc + 38 - font.base * 0.65; width: ed.cw - 24; size: font.input; family: font.ui; color: st.fg; label: "DNS Search Domains" }
+                    // Routes
+                    SHead(ed.cx, ed.ry2, "Routes")
+                    let ed.rc = ed.ry2 + nw.th
+                    SCard(ed.cx, ed.rc, ed.cw, 2 * sx.row)
+                    SSep(ed.cx, ed.rc + sx.row - 1, ed.cw)
+                    text "Automatic" { at: ed.cx + 12, ed.rc + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    ESwitch(ed.rc, sx.row, ed.aroutes, 4, "Automatic Routes")
+                    text "Use this connection only for resources on its network" { at: ed.cx + 12, ed.rc + sx.row + sx.row / 2; anchor: left center; width: ed.cw - 24 - 46 - 12; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    ESwitch(ed.rc + sx.row, sx.row, ed.never, 5, "Use this connection only for resources on its network")
+                }
+            }
+        }
+    }
+    on press ed.rmz { emit ed.remove }
+    on press eda.0 { focus ed.addr }
+    on press eda.1 { focus ed.mask }
+    on press eda.2 { focus ed.gw }
+    on press edd.0 { focus ed.dns }
+    on press edd.1 { focus ed.search }
+    on scroll ed.sz { ed.scroll = clamp(ed.scroll - wheel * 48, 0, ed.max) }
+    on ed.cancel { ed.open = false }
+}

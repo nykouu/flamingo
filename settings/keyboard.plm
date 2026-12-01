@@ -1,0 +1,207 @@
+// Settings › Keyboard (gnome-control-center 51: panels/keyboard/
+// cc-keyboard-panel.blp, cc-input-row.blp, cc-input-chooser.blp,
+// cc-xkb-modifier-page).
+//   Input Sources ("Includes keyboard layouts and input methods"): one row
+//     a layout, each with its menu (Move Up, Move Down, Remove), then "Add
+//     Input Source…", which opens the chooser: a search, the layouts and
+//     their variants (xkeyboard-config's base.lst), Cancel / Add;
+//   Special Character Entry: Alternate Characters Key (lv3:…) and Compose
+//     Key (compose:…), as drop-downs.
+// All of it is pleamar-wm's `keyboard` line in session.conf (layout,
+// variant, options; tools/session-conf.py), read when the session starts.
+// With two or more layouts Super+Space switches them (xkb's
+// grp:win_space_toggle), GNOME's own shortcut. Left out: Input Source
+// Switching (pleamar-wm has one keymap for every window), input methods
+// (IBus), Keyboard Shortcuts (keys.conf; later).
+//
+// Fires to the logic: kb.up(i), kb.down(i), kb.remove(i), kb.add(i) (a row
+// of the chooser), kb.lv3(k), kb.compose(k). It fills kb.srcs, kb.found.
+
+part SettingsKeyboard {
+    event kb.up ->
+    event kb.down ->
+    event kb.remove ->
+    event kb.add ->
+    event kb.lv3 ->
+    event kb.compose ->
+    model kb.srcs max 8 { name: text }
+    model kb.found max 50 { name: text }
+    fact kb.menu = -1                  // the row whose menu is open
+    fact kb.pop = 0                    // the open drop-down: 1 alternate characters, 2 compose
+    fact kb.lv3_k = 0
+    fact kb.compose_k = 0
+    fact kb.chooser = false
+    fact kb.sel = -1
+    fact kb.fscroll = 0
+    text kb.q = ""
+    fact kb.scroll = 0
+
+    let kb.here = st.page == pg.keyboard
+    let kb.act = kb.here and st.free and kb.menu < 0 and kb.pop == 0 and not st.sub
+    let kb.th = round(font.base * 1.25) + 12
+    let kb.n = kb.srcs.count
+    let kb.y0 = st.hb + st.ban + 24 - kb.scroll
+    // Input Sources: the title, its description, the card (the rows and Add)
+    let kb.c1 = kb.y0 + kb.th + 20
+    let kb.h1 = (kb.n + 1) * sx.row
+    let kb.g2 = kb.c1 + kb.h1 + 24
+    let kb.c2 = kb.g2 + kb.th
+    let kb.g3 = kb.c2 + 2 * sx.row + 24
+    let kb.c3 = kb.g3 + kb.th
+    let kb.max = max(kb.c3 + sx.row + 24 + kb.scroll - st.H, 0)
+    let kb.dw = 200
+    let kb.dx = st.px + st.pw - 12 - kb.dw
+
+    group {
+        show: kb.here and not st.sub
+        clip box { from: st.cx, st.hb + st.ban; size: st.cw, st.H - st.hb - st.ban }
+        zone box kb.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Keyboard"; role: region }
+
+        SHead(st.px, kb.y0, "Input Sources")
+        text "Includes keyboard layouts and input methods" { at: st.px, kb.y0 + kb.th + 2; anchor: left center; size: sx.sub; weight: 400; family: font.ui
+             color: st.fg; opacity: st.fg_a * adw.dim_a }
+        SCard(st.px, kb.c1, st.pw, kb.h1)
+        for r in kb.srcs {
+            let ry = kb.c1 + r.index * sx.row
+            SSep(st.px, ry + sx.row - 1, st.pw)
+            SText(st.px + 12, ry, sx.row, st.pw - 70, "{r.name}", "", false)
+            SIconButton(st.px + st.pw - 12 - 34, ry + 8, kb.act, kb.menu_ev, r.index, "Menu for {r.name}")
+            image iw_view_more { at: st.px + st.pw - 12 - 34 + 9, ry + 17; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        // Add Input Source… (the list's last row)
+        let kb.ay = kb.c1 + kb.n * sx.row
+        SPress(st.px, kb.ay, st.pw, sx.row, kb.n == 0, true, kb.act, kb.open, 0, "Add Input Source")
+        image iw_list_add { at: st.px + 12, kb.ay + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        text "Add Input Source…" { at: st.px + 12 + 16 + 12, kb.ay + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+
+        // Special Character Entry
+        SHead(st.px, kb.g2, "Special Character Entry")
+        SCard(st.px, kb.c2, st.pw, 2 * sx.row)
+        SSep(st.px, kb.c2 + sx.row - 1, st.pw)
+        repeat d in 0..2 {
+            let ry = kb.c2 + d * sx.row
+            text pick(d, "Alternate Characters Key", "Compose Key") { at: st.px + 12, ry + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            box { from: kb.dx, ry + 8; size: kb.dw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * kbd.$d.hover + 0.2 * kbd.$d.pressed }
+            text pick(if(d == 0, kb.lv3_k, kb.compose_k), "Off", "Left Alt", "Right Alt", "Left Super", "Right Super", "Menu Key", "Right Ctrl", "Caps Lock", "Scroll Lock", "Print Screen") {
+                 at: kb.dx + 10, ry + sx.row / 2; anchor: left center; width: kb.dw - 36; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_pan_down { at: kb.dx + kb.dw - 26, ry + 17; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            zone box kbd.$d { from: kb.dx, ry + 8; size: kb.dw, 34; corner: adw.button_radius; cursor: pointer; active: kb.act; label: pick(d, "Alternate Characters Key", "Compose Key"); role: button }
+            on press kbd.$d { kb.pop = d + 1 }
+        }
+
+        // Keyboard Shortcuts: View and Customize Shortcuts (cc-keyboard-panel.blp)
+        SHead(st.px, kb.g3, "Keyboard Shortcuts")
+        SCard(st.px, kb.c3, st.pw, sx.row)
+        SPress(st.px, kb.c3, st.pw, sx.row, true, true, kb.act, ks.open, 0, "View and Customize Shortcuts")
+        text "View and Customize Shortcuts" { at: st.px + 12, kb.c3 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        image iw_go_next { at: st.px + st.pw - 12 - 16, kb.c3 + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    }
+
+    // ---- a source's menu: Move Up, Move Down, Remove
+    group {
+        show: kb.menu >= 0
+        zone box kb.catch { from: 0, 0; size: st.W, st.H; active: kb.menu >= 0; label: "Close"; role: region }
+        let kb.mw = 160
+        let kb.mx = st.px + st.pw - 12 - kb.mw
+        let kb.my = kb.c1 + kb.menu * sx.row + 8 + 34 + 4
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: kb.mx, kb.my; size: kb.mw, 6 + 3 * 34 + 6; corner: 12 }
+        }
+        repeat m in 0..3 {
+            let oy = kb.my + 6 + m * 34
+            let ok = if(m == 0, kb.menu > 0, if(m == 1, kb.menu < kb.n - 1, kb.n > 1))
+            box { from: kb.mx + 6, oy; size: kb.mw - 12, 34; corner: 6; color: st.fg; opacity: (adw.hover_a * kbm.$m.hover + 0.09 * kbm.$m.pressed) * ok }
+            text pick(m, "Move Up", "Move Down", "Remove") { at: kb.mx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui
+                 color: st.fg; opacity: st.fg_a * if(ok, 1, 0.5) }
+            zone box kbm.$m { from: kb.mx + 6, oy; size: kb.mw - 12, 34; corner: 6; cursor: pointer; active: kb.menu >= 0 and ok; label: pick(m, "Move Up", "Move Down", "Remove"); role: button }
+        }
+    }
+
+    // ---- the drop-downs' popover
+    group {
+        show: kb.pop > 0
+        zone box kb.pcatch { from: 0, 0; size: st.W, st.H; active: kb.pop > 0; label: "Close"; role: region }
+        let kb.pn = if(kb.pop == 1, 7, 10)
+        let kb.ph = 6 + kb.pn * 34 + 6
+        let kb.py = min(kb.c2 + (kb.pop - 1) * sx.row + 8 + 34 + 4, st.H - kb.ph - 6)
+        let kb.cur = if(kb.pop == 1, kb.lv3_k, kb.compose_k)
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: kb.dx, kb.py; size: kb.dw, kb.ph; corner: 12 }
+        }
+        repeat c in 0..10 {
+            let oy = kb.py + 6 + c * 34
+            group {
+                show: c < kb.pn
+                box { from: kb.dx + 6, oy; size: kb.dw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * kbo.$c.hover + 0.09 * kbo.$c.pressed }
+                text pick(c, "Off", "Left Alt", "Right Alt", "Left Super", "Right Super", "Menu Key", "Right Ctrl", "Caps Lock", "Scroll Lock", "Print Screen") {
+                     at: kb.dx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: kb.dx + kb.dw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: kb.cur == c }
+            }
+            zone box kbo.$c { from: kb.dx + 6, oy; size: kb.dw - 12, 34; corner: 6; cursor: pointer; active: kb.pop > 0 and c < kb.pn; role: item; selected: kb.cur == c; label: "Choice {c + 1}" }
+            on press kbo.$c while kb.pop == 1 { kb.pop = 0; kb.lv3_k = c; st.relogin = true; emit kb.lv3(c) }
+            on press kbo.$c while kb.pop == 2 { kb.pop = 0; kb.compose_k = c; st.relogin = true; emit kb.compose(c) }
+        }
+    }
+
+    // ---- the chooser: Add Input Source
+    group {
+        show: kb.chooser
+        let kb.cw2 = 400
+        let kb.ch2 = 24 + 26 + 18 + 34 + 12 + 8 * 40 + 18 + 34 + 24
+        let kb.cx2 = round(st.W / 2 - kb.cw2 / 2)
+        let kb.cy2 = round(st.H / 2 - kb.ch2 / 2)
+        SDialog(kb.cw2, kb.ch2, kb.chooser)
+        text "Add Input Source" { at: st.W / 2, kb.cy2 + 24 + 13; anchor: center; size: 20; weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let kb.ey = kb.cy2 + 24 + 26 + 18
+        SEntryBox(kb.cx2 + 24, kb.ey, kb.cw2 - 48, true)
+        image iw_edit_find { at: kb.cx2 + 24 + 9, kb.ey + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+        input kb.q { at: kb.cx2 + 24 + 34, kb.ey + 17 - font.base * 0.65; width: kb.cw2 - 48 - 44; size: font.input; family: font.ui; color: st.fg; placeholder: "Search languages and countries"; label: "Search" }
+        // the matches: 8 rows seen, the wheel moves them
+        let kb.ly = kb.ey + 34 + 12
+        let kb.fn = kb.found.count
+        group {
+            clip box { from: kb.cx2 + 24, kb.ly; size: kb.cw2 - 48, 8 * 40 }
+            zone box kb.fz { from: kb.cx2 + 24, kb.ly; size: kb.cw2 - 48, 8 * 40; label: "Input sources"; role: list }
+            text "No matches" { at: st.W / 2, kb.ly + 4 * 40; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: kb.fn == 0 }
+            for f in kb.found {
+                let fy = kb.ly + f.index * 40 - kb.fscroll
+                box { from: kb.cx2 + 24, fy; size: kb.cw2 - 48, 40; corner: 6; color: st.fg
+                      opacity: if(kb.sel == f.index, adw.selected_a, adw.hover_a * kf.hover) }
+                text f.name { at: kb.cx2 + 24 + 12, fy + 20; anchor: left center; width: kb.cw2 - 48 - 44; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: kb.cx2 + kb.cw2 - 24 - 12 - 16, fy + 12; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: kb.sel == f.index }
+                zone box kf { from: kb.cx2 + 24, fy; size: kb.cw2 - 48, 40; corner: 6; cursor: pointer; active: kb.chooser and fy >= kb.ly - 20 and fy < kb.ly + 8 * 40 - 20
+                              label: "{f.name}"; role: item; selected: kb.sel == f.index }
+                on press kf { kb.sel = f.index }
+            }
+        }
+        let kb.bw = (kb.cw2 - 48 - 12) / 2
+        let kb.by = kb.cy2 + kb.ch2 - 24 - 34
+        SButton(kb.cx2 + 24, kb.by, kb.bw, "Cancel", false, false, kb.chooser, kb.cancel, 0)
+        SButton(kb.cx2 + 24 + kb.bw + 12, kb.by, kb.bw, "Add", false, true, kb.chooser and kb.sel >= 0, kb.ok, 0)
+    }
+
+    event kb.menu_ev
+    event kb.open
+    event kb.cancel
+    event kb.ok
+    on kb.menu_ev(i) { kb.menu = i }
+    on press kb.catch { kb.menu = -1 }
+    on press kbm.0 { st.relogin = true; emit kb.up(kb.menu); kb.menu = -1 }
+    on press kbm.1 { st.relogin = true; emit kb.down(kb.menu); kb.menu = -1 }
+    on press kbm.2 { st.relogin = true; emit kb.remove(kb.menu); kb.menu = -1 }
+    on press kb.pcatch { kb.pop = 0 }
+    on kb.open { kb.chooser = true; st.modal = true; kb.sel = -1; kb.fscroll = 0; kb.q = ""; focus kb.q }
+    on kb.cancel { kb.chooser = false; st.modal = false; blur }
+    on kb.ok while kb.sel >= 0 { kb.chooser = false; st.modal = false; blur; st.relogin = true; emit kb.add(kb.sel) }
+    on submit kb.q while kb.found.count > 0 { kb.sel = max(kb.sel, 0) }
+    on key Escape while kb.chooser { kb.chooser = false; st.modal = false; blur }
+    on key Escape while kb.menu >= 0 { kb.menu = -1 }
+    on key Escape while kb.pop > 0 { kb.pop = 0 }
+    on scroll kb.fz { kb.fscroll = clamp(kb.fscroll - wheel * 40, 0, max(kb.found.count * 40 - 8 * 40, 0)) }
+    on scroll kb.sz { kb.scroll = clamp(kb.scroll - wheel * 48, 0, kb.max) }
+    on change st.page { kb.menu = -1; kb.pop = 0 }
+}

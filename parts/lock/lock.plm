@@ -1,0 +1,213 @@
+// The lock screen (gnome-shell 51.1: js/ui/screenShield.js, js/ui/unlockDialog.js,
+// js/gdm/authPrompt.js, js/ui/userWidget.js; widgets/_login-lock.scss).
+//
+// A `kind: lock` surface: ext-session-lock, so the compositor itself keeps
+// everything else hidden and untouchable while it is up (a drawn padlock
+// certifies nothing). One copy per monitor.
+//
+// What it shows, as GNOME's:
+//   the wallpaper, blurred (BLUR_RADIUS 90) and darkened (BLUR_BRIGHTNESS 0.65);
+//   the top bar's system indicators, on no background (the unlock-dialog
+//   session mode keeps only the quick settings on the right);
+//   the clock: the time (72 pt, 800, tabular figures), the date ("%A %B %-d",
+//   title_1 at weight 400), 2em apart, and after 4 s of nothing (HINT_TIMEOUT)
+//   the hint "Click or press a key" fading in over 300 ms;
+//   a click or a key crossfades to the prompt (CROSSFADE_TIME 300 ms): the
+//   clock shrinks to 0.3 and rises 200 px as it fades, the prompt grows from
+//   0.3 and comes up from 200 px below; the column is centred, the prompt
+//   50 px lower (AUTH_PROMPT_VERTICAL_CENTER_OFFSET);
+//   the prompt (.login-dialog-prompt-layout, 30em x 550): the avatar (160 px
+//   circle, $system_fg at 13 %, avatar-default-symbolic), the user's name
+//   (20 pt, 400), then the entry (lockscreen style: fg at 10 %, radius 12,
+//   a 2 px fg-at-40 % focus ring), "Password" as its hint and the next arrow
+//   in its end (a spinner while it is checked), and the message under it.
+//   Escape, or two minutes untouched (IDLE_TIMEOUT), goes back to the clock.
+//
+// Needs before it: wall (Background), tb.* (the top bar's indicators),
+// shell.* (Palette). The logic checks the password (lk.try) and fills the
+// texts lk.time, lk.date, lk.user.
+
+part Lock {
+    fact lk.open = false
+    fact lk.prompt = false          // the prompt (true) or the clock
+    fact lk.hint = false
+    fact lk.busy = false            // the password is being checked
+    fact lk.fail = false            // the last one was wrong
+    // the entry wiggles (authPrompt.js _onVerificationFailed) after a wrong password (animationUtils.js wiggle():
+    // -6 px in 65 ms ease-out-quad, ±6 linear four passes of 65 ms
+    // (repeatCount 3, autoReverse), back to 0 in 65 ms ease-in-quad)
+    pose lk.wx = 0
+    gesture lk.wiggle asked {
+        0ms { lk.wx: 0 }
+        65ms out_quad { lk.wx: -6 }
+        65ms linear { lk.wx: 6 }
+        65ms linear { lk.wx: -6 }
+        65ms linear { lk.wx: 6 }
+        65ms linear { lk.wx: -6 }
+        65ms in_quad
+    }
+    on change lk.fail while lk.fail { play lk.wiggle }
+    text lk.pw = ""
+    text lk.time = ""
+    text lk.date = ""
+    text lk.user = ""
+    event lk.try ->
+    event lock
+    fact lk.black = false           // locked by the idle fade: black until touched
+    prop lk.p = 0 ~300ms
+    follow lk.p = if(lk.prompt, 1, 0)
+    prop lk.ho = 0 ~300ms
+    follow lk.ho = if(lk.hint and not lk.prompt, 1, 0)
+    prop lk.mo = 0 ~200ms
+    follow lk.mo = if(lk.fail, 1, 0)
+    prop lk.spin = 0
+    spin lk.spin by if(lk.busy, 360, 0)
+
+    on change lk.open while lk.open {
+        lk.prompt = false
+        lk.hint = false
+        lk.fail = false
+        lk.busy = false
+        lk.pw = ""
+        menu.open = none
+        ov.open = false
+        focus lk.pw
+    }
+    on change lk.open while not lk.open { blur; lk.black = false }
+    on idle for 4s while lk.open and not lk.prompt { lk.hint = true }
+    on idle for 120s while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false }
+    on key Escape while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false; focus lk.pw }
+    on submit lk.pw while lk.open and not lk.busy { lk.prompt = true; lk.busy = true; lk.fail = false; emit lk.try }
+
+    surface lockscreen {
+        kind: lock
+        size: full, full
+        open: lk.open
+        screens: each
+        keyboard: exclusive
+
+        let lk.W = lockscreen.width
+        let lk.H = lockscreen.height
+        // ---- the background
+        box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000 }
+        group {
+            blur: 90
+            brightness: 0.65
+            image wall { at: 0, 0; size: lk.W, lk.H; fit: cover; show: wm.wp < 0 }
+            repeat vi in 0..16 {
+                window win.$vi { at: 0, 0; size: lk.W, lk.H; ask: ov.W, ov.H; show: wm.wp == vi }
+            }
+        }
+
+        // ---- the system indicators, where the top bar has them
+        group {
+            show: screen.index == 0
+            image iw_network_wired { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 1 }
+            image iw_network_wireless_signal_none { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 0 }
+            image iw_network_wireless_signal_weak { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 1 }
+            image iw_network_wireless_signal_ok { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 2 }
+            image iw_network_wireless_signal_good { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 3 }
+            image iw_network_wireless_signal_excellent { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 4 }
+            image iw_audio_volume_muted { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 0 }
+            image iw_audio_volume_low { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 1 }
+            image iw_audio_volume_medium { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 2 }
+            image iw_audio_volume_high { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 3 }
+            image iw_audio_volume_overamplified { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 4 }
+            image iw_battery_level_0 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0 }
+            image iw_battery_level_0_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0 }
+            image iw_battery_level_10 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10 }
+            image iw_battery_level_10_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 10 }
+            image iw_battery_level_20 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 20 }
+            image iw_battery_level_20_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 20 }
+            image iw_battery_level_30 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 30 }
+            image iw_battery_level_30_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 30 }
+            image iw_battery_level_40 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 40 }
+            image iw_battery_level_40_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 40 }
+            image iw_battery_level_50 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 50 }
+            image iw_battery_level_50_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 50 }
+            image iw_battery_level_60 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 60 }
+            image iw_battery_level_60_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 60 }
+            image iw_battery_level_70 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 70 }
+            image iw_battery_level_70_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 70 }
+            image iw_battery_level_80 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 80 }
+            image iw_battery_level_80_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 80 }
+            image iw_battery_level_90 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 90 }
+            image iw_battery_level_90_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 1 and tb.bat_level == 90 }
+            image iw_battery_level_100 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and tb.bat_state == 0 and tb.bat_level == 100 }
+            image iw_battery_level_100_charged { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bat_present and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
+        }
+
+        // ---- the column: the clock and the prompt share it (UnlockDialogLayout)
+        let lk.em = font.base
+        let lk.fg = shell.system_fg_color
+        let lk.clk_time = round(72 * 96 / 72)              // 72 pt
+        let lk.clk_date = round(20 * 96 / 72 * 100) / 100  // title_1: 20 pt
+        let lk.clk_h = lk.clk_time * 1.2 + 2 * lk.em + lk.clk_date * 1.25 + 2 * lk.em + lk.em * 1.25 + 2 * shell.padding
+        let lk.pr_w = round(25 * 1.2 * lk.em)                 // $_gdm_dialog_width x 1.2
+        let lk.pr_h = 550
+        let lk.st_h = mix(lk.clk_h, lk.pr_h, lk.p)
+        let lk.st_y = round(lk.H / 2 - lk.st_h / 2 + 50 * lk.p)
+        let lk.cx = lk.W / 2
+
+        // the clock
+        let lk.ck = 0.3 + 0.7 * (1 - lk.p)
+        group {
+            show: lk.p < 0.999
+            opacity: 1 - lk.p
+            pivot: lk.cx, lk.st_y + lk.clk_h / 2
+            scale: lk.ck, lk.ck
+            move: 0, -200 * lk.p
+            text lk.time { at: lk.cx, lk.st_y + lk.clk_time * 0.6; anchor: center; size: lk.clk_time; weight: 800; family: font.ui; color: lk.fg }
+            text lk.date { at: lk.cx, lk.st_y + lk.clk_time * 1.2 + 2 * lk.em + lk.clk_date * 0.62; anchor: center; size: lk.clk_date; weight: 400; family: font.ui; color: lk.fg }
+            text "Click or press a key" { at: lk.cx, lk.st_y + lk.clk_time * 1.2 + 2 * lk.em + lk.clk_date * 1.25 + 2 * lk.em + shell.padding + lk.em * 0.62; anchor: center
+                 size: font.base; weight: 700; family: font.ui; color: lk.fg; opacity: lk.ho }
+        }
+
+        // the prompt
+        let lk.pk = 0.3 + 0.7 * lk.p
+        let lk.av = 160                                    // .user-icon: icon-size 160
+        let lk.row_y = lk.st_y + lk.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) + round(0.75 * 20 * 96 / 72) + shell.padding * 1.5
+        let lk.row_h = 4 * lk.em                              // .login-dialog-button-box: 4em
+        let lk.ent_x = lk.cx - lk.pr_w / 2 + 40 + 5 * shell.margin   // after the (hidden) back button, margin 20
+        let lk.ent_w = lk.pr_w - 2 * 40 - 10 * shell.margin
+        let lk.ent_y = lk.row_y + 0.5 * lk.em
+        let lk.ent_h = lk.row_h - lk.em
+        group {
+            show: lk.p > 0.001
+            opacity: lk.p
+            pivot: lk.cx, lk.st_y + lk.pr_h / 2
+            scale: lk.pk, lk.pk
+            move: 0, 200 * (1 - lk.p)
+            // the avatar
+            ellipse { at: lk.cx, lk.st_y + lk.av / 2; radius: lk.av / 2; color: lk.fg; opacity: 0.13 }
+            image iw_avatar_default_100 { at: lk.cx - 50, lk.st_y + lk.av / 2 - 50; size: 100, 100; tint: lk.fg }
+            text lk.user { at: lk.cx, lk.st_y + lk.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) / 2; anchor: center; width: lk.pr_w; lines: 1; align: center
+                           size: round(20 * 96 / 72 * 100) / 100; weight: 400; family: font.ui; color: lk.fg }
+            // the entry (%lockscreen_entry), and its next button
+            group {
+            move: lk.wx, 0
+            box { from: lk.ent_x, lk.ent_y; size: lk.ent_w, lk.ent_h; corner: shell.radius * 1.5; color: lk.fg; opacity: 0.1 }
+            box { from: lk.ent_x + 1, lk.ent_y + 1; size: lk.ent_w - 2, lk.ent_h - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: lk.fg; opacity: 0.4 }
+            input lk.pw { at: lk.ent_x + shell.padding * 1.5, lk.ent_y + lk.ent_h / 2 - font.base * 0.65; width: lk.ent_w - shell.padding * 1.5 - 2.5 * lk.em
+                          size: font.input; family: font.ui; color: lk.fg; placeholder: "Password"; secret: true; label: "Password"; agent: no }
+            // the next button (transparent, the arrow alone), or the spinner
+            let lk.nx = lk.ent_x + lk.ent_w - 0.5 * lk.em - shell.icon
+            image iw_go_next { at: lk.nx, lk.ent_y + lk.ent_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lk.fg; show: not lk.busy }
+            arc { at: lk.nx + shell.icon / 2, lk.ent_y + lk.ent_h / 2; radius: shell.icon / 2 - 1.5; span: 270deg; width: 2; rotate: lk.spin * 1deg; color: lk.fg; show: lk.busy }
+            }
+            // the message (.login-dialog-message: margin-top 2em, fg darkened 10 %)
+            text "Sorry, that didn’t work. Please try again." { at: lk.cx, lk.row_y + lk.row_h + shell.padding * 1.5 + lk.em * 1.25 + 2 * lk.em + lk.em * 0.62; anchor: center
+                 width: lk.pr_w; lines: 2; align: center; size: font.base; weight: 400; family: font.ui; color: lk.fg; opacity: 0.9 * lk.mo }
+        }
+
+        // a click on the clock shows the prompt; on the prompt, the field
+        // black after the idle fade, until something is touched
+        box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000; show: lk.black }
+        zone box lk.any { from: 0, 0; size: lk.W, lk.H; active: lk.open; label: "Unlock"; role: region; agent: no }
+        zone box lk.next { from: lk.nx - shell.padding, lk.ent_y; size: shell.icon + 2 * shell.padding, lk.ent_h; cursor: pointer; active: lk.open and lk.prompt and not lk.busy; label: "Submit"; role: button; agent: no }
+    }
+    on press lk.any while lk.black { lk.black = false; focus lk.pw }
+    on press lk.any while not lk.black { lk.prompt = true; focus lk.pw }
+    on change cursor.x while lk.black { lk.black = false }
+    on press lk.next { lk.busy = true; lk.fail = false; emit lk.try }
+}

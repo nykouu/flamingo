@@ -1,0 +1,210 @@
+// The date menu (gnome-shell 51.1: js/ui/dateMenu.js, js/ui/calendar.js,
+// js/ui/messageList.js; data/theme/gnome-shell-sass/widgets/_calendar.scss,
+// _message-list.scss, _popovers.scss).
+//
+// Left, the message list (29em, a 1 px border on its right); right, the
+// calendar column: the today button ("Friday" / "November 27 2026") and the
+// month. The events, world clocks and weather sections only appear in GNOME
+// once they are set up: not yet here. Centred under the clock (DateMenuButton
+// aligns 0.5), 6 px below the bar; opens like every panel menu.
+//
+// Needs before it: menu.open, clk.* (System), notes (System), dk / accent.
+
+part DateMenu {
+    let dm.open = menu.open == date
+    prop dm.t = 0 ~150ms
+    follow dm.t = if(dm.open, 1, 0)
+
+    // ---- Metrics
+    let dm.inset = shell.padding + shell.margin             // content padding 6 + #calendarArea 4
+    let dm.list_w = round(29 * font.base)                    // $_message_list_width: 29em
+    let dm.list_box = dm.list_w + shell.padding + 1 + shell.margin
+    // the message list's notifications (NoteCard): one expanded at a time
+    // (its body, from the logic, measured here for its lines)
+    event dm.open ->
+    event dm.close ->
+    event dm.expand ->
+    event dm.hov
+    fact dm.exp = -1
+    fact dm.exp_pic = false
+    text dm.exp_body = ""
+    measure dm.bm
+    text dm.exp_body { at: 0, -400; width: dm.list_w - shell.margin * 3 - 24 - if(dm.exp_pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: dm.bm }
+    let dm.lines = clamp(round(dm.bm.height / nc.lh), 1, 6)
+    on dm.open while screen.index == 0 { menu.open = none }
+    on change menu.open while menu.open != date { dm.exp = -1 }
+    let dm.cell = 3 * 12 + 2 * 2                             // .calendar-day: 3em of 9 pt + 2 px margins
+    // Settings › Date & Time: the week's first day (week-start-day, or the
+    // locale's) and the week numbers (org.gnome.desktop.calendar show-weekdate:
+    // a column before the days, calendar.js _rebuildCalendar)
+    fact cal.ws = 0                     // 0 Sunday … 6 Saturday
+    fact cal.wn = false
+    let dm.wn = if(cal.wn, 1, 0)
+    let dm.grid_w = (7 + dm.wn) * dm.cell
+    let dm.col_w = dm.grid_w + 2 * shell.margin              // the cards' 4 px margins
+    let dm.w = 1 + dm.inset + dm.list_box + shell.padding + dm.col_w + dm.inset + 1
+    // today button: 9 px padding, the weekday (11 pt bold) and the date (15 pt, 800)
+    let dm.today_h = 2 * shell.padding * 1.5 + 18 + 25
+    let dm.pager = round(2.6 * font.base)                     // .pager-button: 2.6em
+    let dm.head_h = 12 + 2 * 3 + 2 * shell.margin + 3        // the day headings
+    let dm.cal_h = dm.pager + dm.head_h + 6 * dm.cell
+    let dm.col_h = shell.margin + dm.today_h + shell.margin + shell.padding + dm.cal_h + shell.margin
+    let dm.h = 1 + dm.inset + dm.col_h + dm.inset + 1
+    let dm.x = clamp(round(screen.width / 2 - dm.w / 2), 6, screen.width - 6 - dm.w)
+    let dm.y = shell.panel_h + 6
+    let dm.cx = dm.x + 1 + dm.inset + dm.list_box + shell.padding     // the calendar column
+    let dm.cy = dm.y + 1 + dm.inset
+    let dm.lx = dm.x + 1 + dm.inset                                     // the message list
+    let dm.ly = dm.cy
+
+    // ---- The month shown: this one, moved by the pager
+    fact dm.off = 0
+    on change dm.open while dm.open { dm.off = 0 }
+    let dm.total = clk.year * 12 + clk.month - 1 + dm.off
+    let dm.sy = floor(dm.total / 12)
+    let dm.sm = mod(dm.total, 12) + 1
+    let dm.leap = if((mod(dm.sy, 4) == 0 and mod(dm.sy, 100) != 0) or mod(dm.sy, 400) == 0, 1, 0)
+    let dm.dim = pick(dm.sm - 1, 31, 28 + dm.leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    let dm.pdim = pick(mod(dm.sm - 2, 12), 31, 28 + dm.leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    // Zeller's congruence: the weekday of the 1st (0 Sunday)
+    let dm.zm = if(dm.sm < 3, dm.sm + 12, dm.sm)
+    let dm.zy = if(dm.sm < 3, dm.sy - 1, dm.sy)
+    let dm.zk = mod(dm.zy, 100)
+    let dm.zj = floor(dm.zy / 100)
+    let dm.first = mod(mod(1 + floor(13 * (dm.zm + 1) / 5) + dm.zk + floor(dm.zk / 4) + floor(dm.zj / 4) + 5 * dm.zj, 7) + 6, 7)
+    // always six weeks: a month that starts on the week's first day gets a
+    // whole week before it (calendar.js _rebuildCalendar)
+    let dm.lead = if(mod(dm.first - cal.ws + 7, 7) == 0, 7, mod(dm.first - cal.ws + 7, 7))
+    // ISO week numbers: the ordinal of each row's Thursday in its year
+    let dm.cum = pick(dm.sm - 1, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334) + if(dm.sm > 2, dm.leap, 0)
+    let dm.pleap = if((mod(dm.sy - 1, 4) == 0 and mod(dm.sy - 1, 100) != 0) or mod(dm.sy - 1, 400) == 0, 1, 0)
+    let dm.thu = mod(4 - cal.ws + 7, 7)
+    let dm.this_month = dm.off == 0
+
+    on key Escape while dm.open { menu.open = none }
+
+    group {
+        z: 1000001
+        show: dm.t > 0.005
+        zone box dm.catch { from: 0, lay.reserve_top; size: screen.width, if(lay.tb, lay.bar_y, screen.height - shell.panel_h); active: dm.open; label: "Close menu"; role: region }
+
+        // (over a taskbar: above it, at its right end, under the clock)
+        let dm.shift_x = if(lay.tb, screen.width - 6 - dm.w - dm.x, 0)
+        let dm.shift_y = if(lay.tb, lay.bar_y - 6 - dm.h - dm.y, 0)
+        group {
+            pivot: dm.x + dm.w / 2, dm.y + if(lay.tb, dm.h, 0)
+            scale: mix(0.96, 1, dm.t)
+            move: dm.shift_x, dm.shift_y + if(lay.tb, 6, -6) * (1 - dm.t)
+            opacity: dm.t
+
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: dm.x, dm.y; size: dm.w, dm.h; corner: shell.radius * 1.5 + shell.padding * 3 }
+            }
+            box { from: dm.x + 0.5, dm.y + 0.5; size: dm.w - 1, dm.h - 1; corner: shell.radius * 1.5 + shell.padding * 3; stroke: 1; color: shell.outer_borders_color }
+            zone box dm.body { from: dm.x, dm.y; size: dm.w, dm.h; active: dm.open; label: "Date menu"; role: region }
+
+            // ---- The message list
+            box { from: dm.lx + dm.list_w + shell.padding, dm.ly; size: 1, dm.col_h; color: shell.fg_color; opacity: shell.borders_a }
+            let dm.empty = notes.count < 0.5
+            group {
+                show: dm.empty
+                // .message-list-placeholder: the icon (96 px), 12 px ($base_margin * 3)
+                // above the title; the two centred as one
+                let dm.ph_h = 96 + shell.margin * 3 + 24
+                let dm.ph_y = round(dm.ly + dm.col_h / 2 - dm.ph_h / 2)
+                image iw_no_notifications_96 { at: dm.lx + dm.list_w / 2 - 48, dm.ph_y; size: 96, 96; tint: shell.fg_color; opacity: 0.45 }
+                text "No Notifications" { at: dm.lx + dm.list_w / 2, dm.ph_y + 96 + shell.margin * 3 + 12; anchor: center
+                                          size: 20; weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.45 }
+            }
+            group {
+                show: not dm.empty
+                column dm.msgs {
+                    at: dm.lx, dm.ly
+                    view: dm.list_w - shell.margin * 3, dm.col_h - 60
+                    gap: shell.padding * 2
+                    for n in nt {
+                        group {
+                            size: dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1)))
+                            NoteCard(0, 0, dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
+                                     if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, menu.open == date, dm.open, dm.close, dm.expand, dm.hov, n.id)
+                        }
+                    }
+                }
+                // .message-list-controls: the Clear button, at the start
+                measure dm.clearm
+                let dm.clear_w = dm.clearm.width + 2 * 12
+                box { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17
+                      color: mix(shell.button, shell.button_hover, dm.clear.hover) }
+                text "Clear" { at: dm.lx + shell.padding * 2 + dm.clear_w / 2, dm.ly + dm.col_h - shell.padding * 1.5 - 17; anchor: center
+                               size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: dm.clearm }
+                zone box dm.clear { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17; label: "Clear all notifications"; role: button }
+            }
+
+            // ---- The today button (card, flat): weekday and date
+            let dm.tx = dm.cx + shell.margin
+            let dm.ty = dm.cy + shell.margin
+            box { from: dm.tx, dm.ty; size: dm.grid_w, dm.today_h; corner: shell.radius * 1.5; color: shell.flat_hover; opacity: dm.today.hover }
+            text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: dm.tx + shell.padding * 1.5, dm.ty + shell.padding * 1.5 + 9; anchor: left center
+                 size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            text pick(clk.month - 1, "January {clk.day} {clk.year}", "February {clk.day} {clk.year}", "March {clk.day} {clk.year}", "April {clk.day} {clk.year}", "May {clk.day} {clk.year}", "June {clk.day} {clk.year}", "July {clk.day} {clk.year}", "August {clk.day} {clk.year}", "September {clk.day} {clk.year}", "October {clk.day} {clk.year}", "November {clk.day} {clk.year}", "December {clk.day} {clk.year}") { at: dm.tx + shell.padding * 1.5, dm.ty + shell.padding * 1.5 + 18 + 12; anchor: left center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            zone box dm.today { from: dm.tx, dm.ty; size: dm.grid_w, dm.today_h; corner: shell.radius * 1.5; label: "Today"; role: button }
+
+            // ---- The month: pager, its name, the day headings, six weeks
+            let dm.gx = dm.cx + shell.margin
+            let dm.gy = dm.ty + dm.today_h + shell.margin + shell.padding
+            ellipse { at: dm.gx + dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; color: shell.flat_hover; opacity: dm.back.hover }
+            image iw_go_previous { at: dm.gx + dm.pager / 2 - 8, dm.gy + dm.pager / 2 - 8; size: 16, 16; tint: shell.fg_color }
+            zone ellipse dm.back { at: dm.gx + dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; label: "Previous month"; role: button }
+            ellipse { at: dm.gx + dm.grid_w - dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; color: shell.flat_hover; opacity: dm.fwd.hover }
+            image iw_go_next { at: dm.gx + dm.grid_w - dm.pager / 2 - 8, dm.gy + dm.pager / 2 - 8; size: 16, 16; tint: shell.fg_color }
+            zone ellipse dm.fwd { at: dm.gx + dm.grid_w - dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; label: "Next month"; role: button }
+            // "%OB" this year, "%OB %Y" another
+            text pick(dm.sm - 1 + 12 * (dm.sy != clk.year), "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "January {dm.sy}", "February {dm.sy}", "March {dm.sy}", "April {dm.sy}", "May {dm.sy}", "June {dm.sy}", "July {dm.sy}", "August {dm.sy}", "September {dm.sy}", "October {dm.sy}", "November {dm.sy}", "December {dm.sy}") {
+                 at: dm.gx + dm.grid_w / 2, dm.gy + dm.pager / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+
+            let dm.hy = dm.gy + dm.pager + dm.head_h / 2
+            repeat c in 0..7 {
+                text pick(mod(c + cal.ws, 7), "S", "M", "T", "W", "T", "F", "S") { at: dm.gx + (c + dm.wn) * dm.cell + dm.cell / 2, dm.hy; anchor: center
+                     size: 12; weight: 700; family: font.ui; color: shell.fg_color }
+            }
+            let dm.ry = dm.gy + dm.pager + dm.head_h
+            repeat k in 0..42 {
+                let d = k - dm.lead + 1
+                let other = d < 1 or d > dm.dim
+                let shown = if(d < 1, dm.pdim + d, if(d > dm.dim, d - dm.dim, d))
+                let col = mod(k, 7)
+                let today = dm.this_month and not other and d == clk.day
+                let weekend = mod(col + cal.ws, 7) == 0 or mod(col + cal.ws, 7) == 6
+                let cx = dm.gx + (col + dm.wn) * dm.cell + dm.cell / 2
+                let cy = dm.ry + floor(k / 7) * dm.cell + dm.cell / 2
+                ellipse { at: cx, cy; radius: 18; color: if(today, mix(accent_bg_color, shell.accent_hover, day.$k.hover), shell.flat_hover)
+                          opacity: if(today, 1, day.$k.hover) }
+                text if(shown < 10, "0{shown}", "{shown}") { at: cx, cy; anchor: center; size: 12; weight: if(other, 400, 700); family: font.ui
+                     color: if(today, accent_fg_color, if(weekend and not other, shell.insensitive_fg_color, shell.fg_color)); opacity: if(other, 0.5, 1) }
+                zone ellipse day.$k { at: cx, cy; radius: 18; label: "Day {shown}"; role: button }
+            }
+            // the week numbers (.calendar-week-number: 0.8em, bold, a dimmed pill)
+            repeat w in 0..6 {
+                let ord = dm.cum + w * 7 + dm.thu - dm.lead + 1
+                let ordy = if(ord < 1, ord + 365 + dm.pleap, if(ord > 365 + dm.leap, ord - 365 - dm.leap, ord))
+                let wk = floor((ordy - 1) / 7) + 1
+                let wy = dm.ry + w * dm.cell + dm.cell / 2
+                group {
+                    show: cal.wn
+                    box { from: dm.gx + dm.cell / 2 - 12, wy - 9; size: 24, 18; corner: 6; color: shell.fg_color; opacity: 0.1 }
+                    text "{wk}" { at: dm.gx + dm.cell / 2, wy; anchor: center; size: round(12 * 0.8); weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.6 }
+                }
+            }
+        }
+    }
+
+    on press dm.catch { menu.open = none }
+    on press dm.back { dm.off = dm.off - 1 }
+    on press dm.fwd { dm.off = dm.off + 1 }
+    on press dm.today { dm.off = 0 }
+    event dm.clear_all ->
+    on press dm.clear { emit dm.clear_all }
+}

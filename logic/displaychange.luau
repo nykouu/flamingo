@@ -1,0 +1,34 @@
+-- "Keep these display settings?" (parts/modals/displaychange.plm): the 20
+-- seconds, and what each answer does. Revert puts back the configuration
+-- before Settings applied its own (tools/displays.py keeps it); Keep writes
+-- the monitors to session.conf's `monitor` lines, so the next login starts
+-- with them.
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local TOOL = home .. "/.config/pleamar/wm/tools/displays.py"
+	local n = 0
+	local function revert()
+		run("python3", { TOOL, "revert" }, function(out, code)
+			if code ~= 0 then log("displays: revert:", out) end
+		end)
+	end
+	on("fact:dc.open", function(o)
+		if o then n = 20; fact["dc.n"] = 20 else n = 0 end
+	end)
+	every(1000, function()
+		if n <= 0 or not fact["dc.open"] then return end
+		n = n - 1
+		fact["dc.n"] = n
+		if n == 0 then
+			fact["dc.open"] = false
+			revert()
+		end
+	end)
+	on("dc.revert", function() n = 0; revert() end)
+	on("dc.keep", function()
+		n = 0
+		run("python3", { TOOL, "persist" }, function(out, code)
+			if code ~= 0 then log("displays: persist:", out) end
+		end)
+	end)
+end

@@ -1,0 +1,83 @@
+// Settings › System (gnome-control-center 51: panels/system/
+// cc-system-panel.blp, datetime/cc-datetime-page.blp, about/cc-about-page.blp,
+// cc-system-details-window).
+// The page lists its subpages as navigation rows (an icon, the title and a
+// subtitle, an arrow): settings/systempanel.luau, on the shared list page.
+// This draws About (and settings/systime.plm Date & Time's dialogs):
+//   About: the device's name, then Hardware Model, Memory, Processor,
+//     Graphics, Disk Capacity; System Details: OS Name, Kernel, Windowing
+//     System, Desktop, Firmware (tools/system-info.py).
+// Fires to the logic: nothing; it fills the sy.* texts.
+
+part SettingsSystem {
+    event sy.ntp ->
+    event sy.open ->
+    fact sy.sub = 0                    // the subpage: 0 Date & Time, 1 About
+    fact sy.ntp_on = false
+    text sy.tz = ""
+    text sy.name = ""
+    text sy.os = ""
+    text sy.model = ""
+    text sy.memory = ""
+    text sy.cpu = ""
+    text sy.gpu = ""
+    text sy.disk = ""
+    text sy.kernel = ""
+    text sy.firmware = ""
+    text sy.windowing = ""
+    text sy.desktop = ""
+    fact sy.scroll = 0
+
+    let sy.here = st.page == pg.system
+    let sy.act = sy.here and st.free
+    let sy.th = round(font.base * 1.25) + 12
+
+    // A row of facts: its label, the value on the right (dimmed)
+    component SFact(y: number, label: text, value: text) {
+        size: st.pw, sx.row
+        text label { at: st.px + 12, y + sx.row / 2; anchor: left center; width: st.pw * 0.4; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text value { at: st.px + st.pw - 12, y + sx.row / 2; anchor: right center; width: st.pw * 0.58 - 24; lines: 1; align: right; size: font.base; weight: 400; family: font.ui
+                     color: st.fg; opacity: st.fg_a * adw.dim_a; selectable: true }
+    }
+
+    group {
+        show: sy.here
+        // ---- About: the name big, then the hardware, then System Details
+        group {
+            show: st.sub and sy.sub == 1
+            clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+            zone box sy.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "About"; role: region }
+            let sy.ay = st.hb + 24 - sy.scroll
+            image iw_computer_96 { at: st.cx + st.cw / 2 - 48, sy.ay; size: 96, 96; tint: st.fg; opacity: st.fg_a * 0.8 }
+            text sy.name { at: st.cx + st.cw / 2, sy.ay + 96 + 18; anchor: center top; width: st.pw; lines: 1; align: center; size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let sy.c1 = sy.ay + 96 + 18 + 40 + 24
+            SCard(st.px, sy.c1, st.pw, 5 * sx.row)
+            repeat r in 0..4 {
+                SSep(st.px, sy.c1 + (r + 1) * sx.row - 1, st.pw)
+            }
+            SFact(sy.c1, "Hardware Model", "{sy.model}")
+            SFact(sy.c1 + sx.row, "Memory", "{sy.memory}")
+            SFact(sy.c1 + 2 * sx.row, "Processor", "{sy.cpu}")
+            SFact(sy.c1 + 3 * sx.row, "Graphics", "{sy.gpu}")
+            SFact(sy.c1 + 4 * sx.row, "Disk Capacity", "{sy.disk}")
+            let sy.g2 = sy.c1 + 5 * sx.row + 24
+            SHead(st.px, sy.g2, "System Details")
+            let sy.c2 = sy.g2 + sy.th
+            SCard(st.px, sy.c2, st.pw, 5 * sx.row)
+            repeat r in 0..4 {
+                SSep(st.px, sy.c2 + (r + 1) * sx.row - 1, st.pw)
+            }
+            SFact(sy.c2, "OS Name", "{sy.os}")
+            SFact(sy.c2 + sx.row, "Kernel Version", "{sy.kernel}")
+            SFact(sy.c2 + 2 * sx.row, "Windowing System", "{sy.windowing}")
+            SFact(sy.c2 + 3 * sx.row, "Desktop", "{sy.desktop}")
+            SFact(sy.c2 + 4 * sx.row, "Firmware Version", "{sy.firmware}")
+            let sy.max = max(sy.c2 + 5 * sx.row + 24 + sy.scroll - st.H, 0)
+        }
+    }
+    // About is drawn here; the panel's other pages are list pages
+    // (settings/listpage.plm, settings/systempanel.luau)
+    on change sy.sub { lp.custom = sy.sub == 1 and st.sub }
+    on change st.sub while not st.sub and sy.here { sy.sub = 0; lp.custom = false }
+    on scroll sy.sz { sy.scroll = clamp(sy.scroll - wheel * 48, 0, sy.max) }
+}

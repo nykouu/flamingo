@@ -1,0 +1,323 @@
+// The overview's controls (gnome-shell 51.1): the search entry
+// (js/ui/search.js, _search-entry.scss), the workspace thumbnails
+// (js/ui/workspaceThumbnail.js, _workspace-thumbnails.scss) and the dash
+// (js/ui/dash.js, _dash.scss). They fade in with the overview. The dash and
+// the thumbnails are on the primary monitor only, as in GNOME.
+//
+// The dash is pleamar-wm's dock: the programs pinned (session.conf's `dock`
+// line, GNOME's favourites), a separator, the others running, then Show Apps.
+// A right click on an item opens its menu (js/ui/appMenu.js AppMenu, with
+// favoritesSection and showSingleWindows; _popovers.scss .app-menu): the
+// logic (logic/apps.luau) fills its rows and does what they say.
+//
+// Needs before it: ov.* (layout), ws.*, the palette.
+
+part OverviewChrome {
+    let oc.primary = screen.index == 0
+
+    group {
+        z: 999990
+        show: ov.t > 0.01
+        opacity: ov.t
+
+        // ---- Search entry: 24em, round, %system_entry, the find icon, hint
+        let se.w = round(24 * font.base)
+        let se.x = round(ov.W / 2 - se.w / 2)
+        let se.y = ov.top + shell.padding * 2
+        box { from: se.x, se.y; size: se.w, ov.entry_h; corner: ov.entry_h / 2; color: shell.system_entry_bg }
+        zone box se.z { from: se.x, se.y; size: se.w, ov.entry_h; corner: ov.entry_h / 2; cursor: text; active: ov.open; label: "Search"; role: region }
+        image iw_edit_find { at: se.x + shell.padding * 1.5 + shell.margin, se.y + ov.entry_h / 2 - 8 + 1; size: 16, 16; tint: shell.system_fg_color; opacity: 0.7 }
+        // (two of it: with results it is passive, so the arrows reach the
+        // results; AppGrid's rules and the logic, which types the letters)
+        group {
+            show: not sr.knav
+            input ov.query { at: se.x + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, se.y + ov.entry_h / 2 - font.base * 0.65; width: se.w - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                             size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search" }
+        }
+        group {
+            show: sr.knav
+            input ov.query { at: se.x + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, se.y + ov.entry_h / 2 - font.base * 0.65; width: se.w - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                             size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search"
+                             passive: true }
+        }
+
+        // ---- Workspace thumbnails: 5 % of the monitor, 6 px apart, padding 6;
+        // the active one framed by a 3 px accent border (radius 8)
+        // (not over the app grid: ControlsManagerLayout shows them in the
+        // window picker only, fading as the grid comes)
+        group {
+            show: ov.thumbs and ov.at < 0.999
+            opacity: ov.expand * (1 - ov.at)
+            let th.w = round(ov.W * ov.thumb_s)
+            let th.h = round(ov.H * ov.thumb_s)
+            let th.n = min(ws.n, 8)
+            let th.total = th.n * th.w + (th.n - 1) * shell.padding
+            let th.x0 = round(ov.W / 2 - th.total / 2)
+            let th.y = ov.top + ov.search_h + round(ov.spacing * 0.6) + shell.padding
+            repeat k in 0..8 {
+                let tx = th.x0 + k * (th.w + shell.padding)
+                group {
+                    show: k < th.n
+                    group {
+                        clip box { from: tx, th.y; size: th.w, th.h; corner: shell.radius / 2 }
+                        box { from: tx, th.y; size: th.w, th.h; color: shell.thumbnail_bg }
+                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: wm.wp < 0 }
+                        repeat vi in 0..16 {
+                            window win.$vi { at: tx, th.y; size: th.w, th.h; ask: ov.W, ov.H; show: wm.wp == vi }
+                        }
+                        repeat i in 0..16 {
+                            window win.$i { at: tx + wm.rx[i] * ov.thumb_s, th.y + wm.ry[i] * ov.thumb_s; size: wm.rw[i] * ov.thumb_s, wm.rh[i] * ov.thumb_s; ask: -1, -1
+                                            show: win.$i.open and win.$i.screen == 0 and win.$i.workspace == k + 1 and not win.$i.minimized }
+                        }
+                    }
+                    zone box thz.$k { from: tx, th.y; size: th.w, th.h; cursor: pointer; active: ov.open and not ov.app and k < th.n; label: "Workspace {k + 1}"; role: button }
+                }
+            }
+            prop th.sel = 0 ~200ms
+            follow th.sel = ws.active
+            box { from: th.x0 + th.sel * (th.w + shell.padding) - 1.5, th.y - 1.5; size: th.w + 3, th.h + 3; corner: shell.radius; stroke: 3; color: accent_bg_color }
+        }
+
+    }
+
+    // ---- The dash: in the overview (GNOME), or a dock always shown
+    // (parts/layout.plm): fixed along the bottom (Top Bar & Dock: Dash to
+    // Dock), or as tall as the screen along the left (Ubuntu Dock: Show Apps
+    // at its end, the running dots at the icons' left)
+    let dk.pers = lay.dock and oc.primary
+    let dk.vert = lay.left
+    let dk.isz = if(lay.dock, lay.di, ov.icon)
+    let dk.n = min(win.docks.0, 12)
+    let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5     // tile + its margins
+    let dk.pinned = 0
+    repeat k in 0..12 {
+        dk.pinned += (k < dk.n) * win.dock.0.$k.pinned
+    }
+    let dk.sep = if(dk.pinned > 0 and dk.n > dk.pinned, 1 + 2 * shell.margin, 0)
+    let dk.content = dk.n * dk.item + dk.sep + dk.item
+    let dk.bw = if(dk.vert, lay.dthick, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5))
+    let dk.bh = if(dk.vert, ov.H - lay.reserve_top, 2 * shell.padding * 2 + dk.isz + 2 * shell.padding)
+    let dk.bx = if(dk.vert, 0, round(ov.W / 2 - dk.bw / 2))
+    let dk.by = if(dk.vert, lay.reserve_top, ov.H - shell.margin * 3 - dk.bh)
+    let dk.x0 = dk.bx + shell.padding * 2 - shell.margin * 0.5
+    let dk.y0 = dk.by + lay.dpad
+    let dk.ty = dk.by + shell.padding * 2
+    let dk.tile = dk.isz + 2 * shell.padding
+    let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
+    group {
+        z: if(dk.pers, if(wm.fs_here > 0.5 and not ov.open, -1, 999989), 999990)
+        show: oc.primary and (ov.t > 0.01 or dk.pers)
+        opacity: if(dk.pers, 1, ov.t)
+        group {
+            box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color }
+            repeat k in 0..12 {
+                // the program's icon, or a better one the logic found (logic/wm.luau)
+                text dk.ic.$k = ""
+                // its name: the .desktop file's the logic matched to its windows, or pleamar-wm's
+                text dk.nm.$k = ""
+                text dk.id.$k = ""
+                image dki.$k = from dk.ic.$k, 64, 64
+                let along = k * dk.item + if(k >= dk.pinned, dk.sep, 0) + shell.margin * 0.5
+                let ix = if(dk.vert, dk.vx, dk.x0 + along)
+                let iy = if(dk.vert, dk.y0 + along, dk.ty)
+                group {
+                    show: k < dk.n
+                    box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
+                          color: if(dkz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(dkz.$k.hover * (apm.open < 0), apm.open == k) }
+                    image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
+                    // .app-grid-running-dot: 5 px, below the icon (at its left on a left dock)
+                    ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
+                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 }
+                    zone box dkz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (ov.open or dk.pers) and k < dk.n
+                                      label: "{dk.nm.$k}"; role: button }
+                    // the name, as a tooltip above it (.dash-label, 8 px from the dash), or beside a left dock
+                    group {
+                        opacity: dkz.$k.hover * (apm.open < 0)
+                        measure dkl.$k
+                        let lw = dkl.$k.width + 2 * shell.padding * 2
+                        let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
+                        let ly = if(dk.vert, iy + dk.tile / 2 - 15, dk.by - shell.margin * 2 - 30)
+                        box { from: lx, ly; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
+                        text dk.nm.$k { at: lx + lw / 2, ly + 15; anchor: center; size: font.base; weight: 400
+                                                  family: font.ui; color: #ffffff; measure: dkl.$k }
+                    }
+                }
+                on press dkz.$k { dock k on 0; ov.open = false }
+                on press right dkz.$k while screen.index == 0 {
+                    apm.ax = ix + dk.tile / 2
+                    apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    apm.side = if(dk.vert, 1, 0)
+                    emit apm.build(k)
+                }
+            }
+            // the separator between pinned and running
+            box { from: if(dk.vert, dk.vx + shell.padding, dk.x0 + dk.pinned * dk.item + shell.margin), if(dk.vert, dk.y0 + dk.pinned * dk.item + shell.margin, dk.ty + shell.padding)
+                  size: if(dk.vert, dk.isz, 1), if(dk.vert, 1, dk.isz); color: shell.system_fg_color; opacity: 0.1; show: dk.sep > 0 }
+            // Show Apps (at the far end of a left dock)
+            let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.n * dk.item + dk.sep + shell.margin * 0.5)
+            let sa.y = if(dk.vert, dk.by + dk.bh - lay.dpad - dk.tile, dk.ty)
+            box { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; color: if(ov.app and ov.open, shell.dash_active, shell.dash_hover); opacity: max(saz.hover, if(ov.app and ov.open, 1, 0)) }
+            image iw_view_app_grid_64 { at: sa.x + shell.padding, sa.y + shell.padding; size: dk.isz, dk.isz; tint: shell.system_fg_color }
+            zone box saz { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: ov.open or dk.pers; label: "Show Apps"; role: toggle; checked: ov.app and ov.open }
+        }
+    }
+
+    // ---- An item's menu (AppMenu, opened on the BOTTOM side: above it).
+    // The logic fills the rows: apm.n of them, each apm.l.$j (its words),
+    // apm.k.$j (0 an item, 1 a separator, 2 the "Open Windows" heading); a
+    // row chosen is apm.pick(j), and what the scene must do itself comes back
+    // as apm.do (1 new window, 2 pin, 3 unpin, 4 quit, 10 that window, apm.w)
+    // for item apm.it.
+    event apm.build ->
+    event apm.pick ->
+    fact apm.n = 0
+    fact apm.do = 0
+    fact apm.it = -1
+    fact apm.w = -1
+    prop apm.t = 0 ~150ms
+    follow apm.t = if(apm.open >= 0, 1, 0)
+    fact apm.at = 0                                // the item it was opened on, kept while it closes
+    // where it hangs: the middle of its item's edge (apm.ax, apm.ay), above it
+    // (0) or beside it to the right (1, a left dock)
+    fact apm.ax = 0
+    fact apm.ay = 0
+    fact apm.side = 0
+    on change apm.open while apm.open >= 0 { apm.at = apm.open }
+    let apm.cap = round(font.base * 9 / 11)
+    let apm.ih = round(font.base * 1.2) + 18          // .popup-menu-item: padding 9 12
+    let apm.sh = 19                                   // a separator: 1 px in that padding
+    let apm.hh = round(apm.cap * 1.25) + 18           // the heading (%caption_heading)
+    group {
+        z: 999995
+        show: oc.primary and apm.t > 0.005 and (ov.t > 0.01 or dk.pers or lay.tb)
+        // the menu's grab: a click anywhere else closes it
+        zone box apm.catch { from: 0, 0; size: ov.W, ov.H; active: apm.open >= 0; label: "Close menu"; role: region }
+        // the rows' widths, measured unwrapped
+        repeat j in 0..24 {
+            text apm.l.$j = ""
+            fact apm.k.$j = 0
+            measure apm.m.$j
+            text apm.l.$j { at: -4000, -4000; size: if(apm.k.$j == 2, apm.cap, font.base); weight: if(apm.k.$j == 2, 700, 400); family: font.ui; color: #000000; opacity: 0; measure: apm.m.$j }
+        }
+        let apm.lw = 0
+        let apm.hsum = 0
+        repeat j in 0..24 {
+            apm.lw = max(apm.lw, if(j < apm.n and apm.k.$j != 1, apm.m.$j.width + if(apm.k.$j == 2, 8 + 24, 0), 0))
+            apm.hsum += if(j < apm.n, pick(apm.k.$j, apm.ih, apm.sh, apm.hh), 0)
+        }
+        // .popup-menu: 15em to 27.25em wide; .popup-menu-content: padding 6, 1 px border
+        let apm.w0 = clamp(apm.lw + 24 + 12 + 2, round(15 * font.base), round(27.25 * font.base))
+        let apm.h0 = apm.hsum + 12 + 2
+        let apm.ix = apm.ax
+        let apm.x = if(apm.side == 1, apm.ax + dk.tile / 2 + shell.padding * 2, clamp(round(apm.ix - apm.w0 / 2), 12, ov.W - 12 - apm.w0))
+        let apm.y = if(apm.side == 1, clamp(round(apm.ay - apm.h0 / 2), lay.reserve_top + 6, ov.H - 6 - apm.h0),
+                       apm.ay - shell.padding - apm.h0)      // -arrow-rise: 6 px from the dash
+        group {
+            pivot: apm.ix, apm.y + apm.h0
+            move: 0, 6 * (1 - apm.t)
+            opacity: apm.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: apm.x, apm.y; size: apm.w0, apm.h0; corner: shell.modal_radius * 1.25 }
+            }
+            box { from: apm.x + 0.5, apm.y + 0.5; size: apm.w0 - 1, apm.h0 - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
+            // the menu itself takes clicks that hit no row
+            zone box apm.body { from: apm.x, apm.y; size: apm.w0, apm.h0; corner: shell.modal_radius * 1.25; active: apm.open >= 0; label: "App menu"; role: region }
+            let apm.cy = 0
+            repeat j in 0..24 {
+                let kd = apm.k.$j
+                let rx = apm.x + 1 + 6
+                let rw = apm.w0 - 2 - 12
+                let ry = apm.y + 1 + 6 + apm.cy
+                let rh = if(j < apm.n, pick(kd, apm.ih, apm.sh, apm.hh), 0)
+                group {
+                    show: j < apm.n
+                    box { from: rx, ry; size: rw, rh; corner: shell.radius * 1.5; color: shell.menuitem_hover; show: kd == 0
+                          opacity: apmz.$j.hover }
+                    text apm.l.$j { at: rx + 12, ry + rh / 2; anchor: left center; width: rw - 24; lines: 1; size: font.base; weight: 400
+                                    family: font.ui; color: shell.fg_color; show: kd == 0 }
+                    box { from: rx + 12, ry + 9; size: rw - 24, 1; color: shell.fg_color; opacity: shell.borders_a; show: kd == 1 }
+                    text apm.l.$j { at: rx + 12, ry + rh / 2; anchor: left center; size: apm.cap; weight: 700
+                                    family: font.ui; color: shell.fg_color; show: kd == 2 }
+                    box { from: rx + 12 + apm.m.$j.width + 8, ry + round(rh / 2); size: max(rw - 24 - apm.m.$j.width - 8, 0), 1; color: shell.fg_color; opacity: shell.borders_a; show: kd == 2 }
+                    zone box apmz.$j { from: rx, ry; size: rw, rh; corner: shell.radius * 1.5; active: apm.open >= 0 and j < apm.n and kd == 0
+                                       label: "{apm.l.$j}"; role: button }
+                }
+                apm.cy += rh
+                on press apmz.$j while screen.index == 0 { emit apm.pick(j); apm.open = -1 }
+            }
+        }
+    }
+    on press apm.catch { apm.open = -1 }
+    on press right apm.catch { apm.open = -1 }
+    // what the rows ask of the compositor
+    repeat k in 0..12 {
+        on change apm.do while apm.do == 1 and apm.it == k and screen.index == 0 { dock k on 0 new; apm.do = 0; ov.open = false }
+        on change apm.do while apm.do == 2 and apm.it == k and screen.index == 0 { dock k on 0 pin; apm.do = 0 }
+        on change apm.do while apm.do == 3 and apm.it == k and screen.index == 0 { dock k on 0 unpin; apm.do = 0 }
+        on change apm.do while apm.do == 4 and apm.it == k and screen.index == 0 { dock k on 0 close; apm.do = 0 }
+    }
+    repeat i in 0..win.max {
+        on change apm.do while apm.do == 10 and apm.w == i and screen.index == 0 { workspace win.$i.workspace on 0; focus win.$i; apm.do = 0; ov.open = false }
+    }
+
+    on press saz while ov.open { ov.app = not ov.app }
+    on press saz while not ov.open { ov.app = true; ov.open = true }
+    on press se.z { focus ov.query }
+    // typing goes to the search entry as the overview opens
+    on change ov.open while ov.open { focus ov.query }
+    on change ov.open while not ov.open { blur }
+    on submit ov.query while ov.searching { emit sr.launch(0); ov.open = false }
+    on press thz.0 { workspace 1 on 0 }
+    on press thz.1 { workspace 2 on 0 }
+    on press thz.2 { workspace 3 on 0 }
+    on press thz.3 { workspace 4 on 0 }
+    on press thz.4 { workspace 5 on 0 }
+    on press thz.5 { workspace 6 on 0 }
+    on press thz.6 { workspace 7 on 0 }
+    on press thz.7 { workspace 8 on 0 }
+
+    // ---- A window dragged in the overview (Windows sets wm.odrag / wm.od.*):
+    // dropped on a thumbnail, or on the workspace that peeks in at either
+    // side, it moves there (workspaceThumbnail.js / workspace.js acceptDrop);
+    // the overview stays, on the workspace it was on, as in GNOME
+    let od.on = wm.odrag >= 0 and wm.od.moved and screen.index == 0 and ov.at < 0.5
+    // (the thumbnails' geometry, as their group works it out)
+    let odt.w = round(ov.W * ov.thumb_s)
+    let odt.h = round(ov.H * ov.thumb_s)
+    let odt.n = min(ws.n, 8)
+    let odt.total = odt.n * odt.w + (odt.n - 1) * shell.padding
+    let odt.x0 = round(ov.W / 2 - odt.total / 2)
+    let odt.y = ov.top + ov.search_h + round(ov.spacing * 0.6) + shell.padding
+    let od.in_th = ov.thumbs and wm.od.y >= odt.y - 6 and wm.od.y <= odt.y + odt.h + 6 and wm.od.x >= odt.x0 and wm.od.x <= odt.x0 + odt.total
+    let od.th = min(floor((wm.od.x - odt.x0) / (odt.w + shell.padding)) + 1, odt.n)
+    let od.in_band = wm.od.y >= ov.cy and wm.od.y <= ov.cy + ov.ch
+    let od.side = if(od.in_band and wm.od.x < ov.cx and ws.active >= 1, ws.active, if(od.in_band and wm.od.x > ov.cx + ov.cw and ws.active + 2 <= ws.n, ws.active + 2, 0))
+    let od.raw = if(od.in_th, od.th, od.side)
+    let od.tgt = if(od.on and od.raw != ws.active + 1, od.raw, 0)
+    // (no highlight: GNOME only changes the cursor, MOVE over a place that
+    // takes it, NO_DROP elsewhere)
+    on change od.tgt { wm.od.ok = od.tgt > 0 }
+    // dropped where it can go: it moves there and the preview is itself again
+    // at once; anywhere else it snaps back to its place
+    on change wm.od.rel while wm.odrag >= 0 and od.tgt > 0 and screen.index == 0 {
+        send win(wm.odrag) to workspace od.tgt on 0
+        wm.odrag = -1
+        wm.od.moved = false
+        wm.od.ok = false
+        wm.odx: 0 ~0ms
+        wm.ody: 0 ~0ms
+        wm.oda: 0 ~0ms
+        wm.odk: 0 ~0ms
+    }
+    on change wm.od.rel while wm.odrag >= 0 and od.tgt == 0 and screen.index == 0 {
+        wm.odrag = -1
+        wm.od.moved = false
+        wm.od.ok = false
+        wm.odx: 0 ~250ms
+        wm.ody: 0 ~250ms
+        wm.oda: 0 ~250ms
+        wm.odk: 0 ~250ms
+    }
+}

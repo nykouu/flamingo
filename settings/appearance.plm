@@ -1,0 +1,523 @@
+// Settings › Appearance (gnome-control-center 51: panels/background/
+// cc-background-panel.blp, cc-background-preview.c, cc-background-chooser.blp,
+// shell/style.css "Appearance Settings"; libadwaita _preferences.scss,
+// _lists.scss %card).
+//
+// An Adw.PreferencesPage (column clamped to 600 px, margins 24 / 12, groups
+// 24 px apart) with these groups:
+//   Layout (Zorin OS's Zorin Appearance › Layout): four tiles, each a 120 x 80
+//     picture and its name, the chosen one ringed in the accent: GNOME,
+//     Taskbar (a bottom bar with a start menu), Top Bar & Dock, Ubuntu (a
+//     dock along the left). Flamingo's settings file (desktop_layout); the
+//     shell is told at once (lay.mode, parts/layout.plm);
+//   Style: one card of tiles (a 144 x 96 picture of each style and its name,
+//     12 apart, the chosen one ringed in the accent), in sections: GNOME's
+//     own (Default, Light, Dark), Ubuntu's Yaru (dark and light, its accents
+//     under GNOME's nine names), Adaptive (Dark and Light, made from the
+//     wallpaper by matugen; without it a dialog says so), Rewaita's dark and
+//     light palettes, and Zorin OS's themes. tools/theme.py applies them to
+//     the shell, GTK 4, GTK 3 and Qt;
+//   Accent Color: nine 24 px circles 12 apart, the chosen one ringed; with a
+//     palette theme, all of its own accents (up to sixteen, in as many lines
+//     as they take: Catppuccin's fourteen, Dracula's seven); gone with a style that has a single
+//     accent of its own (Adaptive, Zorin OS);
+//   Background: Add Picture… (the portal's file chooser), then the pictures
+//     added with it (each with a remove button) and the installed ones, as
+//     144 x 108 thumbnails (radius 6) in a flowbox, 12 apart, up to 8 a line;
+//     the one in use has the accent check; hovered, a remove button (an added
+//     picture is deleted, an installed one hidden: ~/.config/flamingo/
+//     hidden-wallpapers). GIF, APNG and animated WebP play;
+//   Window Button Layout, between Accent Color and Background (Refine's, widgets/window-buttons-row.blp): a row
+//     with a header bar drawn small (the buttons each side, "Header Bar" in
+//     the middle), then Hidden and the buttons not shown, and Reset when it
+//     isn't GNOME's 'appmenu:close'. A button's menu moves it left or right
+//     (across the title into the other corner), hides it, or puts a hidden
+//     one in a corner. It is org.gnome.desktop.wm.preferences button-layout
+//     (tools/gtk-look.py keeps it), and our own title bars follow it;
+//   App Indicators (under it, a boxed list of its own): where the tray's icons
+//     go (a drop-down: Background Apps in Quick Settings, Topbar Icons, a
+//     Tray Menu) and Monochrome Icons (drawn in the theme's text colour). In
+//     Flamingo's settings file (app_indicators, monochrome_icons); the shell
+//     is told at once (tr.mode, tr.mono).
+// What it changes is GNOME's (color-scheme, accent-color, the background's
+// picture-uri) and the shell is told at once (settings/settings.luau).
+//
+// Fires to the logic: ap.theme(i), ap.accent(k), ap.wall(i), ap.bl_do(n). The logic fills
+// ap.walls and ap.themes.
+
+part SettingsAppearance {
+    event ap.style ->
+    event ap.theme ->
+    event ap.mat_ok
+    model ap.themes max 64 { preview: image 144, 96; name: text; sec: number; pos: number; chosen: bool }
+    repeat k in 0..6 {
+        fact ap.sn.$k = 0             // how many tiles each section has
+    }
+    fact ap.single = false            // the style has a single accent of its own
+    fact ap.need_mat = false          // Adaptive was chosen without matugen: say so
+    fact ap.tacc = false              // the accents are a theme's (ap.ac.$k)
+    fact ap.busy = false
+    repeat k in 0..16 {
+        fact ap.ac.$k.r = 0
+        fact ap.ac.$k.g = 0
+        fact ap.ac.$k.b = 0
+        text ap.acl.$k = ""
+    }
+    fact ap.acn = 9                   // how many accents the palette has
+    fact ap.acsel = 0                 // which of them is chosen
+    event ap.accent ->
+    event ap.wall ->
+    event ap.add ->
+    event ap.remove ->
+    model ap.walls max 48 { thumb: image 144, 108; chosen: bool; added: bool }   // (tools/thumbs.py: 288 x 216, the same shape)
+    fact ap.scroll = 0
+    fact ap.lay = 0                    // the desktop layout: 0 GNOME, 1 Taskbar, 2 Top Bar & Dock, 3 Ubuntu
+    event ap.lay_set ->
+    // Window Button Layout: three places each side and hidden; 0 none,
+    // 1 minimize, 2 maximize, 3 close (the logic fills them)
+    fact ap.bl.0 = 0
+    fact ap.bl.1 = 0
+    fact ap.bl.2 = 0
+    fact ap.br.0 = 3
+    fact ap.br.1 = 0
+    fact ap.br.2 = 0
+    fact ap.bh.0 = 1
+    fact ap.bh.1 = 2
+    fact ap.bh.2 = 0
+    fact ap.bdef = true              // GNOME's own: no Reset
+    fact ap.bm = false               // a button's menu is open
+    fact ap.bms = 0                  // its button: 0 left, 1 right, 2 hidden
+    fact ap.bmk = 0                  // and which
+    fact ap.bmx = 0
+    fact ap.bmy = 0
+    // ap.bl_do(side * 100 + k * 10 + what): 0 Move Left, 1 Move Right, 2 Hide,
+    // 3 Move to Left Corner, 4 Move to Right Corner; 9 Reset
+    event ap.bl_do ->
+    // App Indicators: 0 Background Apps, 1 Topbar Icons, 2 Tray Menu
+    fact ap.ind = 0
+    fact ap.mono = false
+    fact ap.indpop = false
+    event ap.ind_set ->
+    event ap.mono_tog ->
+
+    let ap.on = st.page == pg.appearance and st.free
+    let ap.pw = min(st.cw - 24, 600)
+    let ap.px = st.cx + round((st.cw - ap.pw) / 2)
+    // -- Layout: one card of four 120 x 80 tiles with a name, 12 apart
+    let ap.ly0 = st.hb + 24 - ap.scroll
+    let ap.lcy = ap.ly0 + round(font.base * 1.25) + 6 + 6
+    let ap.lch = 12 + 80 + 6 + round(font.base * 1.25) + 12
+    let ap.lx0 = ap.px + round((ap.pw - (4 * 120 + 3 * 16)) / 2)
+    let ap.y0 = ap.lcy + ap.lch + 24
+    // a group's title (heading), 6 px over its card
+    let ap.title_h = round(font.base * 1.25) + 6 + 6
+
+    // -- Style: one card of 144 x 96 tiles with a name, 12 apart, in
+    // sections (GNOME's own, Ubuntu's Yaru, Adaptive, Rewaita's dark and
+    // light, Zorin OS's),
+    // each under its heading
+    let ap.cols = clamp(floor((ap.pw - 24 + 12) / 156), 1, 8)
+    let ap.c1y = ap.y0 + ap.title_h
+    let ap.trow = 96 + 6 + round(font.base * 1.25) + 12
+    let ap.sech = 30
+    let ap.secy[6]
+    let ap.sacc = 12
+    repeat k in 0..6 {
+        ap.secy[k] = ap.sacc
+        ap.sacc += if(ap.sn.$k > 0, ap.sech + ceil(ap.sn.$k / ap.cols) * ap.trow, 0)
+    }
+    let ap.c1h = ap.sacc
+    // -- Accent Color (gone with a style that has a single accent of its own:
+    // Adaptive, Zorin OS's)
+    let ap.acc_on = not ap.single
+    let ap.g2y = ap.c1y + ap.c1h + 24
+    let ap.c2y = ap.g2y + ap.title_h
+    // the swatches, 42 apart, as many lines as they take
+    let ap.na = if(ap.tacc, ap.acn, 9)
+    let ap.apr = max(floor((ap.pw - 24 + 12) / 42), 1)
+    let ap.arows = max(ceil(ap.na / ap.apr), 1)
+    let ap.c2h = 12 + ap.arows * 30 + (ap.arows - 1) * 12 + 12
+    // -- Background (its header has a suffix: single-line, 34 px)
+    // -- Window Button Layout: one row, the header bar (46) over Hidden (34)
+    let ap.g4y = if(ap.acc_on, ap.c2y + ap.c2h + 24, ap.g2y)
+    let ap.c4y = ap.g4y + ap.title_h
+    let ap.c4h = 12 + 46 + 12 + 34 + 12
+    // -- App Indicators: a boxed list of two rows (no title of its own)
+    let ap.c5y = ap.c4y + ap.c4h + 24
+    let ap.c5h = sx.row + sx.row2
+    let ap.ddw = 180
+    let ap.ddx = ap.px + ap.pw - 12 - ap.ddw
+    let ap.g3y = ap.c5y + ap.c5h + 24
+    let ap.c3y = ap.g3y + 34 + 6
+    let ap.nw = ap.walls.count
+    let ap.rows = max(ceil(ap.nw / ap.cols), 1)
+    let ap.c3h = 12 + ap.rows * 108 + (ap.rows - 1) * 12 + 12
+    let ap.fx = ap.px + round((ap.pw - (ap.cols * 144 + (ap.cols - 1) * 12)) / 2)
+    let ap.bln = (ap.bl.0 > 0) + (ap.bl.1 > 0) + (ap.bl.2 > 0)
+    let ap.brn = (ap.br.0 > 0) + (ap.br.1 > 0) + (ap.br.2 > 0)
+    let ap.bhn = (ap.bh.0 > 0) + (ap.bh.1 > 0) + (ap.bh.2 > 0)
+    let ap.tbx = ap.px + 12
+    let ap.tbw = ap.pw - 24
+    let ap.tby = ap.c4y + 12
+    let ap.hy = ap.tby + 46 + 12
+    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.c5h + 24
+    let ap.view = st.H - st.hb
+    let ap.max = max(ap.total - ap.view, 0)
+
+    group {
+        show: st.page == pg.appearance
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box ap.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Appearance"; role: region }
+
+        // ---- Layout
+        text "Layout" { at: ap.px, ap.ly0 + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        body {
+            color: adw.card_bg_color
+            opacity: adw.card_bg_a
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.px, ap.lcy; size: ap.pw, ap.lch; corner: adw.card_radius }
+        }
+        repeat l in 0..4 {
+            let lx = ap.lx0 + l * 136
+            let ly = ap.lcy + 12
+            box { from: lx - 1.5, ly - 1.5; size: 123, 83; corner: 9; stroke: 3; color: accent_bg_color; show: ap.lay == l }
+            group {
+                clip box { from: lx, ly; size: 120, 80; corner: 6 }
+                image lay_gnome { at: lx, ly; size: 120, 80; show: l == 0 }
+                image lay_taskbar { at: lx, ly; size: 120, 80; show: l == 1 }
+                image lay_dock { at: lx, ly; size: 120, 80; show: l == 2 }
+                image lay_ubuntu { at: lx, ly; size: 120, 80; show: l == 3 }
+                box { from: lx, ly; size: 120, 80; color: #ffffff; opacity: 0.08 * aplay.$l.hover }
+            }
+            box { from: lx + 0.5, ly + 0.5; size: 119, 79; corner: 6; stroke: 1; color: #000000; opacity: 0.12 }
+            text pick(l, "GNOME", "Taskbar", "Top Bar & Dock", "Ubuntu") { at: lx + 60, ly + 80 + 6 + round(font.base * 1.25) / 2; anchor: center; width: 132; lines: 1; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box aplay.$l { from: lx, ly; size: 120, 80; corner: 6; cursor: pointer; active: ap.on
+                                label: pick(l, "GNOME", "Taskbar", "Top Bar & Dock", "Ubuntu"); role: item; selected: ap.lay == l }
+            on press aplay.$l { ap.lay = l; emit ap.lay_set(l) }
+        }
+
+        // ---- Style
+        text "Style" { at: ap.px, ap.y0 + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        body {
+            color: adw.card_bg_color
+            opacity: adw.card_bg_a
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.px, ap.c1y; size: ap.pw, ap.c1h; corner: adw.card_radius }
+        }
+        repeat k in 0..6 {
+            text pick(k, "GNOME", "Ubuntu", "Adaptive", "Dark", "Light", "Zorin OS") { at: ap.fx, ap.c1y + ap.secy[k] + ap.sech / 2; anchor: left center
+                 size: round(font.base * 9 / 11); weight: 700; family: font.ui; color: st.fg; opacity: adw.dim_a; show: ap.sn.$k > 0 }
+        }
+        for t in ap.themes {
+            let i = t.index
+            let tx = ap.fx + mod(t.pos, ap.cols) * 156
+            let ty = ap.c1y + ap.secy[t.sec] + ap.sech + floor(t.pos / ap.cols) * ap.trow
+            box { from: tx - 1.5, ty - 1.5; size: 147, 99; corner: 9; stroke: 3; color: accent_bg_color; show: t.chosen }
+            group {
+                clip box { from: tx, ty; size: 144, 96; corner: 6 }
+                image t.preview { at: tx, ty; size: 144, 96 }
+                box { from: tx, ty; size: 144, 96; color: #ffffff; opacity: 0.08 * apth.hover }
+            }
+            box { from: tx + 0.5, ty + 0.5; size: 143, 95; corner: 6; stroke: 1; color: #000000; opacity: 0.12 }
+            text t.name { at: tx + 72, ty + 96 + 6 + round(font.base * 1.25) / 2; anchor: center; width: 144; lines: 1; align: center
+                          size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box apth { from: tx, ty; size: 144, 96; corner: 6; cursor: pointer; active: ap.on and not ap.busy; label: "{t.name}"; role: item; selected: t.chosen }
+            on press apth { emit ap.theme(i) }
+        }
+
+        // ---- Accent Color
+        group {
+        show: ap.acc_on
+        text "Accent Color" { at: ap.px, ap.g2y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        body {
+            color: adw.card_bg_color
+            opacity: adw.card_bg_a
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.px, ap.c2y; size: ap.pw, ap.c2h; corner: adw.card_radius }
+        }
+        repeat a in 0..16 {
+            let arow = floor(a / ap.apr)
+            let acol = a - arow * ap.apr
+            let inrow = min(ap.apr, ap.na - arow * ap.apr)
+            let cx = ap.px + round((ap.pw - (inrow * 30 + (inrow - 1) * 12)) / 2) + acol * 42 + 15
+            let cy = ap.c2y + 12 + 15 + arow * 42
+            let col = if(ap.tacc, rgb(ap.ac.$a.r, ap.ac.$a.g, ap.ac.$a.b), pick(min(a, 8), #3584e4, #2190a4, #3a944a, #c88800, #ed5b00, #e62d42, #d56199, #9141ac, #6f8396))
+            let chosen = if(ap.tacc, ap.acsel == a, accent == a)
+            group {
+                show: a < ap.na
+                ellipse { at: cx, cy; radius: 16.5; stroke: 3; color: col; show: chosen }
+                ellipse { at: cx, cy; radius: 12; color: col }
+            }
+            zone ellipse apac.$a { at: cx, cy; radius: 15; cursor: pointer; active: ap.on and a < ap.na
+                                   label: pick(if(ap.tacc, 9, min(a, 8)), "Blue", "Teal", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "Slate", "{ap.acl.$a}"); role: toggle; checked: chosen }
+            on press apac.$a { emit ap.accent(a) }
+        }
+
+        }
+
+        // ---- Background
+        text "Background" { at: ap.px, ap.g3y + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        // header-suffix: a flat button, Adw.ButtonContent (list-add + label, 6 px apart)
+        measure ap.addm
+        let ap.add_w = 10 + 16 + 6 + ap.addm.width + 10
+        let ap.add_x = ap.px + ap.pw - ap.add_w
+        box { from: ap.add_x, ap.g3y; size: ap.add_w, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * apadd.hover + 0.09 * apadd.pressed }
+        image iw_list_add { at: ap.add_x + 10, ap.g3y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        text "Add Picture or Video…" { at: ap.add_x + 10 + 16 + 6, ap.g3y + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; measure: ap.addm }
+        zone box apadd { from: ap.add_x, ap.g3y; size: ap.add_w, 34; corner: adw.button_radius; cursor: pointer; active: ap.on; label: "Add Picture or Video…"; role: button }
+        body {
+            color: adw.card_bg_color
+            opacity: adw.card_bg_a
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.px, ap.c3y; size: ap.pw, ap.c3h; corner: adw.card_radius }
+        }
+        for w in ap.walls {
+            let i = w.index
+            let col = mod(i, ap.cols)
+            let rw = floor(i / ap.cols)
+            let tx = ap.fx + col * 156
+            let ty = ap.c3y + 12 + rw * 120
+            group {
+                clip box { from: tx, ty; size: 144, 108; corner: 6 }
+                image w.thumb { at: tx, ty; size: 144, 108; fit: cover }
+            }
+            // .selected-check: background-selected-symbolic on the accent,
+            // padding 2, 6 px in from the bottom right
+            ellipse { at: tx + 144 - 6 - 10, ty + 108 - 6 - 10; radius: 10; color: accent_bg_color; show: w.chosen }
+            image iw_background_selected { at: tx + 144 - 6 - 18, ty + 108 - 6 - 18; size: 16, 16; tint: accent_fg_color; show: w.chosen }
+            zone box apw { from: tx, ty; size: 144, 108; corner: 6; cursor: pointer; active: ap.on; label: "Background {i + 1}"; role: item; selected: w.chosen }
+            on press apw while aprm.hover < 0.5 { emit ap.wall(i) }
+            // .osd.circular.remove-button (cross-small, padding 2, 6 px in from
+            // the top right), while the picture is hovered: one added with Add
+            // Picture… is deleted, an installed one is hidden from the list
+            group {
+                opacity: max(apw.hover, aprm.hover)
+                ellipse { at: tx + 144 - 6 - 10, ty + 6 + 10; radius: 10; color: #000000; opacity: if(aprm.hover > 0.5, 0.8, 0.65) }
+                image iw_cross_small { at: tx + 144 - 6 - 18, ty + 6 + 2; size: 16, 16; tint: #ffffff }
+            }
+            zone ellipse aprm { at: tx + 144 - 6 - 10, ty + 6 + 10; radius: 10; cursor: pointer; active: ap.on and (apw.hover > 0.5 or aprm.hover > 0.5)
+                                label: pick(if(w.added, 0, 1), "Remove Background", "Hide Background"); role: button }
+            on press aprm { emit ap.remove(i) }
+        }
+
+        // ---- Window Button Layout
+        text "Window Button Layout" { at: ap.px, ap.g4y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        body {
+            color: adw.card_bg_color
+            opacity: adw.card_bg_a
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.px, ap.c4y; size: ap.pw, ap.c4h; corner: adw.card_radius }
+        }
+        // the header bar, small: .card.toolbar (a card in the header bar's colours)
+        body {
+            color: adw.headerbar_bg_color
+            shadow: 0, 1, 3, adw.card_shadow_a
+            box { from: ap.tbx, ap.tby; size: ap.tbw, 46; corner: adw.card_radius }
+        }
+        text "Header Bar" { at: ap.tbx + ap.tbw / 2, ap.tby + 23; anchor: center; width: max(ap.tbw - 2 * (6 + 3 * 34), 40); lines: 1; align: center
+                            size: font.base; weight: 700; family: font.ui; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a }
+        // an empty side: the drag handle, dimmed
+        image iw_list_drag_handle { at: ap.tbx + 6 + 17 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a; show: ap.bln == 0 }
+        image iw_list_drag_handle { at: ap.tbx + ap.tbw - 6 - 17 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a; show: ap.brn == 0 }
+        group {
+            show: ap.bl.0 > 0
+            ellipse { at: ap.tbx + 6 + 17 + 0 * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbl.0.hover + 0.15 * apbl.0.pressed) }
+            image iw_window_minimize { at: ap.tbx + 6 + 17 + 0 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 1 }
+            image iw_window_maximize { at: ap.tbx + 6 + 17 + 0 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 2 }
+            image iw_window_close { at: ap.tbx + 6 + 17 + 0 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 3 }
+        }
+        zone ellipse apbl.0 { at: ap.tbx + 6 + 17 + 0 * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.bl.0 > 0 and not ap.bm
+                             label: pick(ap.bl.0, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.bl.1 > 0
+            ellipse { at: ap.tbx + 6 + 17 + 1 * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbl.1.hover + 0.15 * apbl.1.pressed) }
+            image iw_window_minimize { at: ap.tbx + 6 + 17 + 1 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 1 }
+            image iw_window_maximize { at: ap.tbx + 6 + 17 + 1 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 2 }
+            image iw_window_close { at: ap.tbx + 6 + 17 + 1 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 3 }
+        }
+        zone ellipse apbl.1 { at: ap.tbx + 6 + 17 + 1 * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.bl.1 > 0 and not ap.bm
+                             label: pick(ap.bl.1, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.bl.2 > 0
+            ellipse { at: ap.tbx + 6 + 17 + 2 * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbl.2.hover + 0.15 * apbl.2.pressed) }
+            image iw_window_minimize { at: ap.tbx + 6 + 17 + 2 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 1 }
+            image iw_window_maximize { at: ap.tbx + 6 + 17 + 2 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 2 }
+            image iw_window_close { at: ap.tbx + 6 + 17 + 2 * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 3 }
+        }
+        zone ellipse apbl.2 { at: ap.tbx + 6 + 17 + 2 * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.bl.2 > 0 and not ap.bm
+                             label: pick(ap.bl.2, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.br.0 > 0
+            ellipse { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbr.0.hover + 0.15 * apbr.0.pressed) }
+            image iw_window_minimize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 1 }
+            image iw_window_maximize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 2 }
+            image iw_window_close { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 3 }
+        }
+        zone ellipse apbr.0 { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.br.0 > 0 and not ap.bm
+                             label: pick(ap.br.0, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.br.1 > 0
+            ellipse { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbr.1.hover + 0.15 * apbr.1.pressed) }
+            image iw_window_minimize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 1 }
+            image iw_window_maximize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 2 }
+            image iw_window_close { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 3 }
+        }
+        zone ellipse apbr.1 { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.br.1 > 0 and not ap.bm
+                             label: pick(ap.br.1, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.br.2 > 0
+            ellipse { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34, ap.tby + 23; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbr.2.hover + 0.15 * apbr.2.pressed) }
+            image iw_window_minimize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 1 }
+            image iw_window_maximize { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 2 }
+            image iw_window_close { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34 - 8, ap.tby + 23 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 3 }
+        }
+        zone ellipse apbr.2 { at: ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34, ap.tby + 23; radius: 15; cursor: pointer; active: ap.on and ap.br.2 > 0 and not ap.bm
+                             label: pick(ap.br.2, "", "Minimize", "Maximize", "Close"); role: button }
+        // Hidden (heading), the hidden buttons, Reset (flat) at the end
+        measure ap.hm
+        text "Hidden" { at: ap.tbx, ap.hy + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; measure: ap.hm }
+        let ap.hx = ap.tbx + ap.hm.width + 12
+        image iw_list_drag_handle { at: ap.hx + 17 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * adw.dim_a; show: ap.bhn == 0 }
+        group {
+            show: ap.bh.0 > 0
+            ellipse { at: ap.hx + 17 + 0 * 34, ap.hy + 17; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbh.0.hover + 0.15 * apbh.0.pressed) }
+            image iw_window_minimize { at: ap.hx + 17 + 0 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.0 == 1 }
+            image iw_window_maximize { at: ap.hx + 17 + 0 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.0 == 2 }
+            image iw_window_close { at: ap.hx + 17 + 0 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.0 == 3 }
+        }
+        zone ellipse apbh.0 { at: ap.hx + 17 + 0 * 34, ap.hy + 17; radius: 15; cursor: pointer; active: ap.on and ap.bh.0 > 0 and not ap.bm
+                             label: pick(ap.bh.0, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.bh.1 > 0
+            ellipse { at: ap.hx + 17 + 1 * 34, ap.hy + 17; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbh.1.hover + 0.15 * apbh.1.pressed) }
+            image iw_window_minimize { at: ap.hx + 17 + 1 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.1 == 1 }
+            image iw_window_maximize { at: ap.hx + 17 + 1 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.1 == 2 }
+            image iw_window_close { at: ap.hx + 17 + 1 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.1 == 3 }
+        }
+        zone ellipse apbh.1 { at: ap.hx + 17 + 1 * 34, ap.hy + 17; radius: 15; cursor: pointer; active: ap.on and ap.bh.1 > 0 and not ap.bm
+                             label: pick(ap.bh.1, "", "Minimize", "Maximize", "Close"); role: button }
+        group {
+            show: ap.bh.2 > 0
+            ellipse { at: ap.hx + 17 + 2 * 34, ap.hy + 17; radius: 12; color: st.fg; opacity: st.fg_a * (0.10 + 0.05 * apbh.2.hover + 0.15 * apbh.2.pressed) }
+            image iw_window_minimize { at: ap.hx + 17 + 2 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.2 == 1 }
+            image iw_window_maximize { at: ap.hx + 17 + 2 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.2 == 2 }
+            image iw_window_close { at: ap.hx + 17 + 2 * 34 - 8, ap.hy + 17 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bh.2 == 3 }
+        }
+        zone ellipse apbh.2 { at: ap.hx + 17 + 2 * 34, ap.hy + 17; radius: 15; cursor: pointer; active: ap.on and ap.bh.2 > 0 and not ap.bm
+                             label: pick(ap.bh.2, "", "Minimize", "Maximize", "Close"); role: button }
+        measure ap.rsm
+        let ap.rs_w = 10 + 16 + 6 + ap.rsm.width + 10
+        let ap.rs_x = ap.tbx + ap.tbw - ap.rs_w
+        group {
+            show: not ap.bdef
+            box { from: ap.rs_x, ap.hy; size: ap.rs_w, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * aprs.hover + 0.09 * aprs.pressed }
+            image iw_edit_undo { at: ap.rs_x + 10, ap.hy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            text "Reset" { at: ap.rs_x + 10 + 16 + 6, ap.hy + 17; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; measure: ap.rsm }
+        }
+        zone box aprs { from: ap.rs_x, ap.hy; size: ap.rs_w, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.bdef and not ap.bm; label: "Reset"; role: button }
+
+        // ---- App Indicators (Adw.ComboRow) and Monochrome Icons (Adw.SwitchRow)
+        SCard(ap.px, ap.c5y, ap.pw, ap.c5h)
+        SText(ap.px + 12, ap.c5y, sx.row, ap.pw - 24 - ap.ddw - 12, "App Indicators", "", false)
+        box { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * apind.hover + 0.2 * apind.pressed }
+        text pick(ap.ind, "Background Apps", "Topbar Icons", "Tray Menu") { at: ap.ddx + 12, ap.c5y + 8 + 17; anchor: left center; width: ap.ddw - 48; lines: 1
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        image iw_pan_down { at: ap.ddx + ap.ddw - 26, ap.c5y + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box apind { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.indpop and not ap.bm; label: "App Indicators"; role: button }
+        SSep(ap.px, ap.c5y + sx.row, ap.pw)
+        SText(ap.px + 12, ap.c5y + sx.row, sx.row2, ap.pw - 24 - 46 - 12, "Monochrome Icons", "Draw them in the theme's text color", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c5y + sx.row + sx.row2 / 2 - 13, ap.mono, ap.on and not ap.indpop, ap.mono_tog, "Monochrome Icons")
+    }
+    on press apadd { emit ap.add }
+    on press apbl.0 { ap.bms = 0; ap.bmk = 0; ap.bmx = ap.tbx + 6 + 17 + 0 * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbl.1 { ap.bms = 0; ap.bmk = 1; ap.bmx = ap.tbx + 6 + 17 + 1 * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbl.2 { ap.bms = 0; ap.bmk = 2; ap.bmx = ap.tbx + 6 + 17 + 2 * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbr.0 { ap.bms = 1; ap.bmk = 0; ap.bmx = ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 0) * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbr.1 { ap.bms = 1; ap.bmk = 1; ap.bmx = ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 1) * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbr.2 { ap.bms = 1; ap.bmk = 2; ap.bmx = ap.tbx + ap.tbw - 6 - 17 - (ap.brn - 1 - 2) * 34; ap.bmy = ap.tby + 23 + 15; ap.bm = true }
+    on press apbh.0 { ap.bms = 2; ap.bmk = 0; ap.bmx = ap.hx + 17 + 0 * 34; ap.bmy = ap.hy + 17 + 15; ap.bm = true }
+    on press apbh.1 { ap.bms = 2; ap.bmk = 1; ap.bmx = ap.hx + 17 + 1 * 34; ap.bmy = ap.hy + 17 + 15; ap.bm = true }
+    on press apbh.2 { ap.bms = 2; ap.bmk = 2; ap.bmx = ap.hx + 17 + 2 * 34; ap.bmy = ap.hy + 17 + 15; ap.bm = true }
+    on press aprs { emit ap.bl_do(9) }
+    on press apbmc { ap.bm = false }
+    repeat m in 0..3 {
+        on press apbm.$m { ap.bm = false; emit ap.bl_do(ap.bms * 100 + ap.bmk * 10 + m + if(ap.bms == 2, 3, 0)) }
+    }
+    on key Escape while ap.bm { ap.bm = false }
+    on change ap.scroll { ap.bm = false }
+    on change st.page { ap.bm = false }
+    on scroll ap.sz { ap.scroll = clamp(ap.scroll - wheel * 48, 0, ap.max) }
+
+    // ---- App Indicators' drop-down: its three choices, a check on the one chosen
+    group {
+        show: ap.indpop and st.page == pg.appearance
+        zone box apic { from: 0, 0; size: st.W, st.H; active: ap.indpop; label: "Close"; role: region }
+        let ap.ipy = min(ap.c5y + 8 + 34 + 4, st.H - (6 + 3 * 34 + 6) - 6)
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: ap.ddx, ap.ipy; size: ap.ddw, 6 + 3 * 34 + 6; corner: 12 }
+        }
+        repeat c in 0..3 {
+            let oy = ap.ipy + 6 + c * 34
+            box { from: ap.ddx + 6, oy; size: ap.ddw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * apio.$c.hover + 0.09 * apio.$c.pressed }
+            text pick(c, "Background Apps", "Topbar Icons", "Tray Menu") { at: ap.ddx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            image iw_object_select { at: ap.ddx + ap.ddw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.ind == c }
+            zone box apio.$c { from: ap.ddx + 6, oy; size: ap.ddw - 12, 34; corner: 6; cursor: pointer; active: ap.indpop; role: item; selected: ap.ind == c
+                               label: pick(c, "Background Apps", "Topbar Icons", "Tray Menu") }
+            on press apio.$c { ap.indpop = false; ap.ind = c; emit ap.ind_set(c) }
+        }
+    }
+    on press apind { ap.indpop = true }
+    on press apic { ap.indpop = false }
+    on key Escape while ap.indpop { ap.indpop = false }
+    on ap.mono_tog { ap.mono = not ap.mono }
+    on change st.page { ap.indpop = false }
+    on change ap.scroll { ap.indpop = false }
+
+    // ---- a window button's menu (a popover under it)
+    group {
+        show: ap.bm and st.page == pg.appearance
+        zone box apbmc { from: 0, 0; size: st.W, st.H; active: ap.bm; label: "Close"; role: region }
+        let ap.mn = if(ap.bms == 2, 2, 3)
+        let ap.mw = 220
+        let ap.mx = clamp(ap.bmx - ap.mw / 2, st.cx + 6, st.cx + st.cw - ap.mw - 6)
+        let ap.my = ap.bmy + 4
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: ap.mx, ap.my; size: ap.mw, 6 + ap.mn * 34 + 6; corner: 12 }
+        }
+        repeat m in 0..3 {
+            let oy = ap.my + 6 + m * 34
+            group {
+                show: m < ap.mn
+                box { from: ap.mx + 6, oy; size: ap.mw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * apbm.$m.hover + 0.09 * apbm.$m.pressed }
+                text pick(m + if(ap.bms == 2, 3, 0), "Move Left", "Move Right", "Hide", "Move to Left Corner", "Move to Right Corner") {
+                     at: ap.mx + 16, oy + 17; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+            zone box apbm.$m { from: ap.mx + 6, oy; size: ap.mw - 12, 34; corner: 6; cursor: pointer; active: ap.bm and m < ap.mn; role: button
+                               label: pick(m + if(ap.bms == 2, 3, 0), "Move Left", "Move Right", "Hide", "Move to Left Corner", "Move to Right Corner") }
+        }
+    }
+
+    // ---- Adaptive without matugen: an AdwAlertDialog saying so
+    group {
+        show: ap.need_mat and st.page == pg.appearance
+        let ap.dw = 372
+        // (body: up to four lines of 22 px; the heading 30)
+        let ap.dh = 24 + 30 + 10 + 4 * 22 + 24 + 34 + 24
+        let ap.dx = round(st.W / 2 - ap.dw / 2)
+        let ap.dy = round(st.H / 2 - ap.dh / 2)
+        SDialog(ap.dw, ap.dh, ap.need_mat)
+        text "matugen Is Not Installed" { at: st.W / 2, ap.dy + 24 + 15; anchor: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Adaptive takes its colors from your wallpaper with matugen. Install matugen from CachyOS's repositories or the AUR, then choose Adaptive again." {
+             at: st.W / 2, ap.dy + 24 + 30 + 10; anchor: center top; width: ap.dw - 48; lines: 4; align: center
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(ap.dx + 24, ap.dy + ap.dh - 24 - 34, ap.dw - 48, "OK", false, true, ap.need_mat, ap.mat_ok, 0)
+    }
+    on ap.mat_ok { ap.need_mat = false; st.modal = false }
+    on key Escape while ap.need_mat { ap.need_mat = false; st.modal = false }
+    on change ap.need_mat while ap.need_mat { st.modal = true }
+}

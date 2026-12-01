@@ -1,0 +1,47 @@
+// What the system reports, for every part. Included once by each scene,
+// after the palette. The scene grants the permissions.
+//
+// `sys.*` is what the parts read: plain numbers, whatever reports them.
+
+part System {
+    service network as net { online: bool; kind: none | wired | wifi; strength: number; wifi: bool; name: text }
+    service bluetooth as bt { present: bool; powered: bool }
+    service brightness as bri { present: bool; level: number }
+    // notifications: Flamingo is the notification server while it runs
+    model notes max 16 { id: number; app: text; title: text; body: text; icon: image 16, 16; urgency: number }
+    // (filled by the logic, logic/notifications.luau: with the scene bound to
+    // the service as well, the logic's sys.watch heard it only once, empty)
+    service clock as clk { day: number; month: number; year: number; weekday: number }
+    service audio as snd { volume: number; muted: bool; input: number; input_muted: bool }
+    service battery as bat { present: bool; percent: number; charging: bool }
+
+    let sys.net_kind = net.kind              // 0 none, 1 wired, 2 wifi
+    // 0 to 100. pleamar 0.7.31 reports 0 to 1 (its docs say 0 to 100):
+    // take either, as logic/quicksettings.luau's pct() does
+    let sys.net_strength = if(net.strength <= 1, net.strength * 100, net.strength)
+    let sys.wifi = net.wifi
+    let sys.bt_present = bt.present
+    let sys.bt_powered = bt.powered
+    let sys.bri_present = bri.present
+    let sys.bri = bri.level
+    let sys.vol = snd.volume
+    let sys.muted = snd.muted
+    let sys.mic_muted = snd.input_muted
+    let sys.mic = snd.input
+    // something records from the microphone (logic/quicksettings.luau,
+    // tools/mic-watch.py: volume.js _maybeShowInput)
+    // allow-volume-above-100-percent (Accessibility › Overamplification): the
+    // sliders and the volume keys reach 150 %
+    fact au.vmax = 1
+    fact mic.rec = false
+    // volume.js getIcon: muted or 0, else ceil(3 x level) clamped to 1..3
+    let sys.mic_n = if(sys.mic_muted or sys.mic <= 0, 0, clamp(ceil(3 * sys.mic), 1, 3))
+    let sys.bat_present = bat.present
+    let sys.bat_percent = bat.percent
+    let sys.bat_charging = bat.charging
+    // UPower's "fully charged" state is not reported by pleamar's battery
+    // service (it says charging or not): GNOME's battery-level-100-charged
+    // icon is not shown yet. Gap noted in docs/fidelity.md.
+    let sys.bat_full = 0
+    let sys.has_audio = 1
+}

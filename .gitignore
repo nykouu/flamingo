@@ -1,0 +1,15 @@
+# Flamingo's test harness: screenshots of the desktop, logs, probes and
+# backups (tools/devloop.sh writes them). Never published.
+.status/
+
+# pleamar's own documentation and command dumps, kept here for reference;
+# regenerate them with `pleamar --docs reference` and friends.
+docs/pleamar/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# temporary files the tools write next to the files they change
+*.flamingo.tmp
+*.tmp

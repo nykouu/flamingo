@@ -1,0 +1,99 @@
+// Settings › Accessibility (gnome-control-center 51: panels/universal-access/
+// cc-ua-panel.blp, cc-ua-seeing-page.blp, cc-ua-hearing-page.blp,
+// cc-ua-typing-page.blp, cc-ua-mouse-page.blp, cc-cursor-size-page.blp).
+//
+// The panel: Always Show Accessibility Menu; Seeing, Hearing, Typing,
+// Pointing and Clicking (each with its icon and an arrow). The pages are list
+// pages (settings/listpage.plm): the logic (settings/access.luau) says which
+// rows, in which groups, with which values: what has a backing here.
+// Text Size is a dialog (Cancel / Apply; the slider between a small and a
+// large "A", 1 to 2, and "Sample text" at that size); Cursor Size a page of
+// five toggle buttons with GNOME's left_ptr pictures (24 to 96 px).
+
+part SettingsAccess {
+    fact ua.pg = 0                      // 0 the panel, 1 Seeing, 2 Hearing, 3 Typing, 4 Pointing, 5 Cursor Size
+    fact ua.tsd = false                 // the Text Size dialog
+    fact ua.ts = 0                      // its slider, 0..1 (1.0 to 2.0)
+    fact ua.cur = 0                     // the cursor size chosen
+    event ua.ts_apply ->
+    event ua.cursor ->
+    let ua.here = st.page == pg.access
+    // the rows are a list page (settings/listpage.plm); Cursor Size is drawn here
+    on change ua.pg { lp.custom = ua.pg == 5 }
+    on change st.page { ua.pg = 0 }
+
+    // ---- Cursor Size: the description, then five toggle buttons in a row (a
+    // homogeneous FlowBox: 6 apart), each its picture over its name
+    image ua_c24 = file "assets/cursor/left_ptr_24px.png", 24, 24
+    image ua_c32 = file "assets/cursor/left_ptr_32px.png", 32, 32
+    image ua_c48 = file "assets/cursor/left_ptr_48px.png", 48, 48
+    image ua_c64 = file "assets/cursor/left_ptr_64px.png", 64, 64
+    image ua_c96 = file "assets/cursor/left_ptr_96px.png", 96, 96
+    let ua.bw = round((st.pw - 4 * 6) / 5)
+    let ua.bh = 96 + 24 + 12 + round(font.base * 1.3)
+    let ua.cy = st.hb + 24 + 2 * round(font.base * 1.3) + 18
+    group {
+        show: ua.here and ua.pg == 5
+        text "Cursor size can be combined with Zoom to make it easier to see the cursor" { at: st.px, st.hb + 24; anchor: left top; width: st.pw; lines: 2
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        repeat c in 0..5 {
+            let bx = st.px + c * (ua.bw + 6)
+            let px = pick(c, 24, 32, 48, 64, 96)
+            // a toggle button: the foreground at 10 %, the accent's tint while chosen
+            box { from: bx, ua.cy; size: ua.bw, ua.bh; corner: adw.button_radius; color: if(ua.cur == c, accent_bg_color, st.fg)
+                  opacity: if(ua.cur == c, 0.25, 0.10 + 0.05 * uac.$c.hover + 0.2 * uac.$c.pressed) }
+            image ua_c24 { at: bx + ua.bw / 2 - 12, ua.cy + 12 + 96 - 24; size: 24, 24; show: c == 0 }
+            image ua_c32 { at: bx + ua.bw / 2 - 16, ua.cy + 12 + 96 - 32; size: 32, 32; show: c == 1 }
+            image ua_c48 { at: bx + ua.bw / 2 - 24, ua.cy + 12 + 96 - 48; size: 48, 48; show: c == 2 }
+            image ua_c64 { at: bx + ua.bw / 2 - 32, ua.cy + 12 + 96 - 64; size: 64, 64; show: c == 3 }
+            image ua_c96 { at: bx + ua.bw / 2 - 48, ua.cy + 12; size: 96, 96; show: c == 4 }
+            text pick(c, "Default", "Medium", "Large", "Extra Large", "Largest") { at: bx + ua.bw / 2, ua.cy + 12 + 96 + 12 + round(font.base * 1.3) / 2; anchor: center
+                 width: ua.bw - 8; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box uac.$c { from: bx, ua.cy; size: ua.bw, ua.bh; corner: adw.button_radius; cursor: pointer; active: ua.here and ua.pg == 5 and st.free
+                              label: pick(c, "Default", "Medium", "Large", "Extra Large", "Largest"); role: toggle; checked: ua.cur == c }
+            on press uac.$c { ua.cur = c; emit ua.cursor(c) }
+        }
+    }
+
+    // ---- Text Size (an AdwDialog: its header bar with Cancel and Apply, no
+    // window buttons; the description; the slider between the small and the
+    // large "A"; "Sample text" at the chosen size, dimmed)
+    let ua.dw = 420
+    let ua.dhh = 300
+    let ua.dx = round(st.W / 2 - ua.dw / 2)
+    let ua.dy = round(st.H / 2 - ua.dhh / 2)
+    on change ua.tsd while ua.tsd { st.modal = true }
+    on change ua.tsd while not ua.tsd { st.modal = false }
+    on key Escape while ua.tsd { ua.tsd = false }
+    event ua.ts_cancel
+    on ua.ts_cancel { ua.tsd = false }
+    group {
+        show: ua.tsd and ua.here
+        SDialog(ua.dw, ua.dhh, ua.tsd)
+        SButton(ua.dx + 6, ua.dy + 6, 80, "Cancel", false, false, ua.tsd, ua.ts_cancel, 0)
+        text "Text Size" { at: ua.dx + ua.dw / 2, ua.dy + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(ua.dx + ua.dw - 6 - 80, ua.dy + 6, 80, "Apply", false, true, ua.tsd, ua.ts_apply, 0)
+        text "Use the slider to adjust the size of user interface text" { at: ua.dx + 24, ua.dy + 47 + 18; anchor: left top; width: ua.dw - 48; lines: 2
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let ua.sy = ua.dy + 47 + 18 + 2 * round(font.base * 1.3) + 18
+        SCard(ua.dx + 24, ua.sy, ua.dw - 48, 64)
+        text "A" { at: ua.dx + 24 + 18, ua.sy + 32; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "A" { at: ua.dx + ua.dw - 24 - 22, ua.sy + 32; anchor: center; size: font.base * 2; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        let ua.tx0 = ua.dx + 24 + 40
+        let ua.tw = ua.dw - 48 - 90
+        box { from: ua.tx0, ua.sy + 30; size: ua.tw, 4; corner: 2; color: st.fg; opacity: 0.15 }
+        box { from: ua.tx0, ua.sy + 30; size: max(ua.tw * ua.ts, 4), 4; corner: 2; color: accent_bg_color }
+        body {
+            color: #ffffff
+            shadow: 0, 1, 3, 0.3
+            ellipse { at: ua.tx0 + ua.tw * ua.ts, ua.sy + 32; radius: 10 }
+        }
+        zone box ua.tsz { from: ua.tx0 - 10, ua.sy + 16; size: ua.tw + 20, 32; cursor: pointer; active: ua.tsd; label: "Text Size"; role: slider; value: 1 + ua.ts }
+        // Sample text, at the scale chosen
+        text "Sample text" { at: ua.dx + ua.dw / 2, ua.sy + 64 + 24 + font.base * (1 + ua.ts) * 0.65; anchor: center; size: font.base * (1 + ua.ts); weight: 400; family: font.ui
+             color: st.fg; opacity: st.fg_a * adw.dim_a }
+    }
+    // (snapped to tenths, as the dialog's adjustment steps)
+    on press ua.tsz { ua.ts = round(clamp((pointer.x - ua.tx0) / ua.tw, 0, 1) * 10) / 10 }
+    on drag ua.tsz { ua.ts = round(clamp((pointer.x - ua.tx0) / ua.tw, 0, 1) * 10) / 10 }
+}

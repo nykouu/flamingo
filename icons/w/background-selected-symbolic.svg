@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- gnome-control-center 51 background-selected-symbolic (a GTK "grappa"
+       animated SVG), as a plain stroked path, white for tint: -->
+  <path d="M 1.40446043 9 L 5 12.6206369 L 12.5426111 4.34992599" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

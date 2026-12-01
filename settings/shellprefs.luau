@@ -1,0 +1,141 @@
+-- Flamingo Settings: the logic of Multitasking and Notifications, which
+-- change the shell itself: GNOME's keys where they are installed, Flamingo's
+-- own settings file where they are not (mutter's), and the running shell is
+-- told at once (say wm).
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local TOOLS = home .. "/.config/pleamar/wm/tools/"
+	local function call(...)
+		local ok, err = pcall(sys.call, ...)
+		if not ok then log("settings:", (...), "failed:", err) end
+	end
+	local function gset(schema, key, value)
+		run("gsettings", { "set", schema, key, value }, function(out, code)
+			if code ~= 0 then log("settings: gsettings:", out) end
+		end)
+	end
+	local function conf(key, value)
+		run("python3", { TOOLS .. "flamingo-conf.py", "set", key, value }, function(out, code)
+			if code ~= 0 then log("settings: settings.conf:", out) end
+		end)
+	end
+
+	------------------------------------------------------------ Multitasking
+	run("gsettings", { "get", "org.gnome.desktop.interface", "enable-hot-corners" }, function(out, code)
+		if code == 0 then fact["mt.hot_on"] = (out or ""):match("true") ~= nil end
+	end)
+	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "num-workspaces" }, function(out, code)
+		local n = tonumber((out or ""):match("(%d+)"))
+		if code == 0 and n then fact["mt.n"] = n end
+	end)
+	run("python3", { TOOLS .. "flamingo-conf.py", "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local c = {}
+		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+		if c["edge_tiling"] then fact["mt.edge_on"] = c["edge_tiling"] == "1" end
+		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
+		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
+	end)
+	-- the scene has flipped its fact: write what it says now
+	local function later(fn) after(30, fn) end
+	on("mt.hot", function()
+		later(function()
+			local v = fact["mt.hot_on"] == true
+			gset("org.gnome.desktop.interface", "enable-hot-corners", tostring(v))
+			call("say", "wm", "fact hc.on " .. tostring(v))
+		end)
+	end)
+	on("mt.edge", function()
+		later(function()
+			local v = fact["mt.edge_on"] == true
+			conf("edge_tiling", v and "1" or "0")
+			call("say", "wm", "fact wm.edge_tile " .. tostring(v))
+		end)
+	end)
+	on("mt.dyn", function(k)
+		local v = (tonumber(k) or 0) == 0
+		conf("dynamic_workspaces", v and "1" or "0")
+		call("say", "wm", "fact ws.dynamic " .. tostring(v))
+	end)
+	on("mt.sw", function(k)
+		local v = (tonumber(k) or 0) == 1
+		conf("app_switch_current_workspace", v and "1" or "0")
+		call("say", "wm", "text sw.reload 1")
+	end)
+	local count_n = 0
+	on("mt.count", function(n)
+		n = math.floor(tonumber(n) or 4)
+		count_n = count_n + 1
+		local mine = count_n
+		after(300, function() -- a few quick presses: one write
+			if mine ~= count_n then return end
+			gset("org.gnome.desktop.wm.preferences", "num-workspaces", tostring(n))
+			call("say", "wm", "fact ws.count " .. n)
+		end)
+	end)
+
+	----------------------------------------------------------- Notifications
+	local SCHEMA = "org.gnome.desktop.notifications"
+	local APP = SCHEMA .. ".application:/org/gnome/desktop/notifications/application/"
+	run("gsettings", { "get", SCHEMA, "show-banners" }, function(out, code)
+		if code == 0 then fact["nt.dnd"] = (out or ""):match("false") ~= nil end
+	end)
+	on("nt.dnd_ev", function()
+		later(function()
+			local dnd = fact["nt.dnd"] == true
+			gset(SCHEMA, "show-banners", tostring(not dnd))
+			call("say", "wm", "fact dnd " .. tostring(dnd))
+		end)
+	end)
+	local apps = {}
+	local function read_apps()
+		run("python3", { TOOLS .. "notif-apps.py" }, function(out)
+			apps = {}
+			local rows = {}
+			for line in (out or ""):gmatch("[^\n]+") do
+				local id, name, icon, on = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t(%d)$")
+				if id then
+					apps[#apps + 1] = { id = id, name = name }
+					rows[#rows + 1] = { name = name, icon = icon, on = on == "1" }
+				end
+			end
+			model["nt.apps"] = rows
+		end)
+	end
+	read_apps()
+	local shown = nil -- the app whose page is open
+	on("nt.open", function(i)
+		local a = apps[(tonumber(i) or -1) + 1]
+		if not a then return end
+		shown = a
+		local got, left = {}, 3
+		for _, key in ipairs({ "enable", "show-banners", "force-expanded" }) do
+			run("gsettings", { "get", APP .. a.id .. "/", key }, function(out, code)
+				got[key] = not (code == 0 and (out or ""):match("false") ~= nil)
+				left = left - 1
+				if left == 0 then
+					fact["nt.a_enable"] = got["enable"]
+					fact["nt.a_banners"] = got["show-banners"]
+					fact["nt.a_content"] = got["force-expanded"]
+					text["st.sub_title"] = a.name
+					fact["st.sub"] = true
+				end
+			end)
+		end
+	end)
+	local function app_key(key, factname)
+		later(function()
+			if not shown then return end
+			local id = shown.id
+			run("gsettings", { "set", APP .. id .. "/", key, tostring(fact[factname] == true) }, function(out, code)
+				if code ~= 0 then log("settings: gsettings:", out) end
+				call("say", "wm", "text nt.reload " .. id) -- the shell reads them again
+				if key == "enable" then read_apps() end
+			end)
+		end)
+	end
+	on("nt.enable", function() app_key("enable", "nt.a_enable") end)
+	on("nt.banners", function() app_key("show-banners", "nt.a_banners") end)
+	on("nt.content", function() app_key("force-expanded", "nt.a_content") end)
+	on("fact:st.page", function() read_apps() end)
+end

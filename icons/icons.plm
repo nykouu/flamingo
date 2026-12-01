@@ -1,0 +1,202 @@
+// Generated from the Adwaita icon theme 51.0, gnome-shell 51.1 (data/icons) and
+// gnome-control-center 51.2 (the Settings icon): icons/w/ holds them recoloured
+// white, drawn with `tint:` in the colour each place needs. Their translucent
+// parts (fill-opacity) stay as the theme draws them.
+// Why pictures and not figures: a figure fills an icon's sub-shapes as one, so
+// holes (a gear's centre, the half moon) are lost. icons/*.svg (layered by
+// tools/split_icons.py) are kept for when pleamar cuts holes.
+part Icons {
+    image iw_audio_volume_high = file "w/audio-volume-high-symbolic.svg", 16, 16
+    image iw_audio_volume_low = file "w/audio-volume-low-symbolic.svg", 16, 16
+    image iw_audio_volume_medium = file "w/audio-volume-medium-symbolic.svg", 16, 16
+    image iw_audio_volume_muted = file "w/audio-volume-muted-symbolic.svg", 16, 16
+    image iw_audio_volume_overamplified = file "w/audio-volume-overamplified-symbolic.svg", 16, 16
+    image iw_battery_level_0_charging = file "w/battery-level-0-charging-symbolic.svg", 16, 16
+    image iw_battery_level_0 = file "w/battery-level-0-symbolic.svg", 16, 16
+    image iw_battery_level_10_charging = file "w/battery-level-10-charging-symbolic.svg", 16, 16
+    image iw_battery_level_10 = file "w/battery-level-10-symbolic.svg", 16, 16
+    image iw_battery_level_100_charged = file "w/battery-level-100-charged-symbolic.svg", 16, 16
+    image iw_battery_level_100 = file "w/battery-level-100-symbolic.svg", 16, 16
+    image iw_battery_level_20_charging = file "w/battery-level-20-charging-symbolic.svg", 16, 16
+    image iw_battery_level_20 = file "w/battery-level-20-symbolic.svg", 16, 16
+    image iw_battery_level_30_charging = file "w/battery-level-30-charging-symbolic.svg", 16, 16
+    image iw_battery_level_30 = file "w/battery-level-30-symbolic.svg", 16, 16
+    image iw_battery_level_40_charging = file "w/battery-level-40-charging-symbolic.svg", 16, 16
+    image iw_battery_level_40 = file "w/battery-level-40-symbolic.svg", 16, 16
+    image iw_battery_level_50_charging = file "w/battery-level-50-charging-symbolic.svg", 16, 16
+    image iw_battery_level_50 = file "w/battery-level-50-symbolic.svg", 16, 16
+    image iw_battery_level_60_charging = file "w/battery-level-60-charging-symbolic.svg", 16, 16
+    image iw_battery_level_60 = file "w/battery-level-60-symbolic.svg", 16, 16
+    image iw_battery_level_70_charging = file "w/battery-level-70-charging-symbolic.svg", 16, 16
+    image iw_battery_level_70 = file "w/battery-level-70-symbolic.svg", 16, 16
+    image iw_battery_level_80_charging = file "w/battery-level-80-charging-symbolic.svg", 16, 16
+    image iw_battery_level_80 = file "w/battery-level-80-symbolic.svg", 16, 16
+    image iw_battery_level_90_charging = file "w/battery-level-90-charging-symbolic.svg", 16, 16
+    image iw_battery_level_90 = file "w/battery-level-90-symbolic.svg", 16, 16
+    image iw_bluetooth_active = file "w/bluetooth-active-symbolic.svg", 16, 16
+    image iw_bluetooth_disabled = file "w/bluetooth-disabled-symbolic.svg", 16, 16
+    image iw_dark_mode = file "w/dark-mode-symbolic.svg", 16, 16
+    image iw_display_brightness = file "w/display-brightness-symbolic.svg", 16, 16
+    // the OSD's, at 24 px (parts/osd/osd.plm); the microphone ones drawn for Flamingo
+    image io_audio_volume_muted = file "w/audio-volume-muted-symbolic.svg", 24, 24
+    image io_audio_volume_low = file "w/audio-volume-low-symbolic.svg", 24, 24
+    image io_audio_volume_medium = file "w/audio-volume-medium-symbolic.svg", 24, 24
+    image io_audio_volume_high = file "w/audio-volume-high-symbolic.svg", 24, 24
+    image io_display_brightness = file "w/display-brightness-symbolic.svg", 24, 24
+    image io_microphone_high = file "w/microphone-sensitivity-high-symbolic.svg", 24, 24
+    image io_microphone_muted = file "w/microphone-sensitivity-muted-symbolic.svg", 24, 24
+    image iw_go_next = file "w/go-next-symbolic.svg", 16, 16
+    image iw_document_edit = file "w/document-edit-symbolic.svg", 16, 16
+    image iw_edit_clear = file "w/edit-clear-symbolic.svg", 16, 16
+    image iw_input_keyboard_128 = file "w/input-keyboard-symbolic.svg", 128, 128
+    image iw_edit_find_128 = file "w/edit-find-symbolic.svg", 128, 128
+    image iw_edit_find_32 = file "w/edit-find-symbolic.svg", 32, 32
+    image iw_go_previous = file "w/go-previous-symbolic.svg", 16, 16
+    image iw_network_offline = file "w/network-offline-symbolic.svg", 16, 16
+    image iw_network_wired_disconnected = file "w/network-wired-disconnected-symbolic.svg", 16, 16
+    image iw_network_wired = file "w/network-wired-symbolic.svg", 16, 16
+    image iw_network_wireless_disabled = file "w/network-wireless-disabled-symbolic.svg", 16, 16
+    image iw_network_wireless_offline = file "w/network-wireless-offline-symbolic.svg", 16, 16
+    image iw_network_wireless_signal_excellent = file "w/network-wireless-signal-excellent-symbolic.svg", 16, 16
+    image iw_network_wireless_signal_good = file "w/network-wireless-signal-good-symbolic.svg", 16, 16
+    image iw_network_wireless_signal_none = file "w/network-wireless-signal-none-symbolic.svg", 16, 16
+    image iw_network_wireless_signal_ok = file "w/network-wireless-signal-ok-symbolic.svg", 16, 16
+    image iw_network_wireless_signal_weak = file "w/network-wireless-signal-weak-symbolic.svg", 16, 16
+    image iw_night_light = file "w/night-light-symbolic.svg", 16, 16
+    image iw_no_notifications = file "w/no-notifications-symbolic.svg", 16, 16
+    image iw_notifications_disabled = file "w/notifications-disabled-symbolic.svg", 16, 16
+    image iw_org_gnome_Settings = file "w/org.gnome.Settings-symbolic.svg", 16, 16
+    image iw_power_profile_balanced = file "w/power-profile-balanced-symbolic.svg", 16, 16
+    image iw_screenshooter = file "w/screenshooter-symbolic.svg", 16, 16
+    image iw_system_lock_screen = file "w/system-lock-screen-symbolic.svg", 16, 16
+    image iw_system_shutdown = file "w/system-shutdown-symbolic.svg", 16, 16
+    image iw_edit_undo = file "w/edit-undo-symbolic.svg", 16, 16
+    image lay_gnome = file "layouts/gnome.svg", 120, 80
+    image lay_taskbar = file "layouts/taskbar.svg", 120, 80
+    image lay_dock = file "layouts/dock.svg", 120, 80
+    image lay_ubuntu = file "layouts/ubuntu.svg", 120, 80
+    image iw_list_drag_handle = file "w/list-drag-handle-symbolic.svg", 16, 16
+    image iw_window_close = file "w/window-close-symbolic.svg", 16, 16
+    image iw_window_maximize = file "w/window-maximize-symbolic.svg", 16, 16
+    image iw_window_minimize = file "w/window-minimize-symbolic.svg", 16, 16
+    image iw_window_restore = file "w/window-restore-symbolic.svg", 16, 16
+    image iw_view_refresh = file "w/view-refresh-symbolic.svg", 16, 16
+    // the quick settings submenu headers are 24 px
+    image iw_system_shutdown_24 = file "w/system-shutdown-symbolic.svg", 24, 24
+    image iw_edit_find = file "w/edit-find-symbolic.svg", 16, 16
+    image iw_window_close_24 = file "w/window-close-symbolic.svg", 24, 24
+    // the dash's Show Apps button is drawn at the dash's icon size
+    image iw_view_app_grid_64 = file "w/view-app-grid-symbolic.svg", 64, 64
+    // the empty notification list's picture is drawn at 96 px
+    image iw_no_notifications_96 = file "w/no-notifications-symbolic.svg", 96, 96
+    // the Wi-Fi and Bluetooth menus (network.js, bluetooth.js)
+    image iw_network_wireless_encrypted_8 = file "w/network-wireless-encrypted-symbolic.svg", 8, 8
+    image iw_object_select = file "w/object-select-symbolic.svg", 16, 16
+    image iw_network_wireless = file "w/network-wireless-symbolic.svg", 16, 16
+    image iw_network_wireless_24 = file "w/network-wireless-symbolic.svg", 24, 24
+    image iw_bluetooth_active_24 = file "w/bluetooth-active-symbolic.svg", 24, 24
+    image iw_view_grid = file "w/view-grid-symbolic.svg", 16, 16
+    image iw_view_grid_24 = file "w/view-grid-symbolic.svg", 24, 24
+    image iw_airplane_mode = file "w/airplane-mode-symbolic.svg", 16, 16
+    image iw_power_profile_balanced_24 = file "w/power-profile-balanced-symbolic.svg", 24, 24
+    image iw_audio_headphones_24 = file "w/audio-headphones-symbolic.svg", 24, 24
+    image iw_audio_input_microphone_24 = file "w/audio-input-microphone-symbolic.svg", 24, 24
+    image iw_view_dual = file "w/view-dual-symbolic.svg", 16, 16
+    image iw_audio_headphones = file "w/audio-headphones-symbolic.svg", 16, 16
+    image iw_audio_headset = file "w/audio-headset-symbolic.svg", 16, 16
+    image iw_audio_speakers = file "w/audio-speakers-symbolic.svg", 16, 16
+    image iw_audio_card = file "w/audio-card-symbolic.svg", 16, 16
+    image iw_input_mouse = file "w/input-mouse-symbolic.svg", 16, 16
+    image iw_input_keyboard = file "w/input-keyboard-symbolic.svg", 16, 16
+    image iw_accessibility = file "w/org.gnome.Settings-accessibility-symbolic.svg", 16, 16
+    image iw_input_gaming = file "w/input-gaming-symbolic.svg", 16, 16
+    image iw_input_tablet = file "w/input-tablet-symbolic.svg", 16, 16
+    image iw_phone = file "w/phone-symbolic.svg", 16, 16
+    image iw_computer = file "w/computer-symbolic.svg", 16, 16
+    image iw_video_display = file "w/video-display-symbolic.svg", 16, 16
+    image iw_focus_windows = file "w/focus-windows-symbolic.svg", 16, 16
+    image iw_printer = file "w/printer-symbolic.svg", 16, 16
+    image iw_camera_photo = file "w/camera-photo-symbolic.svg", 16, 16
+    // St.PasswordEntry's peek icon
+    image iw_view_reveal = file "w/view-reveal-symbolic.svg", 16, 16
+    image iw_view_conceal = file "w/view-conceal-symbolic.svg", 16, 16
+    // the lock screen's avatar (userWidget.js: avatar-default-symbolic in a 160 px circle)
+    image iw_avatar_default_100 = file "w/avatar-default-symbolic.svg", 100, 100
+    // the polkit dialog's avatar (96 px circle, padding 12)
+    image iw_avatar_default_72 = file "w/avatar-default-symbolic.svg", 72, 72
+    // Flamingo Settings (gnome-control-center's panel icons, its header buttons)
+    image iw_settings_appearance = file "w/org.gnome.Settings-appearance-symbolic.svg", 16, 16
+    image iw_open_menu = file "w/open-menu-symbolic.svg", 16, 16
+    // Settings › Appearance: Add Picture…, the added pictures' remove button, the selected check
+    image iw_list_add = file "w/list-add-symbolic.svg", 16, 16
+    image iw_cross_small = file "w/cross-small-symbolic.svg", 16, 16
+    image iw_background_selected = file "w/background-selected-symbolic.svg", 16, 16
+    // Settings' panels: the controls, and the status pages' 128 px icons
+    image iw_pan_down = file "w/pan-down-symbolic.svg", 16, 16
+    image iw_pan_up = file "w/pan-up-symbolic.svg", 16, 16
+    image iw_emblem_system = file "w/emblem-system-symbolic.svg", 16, 16
+    image iw_user_trash = file "w/user-trash-symbolic.svg", 16, 16
+    image iw_power_profile_performance = file "w/power-profile-performance-symbolic.svg", 16, 16
+    image iw_power_profile_power_saver = file "w/power-profile-power-saver-symbolic.svg", 16, 16
+    image iw_network_wireless_encrypted = file "w/network-wireless-encrypted-symbolic.svg", 16, 16
+    image iw_microphone_low = file "w/microphone-sensitivity-low-symbolic.svg", 16, 16
+    image iw_microphone_medium = file "w/microphone-sensitivity-medium-symbolic.svg", 16, 16
+    image iw_microphone_high = file "w/microphone-sensitivity-high-symbolic.svg", 16, 16
+    image iw_microphone_muted = file "w/microphone-sensitivity-muted-symbolic.svg", 16, 16
+    image iw_network_wireless_disabled_128 = file "w/network-wireless-disabled-symbolic.svg", 128, 128
+    image iw_bluetooth_disabled_128 = file "w/bluetooth-disabled-symbolic.svg", 128, 128
+    image iw_bluetooth_active_128 = file "w/bluetooth-active-symbolic.svg", 128, 128
+    image iw_input_touchpad = file "w/input-touchpad-symbolic.svg", 16, 16
+    // gnome-control-center's own panel icons (panels/*/icons, main, 2026-11-28)
+    image iw_gs_bluetooth = file "w/org.gnome.Settings-bluetooth-symbolic.svg", 16, 16
+    image iw_gs_sound = file "w/org.gnome.Settings-sound-symbolic.svg", 16, 16
+    image iw_gs_power = file "w/org.gnome.Settings-power-symbolic.svg", 16, 16
+    image iw_gs_multitasking = file "w/org.gnome.Settings-multitasking-symbolic.svg", 16, 16
+    image iw_gs_notifications = file "w/org.gnome.Settings-notifications-symbolic.svg", 16, 16
+    image iw_gs_mouse = file "w/org.gnome.Settings-mouse-symbolic.svg", 16, 16
+    image iw_gs_keyboard = file "w/org.gnome.Settings-keyboard-symbolic.svg", 16, 16
+    image iw_gs_system = file "w/org.gnome.Settings-system-symbolic.svg", 16, 16
+    image iw_gs_displays = file "w/org.gnome.Settings-display-symbolic.svg", 16, 16
+    image iw_app_settings = file "w/org.gnome.Settings.svg", 128, 128
+    image iw_help_about = file "w/help-about-symbolic.svg", 16, 16
+    image iw_process_stop = file "w/process-stop-symbolic.svg", 16, 16
+    image iw_dialog_warning_32 = file "w/dialog-warning-symbolic.svg", 32, 32
+    image iw_dialog_question_32 = file "w/dialog-question-symbolic.svg", 32, 32
+    image iw_channel_secure_32 = file "w/channel-secure-symbolic.svg", 32, 32
+    image iw_channel_insecure_32 = file "w/channel-insecure-symbolic.svg", 32, 32
+    image iw_security_high_32 = file "w/security-high-symbolic.svg", 32, 32
+    image iw_security_high_128 = file "w/security-high-symbolic.svg", 128, 128
+    image iw_document_open_recent_32 = file "w/document-open-recent-symbolic.svg", 32, 32
+    image iw_gs_about = file "w/org.gnome.Settings-about-symbolic.svg", 16, 16
+    image iw_gs_time = file "w/org.gnome.Settings-time-symbolic.svg", 16, 16
+    image iw_gs_network = file "w/org.gnome.Settings-network-symbolic.svg", 16, 16
+    image iw_gs_apps = file "w/org.gnome.Settings-applications-symbolic.svg", 16, 16
+    image iw_gs_search = file "w/org.gnome.Settings-search-symbolic.svg", 16, 16
+    image iw_gs_proxy = file "w/org.gnome.Settings-network-proxy-symbolic.svg", 16, 16
+    image iw_cog_wheel = file "w/cog-wheel-symbolic.svg", 16, 16
+    image iw_value_decrease = file "w/value-decrease-symbolic.svg", 16, 16
+    image iw_value_increase = file "w/value-increase-symbolic.svg", 16, 16
+    image iw_edit_delete = file "w/edit-delete-symbolic.svg", 16, 16
+    image iw_drag_handle = file "w/list-drag-handle-symbolic.svg", 16, 16
+    image iw_external_link = file "w/external-link-symbolic.svg", 16, 16
+    image iw_gs_privacy = file "w/org.gnome.Settings-privacy-symbolic.svg", 16, 16
+    image iw_gs_region = file "w/org.gnome.Settings-region-symbolic.svg", 16, 16
+    image iw_gs_users = file "w/org.gnome.Settings-users-symbolic.svg", 16, 16
+    image iw_gs_remote_desktop = file "w/org.gnome.Settings-remote-desktop-symbolic.svg", 16, 16
+    image iw_utilities_terminal = file "w/utilities-terminal-symbolic.svg", 16, 16
+    image iw_edit_copy = file "w/edit-copy-symbolic.svg", 16, 16
+    image iw_gs_screen_lock = file "w/org.gnome.Settings-screen-lock-symbolic.svg", 16, 16
+    image iw_gs_location = file "w/org.gnome.Settings-location-access-symbolic.svg", 16, 16
+    image iw_gs_trash_history = file "w/org.gnome.Settings-trash-file-history-symbolic.svg", 16, 16
+    image iw_gs_camera = file "w/org.gnome.Settings-camera-access-symbolic.svg", 16, 16
+    image iw_gs_thunderbolt = file "w/org.gnome.Settings-thunderbolt-access-symbolic.svg", 16, 16
+    image iw_gs_device_security = file "w/org.gnome.Settings-device-security-symbolic.svg", 16, 16
+    image iw_gs_access = file "w/org.gnome.Settings-accessibility-symbolic.svg", 16, 16
+    image iw_gs_a11y_seeing = file "w/org.gnome.Settings-accessibility-seeing-symbolic.svg", 16, 16
+    image iw_gs_a11y_hearing = file "w/org.gnome.Settings-accessibility-hearing-symbolic.svg", 16, 16
+    image iw_gs_a11y_typing = file "w/org.gnome.Settings-accessibility-typing-symbolic.svg", 16, 16
+    image iw_gs_a11y_pointing = file "w/org.gnome.Settings-accessibility-pointing-symbolic.svg", 16, 16
+    image iw_view_more = file "w/view-more-symbolic.svg", 16, 16
+    image iw_preferences_system_time = file "w/preferences-system-time-symbolic.svg", 16, 16
+    image iw_computer_96 = file "w/computer-symbolic.svg", 96, 96
+}

@@ -1,0 +1,306 @@
+// Flamingo Settings: a preferences page drawn from a list (the panels whose
+// pages are mostly boxed lists of plain rows: Accessibility, Privacy &
+// Security). The panel's logic fills lprows / lpgrps (and lpchoices for a
+// drop-down) through settings/listpage.luau, and hears lp.row, lp.scale and
+// lp.pick; only the panel on screen answers them.
+//
+// The kinds of row (libadwaita 1.10):
+//   0 Adw.SwitchRow (title, subtitle, the switch),
+//   1 CcListRow (an icon or an app's picture, title, subtitle, the secondary
+//     label, an arrow),
+//   2 a scale row (the title, then the scale with its two end marks under it),
+//   3 Adw.ButtonRow (the title centred: .destructive-action red; external-link
+//     at its end for a link),
+//   4 Adw.EntryRow (Test Entry),
+//   5 Adw.ExpanderRow with its switch (its children follow it while on),
+//   6 Adw.ComboRow / CcNumberRow (the value and a drop-down arrow; a popover
+//     lists the choices, the chosen one checked),
+//   7 a list's placeholder (.cc-placeholder-row: the title centred, dimmed),
+//   8 a row with an Adw.ToggleGroup at its end (lo and hi, val 0 or 1),
+//   9 a .property row (the title small, the value as body text) with a Copy button,
+//   11 Adw.ExpanderRow without a switch (a suffix label, the arrow; its children
+//     follow it while on); any other kind with a `height` is its panel's to draw.
+// A page may start with a description (Adw.PreferencesPage:description), and
+// each group may have a title and a description.
+// Positions are counts (rows of 50 and 58, scale rows, groups, titles,
+// descriptions before it), which the logic counts; the scene knows the sizes.
+
+part SettingsListPage {
+    fact lp.custom = false              // the panel draws this page itself (Cursor Size)
+    fact lp.scroll = 0
+    fact lp.drag = -1
+    fact lp.dv = 0
+    fact lp.pop = -1                    // the drop-down open (its row)
+    fact lp.has_desc = false
+    // an AdwBanner under the header bar (Region & Language: "… after next login", Log Out…)
+    fact lp.banner = false
+    text lp.ban_text = ""
+    text lp.ban_btn = ""
+    event lp.ban_press ->
+    fact lp.toph = 0                    // room a panel draws in above the groups (Users: the avatar)
+    // the entry row (Adw.EntryRow: one a page): where it is, in counts; Enter or
+    // its apply button (shown once the text changed) send lp.apply
+    fact lp.has_entry = false
+    fact lp.dirty = false
+    fact lp.en_nb = 0
+    fact lp.en_n58 = 0
+    fact lp.en_nsc = 0
+    fact lp.en_ng = 0
+    fact lp.en_nh = 0
+    fact lp.en_nd = 0
+    fact lp.en_nx = 0
+    event lp.apply ->
+    text lp.desc = ""
+    text lp.test = ""
+    model lprows max 40 { kind: number; tall: bool; title: text; sub: text; label: text; on: bool; val: number; lo: text; hi: text; icon: number; sens: bool
+                          red: bool; link: bool; has_pic: bool; round: bool; pic: image 32, 32
+                          ns: number; s2: text; s3: text; s4: text
+                          hh: number; ta: text; tb: text; tc: text; td: text
+                          nb: number; n58: number; nsc: number; ng: number; nh: number; nd: number; nx: number; last: bool }
+    model lpgrps max 10 { head: text; desc: text; has_desc: bool; dl: number; hb: number; h58: number; hsc: number; hg: number; hh: number; hd: number
+                          sb: number; s58: number; ssc: number; sg: number; sh: number; sd: number; eb: number; e58: number; esc: number
+                          hx: number; sx: number; ex: number; bare: bool }
+    model lpchoices max 48 { name: text; cur: bool }
+    event lp.row ->
+    event lp.scale ->
+    event lp.pick ->                    // (row * 100 + choice)
+    event lp.open ->                    // a drop-down opens: the logic fills lpchoices
+    event lp.seg ->                     // a toggle group's segment (row * 2 + 0 / 1)
+
+    let lp.here = st.page == pg.access or st.page == pg.privacy or st.page == pg.system or st.page == pg.displays
+    let lp.act = lp.here and st.free and lp.pop < 0
+    let lp.th = round(font.base * 1.25) + 12
+    let lp.dh = round(sx.sub * 1.3) + 3               // a line of a group's description (the counts are lines)
+    let lp.sch = 68                                  // a scale row: the title, the scale, its marks
+    let lp.pdh = if(lp.has_desc, 2 * round(font.base * 1.3) + 24, 0)
+    let lp.banh = if(lp.banner, 46, 0)
+    let lp.y0 = st.hb + lp.banh + 24 + lp.pdh + lp.toph - lp.scroll
+    let lp.nr = lprows.count
+    // where the entry row is
+    let lp.ey = lp.y0 + lp.en_ng * 24 + lp.en_nh * lp.th + lp.en_nd * lp.dh + lp.en_nb * sx.row + lp.en_n58 * sx.row2 + lp.en_nsc * lp.sch + lp.en_nx
+
+    group {
+        show: lp.here and not lp.custom
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box lp.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Page"; role: region }
+        text lp.desc { at: st.px, st.hb + lp.banh + 24 - lp.scroll; anchor: left top; width: st.pw; lines: 2; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; show: lp.has_desc }
+        // the groups: their titles, descriptions and cards
+        for g in lpgrps {
+            let gy = lp.y0 + g.hg * 24 + g.hh * lp.th + g.hd * lp.dh + g.hb * sx.row + g.h58 * sx.row2 + g.hsc * lp.sch + g.hx
+            let cy = lp.y0 + g.sg * 24 + g.sh * lp.th + g.sd * lp.dh + g.sb * sx.row + g.s58 * sx.row2 + g.ssc * lp.sch + g.sx
+            let ey = lp.y0 + g.sg * 24 + g.sh * lp.th + g.sd * lp.dh + g.eb * sx.row + g.e58 * sx.row2 + g.esc * lp.sch + g.ex
+            text g.head { at: st.px, gy + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text g.desc { at: st.px, cy - g.dl * lp.dh; anchor: left top; width: st.pw; lines: 2; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: g.has_desc }
+            SCard(st.px, cy, st.pw, ey - cy) { show: not g.bare }
+        }
+        for r in lprows {
+            let i = r.index
+            let ry = lp.y0 + r.ng * 24 + r.nh * lp.th + r.nd * lp.dh + r.nb * sx.row + r.n58 * sx.row2 + r.nsc * lp.sch + r.nx
+            let rh = if(r.hh > 0, r.hh, if(r.kind == 2, lp.sch, if(r.tall, sx.row2, sx.row)))
+            group {
+                opacity: if(r.sens, 1, 0.5)
+                group {
+                    show: r.kind == 0 or r.kind == 1 or r.kind == 3 or r.kind == 5 or r.kind == 6 or r.kind == 11
+                    SPress(st.px, ry, st.pw, rh, false, r.last, lp.act and r.sens and r.kind != 6, lp.row, i, "{r.title}")
+                }
+                // a drop-down row opens its popover under the row's end
+                zone box lpc { from: st.px, ry; size: st.pw, rh; cursor: pointer; active: lp.act and r.sens and r.kind == 6; label: "{r.title}"; role: button }
+                on press lpc { lp.pop = i; lp.popy = ry - lp.y0 + rh + 4; lp.pscroll = 0; emit lp.open(i) }
+                // the prefix: a symbolic icon (the logic's number) or an app's picture
+                image iw_gs_a11y_seeing { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 0 }
+                image iw_gs_a11y_hearing { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 1 }
+                image iw_gs_a11y_typing { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 2 }
+                image iw_gs_a11y_pointing { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 3 }
+                image iw_gs_screen_lock { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 10 }
+                image iw_gs_location { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 11 }
+                image iw_gs_trash_history { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 12 }
+                image iw_gs_camera { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 13 }
+                image iw_gs_thunderbolt { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 14 }
+                image iw_gs_device_security { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 15 }
+                image iw_gs_region { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 20 }
+                image iw_gs_time { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 21 }
+                image iw_gs_users { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 22 }
+                image iw_gs_remote_desktop { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 23 }
+                image iw_utilities_terminal { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 24 }
+                image iw_gs_about { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 25 }
+                image iw_night_light { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 30 }
+                image r.pic { at: st.px + 12, ry + rh / 2 - 16; size: 32, 32; show: r.has_pic and not r.round }
+                // an Adw.Avatar of 32 (a user's picture: round)
+                group {
+                    show: r.has_pic and r.round
+                    clip ellipse { at: st.px + 12 + 16, ry + rh / 2; radius: 16 }
+                    image r.pic { at: st.px + 12, ry + rh / 2 - 16; size: 32, 32; fit: cover }
+                }
+                let tx = st.px + 12 + if(r.has_pic, 32 + 12, if(r.icon >= 0, 16 + 12, 0))
+                // title and subtitle
+                group {
+                    show: r.kind == 0 or r.kind == 1 or r.kind == 5 or r.kind == 6 or r.kind == 8 or r.kind == 11
+                    text r.title { at: tx, ry + if(r.tall, rh / 2 - 9, rh / 2); anchor: left center; width: st.pw - 170; lines: 1
+                                   size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text r.sub { at: tx, ry + rh / 2 + 10; anchor: left center; width: st.pw - 170; lines: 1
+                                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: r.tall }
+                }
+                // the switch (0, 5)
+                group {
+                    show: r.kind == 0 or r.kind == 5
+                    let swx = st.px + st.pw - 12 - 46 - if(r.kind == 5, 16 + 12, 0)
+                    box { from: swx, ry + rh / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(r.on, 0, 0.15) }
+                    box { from: swx, ry + rh / 2 - 13; size: 46, 26; corner: 13; color: accent_bg_color; opacity: if(r.on, 1, 0) }
+                    ellipse { at: swx + if(r.on, 33, 13), ry + rh / 2; radius: 10; color: #ffffff }
+                }
+                image iw_pan_down { at: st.px + st.pw - 12 - 16, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ((r.kind == 5 or r.kind == 11) and not r.on) or r.kind == 6 }
+                image iw_pan_up { at: st.px + st.pw - 12 - 16, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: (r.kind == 5 or r.kind == 11) and r.on }
+                // the end: the secondary label (1) or the value (6)
+                text r.label { at: st.px + st.pw - 12 - 16 - if(r.kind == 6, 6, 12), ry + rh / 2; anchor: right center; width: st.pw * 0.4; lines: 1; align: right
+                               size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * if(r.kind == 6, 1, adw.dim_a); show: r.kind == 1 or r.kind == 6 or r.kind == 11 }
+                image iw_go_next { at: st.px + st.pw - 12 - 16, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.kind == 1 }
+                // the button row
+                group {
+                    show: r.kind == 3
+                    text r.title { at: st.px + st.pw / 2, ry + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: if(r.red, adw.destructive_color, st.fg); opacity: if(r.red, 1, st.fg_a) }
+                    image iw_external_link { at: st.px + st.pw - 12 - 16, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.link }
+                }
+                // the scale row
+                group {
+                    show: r.kind == 2
+                    text r.title { at: st.px + 12, ry + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    let sx0 = st.px + st.pw * 0.38
+                    let sw = st.pw * 0.62 - 24
+                    let sv = if(lp.drag == i, lp.dv, r.val)
+                    box { from: sx0, ry + 20; size: sw, 4; corner: 2; color: st.fg; opacity: 0.15 }
+                    box { from: sx0, ry + 20; size: max(sw * sv, 4), 4; corner: 2; color: accent_bg_color }
+                    body {
+                        color: #ffffff
+                        shadow: 0, 1, 3, 0.3
+                        ellipse { at: sx0 + sw * sv, ry + 22; radius: 10 }
+                    }
+                    box { from: sx0, ry + 34; size: 1, 6; color: st.fg; opacity: 0.4 }
+                    box { from: sx0 + sw - 1, ry + 34; size: 1, 6; color: st.fg; opacity: 0.4 }
+                    text r.lo { at: sx0, ry + 50; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    text r.hi { at: sx0 + sw, ry + 50; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    zone box lps { from: sx0 - 10, ry + 8; size: sw + 20, 28; cursor: pointer; active: lp.act and r.kind == 2 and r.sens; label: "{r.title}"; role: slider; value: sv }
+                    on press lps { lp.drag = i; lp.dv = clamp((pointer.x - sx0) / sw, 0, 1) }
+                    on drag lps { lp.drag = i; lp.dv = clamp((pointer.x - sx0) / sw, 0, 1) }
+                    on release lps { emit lp.scale(i * 1000 + round(lp.dv * 999)) }
+                }
+                // the toggle group (Adw.ToggleGroup: a 34 px trough, the fg at 10 %; the
+                // active toggle raised in the card colour with a shadow): 2 to 5
+                // toggles (lo, hi, s2, s3, s4), homogeneous
+                group {
+                    show: r.kind == 8
+                    let tn = max(r.ns, 2)
+                    let tw = if(tn > 2, 80, 110)
+                    let gx = st.px + st.pw - 12 - tn * tw - 6
+                    let gy = ry + rh / 2 - 17
+                    box { from: gx, gy; size: tn * tw + 6, 34; corner: adw.button_radius; color: st.fg; opacity: 0.1 }
+                    body {
+                        color: adw.card_bg_color
+                        shadow: 0, 1, 3, 0.2
+                        box { from: gx + 3 + r.val * tw, gy + 3; size: tw, 28; corner: adw.button_radius - 3 }
+                    }
+                    repeat q in 0..5 {
+                        group {
+                            show: q < tn
+                            text pick(q, r.lo, r.hi, r.s2, r.s3, r.s4) { at: gx + 3 + q * tw + tw / 2, gy + 17; anchor: center; width: tw - 8; lines: 1; align: center
+                                 size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+                            zone box lpt.$q { from: gx + 3 + q * tw, gy + 3; size: tw, 28; cursor: pointer; active: lp.act and r.kind == 8 and q < tn
+                                              label: pick(q, r.lo, r.hi, r.s2, r.s3, r.s4); role: toggle; checked: r.val == q }
+                            on press lpt.$q { emit lp.seg(i * 8 + q) }
+                        }
+                    }
+                }
+                // the property row with Copy
+                group {
+                    show: r.kind == 9
+                    text r.title { at: st.px + 12, ry + 18; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    text r.sub { at: st.px + 12, ry + 38; anchor: left center; width: st.pw - 80; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a; selectable: true }
+                    box { from: st.px + st.pw - 12 - 34, ry + rh / 2 - 17; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * lpcp.hover + 0.09 * lpcp.pressed }
+                    image iw_edit_copy { at: st.px + st.pw - 12 - 34 + 9, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    zone box lpcp { from: st.px + st.pw - 12 - 34, ry + rh / 2 - 17; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: lp.act and r.kind == 9; label: "Copy"; role: button }
+                    on press lpcp { emit lp.row(i) }
+                }
+                // the placeholder
+                text r.title { at: st.px + st.pw / 2, ry + sx.row / 2; anchor: center; width: st.pw - 24; lines: 1; align: center
+                               size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: r.kind == 7 }
+                // the entry row
+                group {
+                    show: r.kind == 4
+                    text r.title { at: st.px + 12, ry + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    zone box lpe { from: st.px, ry; size: st.pw, sx.row2; cursor: text; active: lp.act and r.kind == 4; label: "{r.title}"; role: button }
+                    on press lpe { focus lp.test }
+                }
+                SSep(st.px, ry + rh - 1, st.pw) { show: not r.last }
+            }
+        }
+        group {
+            show: lp.has_entry
+            input lp.test { at: st.px + 12, lp.ey + 38 - font.base * 0.65; width: st.pw - 24 - 46; size: font.input; family: font.ui; color: st.fg; label: "Entry" }
+            // the apply button (.suggested-action, circular, 24 px with a check)
+            ellipse { at: st.px + st.pw - 12 - 12, lp.ey + sx.row2 / 2; radius: 12; color: accent_bg_color; opacity: 1 - 0.1 * lpap.pressed; show: lp.dirty }
+            image iw_object_select { at: st.px + st.pw - 12 - 12 - 8, lp.ey + sx.row2 / 2 - 8; size: 16, 16; tint: accent_fg_color; show: lp.dirty }
+            zone box lpap { from: st.px + st.pw - 12 - 24, lp.ey + sx.row2 / 2 - 12; size: 24, 24; corner: 12; cursor: pointer; active: lp.dirty and lp.act; label: "Apply"; role: button }
+            on press lpap { emit lp.apply }
+        }
+        on submit lp.test while lp.has_entry { emit lp.apply }
+
+        // the banner (accent at 30 %, the title centred, a pill button at its end)
+        group {
+            show: lp.banner
+            box { from: st.cx, st.hb; size: st.cw, lp.banh; color: accent_bg_color; opacity: 0.3 }
+            text lp.ban_text { at: st.cx + st.cw / 2 - 60, st.hb + lp.banh / 2; anchor: center; width: st.cw - 200; lines: 1; align: center
+                 size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            box { from: st.cx + st.cw - 12 - 100, st.hb + 6; size: 100, 34; corner: 17; color: st.fg; opacity: 0.1 + 0.05 * lpb.hover + 0.2 * lpb.pressed }
+            text lp.ban_btn { at: st.cx + st.cw - 12 - 50, st.hb + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box lpb { from: st.cx + st.cw - 12 - 100, st.hb + 6; size: 100, 34; corner: 17; cursor: pointer; active: lp.banner and lp.act; label: "{lp.ban_btn}"; role: button }
+            on press lpb { emit lp.ban_press }
+        }
+
+        // the drop-down's popover (a GtkDropDown's: under the row's end, the chosen one checked)
+        group {
+            show: lp.pop >= 0
+            zone box lp.popc { from: st.cx, st.hb; size: st.cw, st.H - st.hb; active: lp.pop >= 0; label: "Close"; role: region }
+            let lp.pn = lpchoices.count
+            let lp.pw = 220
+            let lp.px = st.px + st.pw - lp.pw
+            let lp.pvis = min(lp.pn, max(floor((st.H - st.hb - 24) / 34), 3))    // what fits
+            let lp.ph = 12 + lp.pvis * 34
+            let lp.pmax = (lp.pn - lp.pvis) * 34
+            let lp.py = clamp(lp.y0 + lp.popy, st.hb + 6, st.H - 6 - lp.ph)
+            body {
+                color: adw.popover_bg_color
+                shadow: 0, 2, 8, 0.25
+                box { from: lp.px, lp.py; size: lp.pw, lp.ph; corner: 12 }
+            }
+            zone box lp.popz { from: lp.px, lp.py; size: lp.pw, lp.ph; active: lp.pop >= 0; label: "Choices"; role: list }
+            on scroll lp.popz { lp.pscroll = clamp(lp.pscroll - wheel * 34, 0, lp.pmax) }
+            clip box { from: lp.px, lp.py + 6; size: lp.pw, lp.ph - 12 }
+            for o in lpchoices {
+                let oy = lp.py + 6 + o.index * 34 - lp.pscroll
+                box { from: lp.px + 6, oy; size: lp.pw - 12, 34; corner: adw.menu_radius; color: st.fg; opacity: adw.hover_a * lpo.hover }
+                text o.name { at: lp.px + 6 + 10, oy + 17; anchor: left center; width: lp.pw - 60; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: lp.px + lp.pw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: o.cur }
+                zone box lpo { from: lp.px + 6, oy; size: lp.pw - 12, 34; corner: adw.menu_radius; cursor: pointer; active: lp.pop >= 0; label: "{o.name}"; role: item; selected: o.cur }
+                on press lpo { emit lp.pick(lp.pop * 100 + o.index); lp.pop = -1 }
+            }
+        }
+    }
+    // where an open drop-down hangs (from the page's top: under its row)
+    fact lp.popy = 0
+    fact lp.pscroll = 0
+    on press lp.popc { lp.pop = -1 }
+    on key Escape while lp.pop >= 0 { lp.pop = -1 }
+    // how far it scrolls: the page's end, from the counts the logic gives
+    fact lp.e_nb = 0
+    fact lp.e_n58 = 0
+    fact lp.e_nsc = 0
+    fact lp.e_ng = 0
+    fact lp.e_nh = 0
+    fact lp.e_nd = 0
+    fact lp.e_nx = 0
+    let lp.end = lp.y0 + lp.e_ng * 24 + lp.e_nh * lp.th + lp.e_nd * lp.dh + lp.e_nb * sx.row + lp.e_n58 * sx.row2 + lp.e_nsc * lp.sch + lp.e_nx + 24
+    let lp.max = max(lp.end + lp.scroll - st.H, 0)
+    on change st.page { lp.scroll = 0; lp.pop = -1; lp.custom = false; lp.banner = false; lp.toph = 0 }
+    on change st.sub { lp.scroll = 0; lp.pop = -1 }
+    on change st.sub2 { lp.scroll = 0; lp.pop = -1 }
+    on scroll lp.sz { lp.scroll = clamp(lp.scroll - wheel * 48, 0, lp.max) }
+}

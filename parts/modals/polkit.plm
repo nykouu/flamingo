@@ -1,0 +1,135 @@
+// The authentication dialog (gnome-shell 51.1: js/ui/components/polkitAgent.js
+// AuthenticationDialog, js/ui/dialog.js, js/ui/userWidget.js; _dialogs.scss
+// .prompt-dialog, .polkit-dialog-user-layout, _misc.scss .user-icon).
+//
+// Flamingo is the session's polkit agent while it runs (`service polkit`):
+// when a program wants root, this asks for the password. The answer goes to
+// polkit's own helper through the logic; pleamar gains no privilege.
+// A lightbox (black at 40 %), then the .modal-dialog.prompt-dialog: 28em wide,
+// radius 18, padding 24; the content box (padding-top 12, spacing 18):
+//   "Authentication Required" (title_2) and polkit's message, centred;
+//   the user: a 96 px avatar (fg at 5 %, avatar-default-symbolic, padding 12)
+//   and the name (title_4; "Administrator" in the warning colour for root);
+//   the entry (20em, the prompt as its hint, "Password" for PAM's "Password:"),
+//   8 px below it a message line: transparent (.prompt-dialog-null-label),
+//   the error (warning colour on it at 10 %) or what the system says (fg at
+//   10 %), caption size, radius 8, padding 9.
+// Buttons: Cancel (Escape) and Authenticate (insensitive while the entry is
+// empty or the answer is being checked). It fades in over 100 ms.
+//
+// Fires to the logic: pk.answer (the text pk.pw), pk.cancel. The logic sets
+// pk.filled (the entry has something) and pk.root.
+
+part Polkit {
+    service polkit as pk { ready: bool; pending: bool; asking: bool; message: text; user: text; prompt: text; info: text; error: none | wrong }
+    text pk.pw = ""
+    // the entry wiggles after a wrong password (animationUtils.js wiggle():
+    // -6 px in 65 ms ease-out-quad, ±6 linear four passes of 65 ms
+    // (repeatCount 3, autoReverse), back to 0 in 65 ms ease-in-quad)
+    pose pk.wx = 0
+    gesture pk.wiggle asked {
+        0ms { pk.wx: 0 }
+        65ms out_quad { pk.wx: -6 }
+        65ms linear { pk.wx: 6 }
+        65ms linear { pk.wx: -6 }
+        65ms linear { pk.wx: 6 }
+        65ms linear { pk.wx: -6 }
+        65ms in_quad
+    }
+    on change pk.error while pk.error == wrong { play pk.wiggle }
+    fact pk.filled = false
+    fact pk.root = false                // the password asked is root's
+    event pk.answer ->
+    event pk.cancel ->
+    prop pk.t = 0 ~100ms
+    follow pk.t = if(pk.pending, 1, 0)
+
+    on change pk.asking while pk.asking { pk.pw = ""; pk.filled = false; focus pk.pw }
+    on change pk.pending while not pk.pending { blur }
+    on key Escape while pk.pending { emit pk.cancel }
+    on submit pk.pw while pk.asking and pk.filled { emit pk.answer }
+
+    let pk.w = round(28 * font.base)
+    let pk.pad = shell.padding * 4
+    let pk.x = round(screen.width / 2 - pk.w / 2)
+    let pk.btn_h = font.base + 4 + 2 * shell.padding * 2
+    let pk.title_h = 25
+    measure pk.descm
+    let pk.av = 96
+    let pk.name_size = round(13 * 96 / 72 * 100) / 100          // title_4
+    let pk.entry_w = round(20 * font.base)
+    let pk.entry_h = round(font.base * 1.25) + 2 * shell.padding * 2
+    let pk.cap = 12                                                // %caption: 9 pt
+    let pk.msg_h = round(pk.cap * 1.25) + 2 * shell.padding * 1.5 + 2 * shell.margin
+    let pk.user_h = pk.av + shell.margin * 2 + round(pk.name_size * 1.25) + shell.padding
+    let pk.h = pk.pad + shell.padding * 2 + pk.title_h + shell.padding * 3 + pk.descm.height + shell.padding * 3 + pk.user_h + shell.padding * 3 + pk.entry_h + shell.margin * 2 + pk.msg_h + shell.padding * 3 + shell.padding + pk.btn_h + pk.pad
+    let pk.y = round(screen.height / 2 - pk.h / 2)
+    let pk.bw = (pk.w - 2 * pk.pad - shell.padding) / 2
+    let pk.can = pk.asking and pk.filled
+
+    group {
+        z: 2000002
+        show: pk.t > 0.005 and screen.index == 0
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(pk.pending, 1, pk.t) }
+        zone box pk.block { from: 0, 0; size: screen.width, screen.height; active: pk.pending; label: "Dialog"; role: region }
+        group {
+            opacity: pk.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 12, 20, 0.15
+                box { from: pk.x, pk.y; size: pk.w, pk.h; corner: shell.alert_radius }
+            }
+            let pk.ty = pk.y + pk.pad + shell.padding * 2
+            text "Authentication Required" { at: pk.x + pk.w / 2, pk.ty + pk.title_h / 2; anchor: center
+                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+            text pk.message { at: pk.x + pk.w / 2, pk.ty + pk.title_h + shell.padding * 3; anchor: center top; width: pk.w - 2 * pk.pad; lines: 4; align: center
+                              size: font.base; weight: 400; family: font.ui; color: shell.fg_color; measure: pk.descm }
+
+            // the user
+            let pk.uy = pk.ty + pk.title_h + shell.padding * 3 + pk.descm.height + shell.padding * 3
+            ellipse { at: pk.x + pk.w / 2, pk.uy + pk.av / 2; radius: pk.av / 2; color: shell.fg_color; opacity: 0.05 }
+            image iw_avatar_default_72 { at: pk.x + pk.w / 2 - 36, pk.uy + pk.av / 2 - 36; size: 72, 72; tint: shell.fg_color }
+            text pick(if(pk.root, 1, 0), "{lk.user}", "Administrator") { at: pk.x + pk.w / 2, pk.uy + pk.av + shell.margin * 2 + round(pk.name_size * 1.25) / 2; anchor: center
+                 width: pk.w - 2 * pk.pad; lines: 1; align: center; size: pk.name_size; weight: 700; family: font.ui
+                 color: if(pk.root, adw.warning_bg_color, shell.fg_color) }
+
+            // the entry
+            let pk.ex = pk.x + pk.w / 2 - pk.entry_w / 2
+            let pk.ey = pk.uy + pk.user_h + shell.padding * 3
+            group {
+            move: pk.wx, 0
+            box { from: pk.ex, pk.ey; size: pk.entry_w, pk.entry_h; corner: shell.radius; color: shell.button; opacity: if(pk.asking, 1, 0.5) }
+            box { from: pk.ex + 1, pk.ey + 1; size: pk.entry_w - 2, pk.entry_h - 2; corner: shell.radius - 1; stroke: 2; color: shell.accent_color; show: pk.asking }
+            input pk.pw { at: pk.ex + shell.padding * 1.5, pk.ey + pk.entry_h / 2 - font.base * 0.65; width: pk.entry_w - shell.padding * 3
+                          size: font.input; family: font.ui; color: shell.fg_color; placeholder: "Password"; secret: true; label: "Password"; agent: no }
+            zone box pk.entz { from: pk.ex, pk.ey; size: pk.entry_w, pk.entry_h; cursor: text; active: pk.asking; label: "Password field"; role: region; agent: no }
+            }
+
+            // the message line: the error after a wrong answer, or what the system says
+            let pk.my = pk.ey + pk.entry_h + shell.margin * 2 + shell.margin
+            let pk.mh = pk.msg_h - 2 * shell.margin
+            box { from: pk.x + pk.pad, pk.my; size: pk.w - 2 * pk.pad, pk.mh; corner: shell.radius; color: adw.warning_bg_color; opacity: 0.1; show: pk.error == wrong }
+            text "Sorry, that didn’t work. Please try again." { at: pk.x + pk.w / 2, pk.my + pk.mh / 2; anchor: center; width: pk.w - 2 * pk.pad - 2 * shell.padding * 1.5; lines: 1; align: center
+                 size: pk.cap; weight: 400; family: font.ui; color: adw.warning_bg_color; show: pk.error == wrong }
+            box { from: pk.x + pk.pad, pk.my; size: pk.w - 2 * pk.pad, pk.mh; corner: shell.radius; color: shell.fg_color; opacity: 0.1; show: pk.error != wrong and pk.has_info }
+            text pk.info { at: pk.x + pk.w / 2, pk.my + pk.mh / 2; anchor: center; width: pk.w - 2 * pk.pad - 2 * shell.padding * 1.5; lines: 1; align: center
+                           size: pk.cap; weight: 400; family: font.ui; color: shell.fg_color; show: pk.error != wrong and pk.has_info }
+
+            let pk.by = pk.y + pk.h - pk.pad - pk.btn_h
+            repeat b in 0..2 {
+                let bx = pk.x + pk.pad + b * (pk.bw + shell.padding)
+                let live = b == 0 or pk.can
+                box { from: bx, pk.by; size: pk.bw, pk.btn_h; corner: shell.radius * 1.5; color: shell.fg_color
+                      opacity: 0.10 + live * (0.03 * pkb.$b.hover + 0.03 * pkb.$b.pressed) }
+                text pick(b, "Cancel", "Authenticate") { at: bx + pk.bw / 2, pk.by + pk.btn_h / 2; anchor: center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; opacity: if(live, 1, 0.5) }
+                zone box pkb.$b { from: bx, pk.by; size: pk.bw, pk.btn_h; corner: shell.radius * 1.5; active: pk.pending and live
+                                  label: pick(b, "Cancel", "Authenticate"); role: button; agent: no }
+            }
+        }
+    }
+    fact pk.has_info = false
+    on press pk.entz { focus pk.pw }
+    on press pkb.0 { emit pk.cancel }
+    on press pkb.1 { emit pk.answer }
+}
