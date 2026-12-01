@@ -1,4 +1,7 @@
-# Flamingo
+# Flamingo Shell
+
+> [!DISCLAIMER]  
+> This project is entirely vibecoded, and was primarily made for personal use. Expect bugs and install at your own risk.
 
 A faithful remake of the GNOME 51 desktop for
 pleamar-wm: the shell (top bar, Quick Settings,
