@@ -20,7 +20,8 @@
 #   ~/.config/pleamar/wm (a link); its block of ~/.config/pleamar/keys.conf
 #   and three autostart lines (backups: *.before-flamingo); ~/.local/bin/flamingo;
 #   and, if chosen: the login screen's session, /etc/shells, a udev rule,
-#   icon / cursor / Qt themes, wallpapers in ~/.local/share/wallpapers/gnome.
+#   icon / cursor / Qt themes, matugen (~/.local/bin unless Arch packages it),
+#   wallpapers in ~/.local/share/wallpapers/gnome.
 
 # Everything is in one block, so bash reads the whole file before running any
 # of it: piped in (curl … | bash), a command that reads its input (apt, sudo)
@@ -33,6 +34,7 @@ FLAMINGO_BRANCH="${FLAMINGO_BRANCH:-main}"
 PLEAMAR_INSTALLER="https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh"
 DARKLY_REPO="https://github.com/Bali10050/Darkly.git"
 ADWAIR_REPO="https://github.com/kusaida/Adwair.git"
+MATUGEN_RELEASES="https://github.com/InioX/matugen/releases"
 BIBATA_URL="https://github.com/ful1e5/Bibata_Cursor/releases/latest/download"
 BACKGROUNDS_URL="https://github.com/GNOME/gnome-backgrounds/archive/refs/heads/main.tar.gz"
 MIN_RUST="1.88"
@@ -321,6 +323,7 @@ Log: $LOG"
         shells   "pkexec fix: pleamar's shell in /etc/shells (sudo)" on \
         hotkeys  "laptop brightness keys: a udev rule (sudo)"        on \
         darkly   "Darkly Qt style + KDE colours for Qt apps"         off \
+        matugen  "matugen: the Adaptive style (colours from the wallpaper)" off \
         walls    "GNOME's wallpapers (download, ~60 MB)"             off \
         command  "the 'flamingo' command (flamingo update)"          on)
     has() { printf '%s\n' "$CHOICES" | grep -qx "$1"; }
@@ -571,6 +574,34 @@ if has darkly; then
         ok "Darkly is the Qt style (Qt programs started after the next login)"
     elif [ "$installed" = false ]; then
         warn "Darkly did not install (see $LOG)"
+    fi
+fi
+
+if has matugen; then
+    step "matugen (Appearance › Adaptive)"
+    if command -v matugen >/dev/null; then
+        ok "already installed: $(matugen --version 2>/dev/null)"
+    else
+        # Arch has it in extra; elsewhere it is not packaged: matugen's own
+        # release binary (x86_64 only), else cargo
+        [ "$FAMILY" = arch ] && pkg_install matugen >/dev/null
+        if ! command -v matugen >/dev/null && [ "$(uname -m)" = x86_64 ]; then
+            tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$MATUGEN_RELEASES/latest" 2>>"$LOG" | sed 's#.*/tag/##')
+            rm -rf "$WORK/matugen"; mkdir -p "$WORK/matugen" "$HOME/.local/bin"
+            if [ -n "$tag" ] && curl -fsSL "$MATUGEN_RELEASES/download/$tag/matugen-${tag#v}-x86_64.tar.gz" 2>>"$LOG" \
+                    | tar xz -C "$WORK/matugen" 2>>"$LOG" && [ -f "$WORK/matugen/matugen" ]; then
+                install -m 755 "$WORK/matugen/matugen" "$HOME/.local/bin/matugen"
+            fi
+        fi
+        if ! command -v matugen >/dev/null && [ ! -x "$HOME/.local/bin/matugen" ] && command -v cargo >/dev/null; then
+            echo "  building matugen with cargo (a few minutes)…"
+            cargo install --locked --root "$HOME/.local" matugen >> "$LOG" 2>&1
+        fi
+        if [ -x "$HOME/.local/bin/matugen" ] || command -v matugen >/dev/null; then
+            ok "matugen $("$(command -v matugen || echo "$HOME/.local/bin/matugen")" --version 2>/dev/null | awk '{print $2}'): Settings › Appearance › Adaptive"
+        else
+            warn "matugen did not install: the Adaptive style stays unavailable (see $LOG)"
+        fi
     fi
 fi
 

@@ -235,7 +235,11 @@ def matugen(wall, dark=True):
         raise SystemExit("matugen is not installed")
     mode = "dark" if dark else "light"
     out = None
-    for args in (["matugen", "image", wall, "--json", "hex", "--dry-run", "--mode", mode, "--quiet"],
+    # matugen 4 asks which colour to use when an image has several and fails
+    # without a terminal unless --prefer says; older ones don't know --prefer.
+    for args in (["matugen", "image", wall, "--json", "hex", "--dry-run", "--mode", mode, "--quiet",
+                  "--prefer", "saturation"],
+                 ["matugen", "image", wall, "--json", "hex", "--dry-run", "--mode", mode, "--quiet"],
                  ["matugen", "image", wall, "-j", "hex", "--dry-run", "-m", mode],
                  ["matugen", "image", wall, "--json", "hex", "--dry-run"]):
         try:

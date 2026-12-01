@@ -76,6 +76,7 @@ projects onto the user's machine, under their own terms.
 | Adwair icons | [kusaida/Adwair](https://github.com/kusaida/Adwair) | no licence published by the project |
 | Bibata cursors | [ful1e5/Bibata_Cursor](https://github.com/ful1e5/Bibata_Cursor) releases | GPL-3.0 |
 | GNOME's wallpapers (converted to PNG on the machine) | [GNOME/gnome-backgrounds](https://gitlab.gnome.org/GNOME/gnome-backgrounds) | CC BY-SA (per picture, as GNOME publishes them) |
+| matugen (the Adaptive style), when Arch does not package it | [InioX/matugen](https://github.com/InioX/matugen) releases | GPL-2.0 |
 | Rust (when the distribution's is too old) | [rustup](https://rustup.rs) | MIT / Apache-2.0 |
 
 ## Used at runtime, not bundled

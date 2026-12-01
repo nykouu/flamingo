@@ -22,8 +22,8 @@ curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh |
 The installer is a menu in the terminal. It installs the packages Flamingo
 needs, builds pleamar and pleamar-wm with pleamar's own installer, sets up
 Flamingo, and optionally: pleamar-wm on the login screen, the Darkly Qt
-style, the Adwaita or Adwair icons, the Adwaita or Bibata cursors and GNOME's
-wallpapers. It puts Flamingo in `~/.config/pleamar/shells/flamingo` (a git
+style, the Adwaita or Adwair icons, the Adwaita or Bibata cursors, matugen
+(the Adaptive style, colours from the wallpaper) and GNOME's wallpapers. It puts Flamingo in `~/.config/pleamar/shells/flamingo` (a git
 clone). Then log out and pick **pleamar-wm** on the login screen. From a clone
 you already have, `bash installer.sh` does the same.
 

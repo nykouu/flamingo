@@ -52,7 +52,7 @@ pleamar-wm are built by pleamar's own installer
 | optional: Power Mode, Bluetooth, Device Security | `power-profiles-daemon bluez bluez-utils fwupd` | `power-profiles-daemon` (or tuned-ppd) `bluez fwupd` | `power-profiles-daemon bluez fwupd` | `power-profiles-daemon bluez fwupd` |
 | optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
-| optional: Adaptive theme | `matugen` (AUR / CachyOS) | not packaged | not packaged | not packaged |
+| optional: Adaptive theme | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
 
 When something new needs a package, add it here **and** to `installer.sh`'s
 lists for all four families (CLAUDE.md).
@@ -326,7 +326,10 @@ up, but a fresh install could set defaults:
   - `color-scheme` (prefer-dark / prefer-light, as the theme is).
   GTK programs reload when high contrast flips (Rewaita's trick); Qt programs
   that are not KDE's keep their own colours.
-- **Adaptive needs `matugen`** (CachyOS's repositories or the AUR): without it,
+- **Adaptive needs `matugen`** (Arch's extra; elsewhere installer.sh puts
+  matugen's own release binary in `~/.local/bin`). matugen 4 needs `--prefer`
+  to choose among an image's colours without a terminal (tools/theme.py passes
+  `--prefer saturation`, then tries the older flags). Without it,
   choosing Adaptive opens a dialog saying so. Zorin OS's colours are in
   `themes/zorin.json` (GPL-2.0), taken from zorin-desktop-themes' gtk-4.0 CSS;
   Ubuntu's in `themes/yaru.json` (Yaru, GPL-3.0 / LGPL / CC BY-SA), worked out
@@ -507,7 +510,7 @@ pauses it under maximized and fullscreen windows.
   github.com/kusaida/Adwair into `~/.local/share/icons`), the cursor theme
   (Adwaita, or Bibata Modern Classic / Ice from its GitHub releases into
   `~/.local/share/icons`), Darkly (§15: `widgetStyle=Darkly` in kdeglobals'
-  [KDE]) and GNOME's wallpapers (converted to PNG in
+  [KDE]), matugen for Appearance › Adaptive, and GNOME's wallpapers (converted to PNG in
   `~/.local/share/wallpapers/gnome`). Its log: `~/.cache/flamingo-install/install.log`.
 - `~/.local/bin/flamingo` runs `tools/flamingo-cli.sh`: `flamingo update`
   (git pull, then `pleamar-update`, then `installer.sh --update` for new
