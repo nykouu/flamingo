@@ -63,15 +63,6 @@ func questions(s *System) []Question {
 		darklyBody += "\n\nBuilt from source (several minutes)."
 	}
 
-	matugenBody := "Settings › Appearance › Adaptive makes Flamingo's colours from your wallpaper, with matugen."
-	if s.Family == "arch" {
-		matugenBody += "\n\nFrom Arch's repositories."
-	} else if s.Arch == "x86_64" {
-		matugenBody += "\n\nmatugen's own release, into ~/.local/bin (about 4 MB)."
-	} else {
-		matugenBody += "\n\nBuilt with cargo (a few minutes)."
-	}
-
 	shell := "your login shell"
 	if u, err := exec.Command("sh", "-c", `getent passwd "$(id -un)" | cut -d: -f7`).Output(); err == nil && len(u) > 1 {
 		shell = strings.TrimSpace(string(u))
@@ -83,7 +74,7 @@ func questions(s *System) []Question {
 			Body: "Your login screen (GDM, SDDM, …) gets a «pleamar-wm» session to choose. Needs your password (sudo).",
 			Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
-			Body: "power-profiles-daemon, BlueZ and fwupd. Without them, Settings hides Power Mode, Bluetooth and Device Security.",
+			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",
 			Opts: yesNo, Def: 0},
 		{Key: "shells", Title: "Let pkexec work inside pleamar-wm?",
 			Body: fmt.Sprintf("pleamar-wm starts %s through a small wrapper, and pkexec refuses shells that /etc/shells does not list. This adds the wrapper to /etc/shells (sudo).", shell),
@@ -105,7 +96,6 @@ func questions(s *System) []Question {
 				{"keep", "Keep the current one", ""},
 			}, Def: 0},
 		{Key: "darkly", Title: "Install the Darkly Qt style?", Body: darklyBody, Opts: yesNo, Def: 1},
-		{Key: "matugen", Title: "Install matugen for the Adaptive style?", Body: matugenBody, Opts: yesNo, Def: 1},
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",
 			Opts: yesNo, Def: 1},

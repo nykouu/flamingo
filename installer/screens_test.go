@@ -86,14 +86,14 @@ func TestScreens(t *testing.T) {
 	press(m, "down", "enter")         // Adwair
 	press(m, "down", "down", "enter") // Bibata Ice
 	show(t, "darkly", m)
-	press(m, "enter", "right", "enter", "y", "enter") // darkly no, matugen yes, walls yes, command yes
+	press(m, "enter", "y", "enter") // darkly no, walls yes, command yes
 	if m.sc != scSummary {
 		t.Fatalf("expected the summary, got screen %d (question %s)", m.sc, qs[m.q].Key)
 	}
 	out := show(t, "summary", m)
 	c := m.choices()
 	want := Choices{"pleamar": "yes", "session": "yes", "extras": "yes", "shells": "yes", "hotkeys": "yes",
-		"icons": "adwair", "cursor": "bibata-ice", "darkly": "no", "matugen": "yes", "walls": "yes", "command": "yes"}
+		"icons": "adwair", "cursor": "bibata-ice", "darkly": "no", "walls": "yes", "command": "yes"}
 	for k, v := range want {
 		if c[k] != v {
 			t.Errorf("%s: %s, want %s", k, c[k], v)

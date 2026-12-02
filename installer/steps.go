@@ -99,9 +99,10 @@ func (x *Install) Steps() []Step {
 	if x.C.Yes("darkly") {
 		add("Darkly (Qt style)", stepDarkly)
 	}
-	if x.C.Yes("matugen") {
-		add("matugen (Appearance › Adaptive)", stepMatugen)
-	}
+	// the theme tools are not a choice: Settings needs them. Each one that
+	// cannot be installed is a warning, and the install goes on.
+	add("matugen (Appearance › Adaptive)", stepMatugen)
+	add("lutgen (Background › Adapt to Theme Colors)", stepLutgen)
 	if x.C.Yes("walls") {
 		add("GNOME's wallpapers", stepWalls)
 	}
@@ -114,6 +115,7 @@ func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 	pk := x.Sys.pkgsCore()
 	if x.Mode != "update" && x.C.Yes("extras") {
 		pk = append(pk, x.Sys.pkgsExtra()...)
+		pk = append(pk, x.Sys.pkgsVideoDecode()...)
 	}
 	if err := x.Sys.Install(ctx, r, pk); err != nil {
 		r.Warn("some packages did not install (see the log)")
@@ -660,10 +662,12 @@ func stepMatugen(ctx context.Context, x *Install, r Reporter) error {
 			}
 		}
 	}
-	if matugenVersion() == "" && have("cargo") {
-		r.Detail("building matugen with cargo (a few minutes)")
-		r.Progress(-1)
-		x.Sys.Run(ctx, r, nil, "cargo", "install", "--locked", "--root", filepath.Join(x.Home, ".local"), "matugen")
+	if matugenVersion() == "" {
+		if cargo := ensureCargo(ctx, x, r); cargo != "" {
+			r.Detail("building matugen with cargo (a few minutes)")
+			r.Progress(-1)
+			x.Sys.Run(ctx, r, nil, cargo, "install", "--locked", "--root", filepath.Join(x.Home, ".local"), "matugen")
+		}
 	}
 	if v := matugenVersion(); v != "" {
 		r.Ok(v + ": Settings › Appearance › Adaptive")
@@ -672,6 +676,72 @@ func stepMatugen(ctx context.Context, x *Install, r Reporter) error {
 	}
 	r.Progress(1)
 	return nil
+}
+
+// ensureCargo finds cargo (on PATH, or rustup's in ~/.cargo/bin), else
+// installs it: the distribution's package, then rustup. "" when none could be
+// had; the caller warns and the install goes on.
+func ensureCargo(ctx context.Context, x *Install, r Reporter) string {
+	find := func() string {
+		if have("cargo") {
+			return "cargo"
+		}
+		if p := filepath.Join(x.Home, ".cargo", "bin", "cargo"); fileExec(p) {
+			return p
+		}
+		return ""
+	}
+	if c := find(); c != "" {
+		return c
+	}
+	r.Detail("installing Rust's cargo, to build it")
+	if p := map[string]string{"arch": "rust", "fedora": "cargo", "suse": "cargo", "debian": "cargo"}[x.Sys.Family]; p != "" {
+		x.Sys.Install(ctx, r, []string{p})
+	}
+	if c := find(); c != "" {
+		return c
+	}
+	rs := filepath.Join(x.Work, "rustup-init.sh")
+	defer os.Remove(rs)
+	if err := x.Sys.Download(ctx, r, "https://sh.rustup.rs", rs); err != nil {
+		x.Log.Printf("rustup download: %v", err)
+		return ""
+	}
+	if err := x.Sys.Run(ctx, r, nil, "sh", rs, "-y", "--profile", "minimal"); err != nil {
+		x.Log.Printf("rustup: %v", err)
+	}
+	return find()
+}
+
+// lutgen (github.com/ozwaldorf/lutgen-rs): in no distribution's main
+// repositories, so cargo builds it into ~/.cargo/bin (tools/wall-adapt.py
+// looks there too)
+func stepLutgen(ctx context.Context, x *Install, r Reporter) error {
+	home := x.Home
+	if have("lutgen") || fileExec(filepath.Join(home, ".cargo", "bin", "lutgen")) {
+		r.Ok("already installed")
+		r.Progress(1)
+		return nil
+	}
+	cargo := ensureCargo(ctx, x, r)
+	if cargo == "" {
+		r.Warn("lutgen needs cargo (Rust), which did not install: Adapt to Theme Colors stays unavailable")
+		return nil
+	}
+	r.Detail("building lutgen with cargo")
+	r.Progress(-1)
+	if x.Sys.Run(ctx, r, nil, cargo, "install", "--locked", "lutgen-cli") != nil {
+		r.Warn("lutgen did not build (see the log)")
+		return nil
+	}
+	r.Ok("lutgen, in ~/.cargo/bin")
+	r.Progress(1)
+	return nil
+}
+
+func fileExec(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode()&0o111 != 0
 }
 
 func stepWalls(ctx context.Context, x *Install, r Reporter) error {

@@ -24,9 +24,10 @@ curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh |
 
 The installer runs in the terminal and asks one question at a time: whether
 to build pleamar and pleamar-wm, add pleamar-wm to the login screen, install
-the optional system services, the Darkly Qt style, matugen (the Adaptive
-style) and GNOME's wallpapers, and which icons (Adwaita or Adwair) and cursor
-(Adwaita or Bibata). Nothing changes until you confirm the summary; then each
+the optional system services, the Darkly Qt style and GNOME's wallpapers, and
+which icons (Adwaita or Adwair) and cursor (Adwaita or Bibata). The theme
+tools, matugen (the Adaptive style) and lutgen (Adapt to Theme Colors), are
+always installed; if one cannot be, the installer warns and carries on. Nothing changes until you confirm the summary; then each
 step shows its own progress bar, with one for the whole installation. It puts
 Flamingo in `~/.config/pleamar/shells/flamingo` (a git clone). Then log out and
 pick **pleamar-wm** on the login screen. From a clone you already have,

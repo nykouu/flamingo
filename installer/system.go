@@ -99,23 +99,23 @@ func (s *System) pkgsCore() []string {
 		return strings.Fields(`git curl python python-gobject python-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xorg-xprop networkmanager libpulse util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme`)
+			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
 	case "fedora":
 		return strings.Fields(`git curl python3 python3-gobject python3-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme`)
+			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
 	case "suse":
 		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 python3-Pillow glib2-tools
 			gsettings-desktop-schemas xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal
 			xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower iso-codes timezone
-			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme`)
+			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
 	case "debian":
 		return strings.Fields(`git curl python3 python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 python3-pil libglib2.0-bin
 			gsettings-desktop-schemas x11-utils network-manager pulseaudio-utils util-linux rfkill polkitd pkexec
 			xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower
 			iso-codes tzdata xkb-data hwdata librsvg2-bin ffmpeg pciutils sound-theme-freedesktop locales
-			adwaita-icon-theme`)
+			adwaita-icon-theme mpv`)
 	}
 	return nil
 }
@@ -135,6 +135,38 @@ func (s *System) pkgsExtra() []string {
 		return []string{"power-profiles-daemon", "bluez", "fwupd"}
 	}
 	return nil
+}
+
+// The graphics card's VA-API driver, so video wallpapers (mpv, --hwdec)
+// decode on the card instead of the processor: by the vendors in
+// /sys/class/drm. AMD's comes with Mesa on Arch.
+func (s *System) pkgsVideoDecode() []string {
+	intel, amd, nvidia := false, false, false
+	cards, _ := filepath.Glob("/sys/class/drm/card*/device/vendor")
+	for _, c := range cards {
+		b, _ := os.ReadFile(c)
+		switch strings.TrimSpace(string(b)) {
+		case "0x8086":
+			intel = true
+		case "0x1002":
+			amd = true
+		case "0x10de":
+			nvidia = true
+		}
+	}
+	names := map[string][3]string{ // intel, amd, nvidia
+		"arch":   {"intel-media-driver", "", "libva-nvidia-driver"},
+		"fedora": {"intel-media-driver", "mesa-va-drivers", "libva-nvidia-driver"},
+		"suse":   {"intel-media-driver", "Mesa-libva", "nvidia-vaapi-driver"},
+		"debian": {"intel-media-va-driver", "mesa-va-drivers", "nvidia-vaapi-driver"},
+	}[s.Family]
+	var p []string
+	for i, on := range []bool{intel, amd, nvidia} {
+		if on && names[i] != "" {
+			p = append(p, names[i])
+		}
+	}
+	return p
 }
 
 // pleamar's build (its install.sh's own lists, pleamar-wm included)
