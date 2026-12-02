@@ -3,7 +3,7 @@
 > [!WARNING]  
 > This project is entirely vibecoded, and was primarily made for my own personal use. Expect bugs and install it at your own risk.
 
-Flamingo is a remake of the GNOME desktop within [pleamar-wm](https://github.com/k4ditano/pleamar-wm), replicating the visuals and behavior while also expanding upon it with new features.
+Flamingo (named after another type of garden ornament) is a remake of the GNOME desktop within [pleamar-wm](https://github.com/k4ditano/pleamar-wm), replicating the visuals and behavior while also expanding upon it with new features.
 
 # Why?
 
