@@ -1,13 +1,13 @@
-# Flamingo Shell
+# Flamingo Desktop
 
 > [!WARNING]  
 > This project is entirely vibecoded, and was primarily made for my own personal use. Expect bugs and install it at your own risk.
 
-A faithful remake of the GNOME 51 desktop for
-pleamar-wm: the shell (top bar, Quick Settings,
-calendar, notifications, overview, dash, lock screen and dialogs) and
-**Flamingo Settings**, a remake of GNOME Settings, all written in pleamar's
-scene language with Luau and Python helpers.
+Flamingo is a remake of the GNOME desktop with pleamar-wm, replicating the visuals and behavior while also expanding upon it with new features.
+
+# Why?
+
+I love GNOME, I believe it is the closest thing to a polished consumer-grade desktop experience on Linux and I have been unable to get comfortable using anything else. It also has an amazing app ecosystem, and utilizing the Adwaita design system within the desktop is the best way to make it feel properly integrated with these apps. However, the GNOME Foundation's slowness or refusal to adopt common protocols like layer-shell and xdg-decoration, lack of support towards advanced customization needs and tweaks, and the general bugginess of Mutter has inspired me to create Flamingo rather than waiting around for things to improve. Recreating GNOME within Pleamar has also given me the freedom to rapidly implement features i've always wanted on a modular base, as well as allowing for other users to easily do the same.
 
 Where GNOME relies on something pleamar-wm does not have, Flamingo follows
 what KDE's KWin does instead, and features pleamar-wm cannot support are left
@@ -22,31 +22,10 @@ GNOME Foundation.
 curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh | bash
 ```
 
-The installer runs in the terminal and asks one question at a time: whether
-to build pleamar and pleamar-wm, add pleamar-wm to the login screen, install
-the optional system services, the Darkly Qt style and GNOME's wallpapers, and
-which icons (Adwaita or Adwair) and cursor (Adwaita or Bibata). The theme
-tools, matugen (the Adaptive style) and lutgen (Adapt to Theme Colors), are
-always installed; if one cannot be, the installer warns and carries on. Nothing changes until you confirm the summary; then each
-step shows its own progress bar, with one for the whole installation. It puts
-Flamingo in `~/.config/pleamar/shells/flamingo` (a git clone). Then log out and
-pick **pleamar-wm** on the login screen. From a clone you already have,
-`bash installer.sh` does the same; `--defaults` installs with the default
-answers, without asking.
-
-The installer is a small Go program ([`installer/`](installer/), made with
-Bubble Tea). `installer.sh` downloads it ready-made from this repository's
-«installer» release, or builds it when that is not there (with your Go, or
-with one it fetches into `~/.cache/flamingo-install`).
-
 **Supported:** systemd distributions with pacman (Arch, CachyOS,
 EndeavourOS, Manjaro), dnf (Fedora 42+), zypper (openSUSE Tumbleweed) or apt
 (Debian 13+, Ubuntu 24.04+ and derivatives). Tested on CachyOS. Details and
 every package per distribution: `docs/deploy.md`.
-
-**Update:** `flamingo update` pulls the latest Flamingo, updates pleamar
-(`pleamar-update`) and installs whatever the new version needs.
-`flamingo settings` opens Settings.
 
 ## Layout
 
