@@ -64,6 +64,18 @@ from GPL-2.0-or-later or LGPL-2.1-or-later projects:
   and ext-idle-notify (wayland-protocols, MIT) in `tools/displays.py` and
   `tools/idle-power.py`.
 
+## Compiled into the installer
+
+`installer/` (the program installer.sh runs) is built with these Go
+libraries, which its binary includes:
+
+| What | From | Licence |
+| --- | --- | --- |
+| Bubble Tea v2 (the terminal interface) | [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) | MIT |
+| Bubbles v2 (its progress bars and spinner) | [charmbracelet/bubbles](https://github.com/charmbracelet/bubbles) | MIT |
+| Lip Gloss v2 (its styles) | [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss) | MIT |
+| their dependencies (charmbracelet/x, ultraviolet, colorprofile, harmonica, go-colorful, go-runewidth, uniseg, cancelreader, terminfo, golang.org/x/sys and x/sync) | listed in `installer/go.mod` | MIT, BSD-3-Clause |
+
 ## Downloaded by installer.sh, on request
 
 Not part of this repository: the installer fetches them from their own
@@ -77,6 +89,7 @@ projects onto the user's machine, under their own terms.
 | Bibata cursors | [ful1e5/Bibata_Cursor](https://github.com/ful1e5/Bibata_Cursor) releases | GPL-3.0 |
 | GNOME's wallpapers (converted to PNG on the machine) | [GNOME/gnome-backgrounds](https://gitlab.gnome.org/GNOME/gnome-backgrounds) | CC BY-SA (per picture, as GNOME publishes them) |
 | matugen (the Adaptive style), when Arch does not package it | [InioX/matugen](https://github.com/InioX/matugen) releases | GPL-2.0 |
+| Go, to build the installer when no ready-made one fits and the machine has no Go | [go.dev](https://go.dev/dl/) | BSD-3-Clause |
 | Rust (when the distribution's is too old) | [rustup](https://rustup.rs) | MIT / Apache-2.0 |
 
 ## Used at runtime, not bundled

@@ -27,7 +27,7 @@ packages are layered.
 
 ## 1. Packages
 
-`installer.sh` installs these (names per family in its `pkgs_*` functions);
+`installer.sh` installs these (names per family in `installer/system.go`'s `pkgs*` functions);
 those a distribution lacks are skipped with a warning. pleamar and
 pleamar-wm are built by pleamar's own installer
 (`https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh`) into
@@ -54,7 +54,7 @@ pleamar-wm are built by pleamar's own installer
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
 | optional: Adaptive theme | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
 
-When something new needs a package, add it here **and** to `installer.sh`'s
+When something new needs a package, add it here **and** to `installer/system.go`'s
 lists for all four families (CLAUDE.md).
 
 ## 2. System settings (root)
@@ -500,18 +500,41 @@ pauses it under maximized and fullscreen windows.
 
 ## 27. The installer and the `flamingo` command (2026-12-01)
 
-- `installer.sh`: a menu (whiptail or dialog; plain questions without them;
-  `--defaults` for none) that installs the packages above, pleamar and
-  pleamar-wm (pleamar's installer, or `pleamar-update` when it is there),
-  Flamingo (cloned from `FLAMINGO_REPO`, or linked when run from a clone),
-  the config of §3, and optionally: the login-screen session
+- The installer is a Go program, `installer/` (Bubble Tea v2, Bubbles, Lip
+  Gloss): a welcome, one question a screen (yes/no or a list; Esc goes back),
+  a summary, then each step with its own progress bar and an overall one, and
+  the end. `--defaults` asks nothing; `--update` is what `flamingo update`
+  runs; without a terminal it prints plain lines. It installs the packages
+  above, pleamar and pleamar-wm (pleamar's installer, or `pleamar-update` when
+  it is there), Flamingo (cloned from `FLAMINGO_REPO`, or linked when run from
+  a clone), the config of §3, and optionally: the login-screen session
   (`pleamar-update --session`), the `/etc/shells` line (§2.1), the hotkeys
   udev rule (§12), the icon theme (Adwaita, or Adwair from
   github.com/kusaida/Adwair into `~/.local/share/icons`), the cursor theme
   (Adwaita, or Bibata Modern Classic / Ice from its GitHub releases into
   `~/.local/share/icons`), Darkly (§15: `widgetStyle=Darkly` in kdeglobals'
-  [KDE]), matugen for Appearance › Adaptive, and GNOME's wallpapers (converted to PNG in
-  `~/.local/share/wallpapers/gnome`). Its log: `~/.cache/flamingo-install/install.log`.
+  [KDE]), matugen for Appearance › Adaptive, and GNOME's wallpapers (converted
+  to PNG in `~/.local/share/wallpapers/gnome`). Its log:
+  `~/.cache/flamingo-install/install.log`.
+  - Progress: apt's status lines, the n/m counts of pacman, dnf and zypper,
+    the bytes of each download, git's and cmake's percentages, the wallpapers
+    converted; pleamar's first build is estimated from cargo's fingerprint
+    folders against Cargo.lock; what cannot be measured shows a moving bar.
+  - sudo is asked once, on the plain terminal, before the progress screen;
+    the steps then use `sudo -n` (never a hidden prompt), kept alive while it
+    runs. pleamar's installer runs with no input, so it never stops to ask.
+- `installer.sh` is the way in: it gets Flamingo (cloned when it came through
+  `curl … | bash`), then the installer program: the one in the «installer»
+  release when its `flamingo-installer.commit` is the last commit of the
+  `installer/` it has (built by `.github/workflows/installer.yml` on every
+  change to `installer/`, checked against `SHA256SUMS`), else built with Go in
+  a copy of `installer/` (any Go from 1.21 fetches the toolchain go.mod asks
+  for; with none, it fetches Go from go.dev into `~/.cache/flamingo-install/go`).
+  The binary is kept in `~/.cache/flamingo-install` with the commit it was
+  built from.
+- Developing the installer: `cd installer && go test ./...` draws every
+  screen (`FLAMINGO_SHOW=1 go test -v -run Screens` prints them) and checks
+  the progress parsers; `FLAMINGO_DEBUG=1` logs every key and message.
 - `~/.local/bin/flamingo` runs `tools/flamingo-cli.sh`: `flamingo update`
   (git pull, then `pleamar-update`, then `installer.sh --update` for new
   packages and config lines), `flamingo settings`, `flamingo version`.

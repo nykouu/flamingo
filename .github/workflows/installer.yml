@@ -1,0 +1,57 @@
+# Builds the installer program (installer/) for Linux and publishes it in the
+# «installer» release, with the commit it was built from: installer.sh uses
+# that binary when it was built from the same installer/ it has, and builds
+# its own with Go otherwise.
+name: installer
+
+on:
+  push:
+    branches: [main]
+    paths: ["installer/**", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # installer.sh compares the last commit that touched installer/
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+
+      - name: Test
+        working-directory: installer
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build
+        working-directory: installer
+        run: |
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" \
+              -o ../dist/flamingo-installer-linux-$arch .
+          done
+          git log -1 --format=%H -- . > ../dist/flamingo-installer.commit
+          (cd ../dist && sha256sum flamingo-installer-linux-* > SHA256SUMS)
+          cat ../dist/flamingo-installer.commit ../dist/SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view installer > /dev/null 2>&1; then
+            gh release create installer --prerelease --title "Installer" \
+              --notes "The installer program that installer.sh runs, rebuilt on every change to installer/. Not a Flamingo release."
+          fi
+          # the commit file last, so installer.sh never pairs it with older binaries
+          gh release upload installer dist/flamingo-installer-linux-* dist/SHA256SUMS --clobber
+          gh release upload installer dist/flamingo-installer.commit --clobber

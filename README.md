@@ -22,13 +22,21 @@ GNOME Foundation.
 curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh | bash
 ```
 
-The installer is a menu in the terminal. It installs the packages Flamingo
-needs, builds pleamar and pleamar-wm with pleamar's own installer, sets up
-Flamingo, and optionally: pleamar-wm on the login screen, the Darkly Qt
-style, the Adwaita or Adwair icons, the Adwaita or Bibata cursors, matugen
-(the Adaptive style, colours from the wallpaper) and GNOME's wallpapers. It puts Flamingo in `~/.config/pleamar/shells/flamingo` (a git
-clone). Then log out and pick **pleamar-wm** on the login screen. From a clone
-you already have, `bash installer.sh` does the same.
+The installer runs in the terminal and asks one question at a time: whether
+to build pleamar and pleamar-wm, add pleamar-wm to the login screen, install
+the optional system services, the Darkly Qt style, matugen (the Adaptive
+style) and GNOME's wallpapers, and which icons (Adwaita or Adwair) and cursor
+(Adwaita or Bibata). Nothing changes until you confirm the summary; then each
+step shows its own progress bar, with one for the whole installation. It puts
+Flamingo in `~/.config/pleamar/shells/flamingo` (a git clone). Then log out and
+pick **pleamar-wm** on the login screen. From a clone you already have,
+`bash installer.sh` does the same; `--defaults` installs with the default
+answers, without asking.
+
+The installer is a small Go program ([`installer/`](installer/), made with
+Bubble Tea). `installer.sh` downloads it ready-made from this repository's
+«installer» release, or builds it when that is not there (with your Go, or
+with one it fetches into `~/.cache/flamingo-install`).
 
 **Supported:** systemd distributions with pacman (Arch, CachyOS,
 EndeavourOS, Manjaro), dnf (Fedora 42+), zypper (openSUSE Tumbleweed) or apt

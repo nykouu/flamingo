@@ -294,9 +294,10 @@ on this machine. The user will turn that file into an install script.
 Flamingo is distribution-neutral: no distribution's paths, wallpapers or
 package names in the shell or Settings (look in every XDG data folder; find a
 program with `command -v`). A new package goes in `docs/deploy.md` §1 **and**
-in `installer.sh`'s `pkgs_*` lists for pacman, dnf, zypper and apt; a new
-config step goes in installer.sh too, idempotent (`installer.sh --update`
-runs it again on every `flamingo update`).
+in `installer/system.go`'s `pkgs*` lists for pacman, dnf, zypper and apt; a
+new config step goes in `installer/steps.go`, idempotent (`installer.sh
+--update` runs it again on every `flamingo update`), and reports its progress.
+After changing the installer: `cd installer && go vet ./... && go test ./...`.
 
 ## Credits and licences (CREDITS.md)
 Flamingo is GPL-3.0-or-later (`LICENSE`). Anything taken from another
