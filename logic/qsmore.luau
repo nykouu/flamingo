@@ -157,8 +157,79 @@ return function()
 		run("python3", { TOOL, "air-set", on and "on" or "off" }, function() air_read() end)
 	end)
 
+	---------------------------------------------------------------- The media card (redesigned flyouts)
+	on("qs.mp_btn", function(k)
+		k = tonumber(k)
+		if k == 0 then call("media.previous") elseif k == 1 then call("media.toggle") elseif k == 2 then call("media.next") end
+	end)
+
+	---------------------------------------------------------------- Edit mode (redesigned flyouts)
+	-- which toggles are hidden: settings.conf qs_hidden, a comma list of names
+	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot" }
+	local hidden = {}
+	-- and their order (edit mode's drag): settings.conf qs_order
+	local order = {}
+	for k = 0, 9 do order[k + 1] = HID[k] end
+	local function rank(n) for i, m in ipairs(order) do if m == n then return i end end end
+	local function hid_show()
+		for _, n in pairs(HID) do fact["qh." .. n] = hidden[n] == true end
+		for i, n in ipairs(order) do fact["qo." .. n] = i - 1 end
+	end
+	local function save()
+		local l = {}
+		for k = 0, 9 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
+		run("python3", { CONF, "set", "qs_hidden", table.concat(l, ",") }, function() end)
+		run("python3", { CONF, "set", "qs_order", table.concat(order, ",") }, function() end)
+	end
+	run("python3", { CONF, "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local v = (out or ""):match("qs_hidden=([^\n]*)") or ""
+		for n in v:gmatch("[%w_]+") do hidden[n] = true end
+		-- the saved order, then any toggle it does not name, in GNOME's order
+		local o = (out or ""):match("qs_order=([^\n]*)") or ""
+		local seen, l = {}, {}
+		for n in o:gmatch("[%w_]+") do
+			for k = 0, 9 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
+		end
+		for k = 0, 9 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
+		order = l
+		hid_show()
+	end)
+	on("qs.hide_t", function(i)
+		local n = HID[tonumber(i) or -1]
+		if not n then return end
+		hidden[n] = not hidden[n] or nil
+		hid_show()
+		save()
+	end)
+	-- a toggle let go in edit mode: on another (it takes that one's place),
+	-- or on an empty place (the end); in the grid it is shown, in Inactive hidden
+	on("qs.move", function(c)
+		c = tonumber(c) or -1
+		local n = HID[math.floor(c / 1000)]
+		if not n then return end
+		local area = math.floor((c % 1000) / 100)
+		local t = HID[(c % 100) - 1]
+		local was = hidden[n] == true
+		hidden[n] = (area == 1) or nil
+		if t ~= n then
+			local from = rank(n)
+			table.remove(order, from)
+			if t then
+				local to = rank(t)
+				-- moving later, it goes after the one it was dropped on; earlier, before
+				if from <= to and (area == 1) == was then to = to + 1 end
+				table.insert(order, to, n)
+			else
+				table.insert(order, n)
+			end
+		end
+		hid_show()
+		save()
+	end)
+
 	---------------------------------------------------------------- Sound devices
-	local outs, ins = {}, {}
+	local outs, ins, mixer = {}, {}, {}
 	sys.watch("audio", function(a)
 		local function list(src, into)
 			local rows = {}
@@ -168,6 +239,29 @@ return function()
 		end
 		if a.outputs then model["qsouts"] = list(a.outputs, outs) end
 		if a.inputs then model["qsins"] = list(a.inputs, ins) end
+		-- the mixer (the redesigned volume menu): what is playing, one per stream
+		if a.apps then
+			local rows = {}
+			for i, s in ipairs(a.apps) do
+				if i > 8 then break end
+				mixer[i] = s
+				rows[i] = { name = (s.name ~= nil and s.name ~= "") and s.name or (s.binary or "Unknown"),
+					icon = s.icon or "", noicon = (s.icon == nil or s.icon == ""), vol = tonumber(s.volume) or 0, muted = s.muted == true }
+			end
+			for i = #rows + 1, #mixer do mixer[i] = nil end
+			model["qsapps"] = rows
+		end
+	end)
+	-- an app's volume: index + value (0 … 0.999); mute: the index
+	on("qs.app_vol", function(v)
+		v = tonumber(v) or -1
+		local i = math.floor(v)
+		local s = mixer[i + 1]
+		if s then call("audio.app_volume", s.id, math.min(v - i, 0.999) / 0.999) end
+	end)
+	on("qs.app_mute", function(i)
+		local s = mixer[(tonumber(i) or -1) + 1]
+		if s then call("audio.app_mute", s.id) end
 	end)
 	on("qs.out_pick", function(i) local d = outs[(tonumber(i) or -1) + 1]; if d then call("audio.default", d.id) end end)
 	on("qs.in_pick", function(i) local d = ins[(tonumber(i) or -1) + 1]; if d then call("audio.default", d.id) end end)

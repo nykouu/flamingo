@@ -32,7 +32,7 @@ part DateMenu {
     text dm.exp_body { at: 0, -400; width: dm.list_w - shell.margin * 3 - 24 - if(dm.exp_pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: dm.bm }
     let dm.lines = clamp(round(dm.bm.height / nc.lh), 1, 6)
     on dm.open while screen.index == 0 { menu.open = none }
-    on change menu.open while menu.open != date { dm.exp = -1 }
+    on change menu.open while menu.open != date and menu.open != quick { dm.exp = -1 }
     let dm.cell = 3 * 12 + 2 * 2                             // .calendar-day: 3em of 9 pt + 2 px margins
     // Settings › Date & Time: the week's first day (week-start-day, or the
     // locale's) and the week numbers (org.gnome.desktop.calendar show-weekdate:
@@ -48,7 +48,34 @@ part DateMenu {
     let dm.pager = round(2.6 * font.base)                     // .pager-button: 2.6em
     let dm.head_h = 12 + 2 * 3 + 2 * shell.margin + 3        // the day headings
     let dm.cal_h = dm.pager + dm.head_h + 6 * dm.cell
-    let dm.col_h = shell.margin + dm.today_h + shell.margin + shell.padding + dm.cal_h + shell.margin
+    // ---- (redesigned flyouts) the left side is today: the weekday and the
+    // date, the weather, the day's events; the right, the month in a card and
+    // the world clocks under it. The notifications move to Quick Settings.
+    // logic/today.luau fills these (tools/today.py: only real sources; a
+    // section with none set up is left out).
+    fact td.wx = false
+    text td.place = ""
+    text td.temp = ""
+    text td.cond = ""
+    text td.range = ""
+    fact td.wicon = 4                   // 0 clear, 1 clear night, 2 few clouds, 3 night, 4 overcast, 5 fog, 6 scattered showers, 7 showers, 8 snow, 9 storm
+    fact td.evok = false                // the calendar server answers
+    model tdev max 5 { time: text; title: text }
+    model tdclk max 4 { name: text; time: text; off: text }
+    let dm.redo = not ui.legacy
+    let dm.n_clk = tdclk.count
+    let dm.has_clk = if(dm.redo and dm.n_clk > 0, 1, 0)
+    let dm.clk_row = 36
+    let dm.clk_h = 2 * shell.padding * 2 + 24 + dm.n_clk * dm.clk_row
+    let dm.calcard = 2 * shell.padding * 2 + dm.cal_h
+    let dm.right_h = dm.calcard + dm.has_clk * (shell.padding * 2 + dm.clk_h)
+    let dm.date_h = 74
+    let dm.wx_h = 84
+    let dm.n_ev = tdev.count
+    let dm.ev_h = 30 + max(1, dm.n_ev) * 44
+    let dm.left_h = dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + if(td.evok, shell.padding * 2 + dm.ev_h, 0)
+    let dm.col_h = if(dm.redo, max(dm.right_h, dm.left_h),
+                      shell.margin + dm.today_h + shell.margin + shell.padding + dm.cal_h + shell.margin)
     let dm.h = 1 + dm.inset + dm.col_h + dm.inset + 1
     let dm.x = clamp(round(screen.width / 2 - dm.w / 2), 6, screen.width - 6 - dm.w)
     let dm.y = shell.panel_h + 6
@@ -106,10 +133,10 @@ part DateMenu {
             zone box dm.body { from: dm.x, dm.y; size: dm.w, dm.h; active: dm.open; label: "Date menu"; role: region }
 
             // ---- The message list
-            box { from: dm.lx + dm.list_w + shell.padding, dm.ly; size: 1, dm.col_h; color: shell.fg_color; opacity: shell.borders_a }
+            box { from: dm.lx + dm.list_w + shell.padding, dm.ly; size: 1, dm.col_h; color: shell.fg_color; opacity: shell.borders_a; show: not dm.redo }
             let dm.empty = notes.count < 0.5
             group {
-                show: dm.empty
+                show: dm.empty and not dm.redo
                 // .message-list-placeholder: the icon (96 px), 12 px ($base_margin * 3)
                 // above the title; the two centred as one
                 let dm.ph_h = 96 + shell.margin * 3 + 24
@@ -119,16 +146,16 @@ part DateMenu {
                                           size: 20; weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.45 }
             }
             group {
-                show: not dm.empty
+                show: not dm.empty and not dm.redo
                 column dm.msgs {
                     at: dm.lx, dm.ly
                     view: dm.list_w - shell.margin * 3, dm.col_h - 60
                     gap: shell.padding * 2
                     for n in nt {
                         group {
-                            size: dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1)))
-                            NoteCard(0, 0, dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
-                                     if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, menu.open == date, dm.open, dm.close, dm.expand, dm.hov, n.id)
+                            size: dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)
+                            NoteCard(0, 0, dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
+                                     if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, menu.open == date, dm.open, dm.close, dm.expand, dm.hov, n.id, n.na, n.a0, n.a1, n.a2)
                         }
                     }
                 }
@@ -139,22 +166,94 @@ part DateMenu {
                       color: mix(shell.button, shell.button_hover, dm.clear.hover) }
                 text "Clear" { at: dm.lx + shell.padding * 2 + dm.clear_w / 2, dm.ly + dm.col_h - shell.padding * 1.5 - 17; anchor: center
                                size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: dm.clearm }
-                zone box dm.clear { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17; label: "Clear all notifications"; role: button }
+                zone box dm.clear { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17; active: not dm.redo; label: "Clear all notifications"; role: button }
+            }
+
+            // ---- (redesigned) today: the weekday (accent), the date, the
+            // weather card, the day's events
+            group {
+                show: dm.redo
+                let lx = dm.lx + shell.padding
+                let lw = dm.list_w - shell.padding * 2
+                text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: lx, dm.ly + 16; anchor: left center
+                     size: font.base + 2; weight: 700; family: font.ui; color: shell.accent_color }
+                text pick(clk.month - 1, "January {clk.day}", "February {clk.day}", "March {clk.day}", "April {clk.day}", "May {clk.day}", "June {clk.day}", "July {clk.day}", "August {clk.day}", "September {clk.day}", "October {clk.day}", "November {clk.day}", "December {clk.day}") { at: lx, dm.ly + 50; anchor: left center
+                     size: 30; weight: 800; family: font.ui; color: shell.fg_color }
+                // the weather (dateMenu.js WeatherSection: the place, now and later)
+                group {
+                    show: td.wx
+                    let wy = dm.ly + dm.date_h + shell.padding * 2
+                    box { from: dm.lx, wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                    let ic = 32
+                    let ix = dm.lx + shell.padding * 3
+                    let iy = wy + dm.wx_h / 2 - ic / 2
+                    image iw_weather_clear { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 0 }
+                    image iw_weather_clear_night { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 1 }
+                    image iw_weather_few_clouds { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 2 }
+                    image iw_weather_few_clouds_night { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 3 }
+                    image iw_weather_overcast { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 4 }
+                    image iw_weather_fog { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 5 }
+                    image iw_weather_showers_scattered { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 6 }
+                    image iw_weather_showers { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 7 }
+                    image iw_weather_snow { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 8 }
+                    image iw_weather_storm { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 9 }
+                    let tx = ix + ic + shell.padding * 3
+                    text td.temp { at: tx, wy + dm.wx_h / 2 - 1; anchor: left bottom; size: 24; weight: 800; family: font.ui; color: shell.fg_color }
+                    text td.cond { at: tx, wy + dm.wx_h / 2 + 3; anchor: left top; width: dm.lx + dm.list_w - tx - shell.padding * 3; lines: 1
+                                   size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
+                    text td.place { at: dm.lx + dm.list_w - shell.padding * 3, wy + dm.wx_h / 2 - 1; anchor: right bottom
+                                    size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    text td.range { at: dm.lx + dm.list_w - shell.padding * 3, wy + dm.wx_h / 2 + 3; anchor: right top; size: font.base; weight: 400; family: font.ui
+                                    color: shell.fg_color; opacity: 0.7 }
+                }
+                // today's events (EventsSection): the time, then what
+                group {
+                    show: td.evok
+                    let ey = dm.ly + dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + shell.padding * 2
+                    text "Today" { at: lx, ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    text "No Events" { at: lx, ey + 30 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.55; show: dm.n_ev < 0.5 }
+                    for e in tdev {
+                        let y = ey + 30 + e.index * 44
+                        box { from: dm.lx, y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: shell.card_bg_color }
+                        box { from: dm.lx + shell.padding * 2, y + 13; size: 3, 18; corner: 1.5; color: accent_bg_color }
+                        text e.title { at: dm.lx + shell.padding * 4, y + 22; anchor: left center; width: round(dm.list_w * 0.62); lines: 1
+                                       size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                        text e.time { at: dm.lx + dm.list_w - shell.padding * 2, y + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
+                                      color: shell.fg_color; opacity: 0.7 }
+                    }
+                }
             }
 
             // ---- The today button (card, flat): weekday and date
             let dm.tx = dm.cx + shell.margin
             let dm.ty = dm.cy + shell.margin
+            group {
+            show: not dm.redo
             box { from: dm.tx, dm.ty; size: dm.grid_w, dm.today_h; corner: shell.radius * 1.5; color: shell.flat_hover; opacity: dm.today.hover }
             text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: dm.tx + shell.padding * 1.5, dm.ty + shell.padding * 1.5 + 9; anchor: left center
                  size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
             text pick(clk.month - 1, "January {clk.day} {clk.year}", "February {clk.day} {clk.year}", "March {clk.day} {clk.year}", "April {clk.day} {clk.year}", "May {clk.day} {clk.year}", "June {clk.day} {clk.year}", "July {clk.day} {clk.year}", "August {clk.day} {clk.year}", "September {clk.day} {clk.year}", "October {clk.day} {clk.year}", "November {clk.day} {clk.year}", "December {clk.day} {clk.year}") { at: dm.tx + shell.padding * 1.5, dm.ty + shell.padding * 1.5 + 18 + 12; anchor: left center
                  size: 20; weight: 800; family: font.ui; color: shell.fg_color }
             zone box dm.today { from: dm.tx, dm.ty; size: dm.grid_w, dm.today_h; corner: shell.radius * 1.5; label: "Today"; role: button }
+            }
+            // (redesigned) the month in a card; the world clocks in another under it
+            box { from: dm.cx, dm.cy; size: dm.col_w, dm.calcard; corner: shell.radius * 3; color: shell.card_bg_color; show: dm.redo }
+            group {
+                show: dm.has_clk > 0.5
+                let ky = dm.cy + dm.calcard + shell.padding * 2
+                box { from: dm.cx, ky; size: dm.col_w, dm.clk_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                text "World Clocks" { at: dm.cx + shell.padding * 3, ky + shell.padding * 2 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                for c in tdclk {
+                    let y = ky + shell.padding * 2 + 24 + c.index * dm.clk_row + dm.clk_row / 2
+                    text c.name { at: dm.cx + shell.padding * 3, y - 7; anchor: left center; width: round(dm.col_w * 0.6); lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    text c.off { at: dm.cx + shell.padding * 3, y + 9; anchor: left center; size: 12; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.6 }
+                    text c.time { at: dm.cx + dm.col_w - shell.padding * 3, y; anchor: right center; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
+                }
+            }
 
             // ---- The month: pager, its name, the day headings, six weeks
             let dm.gx = dm.cx + shell.margin
-            let dm.gy = dm.ty + dm.today_h + shell.margin + shell.padding
+            let dm.gy = if(dm.redo, dm.cy + shell.padding * 2, dm.ty + dm.today_h + shell.margin + shell.padding)
             ellipse { at: dm.gx + dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; color: shell.flat_hover; opacity: dm.back.hover }
             image iw_go_previous { at: dm.gx + dm.pager / 2 - 8, dm.gy + dm.pager / 2 - 8; size: 16, 16; tint: shell.fg_color }
             zone ellipse dm.back { at: dm.gx + dm.pager / 2, dm.gy + dm.pager / 2; radius: dm.pager / 2; label: "Previous month"; role: button }

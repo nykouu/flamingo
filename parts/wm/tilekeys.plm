@@ -1,0 +1,69 @@
+// The window keys of the tiling and scrolling layouts (Quick Settings ›
+// Tiling): a set of their own, which acts only while one of the layouts is on
+// (the floating set — Super+Left/Right halves, Super+Up maximize — is for
+// floating windows). GNOME has no tiling; these follow KWin's and Pop Shell's
+// tiling keys and niri's for the strip of columns. The actions are events
+// bound in keys.conf (Settings › Keyboard › Keyboard Shortcuts › Tiling).
+//
+//   tl_focus_left/right/up/down   the keyboard to the window beside it
+//   tl_move_left/right/up/down    the window swapped with the one beside it
+//   tl_narrower / tl_wider        the master (tiling) or the columns (scrolling)
+//                                 5 % narrower or wider, a quarter to three quarters
+//   tl_float                      out of the layout, floating; again: back in
+//
+// Tiling: the master on the left (place 0), the stack on the right, top to
+// bottom (places 1…). Scrolling: the columns left to right, by place.
+// Rules run once per monitor copy: each one acts only in the copy of the
+// focused window's monitor.
+part TileKeys {
+    event tl_focus_left
+    event tl_focus_right
+    event tl_focus_up
+    event tl_focus_down
+    event tl_move_left
+    event tl_move_right
+    event tl_move_up
+    event tl_move_down
+    event tl_narrower
+    event tl_wider
+    event tl_float
+    // a key of the set counts as a shortcut used while Super is held
+    on tl_focus_left { sup.used = true }
+    on tl_focus_right { sup.used = true }
+    on tl_focus_up { sup.used = true }
+    on tl_focus_down { sup.used = true }
+    on tl_move_left { sup.used = true }
+    on tl_move_right { sup.used = true }
+    on tl_move_up { sup.used = true }
+    on tl_move_down { sup.used = true }
+    on tl_narrower { sup.used = true }
+    on tl_wider { sup.used = true }
+    on tl_float { sup.used = true }
+
+    // the focused window takes part in the layout, on this copy's monitor
+    let tk.on = tl.on and tl.fok and not ov.open
+    // the place each key aims at (-9: none). Tiling: left from the stack is the
+    // master, right from the master the top of the stack, up and down along
+    // the stack; scrolling: the columns beside it
+    let tk.left = if(tl.mode == 1, tl.fp - 1, if(tl.fp > 0, 0, -9))
+    let tk.right = if(tl.mode == 1, tl.fp + 1, if(tl.fp == 0, 1, -9))
+    let tk.up = if(tl.mode == 0 and tl.fp > 1, tl.fp - 1, -9)
+    let tk.down = if(tl.mode == 0 and tl.fp >= 1, tl.fp + 1, -9)
+    repeat i in 0..16 {
+        // a window of the same layout (monitor and workspace), not the focused one
+        let nb = tk.on and i != win.focus and win.$i.open and win.$i.place >= 0 and win.$i.screen == screen.index and win.$i.pool == win[win.focus].pool and not win.$i.dialog
+        on tl_focus_left while nb and win.$i.place == tk.left { focus win.$i }
+        on tl_focus_right while nb and win.$i.place == tk.right { focus win.$i }
+        on tl_focus_up while nb and win.$i.place == tk.up { focus win.$i }
+        on tl_focus_down while nb and win.$i.place == tk.down { focus win.$i }
+        on tl_move_left while nb and win.$i.place == tk.left { swap win.$i with win(win.focus) }
+        on tl_move_right while nb and win.$i.place == tk.right { swap win.$i with win(win.focus) }
+        on tl_move_up while nb and win.$i.place == tk.up { swap win.$i with win(win.focus) }
+        on tl_move_down while nb and win.$i.place == tk.down { swap win.$i with win(win.focus) }
+    }
+    on tl_narrower while tl.on and screen.index == 0 { tl.ratio = clamp(tl.ratio - 0.05, 0.25, 0.75) }
+    on tl_wider while tl.on and screen.index == 0 { tl.ratio = clamp(tl.ratio + 0.05, 0.25, 0.75) }
+    // out of the layout and back: a dialog stays as it is
+    on tl_float while tk.on and not win[win.focus].dialog { float win(win.focus) }
+    on tl_float while tl.on and not ov.open and win.focus >= 0 and win[win.focus].place < 0 and win[win.focus].screen == screen.index and not win[win.focus].dialog { tile win(win.focus) }
+}

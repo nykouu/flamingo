@@ -19,13 +19,19 @@ part NoteCard {
     // the notifications as the logic lays them out for drawing
     // (logic/notifications.luau: the service's list plus when, a picture or
     // not, and whether its app hides the content)
-    model nt max 16 { id: number; app: text; title: text; body: text; icon: image 16, 16; pic: image 48, 48; haspic: bool; ago: text; nobody: bool; urgency: number }
+    model nt max 16 { id: number; app: text; title: text; body: text; icon: image 16, 16; pic: image 48, 48; haspic: bool; ago: text; nobody: bool; urgency: number
+                      na: number; a0: text; a1: text; a2: text }
+    event nt.act ->
     let nc.lh = round(font.base * 1.36)                 // a line of the title or the body
     let nc.cap = round(font.base * 9 / 11)              // %caption: 9 pt where the base is 11 pt
+    // the buttons' row while expanded (.message-action-bin: padding 4; a
+    // .notification-button: a line and 6 + 6 of padding)
+    let nc.actrow = nc.lh + 12 + 8
 
     component NoteCard(x: number, y: number, w: number, h: number, r: number, banner: bool, icon: image, pic: image, haspic: bool,
                        app: text, title: text, body: text, ago: text, lines: number, expanded: bool, nobody: bool,
-                       on: bool, open: event, close: event, expand: event, hov: event, arg: number) {
+                       on: bool, open: event, close: event, expand: event, hov: event, arg: number,
+                       na: number, a0: text, a1: text, a2: text) {
         size: w, h
         body {
             color: shell.message_bg
@@ -38,7 +44,8 @@ part NoteCard {
         // the body on one line, unwrapped: wider than its room, it can expand
         measure bm
         text body { at: x, y; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bm }
-        let canexp = (bm.width > w - 24 - if(haspic, 60, 0) or expanded) and not nobody
+        // (with buttons it always can: they show only expanded, messageList.js canExpand)
+        let canexp = (bm.width > w - 24 - if(haspic, 60, 0) or expanded or na > 0) and not nobody
 
         // ---- the header
         group {
@@ -53,8 +60,9 @@ part NoteCard {
         text ago { at: x + 12 + 16 + 6 + min(am.width, w - 12 - 16 - 6 - 120) + 6, y + 6 + 17; anchor: left center; lines: 1
                    size: nc.cap; weight: 400; family: font.ui; color: shell.card_insensitive_fg_color }
         // expand (notification-expand-symbolic: down, up when expanded) and close
+        // (a banner has none: it expands while the pointer is on it)
         group {
-            show: canexp
+            show: canexp and not banner
             ellipse { at: x + w - 6 - 34 - 6 - 14, y + 6 + 17; radius: 14; color: shell.fg_color; opacity: 0.10 + 0.05 * ze.hover + 0.1 * ze.pressed }
             image iw_pan_down { at: x + w - 6 - 34 - 6 - 14 - 8, y + 6 + 17 - 8; size: 16, 16; tint: shell.fg_color; show: not expanded }
             image iw_pan_up { at: x + w - 6 - 34 - 6 - 14 - 8, y + 6 + 17 - 8; size: 16, 16; tint: shell.fg_color; show: expanded }
@@ -69,10 +77,41 @@ part NoteCard {
         text body { at: x + 12 + if(haspic, 60, 0), y + 46 + nc.lh + 4; anchor: left top; width: w - 24 - if(haspic, 60, 0); lines: lines
                     size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not nobody }
 
+        // ---- the buttons (.notification-buttons-bin): expanded only, opening
+        // with it (200 ms, messageTray.js ANIMATION_TIME); as wide as each
+        // other, 8 apart (margin 0 4 between them); %notification_button:
+        // bold, radius 8, the foreground at 15 % (30 % hovered, 20 % pressed)
+        prop ex = 0 ~200ms
+        follow ex = if(expanded and na > 0, 1, 0)
+        let ay = y + h - 6 - nc.actrow + 4
+        let aw = (w - 20 - (max(na, 1) - 1) * 8) / max(na, 1)
+        repeat j in 0..3 {
+            let ax = x + 10 + j * (aw + 8)
+            group {
+                show: j < na and expanded
+                opacity: ex
+                box { from: ax, ay; size: aw, nc.lh + 12; corner: 8; color: shell.fg_color; opacity: 0.15 + 0.15 * pick(j, za0.hover, za1.hover, za2.hover) + 0.05 * pick(j, za0.pressed, za1.pressed, za2.pressed) }
+                text pick(j, a0, a1, a2) { at: ax + aw / 2, ay + (nc.lh + 12) / 2; anchor: center; width: aw - 24; lines: 1; align: center
+                                           size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            }
+        }
+
         zone box z { from: x, y; size: w, h; corner: r; cursor: pointer; active: on; label: "{title}"; role: button }
-        zone ellipse ze { at: x + w - 6 - 34 - 6 - 14, y + 6 + 17; radius: 14; cursor: pointer; active: on and canexp; label: if(expanded, "Collapse", "Expand"); role: button }
+        zone ellipse ze { at: x + w - 6 - 34 - 6 - 14, y + 6 + 17; radius: 14; cursor: pointer; active: on and canexp and not banner; label: if(expanded, "Collapse", "Expand"); role: button }
+        zone box za0 { from: x + 10, ay; size: aw, nc.lh + 12; corner: 8; cursor: pointer; active: on and expanded and na > 0; label: a0; role: button }
+        zone box za1 { from: x + 10 + aw + 8, ay; size: aw, nc.lh + 12; corner: 8; cursor: pointer; active: on and expanded and na > 1; label: a1; role: button }
+        zone box za2 { from: x + 10 + 2 * (aw + 8), ay; size: aw, nc.lh + 12; corner: 8; cursor: pointer; active: on and expanded and na > 2; label: a2; role: button }
+        on press za0 { emit nt.act(arg * 4) }
+        on press za1 { emit nt.act(arg * 4 + 1) }
+        on press za2 { emit nt.act(arg * 4 + 2) }
+        on enter za0 { emit hov(1) }
+        on leave za0 { emit hov(-1) }
+        on enter za1 { emit hov(1) }
+        on leave za1 { emit hov(-1) }
+        on enter za2 { emit hov(1) }
+        on leave za2 { emit hov(-1) }
         zone ellipse zc { at: x + w - 6 - 3 - 14, y + 6 + 17; radius: 14; cursor: pointer; active: on; label: "Close"; role: button }
-        on press z while ze.hover < 0.5 and zc.hover < 0.5 { emit open(arg) }
+        on press z while ze.hover < 0.5 and zc.hover < 0.5 and za0.hover < 0.5 and za1.hover < 0.5 and za2.hover < 0.5 { emit open(arg) }
         on press ze { emit expand(arg) }
         on press zc { emit close(arg) }
         // the pointer coming onto it and leaving (+1 / -1, over any of its zones)

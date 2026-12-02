@@ -36,7 +36,10 @@ part WmGeometry {
     let tl.ty = wm.y0 + tl.g
     let tl.tw = wm.aw - 2 * tl.g
     let tl.th = wm.ah - 2 * tl.g
-    let tl.cw = round((tl.tw - tl.g) / 2)
+    // the master's width (tiling) and the columns' (scrolling), as a share of
+    // the area: half, 5 % narrower or wider a key at a time (parts/wm/tilekeys.plm)
+    fact tl.ratio = 0.5
+    let tl.cw = round((tl.tw - tl.g) * tl.ratio)
     let tl.fok = win.focus >= 0 and win[win.focus].place >= 0 and win[win.focus].screen == screen.index
     let tl.fn = if(tl.fok, max(win[win.focus].among, 1), 1)
     let tl.fp = if(tl.fok, win[win.focus].place, 0)
@@ -70,6 +73,13 @@ part WmGeometry {
         // included), given back when it leaves the edge (mutter's saved rect)
         fact wm.saved.$i = false
         fact wm.pw.$i = 0
+        // the same for the tiling / scrolling layout: the size it floated at
+        // before it joined, given back when it leaves (tiling turned off, or
+        // the window taken out). Without it a window kept the size its tile
+        // had asked for: half the height, in the stack of three.
+        fact wm.ksaved.$i = false
+        fact wm.kpw.$i = 0
+        fact wm.kph.$i = 0
         fact wm.ph.$i = 0
         fact wm.own.$i = false          // Flamingo Settings: it draws its own header bars (the logic says)
         fact wm.nodeco.$i = false       // an X11 program that hides our frame (_MOTIF_WM_HINTS; the logic says)
@@ -176,6 +186,18 @@ part WmGeometry {
         // Its own size (plus our title bar), or the one it was given.
         let nw = if(wm.saved.$i, wm.pw.$i, if(wm.fw.$i > 0, wm.fw.$i, max(win.$i.width, 1)))
         let nh = if(wm.saved.$i, wm.ph.$i, if(wm.fh.$i > 0, wm.fh.$i, max(win.$i.height, 1) + tbhn))
+        // Joining the layout: remember the floating size; leaving it: give it back
+        on change tiled while tiled and not wm.ksaved.$i and win.$i.open and not full {
+            wm.kpw.$i = nw
+            wm.kph.$i = nh
+            wm.ksaved.$i = true
+        }
+        on change tiled while not tiled and wm.ksaved.$i {
+            wm.fw.$i = wm.kpw.$i
+            wm.fh.$i = wm.kph.$i
+            wm.ksaved.$i = false
+        }
+        on change win.$i.open while not win.$i.open { wm.ksaved.$i = false }
         // Tiled or maximized: keep the size it had (the program has not been
         // asked for the new one yet when this runs). Back off the edge: ask
         // for that size again. (A resize from the edge forgets it first.)

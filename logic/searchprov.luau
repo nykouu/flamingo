@@ -14,15 +14,20 @@ return function()
 
 	local function show()
 		local srows, rrows = {}, {}
-		local start = 0
+		local start, cb = 0, 0
 		for k, s in ipairs(secs) do
+			-- (the redesigned search draws the calculator's answer as a card of its own)
+			local calc = (s.provider or ""):find("Calculator", 1, true) ~= nil
 			srows[k] = { name = s.name, icon = s.icon or "", more = s.more > 0 and (s.more .. " more") or "", more_n = s.more,
-				start = start, rows = #s.results }
+				start = start, rows = #s.results, calc = calc, cb = cb }
 			for j, r in ipairs(s.results) do
-				rrows[#rrows + 1] = { title = r.name or "", desc = r.description or "", icon = r.icon or "", sec = k - 1, row = start + j - 1 }
+				rrows[#rrows + 1] = { title = r.name or "", desc = r.description or "", icon = r.icon or "", sec = k - 1, row = start + j - 1,
+					first = j == 1, calc = calc, cb = cb }
 			end
 			start = start + #s.results
+			if calc then cb = cb + 1 end
 		end
+		fact["sp.ncalc"] = cb
 		results = {}
 		for _, s in ipairs(secs) do for _, r in ipairs(s.results) do results[#results + 1] = { p = s.provider, id = r.id } end end
 		model["spsec"] = srows

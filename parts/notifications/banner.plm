@@ -24,18 +24,20 @@ part Banner {
 
     // .notification-banner: 34em wide, at least 64 tall; the message decides
     // the rest (NoteCard). Expanded, its body takes up to 6 lines.
-    fact bn.exp = false
+    // Expanded (messageTray.js): while the pointer is on it, and at once when
+    // it is critical; a banner has no expand button
     event bn.expand
-    on bn.expand while screen.index == 0 { bn.exp = not bn.exp }
+    let bn.urgent = notes.0.urgency >= 2
+    fact bn.force = false               // its app's notifications open expanded (the logic)
+    let bn.exp = bn.hc > 0 or bn.urgent or bn.force
     let bn.w = round(34 * font.base)
     let bn.pic = nt.count > 0.5 and nt.0.haspic
     measure bn.bm
     text nt.0.body { at: 0, -400; width: bn.w - 24 - if(bn.pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bn.bm }
     let bn.lines = if(bn.exp, clamp(round(bn.bm.height / nc.lh), 1, 6), 1)
-    let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines))
+    let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines)) + if(bn.exp and nt.0.na > 0, nc.actrow, 0)
     let bn.x = round(screen.width / 2 - bn.w / 2)
     let bn.y = lay.reserve_top + shell.margin
-    let bn.urgent = notes.0.urgency >= 2
 
     // a new notification arrives (the newest is notes.0)
     on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
@@ -59,7 +61,7 @@ part Banner {
             move: 0, -(bn.h + bn.y) * (1 - bn.t)
             opacity: bn.t
             NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, nt.0.icon, nt.0.pic, bn.pic, nt.0.app, nt.0.title, nt.0.body, nt.0.ago,
-                     bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, 0)
+                     bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, nt.0.id, nt.0.na, nt.0.a0, nt.0.a1, nt.0.a2)
         }
     }
     event bn.open

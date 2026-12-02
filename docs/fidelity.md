@@ -64,7 +64,7 @@ Checked against headless screenshots, 2026-11-27.
 | --- | --- | --- |
 | Popover radius 30, centred under the clock, 6 px below the bar | `_calendar.scss`, `dateMenu.js` | ✅ |
 | Message list 29em with a 1 px border; "No Notifications" with the 96 px icon at 45 % | `calendar.js` Placeholder, `_message-list.scss` | ✅ |
-| Notifications listed newest first; Clear button | `calendar.js`, `messageList.js` | ✅ · ❌ not grouped by app (GNOME 48+), no timestamps, no expand / actions, app icons not symbolic |
+| Notifications listed newest first; Clear button | `calendar.js`, `messageList.js` | ✅ with when they came and expanding (and their buttons) · ❌ not grouped by app (GNOME 48+), app icons not symbolic |
 | Today button: weekday (bold) and "%B %-d %Y" (title_2) | `dateMenu.js` TodayButton | ✅ |
 | Month: pager, "%OB" ("%OB %Y" another year), S M T W T F S, six weeks always, today in the accent, weekends dimmed, other months at 50 % | `calendar.js` | ✅ (Sunday first; GNOME takes the locale's first weekday) |
 | Events, world clocks, weather | `dateMenu.js` | ❌ (GNOME shows them only once set up) |
@@ -76,7 +76,7 @@ Checked against headless screenshots, 2026-11-27.
 | Banner 34em, min 64 px, radius 16, shadow, under the bar; app icon + name, title, body | `_notifications.scss`, `messageTray.js` | ✅ checked with a real `notify-send` |
 | In: 200 ms ease-out-back from above + scale 0.9; out the same; 4 s timeout; held while hovered | `messageTray.js` | 🟡 critically damped springs (no overshoot) |
 | Do Not Disturb hides all but critical | `messageTray.js` | ✅ |
-| Notification actions (buttons), expanding, sounds | | ❌ |
+| Notification actions (buttons), expanding, sounds | `messageList.js` NotificationMessage _addAction, `messageTray.js` | ✅ up to 3 buttons (the default action is the click), shown expanded, 200 ms fade (🟡 St scales the row in), pressed: the action, then the notification goes · banners have no expand button and expand while hovered or when critical / forced · ❌ sounds |
 
 ## End-session dialog (`parts/modals/endsession.plm`)
 
@@ -564,3 +564,21 @@ it is black, tools/idle-power.py turns every output off through
 wlr-output-power-management, and the first input (ext-idle-notify's
 `resumed`, or the shell's own handlers clearing the black state) turns them
 on. Fullscreen windows hold it off, as they hold the fade.
+
+## The redesigned flyouts: GNOME Design Dreams concepts (2026-12-02)
+
+Not GNOME 51 by design (CLAUDE.md §1, the owner's exception). GNOME 51's own
+Quick Settings, date menu and search stay behind Legacy Flyouts and are
+unchanged. Reference: the four concept images the owner supplied; sizes,
+colours, icons and type from GNOME 51's tokens.
+
+| Piece | Matches the concept | Approximate / missing |
+|---|---|---|
+| Quick Settings header | battery pill, then edit (pencil), Settings, Lock, Power | — |
+| Edit mode | "Quick Settings" title and a close button; the toggles stop working as toggles and can be dragged: onto another to take its place, to an empty place for the end, or into the Inactive section under the grid (hidden outside edit mode); − and + move one between the grid and Inactive. Saved in settings.conf `qs_order` and `qs_hidden` | the concept splits the inactive toggles into sections (Connectivity, Device); here they are one Inactive section. The others do not slide out of the way during a drag: an accent outline shows where it will land |
+| Screenshot toggle | in the grid, closes the menu and takes one | — |
+| Volume panel | the arrow is always there; output devices with the check, then Applications: each stream's icon (click: mute), name and slider; Sound Settings | input devices stay on the microphone's own arrow (as GNOME) |
+| Media card | cover, title, artist, previous / play-pause / next | no position bar; one player (pleamar's `media`: the playing one) |
+| Notifications | in Quick Settings: a heading with Clear, the newest two, "N More Notifications" (up to five, scrolling) | the concept's grouped stack is not drawn; an expanded body is measured at the date menu's width |
+| Calendar | the weekday (accent) and the date, the weather card, today's events, the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; events and clocks are untested against EDS / GNOME Clocks |
+| Search | one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |

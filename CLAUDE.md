@@ -35,6 +35,26 @@ durations, hover/press/focus states, and keyboard behaviour.
 - Write down measured values (sizes, colours, durations, easing) as tokens (see §4), with a
   comment naming where they came from.
 
+### The one exception: the redesigned flyouts (owner's decision, 2026-12-02)
+
+Quick Settings, the calendar (date menu) and the overview's search follow
+the **GNOME Design Dreams concepts** the owner chose (redesigned Quick
+Settings with an edit mode, a volume panel with devices and a mixer, media
+and notifications in Quick Settings; a calendar with weather, events and
+world clocks; search results in one panel), not GNOME 51. They are the
+default. GNOME 51's own versions stay, faithful as before, behind Settings ›
+Appearance › More › **Legacy Flyouts** (`ui.legacy`, settings.conf
+`legacy_flyouts`): keep both working, and keep the legacy ones to §1's rules.
+The redesigned ones still use GNOME 51's tokens, palette roles, icons,
+typography and motion, and §3's rule on data: weather, events and world
+clocks come from real sources (GNOME Weather's and Clocks' settings,
+Evolution Data Server) and are hidden when not set up.
+Where they live: parts/quicksettings/quicksettings.plm (edit mode, the
+Screenshot toggle, the mixer, the media card), parts/quicksettings/qsnotes.plm
+(the notifications), parts/datemenu/datemenu.plm with logic/today.luau and
+tools/today.py, and parts/overview/appgrid.plm (the search panel); each piece
+is gated by `ui.legacy`.
+
 ## 2. Scope
 
 ### Phase 1: Flamingo Shell (the GNOME Shell replica)
@@ -397,6 +417,16 @@ numbers) out of the files that are published.
   compositor has painted its first frame (the shell is a big scene: about 7 s
   after starting; `sleep 8` in the autostart line). Started earlier, its
   renderer finds no card and panics ("no graphics driver can paint here").
+- A surface's `keyboard:` without a `while` of its own follows the last
+  `while` written in the scene (session.plm's, for menus and the overview).
+  The lock surface had no condition of its own, so while locked it never
+  asked for the keyboard and only a click handed it over. Give every surface
+  that needs keys its own `while`.
+- Inside a `repeat`, a rule written between `let`s hid the `let`s after it
+  ("there is nothing called 'sx'"): write the rules after the lets they use.
+- The headless harness routes no plain keys (`headless · key a → None`) and
+  fires no keys.conf bindings: test key actions with `pleamar --say wm
+  "emit EVENT"` instead.
 - Settings' start-up cost is pictures: never hand a scene full-size files to
   show small (wallpapers: tools/thumbs.py makes 288 x 216 ones), and give a
   page's animations (WebP, a hundred frames each) only once its page opens.

@@ -106,6 +106,27 @@ part Icons {
     image iw_audio_headset = file "w/audio-headset-symbolic.svg", 16, 16
     image iw_audio_speakers = file "w/audio-speakers-symbolic.svg", 16, 16
     image iw_audio_card = file "w/audio-card-symbolic.svg", 16, 16
+    image iw_application_x_executable = file "w/application-x-executable-symbolic.svg", 16, 16
+    // weather (dateMenu.js WeatherSection), media (mpris.js), events: from the Adwaita icon theme
+    image iw_audio_x_generic = file "w/audio-x-generic-symbolic.svg", 16, 16
+    image iw_media_playback_pause = file "w/media-playback-pause-symbolic.svg", 16, 16
+    image iw_media_playback_start = file "w/media-playback-start-symbolic.svg", 16, 16
+    image iw_media_skip_backward = file "w/media-skip-backward-symbolic.svg", 16, 16
+    image iw_media_skip_forward = file "w/media-skip-forward-symbolic.svg", 16, 16
+    image iw_weather_clear_night = file "w/weather-clear-night-symbolic.svg", 32, 32
+    image iw_weather_clear = file "w/weather-clear-symbolic.svg", 32, 32
+    image iw_weather_few_clouds_night = file "w/weather-few-clouds-night-symbolic.svg", 32, 32
+    image iw_weather_few_clouds = file "w/weather-few-clouds-symbolic.svg", 32, 32
+    image iw_weather_fog = file "w/weather-fog-symbolic.svg", 32, 32
+    image iw_weather_overcast = file "w/weather-overcast-symbolic.svg", 32, 32
+    image iw_weather_severe_alert = file "w/weather-severe-alert-symbolic.svg", 32, 32
+    image iw_weather_showers_scattered = file "w/weather-showers-scattered-symbolic.svg", 32, 32
+    image iw_weather_showers = file "w/weather-showers-symbolic.svg", 32, 32
+    image iw_weather_snow = file "w/weather-snow-symbolic.svg", 32, 32
+    image iw_weather_storm = file "w/weather-storm-symbolic.svg", 32, 32
+    image iw_weather_tornado = file "w/weather-tornado-symbolic.svg", 32, 32
+    image iw_weather_windy = file "w/weather-windy-symbolic.svg", 32, 32
+    image iw_x_office_calendar = file "w/x-office-calendar-symbolic.svg", 16, 16
     image iw_input_mouse = file "w/input-mouse-symbolic.svg", 16, 16
     image iw_input_keyboard = file "w/input-keyboard-symbolic.svg", 16, 16
     image iw_accessibility = file "w/org.gnome.Settings-accessibility-symbolic.svg", 16, 16

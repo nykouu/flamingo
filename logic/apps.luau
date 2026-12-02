@@ -7,6 +7,7 @@ return function()
 	-- the icon theme, what it inherits, hicolor, Adwaita, pixmaps); one that
 	-- is nowhere becomes application-x-executable, as in GNOME
 	local home = sys.ask("env", "HOME") or ""
+	local store_ok = false   -- an app store is installed (tools/store.py)
 	local TOOLS = home .. "/.config/pleamar/wm/tools/"
 	local SYMBOLIC = home .. "/.config/pleamar/wm/icons/w/application-x-executable-symbolic.svg"
 	local icon_file = {}          -- name -> path, "" when there is none
@@ -140,7 +141,16 @@ return function()
 			show_list()
 		end)
 	end
+	-- is there an app store to show an app's details in
+	local function store_check()
+		run("python3", { home .. "/.config/pleamar/wm/tools/store.py", "current" }, function(out, code)
+			local ok, v = pcall(json.decode, out or "{}")
+			store_ok = code == 0 and ok and type(v) == "table" and v.id ~= nil
+		end)
+	end
+	store_check()
 	sys.watch("apps", function(list)
+		store_check()
 		apps = list or {}
 		if folders == false then defaults() end
 		show_list()
@@ -370,11 +380,11 @@ return function()
 		for _, a in ipairs(acts) do add(0, a.local_name or a.name or a.id, "exec", a.exec) end
 		add(1)
 		add(0, pinned and "Unpin" or "Pin to Dash", pinned and "unpin" or "pin")
-		local sw = false
-		for _, a in ipairs(apps) do if a.id == "org.gnome.Software" then sw = true end end
-		if sw and app and app.id then
+		-- App Details: the app's page in the chosen store (tools/store.py;
+		-- Settings › Apps › Default Apps › Store), GNOME Software's place
+		if store_ok and app and app.id then
 			add(1)
-			add(0, "App Details", "exec", "gnome-software --details=" .. app.id .. ".desktop")
+			add(0, "App Details", "exec", "python3 " .. home .. "/.config/pleamar/wm/tools/store.py details " .. app.id)
 		end
 		add(1)
 		if nwin > 0 then add(0, "Quit", "quit") end

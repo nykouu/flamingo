@@ -15,6 +15,8 @@ only the lines of the shortcut being edited:
   reset ID | reset-all      back to Flamingo's defaults (custom ones are kept)
   custom-add NAME CMD [COMBO] | custom-edit N NAME CMD [COMBO] | custom-remove N
   check COMBO [ID]          JSON: is it valid, and what uses it now
+  mode on|off               the tiling set live (Quick Settings › Tiling on), or
+                            the floating one: the other set's lines commented out
   hold | release            while Settings waits for a key: keys.conf set aside
                             (empty: nothing is caught by pleamar-wm), and back.
                             The session puts it back by itself if Settings stops
@@ -32,7 +34,7 @@ CONF = os.path.join(PDIR, "keys.conf")
 HOLD = CONF + ".flamingo-hold"
 
 # (id, section, GNOME's description, keys.conf action, defaults, flags, reverse)
-SECTIONS = ["Launchers", "Navigation", "Sound and Media", "System", "Windows"]
+SECTIONS = ["Launchers", "Navigation", "Sound and Media", "System", "Windows", "Tiling"]
 CAT = [
     ("terminal", "Launchers", "Launch terminal", "terminal", ["Super+Return", "Super+t"], "", None),
 
@@ -70,10 +72,39 @@ CAT = [
     ("minimize", "Windows", "Hide window", "minimize", ["Super+h"], "", None),
     ("toggle-tiled-left", "Windows", "View split on left", "tile_left", ["Super+Left"], "", None),
     ("toggle-tiled-right", "Windows", "View split on right", "tile_right", ["Super+Right"], "", None),
+    # Flamingo's (GNOME has no tiling): the window keys while Quick Settings ›
+    # Tiling is on. A set of their own: they may use the same keys as the ones
+    # above, which come back when tiling is turned off (see apply_mode)
+    ("tiling-focus-left", "Tiling", "Focus the window on the left", "tl_focus_left", ["Super+Left"], "", None),
+    ("tiling-focus-right", "Tiling", "Focus the window on the right", "tl_focus_right", ["Super+Right"], "", None),
+    ("tiling-focus-up", "Tiling", "Focus the window above", "tl_focus_up", ["Super+Up"], "", None),
+    ("tiling-focus-down", "Tiling", "Focus the window below", "tl_focus_down", ["Super+Down"], "", None),
+    ("tiling-move-left", "Tiling", "Move window left", "tl_move_left", ["Super+Shift+Left"], "", None),
+    ("tiling-move-right", "Tiling", "Move window right", "tl_move_right", ["Super+Shift+Right"], "", None),
+    ("tiling-move-up", "Tiling", "Move window up", "tl_move_up", ["Super+Shift+Up"], "", None),
+    ("tiling-move-down", "Tiling", "Move window down", "tl_move_down", ["Super+Shift+Down"], "", None),
+    ("tiling-narrower", "Tiling", "Make the main area narrower", "tl_narrower", ["Super+Ctrl+Left"], "", None),
+    ("tiling-wider", "Tiling", "Make the main area wider", "tl_wider", ["Super+Ctrl+Right"], "", None),
+    ("tiling-float", "Tiling", "Float or tile window", "tl_float", ["Super+Shift+f"], "", None),
 ]
 BY_ID = {c[0]: c for c in CAT}
 BY_ACTION = {c[3]: c for c in CAT}
 CUSTOM = "# flamingo custom: "
+
+# ---- the two sets: floating (every shortcut) and tiling (tl_*)
+# Both sets' lines are in keys.conf; only one set is live. The tiling set's
+# lines start with TL_OFF while tiling is off; while it is on, a floating line
+# on a key the tiling set uses starts with FL_OFF. MODE says which: the shell
+# switches it (`mode on|off`) as Quick Settings › Tiling is turned on and off,
+# and pleamar-wm reads keys.conf again by itself. Read here, all lines are live
+# (normalize); written, the set that is off is commented out again (apply_mode).
+TL_OFF = "#~tiling "
+FL_OFF = "#~floating "
+MODE = "# flamingo-tiling-keys "
+
+
+def is_tl(action):
+    return (action or "").startswith("tl_")
 
 MODS = {"super": "Super", "ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift"}
 # GTK's label order (gtk_accelerator_get_label): Shift, Ctrl, Alt, Super
@@ -154,12 +185,60 @@ def read_lines():
     path = HOLD if os.path.exists(HOLD) else CONF
     try:
         with open(path) as f:
-            return f.read().split("\n")
+            lines = f.read().split("\n")
     except FileNotFoundError:
-        return ["defaults", ""]
+        lines = ["defaults", ""]
+    return normalize(lines)
+
+
+def normalize(lines):
+    """Every line live (the markers off); the tiling set's defaults added once."""
+    out = []
+    for l in lines:
+        for m in (TL_OFF, FL_OFF):
+            if l.startswith(m):
+                l = l[len(m):]
+        out.append(l)
+    if not any(l.startswith(MODE) for l in out):
+        at = insert_at(out)
+        add = ["# Tiling & scrolling (Settings › Keyboard › Keyboard Shortcuts › Tiling): live",
+               "# while Quick Settings › Tiling is on, in place of the keys above they share",
+               MODE + "off"]
+        for c in CAT:
+            if is_tl(c[3]):
+                for x in c[4]:
+                    add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
+        out = out[:at] + add + out[at:]
+    return out
+
+
+def mode_on(lines):
+    return any(l.strip() == (MODE + "on").strip() for l in lines)
+
+
+def apply_mode(lines):
+    """The set that is off, commented out (see TL_OFF)."""
+    on = mode_on(lines)
+    tl_combos = {b[0] for b in map(split_line, lines) if b and is_tl(b[2])}
+    out = []
+    for l in lines:
+        b = split_line(l)
+        if b and is_tl(b[2]) and not on:
+            l = TL_OFF + l
+        elif b and not is_tl(b[2]) and on and b[0] in tl_combos:
+            l = FL_OFF + l
+        out.append(l)
+    return out
+
+
+def cmd_mode(on):
+    lines = read_lines()
+    lines = [(MODE + ("on" if on else "off")) if l.startswith(MODE) else l for l in lines]
+    write_lines(lines)
 
 
 def write_lines(lines):
+    lines = apply_mode(lines)
     target = HOLD if os.path.exists(HOLD) else CONF
     tmp = target + ".tmp"
     with open(tmp, "w") as f:
@@ -200,21 +279,23 @@ def defaults():
     return _defaults
 
 
-def effective(lines):
-    """combo -> (action, line index or -1 for pleamar-wm's own)."""
+def effective(lines, tiling=False):
+    """combo -> (action, line index or -1 for pleamar-wm's own), in one set."""
     eff = {}
     for i, l in enumerate(lines):
         s = l.strip()
         if s == "defaults":
-            for c, a in defaults().items():
-                eff[c] = (a, -1)
+            if not tiling:
+                for c, a in defaults().items():
+                    eff[c] = (a, -1)
             continue
         b = split_line(l)
         if b:
-            eff[b[0]] = (b[2], i)
+            if is_tl(b[2]) == tiling:
+                eff[b[0]] = (b[2], i)
             continue
         u = UNBIND.match(l)
-        if u:
+        if u and not tiling:
             c = parse_combo(u.group(1))
             if c:
                 eff.pop(c, None)
@@ -232,13 +313,15 @@ def taken_by_others(action):
     is the app switcher's, not the overview's)."""
     out = set()
     for c in CAT:
-        if c[3] != action:
+        if c[3] != action and is_tl(c[3]) == is_tl(action):
             out |= {parse_combo(x) for x in c[4]}
     return out
 
 
 def own_defaults(action):
     """pleamar-wm's own keys for it (`defaults`): not a change made here."""
+    if is_tl(action):
+        return []
     return [c for c, a in defaults().items() if a == action]
 
 
@@ -284,10 +367,11 @@ def free_combo(lines, combo, keep_action):
     out = []
     for l in lines:
         b = split_line(l)
-        if b and b[0] == combo and b[2] != keep_action:
+        # (the other set's lines stay: they may share keys)
+        if b and b[0] == combo and b[2] != keep_action and is_tl(b[2]) == is_tl(keep_action):
             continue
         u = UNBIND.match(l)
-        if u and parse_combo(u.group(1)) == combo:
+        if u and parse_combo(u.group(1)) == combo and not is_tl(keep_action):
             continue
         out.append(l)
     return out
@@ -295,7 +379,7 @@ def free_combo(lines, combo, keep_action):
 
 def set_action(lines, action, new, flags, reset=False):
     """The action on exactly the combos `new` (in that order)."""
-    eff = effective(lines)
+    eff = effective(lines, is_tl(action))
     old = combos_of(eff, action)
     # already so: its lines stay as they are
     mine = [b[0] for b in map(split_line, lines) if b and b[2] == action]
@@ -328,7 +412,7 @@ def set_action(lines, action, new, flags, reset=False):
         add.append(" ".join(["bind", fmt_file(c).ljust(20)] + fl + [action]))
     # one of pleamar-wm's own that would come back: unbound
     d = defaults()
-    has_defaults = any(l.strip() == "defaults" for l in lines)
+    has_defaults = any(l.strip() == "defaults" for l in lines) and not is_tl(action)
     for c in old:
         if reset and d.get(c) == action:
             continue
@@ -352,8 +436,8 @@ def item_json(eff, cid):
 
 def cmd_list():
     lines = read_lines()
-    eff = effective(lines)
-    items = [item_json(eff, c[0]) for c in CAT]
+    effs = {False: effective(lines, False), True: effective(lines, True)}
+    items = [item_json(effs[is_tl(c[3])], c[0]) for c in CAT]
     sections = []
     for s in SECTIONS:
         its = [i for i in items if i["section"] == s and not i["hidden"]]
@@ -433,9 +517,10 @@ def cmd_check(combo, cid=None):
     c = parse_combo(combo)
     if not c:
         print(json.dumps({"valid": False})); return
-    eff = effective(read_lines())
-    used = eff.get(c)
     mine = BY_ID[cid][3] if cid and cid in BY_ID else None
+    # what uses it in the same set (the other set may share keys)
+    eff = effective(read_lines(), is_tl(mine))
+    used = eff.get(c)
     other = ""
     if used and used[0] != mine:
         other = describe(used[0])
@@ -476,6 +561,8 @@ def main(a):
         cmd_hold()
     elif a[0] == "release":
         cmd_release()
+    elif a[0] == "mode":
+        cmd_mode(len(a) > 1 and a[1] == "on")
     else:
         sys.exit("unknown: " + a[0])
 

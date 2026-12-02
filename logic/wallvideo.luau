@@ -25,11 +25,14 @@ return function()
 		if player then pcall(kill, player) end
 		player, playing = nil, ""
 	end
-	local function play(path)
-		if player and playing == path then return end
-		stop()
-		playing = path
-		local ok, id = pcall(spawn, "mpv", {
+	-- Adapt to Theme Colors (tools/wall-adapt.py lut): a colour lookup table of
+	-- the theme, which mpv applies to every frame on the graphics card
+	-- (gpu-next's --lut); the video itself is not touched, and its decoding
+	-- stays on the card. Off, or no theme: none, and mpv plays as before.
+	local ADAPT = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-adapt.py"
+	local lut = ""          -- the table the running mpv uses ("" none)
+	local function start(path, table_)
+		local args = {
 			"--gpu-context=x11egl", "--x11-name=" .. APP, "--title=" .. APP,
 			"--loop-file=inf", "--no-audio", "--mute=yes",
 			"--panscan=1.0", "--keepaspect=yes",           -- fill the screen, cropped
@@ -37,12 +40,20 @@ return function()
 			"--input-vo-keyboard=no", "--cursor-autohide=always", "--force-window=immediate",
 			-- light on the machine: decoded on the graphics card when it can,
 			-- frames dropped rather than queued, a small read-ahead
-			"--hwdec=auto-safe", "--vo=gpu", "--profile=fast", "--framedrop=vo",
+			"--hwdec=auto-safe", "--profile=fast", "--framedrop=vo",
 			"--vd-lavc-threads=2", "--demuxer-max-bytes=16MiB", "--demuxer-readahead-secs=2",
 			"--input-ipc-server=" .. SOCK,
 			"--really-quiet", "--no-terminal",
-			"--", path,
-		}, function() end, function(_, code)
+		}
+		if table_ ~= "" then
+			args[#args + 1] = "--vo=gpu-next"
+			args[#args + 1] = "--lut=" .. table_
+		else
+			args[#args + 1] = "--vo=gpu"
+		end
+		args[#args + 1] = "--"
+		args[#args + 1] = path
+		local ok, id = pcall(spawn, "mpv", args, function() end, function(_, code)
 			-- (ended by itself: a file it can't play; not restarted)
 			if playing == path then
 				log("video wallpaper: mpv ended (" .. tostring(code) .. ") for", path)
@@ -50,8 +61,62 @@ return function()
 			end
 		end, { env = { DISPLAY = sys.ask("env", "FLAMINGO_DISPLAY") or sys.ask("env", "DISPLAY") or ":0" } })
 		if ok then player = id else log("video wallpaper: mpv could not start:", id) end
+		-- say in the log whether it decodes on the graphics card (VA-API,
+		-- NVDEC…) or on the processor: --hwdec falls back without a word
+		if ok then
+			after(4000, function()
+				if playing ~= path then return end
+				run("python3", { "-c", "import json,socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(2)\ns.connect(sys.argv[1])\n"
+					.. "s.sendall(b'{\"command\":[\"get_property\",\"hwdec-current\"]}\\n')\nf=s.makefile()\n"
+					.. "for _ in range(50):\n    m=json.loads(f.readline())\n    if 'error' in m: print(m.get('data') or 'no'); break",
+					SOCK }, function(out, code)
+					local hw = (out or ""):gsub("%s+$", "")
+					if code ~= 0 then return end
+					if hw == "no" or hw == "" then
+						log("video wallpaper: decoded on the processor (no hardware decoder for it: a VA-API driver for the graphics card, or another codec)")
+					else
+						log("video wallpaper: decoded on the graphics card (" .. hw .. ")")
+					end
+				end)
+			end)
+		end
 		-- (its X display: the one Flamingo's XWayland is on; logic/wm.luau's too)
 	end
+	-- the table first (none: "" at once when the option is off), then mpv
+	local function play(path)
+		if player and playing == path then return end
+		stop()
+		playing = path
+		run("python3", { ADAPT, "lut" }, function(out)
+			if playing ~= path or player then return end
+			lut = (out or ""):gsub("%s+$", "")
+			start(path, lut)
+		end)
+	end
+	-- the option, the theme or Dark Style changed: another table (or none)
+	-- means mpv again, with it
+	local function relut()
+		if not player then return end
+		run("python3", { ADAPT, "lut" }, function(out)
+			local t = (out or ""):gsub("%s+$", "")
+			if not player or t == lut then return end
+			local p = playing
+			stop()
+			playing, lut = p, t
+			start(p, t)
+		end)
+	end
+	on("wall.adapt", relut)
+	local tkey = ""
+	every(1000, function()
+		local f = function(n) return tostring(fact[n]) end
+		local k = table.concat({ f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
+		if k ~= tkey then
+			local first = tkey == ""
+			tkey = k
+			if not first then relut() end
+		end
+	end)
 	local function apply(p)
 		local ext = (p:match("%.(%w+)$") or ""):lower()
 		if p:sub(1, 1) == "/" and VIDEO[ext] then

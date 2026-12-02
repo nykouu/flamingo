@@ -92,6 +92,7 @@ return function()
 	-- (mutter's schema is not installed)
 	local home = sys.ask("env", "HOME") or ""
 	local gtk_look_fn
+	local keys_mode     -- (set below, with gtk_look)
 	local function gtk_look_later() after(50, function() if gtk_look_fn then gtk_look_fn() end end) end
 	run("python3", { home .. "/.config/pleamar/wm/tools/flamingo-conf.py", "get-all" }, function(out, code)
 		if code ~= 0 then return end
@@ -103,10 +104,13 @@ return function()
 		-- Settings › Appearance › Layout (parts/layout.plm)
 		local LAYOUTS = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
+		-- Settings › Appearance › More › Legacy Flyouts
+		fact["ui.legacy"] = c["legacy_flyouts"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
 		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end
 		if fact["tl.on"] == true then gtk_look_later() end
+		keys_mode()
 	end)
 	-- Do Not Disturb is GNOME's show-banners, the other way round: read it, and
 	-- write it back when the Quick Settings toggle (or Settings) changes it
@@ -134,11 +138,10 @@ return function()
 			end)
 		end
 	end)
-	-- the terminal Super+Return / Super+T open: $TERMINAL, then the desktop's
-	-- default (xdg-terminal-exec), then GNOME's Console and the usual ones
-	run("python3", { "-c", "import os,shutil\n"
-		.. "for t in (os.environ.get('TERMINAL'), 'xdg-terminal-exec', 'kgx', 'ptyxis', 'gnome-terminal', 'kitty', 'alacritty', 'foot', 'wezterm', 'konsole', 'xfce4-terminal', 'xterm'):\n"
-		.. "    if t and shutil.which(t): print(t); break" }, function(out)
+	-- the terminal Super+Return / Super+T open: $TERMINAL, then the one chosen
+	-- in Settings › Apps › Default Apps (xdg-terminal-exec's list), then the
+	-- desktop's default and GNOME's Console and the usual ones (tools/terminal.py)
+	run("python3", { home .. "/.config/pleamar/wm/tools/terminal.py", "cmd" }, function(out)
 		local t = (out or ""):gsub("%s+$", "")
 		if t ~= "" then text["term.cmd"] = t end
 	end)
@@ -168,6 +171,13 @@ return function()
 		side(l, "wl.")
 		side(r, "wr.")
 	end
+	-- The window keys: the tiling set live while tiling is on, the floating
+	-- set otherwise (tools/keys-conf.py mode; pleamar-wm reads keys.conf again)
+	keys_mode = function()
+		run("python3", { home .. "/.config/pleamar/wm/tools/keys-conf.py", "mode", fact["tl.on"] == true and "on" or "off" }, function(out, code)
+			if code ~= 0 then log("tiling keys:", out) end
+		end)
+	end
 	local function gtk_look()
 		local args = { home .. "/.config/pleamar/wm/tools/gtk-look.py" }
 		if fact["tl.on"] == true then args[2] = "--tiling" end
@@ -188,6 +198,7 @@ return function()
 			run("python3", { conf, "set", "tiling_layout", (tonumber(fact["tl.mode"]) == 1) and "scrolling" or "tiling" }, function() end)
 		end)
 		gtk_look()
+		keys_mode()
 	end)
 	-- GNOME's window buttons for programs that draw them from the icon theme
 	-- (Chromium, Electron): tools/window-icons.py shadows Breeze's four

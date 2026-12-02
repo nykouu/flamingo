@@ -115,6 +115,26 @@ part SettingsWidgets {
         on press z { emit press(arg) }
     }
 
+    // Show More / Show Less under a grid that is cut to its first row: a flat
+    // button (34 px) centred in the card's width, its label and a pan arrow
+    // (Adw.ButtonContent: icon and label 6 px apart); shown only when on
+    component MoreButton(x: number, y: number, w: number, more: bool, on: bool, press: event) {
+        size: w, 34
+        let bw = 10 + 16 + 6 + 96 + 10
+        let bx = x + round((w - bw) / 2)
+        group {
+            show: on
+            box { from: bx, y; size: bw, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * z.hover + 0.09 * z.pressed }
+            image iw_pan_down { at: bx + 10, y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: not more }
+            image iw_pan_up { at: bx + 10, y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: more }
+            text if(more, "Show Less", "Show More") { at: bx + 10 + 16 + 6, y + 17; anchor: left center; size: font.base; weight: 700
+                                                      family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box z { from: bx, y; size: bw, 34; corner: adw.button_radius; cursor: pointer; active: on
+                         label: if(more, "Show Less", "Show More"); role: button }
+        }
+        on press z { emit press(0) }
+    }
+
     // A round flat icon button (34 px); the icon is drawn by whoever uses it
     component SIconButton(x: number, y: number, on: bool, press: event, arg: number, label: text) {
         size: 34, 34

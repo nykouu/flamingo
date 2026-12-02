@@ -39,9 +39,17 @@ def remember(t):
         f.write("\n".join(h[-MAX:]) + "\n")
 
 def terminal():
-    for t in (os.environ.get("TERMINAL"), "kgx", "ptyxis", "gnome-terminal", "kitty", "alacritty", "foot", "wezterm", "konsole", "xfce4-terminal", "xterm"):
-        if t and shutil.which(t):
-            return t
+    """The default terminal (Settings › Apps › Default Apps: tools/terminal.py)."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("flamingo_terminal", os.path.join(os.path.dirname(os.path.abspath(__file__)), "terminal.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m.cmd()
+    except Exception:
+        for t in (os.environ.get("TERMINAL"), "kgx", "ptyxis", "gnome-terminal", "kitty", "alacritty", "foot", "wezterm", "konsole", "xfce4-terminal", "xterm"):
+            if t and shutil.which(t):
+                return t
     return None
 
 def spawn(argv):
@@ -59,7 +67,7 @@ def run(text, in_term):
     if in_term:
         t = terminal()
         if t:
-            argv = [t, "-e"] + argv
+            argv = shlex.split(t) + ["-e"] + argv
     try:
         spawn(argv)
         return "ok"

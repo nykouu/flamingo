@@ -1,0 +1,59 @@
+// Quick Settings' notifications (redesigned flyouts only; with Legacy
+// Flyouts they stay in the date menu). Its own part, after the message list
+// (parts/notifications/message.plm), so it can draw NoteCards; it sits in
+// Quick Settings' popover at qs.ext_y, which quicksettings.plm makes room for
+// (qs.ext_h). A heading with Clear, the newest two, and "N More
+// Notifications", which shows up to five in a list that scrolls.
+//
+// Needs before it: Quick Settings (qs.*), the message list (nt, NoteCard),
+// the date menu (dm.open, dm.close, dm.expand, dm.hov, dm.exp, dm.lines).
+
+part QsNotes {
+    group {
+        z: 1000001
+        show: qs.t > 0.005 and qs.has_nt > 0.5
+        // the popover's own movement (quicksettings.plm)
+        let qn.shift = if(lay.tb, lay.bar_y - 6 - qs.h - qs.y, 0)
+        group {
+            pivot: qs.x + qs.w / 2, qs.y + if(lay.tb, qs.h, 0)
+            scale: mix(0.96, 1, qs.t)
+            move: 0, qn.shift + if(lay.tb, 6, -6) * (1 - qs.t)
+            opacity: qs.t
+            let ny = qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.gap
+            // the heading, and Clear at its end
+            text "Notifications" { at: qs.cx + shell.padding * 2, ny + qs.nhead / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            measure qn.clearm
+            let qn.cw = qn.clearm.width + 2 * 12
+            box { from: qs.cx + qs.cw - qn.cw, ny; size: qn.cw, qs.nhead; corner: qs.nhead / 2; color: mix(shell.button, shell.button_hover, qn.clear.hover) }
+            text "Clear" { at: qs.cx + qs.cw - qn.cw / 2, ny + qs.nhead / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qn.clearm }
+            zone box qn.clear { from: qs.cx + qs.cw - qn.cw, ny; size: qn.cw, qs.nhead; corner: qs.nhead / 2; active: qs.open and qs.sub == none; label: "Clear all notifications"; role: button }
+            on press qn.clear { emit dm.clear_all }
+            column qn.msgs {
+                at: qs.cx, ny + qs.nhead + qs.gap
+                view: qs.cw, qs.nview
+                gap: shell.padding * 2
+                for n in nt {
+                    group {
+                        size: qs.cw, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)
+                        NoteCard(0, 0, qs.cw, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0), shell.radius * 3, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
+                                 if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, qs.open and qs.sub == none, dm.open, dm.close, dm.expand, dm.hov, n.id, n.na, n.a0, n.a1, n.a2)
+                    }
+                }
+            }
+            // "N More Notifications" / "Show Fewer"
+            group {
+                show: qs.nmore > 0.5
+                let my = ny + qs.nhead + qs.gap + qs.nview + qs.gap
+                box { from: qs.cx, my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; color: mix(shell.button, shell.button_hover, qn.more.hover); opacity: 0.6 + 0.4 * qn.more.hover }
+                text number(qs.n_nt - 2, 0, " More Notifications") { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt > 3 }
+                text "1 More Notification" { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt == 3 }
+                text "Show Fewer" { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: qs.nall }
+                zone box qn.more { from: qs.cx, my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.sub == none; label: if(qs.nall, "Show Fewer", "More Notifications"); role: button }
+                on press qn.more { toggle qs.nall }
+            }
+            // a toggle's open menu dims the rest (quicksettings.plm draws its
+            // own dim under this part: this covers what is drawn here)
+            box { from: qs.cx - 1, ny - 1; size: qs.cw + 2, qs.nt_h + 2; corner: shell.radius * 3; color: #000000; opacity: 0.4 * qs.dim }
+        }
+    }
+}

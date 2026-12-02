@@ -13,6 +13,10 @@
 
 part Layout {
     fact lay.mode = 0
+    // Settings › Appearance › More › Legacy Flyouts: GNOME 51's own Quick
+    // Settings, calendar and search (true), or the redesigned ones (GNOME
+    // Design Dreams concepts, false: the default). logic/prefs.luau reads it.
+    fact ui.legacy = false
     let lay.tb = lay.mode == 1
     let lay.dock = lay.mode == 2 or lay.mode == 3
     let lay.left = lay.mode == 3

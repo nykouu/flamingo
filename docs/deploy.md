@@ -50,9 +50,12 @@ pleamar-wm are built by pleamar's own installer
 | Mouse & Touchpad illustrations | `librsvg ffmpeg` | `librsvg2-tools ffmpeg-free` | `rsvg-convert ffmpeg-7` | `librsvg2-bin ffmpeg` |
 | sounds, icons, fonts, links | `sound-theme-freedesktop adwaita-icon-theme fontconfig xdg-utils git curl` | same | same | same |
 | optional: Power Mode, Bluetooth, Device Security | `power-profiles-daemon bluez bluez-utils fwupd` | `power-profiles-daemon` (or tuned-ppd) `bluez fwupd` | `power-profiles-daemon bluez fwupd` | `power-profiles-daemon bluez fwupd` |
+| video wallpapers (Appearance › Background) | `mpv` | `mpv` | `mpv` | `mpv` |
+| optional: video wallpapers decoded on the graphics card (VA-API), by the card's vendor | Intel `intel-media-driver`, AMD in `mesa`, NVIDIA `libva-nvidia-driver` | `intel-media-driver`, `mesa-va-drivers`, `libva-nvidia-driver` | `intel-media-driver`, `Mesa-libva`, `nvidia-vaapi-driver` | `intel-media-va-driver`, `mesa-va-drivers`, `nvidia-vaapi-driver` |
 | optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
-| optional: Adaptive theme | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
+| Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
+| Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
 
 When something new needs a package, add it here **and** to `installer/system.go`'s
 lists for all four families (CLAUDE.md).
@@ -541,3 +544,60 @@ pauses it under maximized and fullscreen windows.
 - The terminal for Super+Return / Super+T is `$TERMINAL`, else
   `xdg-terminal-exec`, else the first of kgx, ptyxis, gnome-terminal, kitty,
   alacritty, foot, wezterm, konsole, xfce4-terminal, xterm.
+
+## 28. Tiling keys, video decoding, the default terminal (2026-12-01)
+
+- keys.conf holds two sets of window keys: the floating set (every shortcut)
+  and the tiling set (`tl_*` events, parts/wm/tilekeys.plm), which may share
+  keys. Only one is live: while Quick Settings › Tiling is off the tiling
+  lines start with `#~tiling `; while it is on, a floating line on a key the
+  tiling set uses starts with `#~floating `, and `# flamingo-tiling-keys on|off`
+  says which. The shell switches it (logic/prefs.luau → `tools/keys-conf.py
+  mode on|off`) when tiling is turned on or off and at start; pleamar-wm reads
+  keys.conf again by itself. keys-conf.py adds the tiling set's default lines
+  the first time it reads a keys.conf without them. Done on this machine.
+- Video wallpapers: mpv with `--hwdec=auto-safe` decodes on the card through
+  VA-API (checked here: `Using hardware decoding (vaapi)`, Intel iHD, through
+  XWayland with x11egl). The installer installs mpv and the card's VA-API
+  driver by vendor (§1); the shell logs which decoder it got.
+- The default terminal: `${XDG_CONFIG_HOME:-~/.config}/xdg-terminals.list`
+  (xdg-terminal-exec's list), written by Settings › Apps › Default Apps ›
+  Terminal and read by tools/terminal.py (Super+Return, Super+T, Run in a
+  terminal), after `$TERMINAL`.
+- The app store: Settings › Apps › Default Apps › Store sets the default
+  handler of `x-scheme-handler/appstream` (and the Flatpak file types the store
+  opens), as every default app is kept. tools/store.py lists the stores (apps
+  that open appstream:// links, or PackageManager apps that are not games),
+  and App Details (Settings › Apps, the dash's menu) and the start menu's
+  Software open the chosen one instead of GNOME Software.
+- Background › Adapt to Theme Colors: `adapt_wall` in ~/.config/flamingo/settings.conf.
+  tools/wall-adapt.py makes the wallpaper's copy in the theme's colours with
+  lutgen (`cargo install --locked lutgen-cli`, into ~/.cargo/bin; installer.sh's
+  theme tools question) in ~/.cache/flamingo/wall-adapted (the newest 12 kept),
+  and the shell draws it (`wall.shown`, logic/walladapt.luau). GNOME's
+  picture-uri and the picture are never changed. Done on this machine (lutgen 1.1.1).
+  A video wallpaper is not re-encoded: `wall-adapt.py lut` turns lutgen's
+  Hald CLUT (level 8) of the palette into a .cube, and mpv plays with
+  `--vo=gpu-next --lut=FILE`, mapping each frame on the graphics card
+  (hardware decoding kept: checked with VA-API here); mpv is restarted when
+  the option or the theme changes.
+
+## 29. The redesigned flyouts (2026-12-02)
+
+The default flyouts (Settings › Appearance › More › Legacy Flyouts off) need
+nothing new to install. What they read, each optional, each section hidden
+without it:
+
+| What | Needs | Done here |
+|---|---|---|
+| The calendar's weather | gnome-shell's weather location (`org.gnome.shell.weather locations`, set by GNOME Weather); tools/today.py asks Open-Meteo (`api.open-meteo.com`, no key) and caches the answer for 15 minutes in ~/.cache/flamingo | no: the schema is not installed (no gnome-shell / GNOME Weather) |
+| The calendar's world clocks | `org.gnome.shell.world-clocks locations` (set by GNOME Clocks); each place's time zone is asked of Open-Meteo once and cached for 30 days | no: the schema is not installed |
+| The calendar's events | Evolution Data Server and its GObject introspection (`gir1.2-ecal-2.0` / `evolution-data-server` with `ECal-2.0.typelib`, `EDataServer-1.2`, `ICalGLib-3.0`) | no |
+| Quick Settings' edit mode | `qs_hidden` and `qs_order` in ~/.config/flamingo/settings.conf (the hidden toggles; the toggles' order; comma lists) | made when a toggle is first moved or hidden |
+| The volume panel's mixer | the sound server (PipeWire or PulseAudio): pleamar's `audio` service `apps` | yes |
+| The media card | a player with MPRIS | yes |
+
+An install script need not add GNOME Weather, GNOME Clocks or Evolution Data
+Server: they are offered, not required. On a distribution that packages the
+schemas without gnome-shell (`org.gnome.shell.weather` is gnome-shell's), the
+sections stay hidden.

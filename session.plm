@@ -31,6 +31,9 @@ scene Flamingo {
 
     // the wallpaper (Flamingo Settings › Appearance will choose it)
     text wall.path = ""                 // logic/prefs.luau: GNOME's picture-uri, or tools/default-wallpaper.py
+    // what is drawn: wall.path, or its copy in the theme's colours (logic/walladapt.luau)
+    text wall.shown = ""
+    event wall.adapt ->
     // A video wallpaper (Settings › Appearance › Background): logic/wallvideo.luau
     // plays it in mpv, whose window (app id flamingo-wallpaper) is put aside
     // —on no workspace, in no count or dock— and drawn wherever the picture
@@ -64,6 +67,7 @@ scene Flamingo {
     }
 
     include "parts/wm/geometry.plm"
+    include "parts/wm/tilekeys.plm"
     include "parts/overview/layout.plm"
     include "parts/background/background.plm"
     include "parts/wm/windows.plm"
@@ -116,6 +120,7 @@ scene Flamingo {
     include "parts/topbar/appindicators.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"
+    include "parts/quicksettings/qsnotes.plm"
     include "parts/notifications/banner.plm"
     include "parts/overview/appgrid.plm"
     include "parts/overview/chrome.plm"

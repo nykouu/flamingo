@@ -38,8 +38,9 @@ part AppGrid {
     model found max 8 { name: text; icon: image 96, 96 }
     // the search providers' answers (logic/searchprov.luau): a section per provider
     // (start: the results before it; rows: its own), its results (sec, row)
-    model spsec max 8 { name: text; icon: image 32, 32; more: text; more_n: number; start: number; rows: number }
-    model spres max 40 { title: text; desc: text; icon: image 24, 24; sec: number; row: number }
+    model spsec max 8 { name: text; icon: image 32, 32; more: text; more_n: number; start: number; rows: number; calc: bool; cb: number }
+    model spres max 40 { title: text; desc: text; icon: image 24, 24; sec: number; row: number; first: bool; calc: bool; cb: number }
+    fact sp.ncalc = 0                   // calculator sections (the redesigned search's answer card)
     fact sp.done = true                 // every provider has answered the last search
     let sp.n = spsec.count
     let sp.nr = spres.count
@@ -156,7 +157,7 @@ part AppGrid {
             group {
                 show: abs(pg - ag.page) < 1.2
                 let drop_on = ag.dmv and ag.tgt == i and ag.dsrc != i
-                box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: if(agz.pressed > 0.5, #38383e, #333339)
+                box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: mix(shell.system_base_color, shell.system_fg_color, if(agz.pressed > 0.5, 0.09, 0.075))
                       opacity: max(agz.hover * (1 - ag.dmv), if(drop_on, 1, 0)) }
                 // focused from the keyboard: focus_ring (2 px, the accent at 80 %) over a 5 % accent tint
                 group {
@@ -173,7 +174,13 @@ part AppGrid {
                     show: a.kind == 1
                     let fs = (ag.icon - 3 * ag.icon * 0.08) / 2
                     let fp = ag.icon * 0.08
-                    box { from: ix, iy; size: ag.icon, ag.icon; corner: ag.icon * 0.22; color: #ffffff; opacity: if(drop_on, 0.25, 0.12) }
+                    // .app-folder: tile_button($bg: $system_base_color, $raised: true), so
+                    // the system foreground mixed into the base at $background_mix_factor
+                    // (9 %, the shell's dark variant); :drop adds the accent at 20 %
+                    // and a 2 px ring at 80 % (the palette's roles: themes follow)
+                    box { from: ix, iy; size: ag.icon, ag.icon; corner: ag.icon * 0.22; color: mix(shell.system_base_color, shell.system_fg_color, 0.09) }
+                    box { from: ix, iy; size: ag.icon, ag.icon; corner: ag.icon * 0.22; color: accent_bg_color; opacity: 0.2; show: drop_on }
+                    box { from: ix + 1, iy + 1; size: ag.icon - 2, ag.icon - 2; corner: ag.icon * 0.22 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8; show: drop_on }
                     image a.f0 { at: ix + fp, iy + fp; size: fs, fs }
                     image a.f1 { at: ix + 2 * fp + fs, iy + fp; size: fs, fs }
                     image a.f2 { at: ix + fp, iy + 2 * fp + fs; size: fs, fs }
@@ -272,7 +279,7 @@ part AppGrid {
             scale: mix(0.9, 1, fd.t)
             opacity: fd.t
             body {
-                color: #2e2e33
+                color: shell.system_overlay_bg_color      // .app-folder-dialog
                 shadow: 0, 4, 24, 0.35
                 box { from: fd.x, fd.y; size: fd.w, fd.h; corner: shell.radius * 5.5 }
             }
@@ -282,7 +289,7 @@ part AppGrid {
                             size: 22; weight: 700; family: font.ui; color: shell.system_fg_color; show: not fd.edit }
             group {
                 show: fd.edit
-                box { from: fd.x + fd.pad + 104, fd.by - 20; size: fd.w - 2 * fd.pad - 208, 40; corner: 12; color: #ffffff; opacity: 0.1 }
+                box { from: fd.x + fd.pad + 104, fd.by - 20; size: fd.w - 2 * fd.pad - 208, 40; corner: 12; color: shell.system_fg_color; opacity: 0.1 }
                 box { from: fd.x + fd.pad + 104, fd.by - 20; size: fd.w - 2 * fd.pad - 208, 40; corner: 12; stroke: 2; color: accent_bg_color; opacity: 0.8 }
                 input fd.name { at: fd.x + fd.pad + 104 + 14, fd.by - 11; width: fd.w - 2 * fd.pad - 208 - 28; size: 18; family: font.ui
                                 color: shell.system_fg_color; placeholder: "Type new folder name"; label: "Folder name" }
@@ -308,7 +315,7 @@ part AppGrid {
                     let ty = fd.y + fd.pad + fd.head + floor(k / fd.cols) * (ag.item + ag.rsp)
                     group {
                         show: abs(pg - fd.page) < 1.2
-                        box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: if(fdz.pressed > 0.5, #48484e, #404046); opacity: fdz.hover * (1 - fd.dmv) }
+                        box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: mix(shell.system_overlay_bg_color, shell.system_fg_color, if(fdz.pressed > 0.5, 0.08, 0.04)); opacity: fdz.hover * (1 - fd.dmv) }
                         image a.icon { at: tx + (ag.item - ag.icon) / 2, ty + shell.padding * 2; size: ag.icon, ag.icon; opacity: if(fd.dmv and fd.dsrc == j, 0.3, 1) }
                         text a.local_name { at: tx + ag.item / 2, ty + shell.padding * 2 + ag.icon + shell.padding + ag.line / 2; anchor: center
                                             width: ag.item - 2 * shell.padding; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
@@ -394,7 +401,7 @@ part AppGrid {
     let sr.ah = if(sr.n > 0, sr.th + 2 * sr.pad + shell.padding * 3, 0)   // the apps' section and the space after it
     group {
         z: 999985
-        show: ov.sr > 0.01 and screen.index == 0
+        show: ov.sr > 0.01 and screen.index == 0 and ui.legacy
         opacity: ov.sr
         // .search-statustext (title_1, the system fg at 80 %)
         text "No results." { at: ov.W / 2, sr.y + 60; anchor: center; size: 20; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.8; show: sr.n < 0.5 and sp.n < 0.5 and sp.done }
@@ -449,6 +456,99 @@ part AppGrid {
                           size: font.base; weight: 400; family: font.ui; color: shell.insensitive_fg_color }
             zone box spz { from: sp.lx, ry; size: sp.lw, sp.rh; corner: shell.radius * 1.65; cursor: pointer; active: ov.searching; label: "{r.title}"; role: button }
             on press spz { emit sp.act(r.index); ov.open = false }
+        }
+    }
+    // ---- (redesigned flyouts) the results in one panel under the entry: the
+    // apps in a row of tiles, the calculator's answer in a card of its own,
+    // then each provider: its name, a "Search in …" button (the provider's
+    // own search), its results in a card, a line between them
+    let sn.w = min(880, sr.cw)
+    let sn.x = round(ov.W / 2 - sn.w / 2)
+    let sn.pad = shell.padding * 4
+    let sn.icon = 64
+    let sn.item = 112
+    let sn.th = shell.padding * 2 + sn.icon + shell.padding + ag.line + shell.padding * 2
+    let sn.cols = min(sr.n, floor((sn.w - 2 * sn.pad) / sn.item))
+    let sn.ax = round(ov.W / 2 - sn.cols * sn.item / 2)
+    let sn.ah = if(sr.n > 0, sn.th + sn.pad, 0)
+    let sn.rh = 24 + shell.padding * 2 * 2 + 12
+    let sn.hh = 44
+    let sn.gap = shell.padding * 3
+    let sn.cex = 32
+    let sn.y0 = sr.y + sn.pad + sn.ah
+    let sn.blocks = (sp.n - sp.ncalc) * (sn.hh + sn.gap) + sp.ncalc * sn.gap + sp.nr * sn.rh + sp.ncalc * sn.cex
+    let sn.h = sn.pad + sn.ah + sn.blocks + if(sp.n > 0, sn.pad - sn.gap, 0)
+    let sn.iw = sn.w - 2 * sn.pad
+    let sn.ix = sn.x + sn.pad
+    group {
+        z: 999985
+        show: ov.sr > 0.01 and screen.index == 0 and not ui.legacy
+        opacity: ov.sr
+        text "No results." { at: ov.W / 2, sr.y + 60; anchor: center; size: 20; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.8; show: sr.n < 0.5 and sp.n < 0.5 and sp.done }
+        body {
+            color: shell.system_overlay_bg_color
+            shadow: 0, 4, 16, shell.shadow_a
+            box { from: sn.x, sr.y; size: sn.w, sn.h; corner: sr.cr * 1.5 }
+            show: sr.n + sp.n > 0
+        }
+        // the apps
+        for f in found {
+            let i = f.index
+            let tx = sn.ax + i * sn.item
+            let ty = sr.y + sn.pad
+            group {
+                show: i < sn.cols
+                box { from: tx, ty; size: sn.item, sn.th; corner: shell.radius * 3; color: shell.fg_color; opacity: 0.1 * max(if(i == max(sr.kf, 0) and sp.kf < 0, 1, 0), snz.hover) }
+                box { from: tx + 1, ty + 1; size: sn.item - 2, sn.th - 2; corner: shell.radius * 3 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8; show: sr.kf == i }
+                image f.icon { at: tx + sn.item / 2 - sn.icon / 2, ty + shell.padding * 2; size: sn.icon, sn.icon }
+                text f.name { at: tx + sn.item / 2, ty + shell.padding * 2 + sn.icon + shell.padding + ag.line / 2; anchor: center; width: sn.item - 2 * shell.padding; lines: 1; align: center
+                              size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
+                zone box snz { from: tx, ty; size: sn.item, sn.th; corner: shell.radius * 3; cursor: pointer; active: ov.searching; label: "{f.name}"; role: button }
+                on press snz { emit sr.launch(i); ov.open = false }
+            }
+        }
+        // each provider: its heading and button, its card
+        for c in spsec {
+            let cy = sn.y0 + (c.index - c.cb) * (sn.hh + sn.gap) + c.cb * sn.gap + c.start * sn.rh + c.cb * sn.cex
+            let hd = if(c.calc, 0, sn.hh)
+            box { from: sn.ix, cy + hd; size: sn.iw, c.rows * sn.rh + if(c.calc, sn.cex, 0); corner: shell.radius * 3; color: shell.fg_color; opacity: 0.06 }
+            group {
+                show: not c.calc
+                text c.name { at: sn.ix + shell.padding, cy + sn.hh / 2 - 2; anchor: left center; width: sn.iw / 2; lines: 1; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color }
+                let bw = 170
+                box { from: sn.ix + sn.iw - bw, cy + 4; size: bw, sn.hh - 14; corner: (sn.hh - 14) / 2; color: shell.fg_color; opacity: 0.1 + 0.05 * snp.hover + 0.05 * snp.pressed }
+                text "Search in {c.name}" { at: sn.ix + sn.iw - bw / 2, cy + 4 + (sn.hh - 14) / 2; anchor: center; width: bw - shell.padding * 3; lines: 1; align: center
+                                            size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color }
+                zone box snp { from: sn.ix + sn.iw - bw, cy + 4; size: bw, sn.hh - 14; corner: (sn.hh - 14) / 2; cursor: pointer; active: ov.searching; label: "Search in {c.name}"; role: button }
+                on press snp { emit sp.launch(c.index); ov.open = false }
+            }
+        }
+        // the results: a line above all but each card's first; the
+        // calculator's answer large, its question above it
+        for r in spres {
+            let ry = sn.y0 + (r.sec - r.cb) * (sn.hh + sn.gap) + r.cb * sn.gap + r.row * sn.rh + r.cb * sn.cex + if(r.calc, 0, sn.hh)
+            let rh = sn.rh + if(r.calc, sn.cex, 0)
+            box { from: sn.ix + shell.padding * 2, ry; size: sn.iw - shell.padding * 4, 1; color: shell.fg_color; opacity: 0.1; show: not r.first }
+            box { from: sn.ix, ry; size: sn.iw, rh; corner: shell.radius * 3; color: shell.fg_color; opacity: 0.08 * max(snr.hover, if(sp.kf == r.index, 1, 0)) + 0.05 * snr.pressed }
+            box { from: sn.ix + 1, ry + 1; size: sn.iw - 2, rh - 2; corner: shell.radius * 3 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8; show: sp.kf == r.index }
+            group {
+                show: not r.calc
+                box { from: sn.ix + shell.padding * 2, ry + rh / 2 - 20; size: 40, 40; corner: shell.radius * 1.5; color: shell.fg_color; opacity: 0.08 }
+                image r.icon { at: sn.ix + shell.padding * 2 + 8, ry + rh / 2 - 12; size: 24, 24 }
+                text r.title { at: sn.ix + shell.padding * 4 + 40, ry + rh / 2 - 1; anchor: left bottom; width: sn.iw - 40 - shell.padding * 7; lines: 1
+                               size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color }
+                text r.desc { at: sn.ix + shell.padding * 4 + 40, ry + rh / 2 + 2; anchor: left top; width: sn.iw - 40 - shell.padding * 7; lines: 1
+                              size: font.base; weight: 400; family: font.ui; color: shell.insensitive_fg_color }
+            }
+            group {
+                show: r.calc
+                text r.desc { at: sn.ix + sn.iw / 2, ry + 24; anchor: center; width: sn.iw - shell.padding * 6; lines: 1; align: center
+                              size: font.base; weight: 400; family: font.ui; color: shell.insensitive_fg_color }
+                text r.title { at: sn.ix + sn.iw / 2, ry + rh / 2 + 12; anchor: center; width: sn.iw - shell.padding * 6; lines: 1; align: center
+                               size: 26; weight: 800; family: font.ui; color: shell.system_fg_color }
+            }
+            zone box snr { from: sn.ix, ry; size: sn.iw, rh; corner: shell.radius * 3; cursor: pointer; active: ov.searching; label: "{r.title}"; role: button }
+            on press snr { emit sp.act(r.index); ov.open = false }
         }
     }
     // the providers' results by keyboard: Down from the last app goes into them,

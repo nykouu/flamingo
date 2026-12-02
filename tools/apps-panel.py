@@ -257,7 +257,7 @@ def show(aid):
     out = {
         "id": aid, "name": info.get_display_name(), "icon": icon_of(info, 96),
         "sandboxed": bool(fid), "flatpak": fid,
-        "has_details": bool(shutil.which("gnome-software") or shutil.which("plasma-discover")),
+        "has_details": _tool("store").current() is not None,   # the chosen app store (tools/store.py)
     }
     rows = []
     if aid in prov:
@@ -312,8 +312,20 @@ DEFAULTS = [
 def defaults():
     rows = []
     for key, ct, _extra in DEFAULTS:
-        apps = [a for a in Gio.AppInfo.get_all_for_type(ct) if a.should_show()]
+        # the apps that name the type themselves (GtkAppChooser's recommended
+        # ones): not the fallbacks a parent type brings (text/calendar is a
+        # kind of text/plain, so every text editor would be a calendar)
+        apps, seen = [], set()
+        # the media rows: any of their formats (a player that names MP4 but not
+        # Ogg); the others by their own type (Web by http, not text/html)
+        for t in [ct] + (list(_extra) if key in ("music", "video", "photos") else []):
+            for a in Gio.AppInfo.get_recommended_for_type(t):
+                if a.should_show() and a.get_id() not in seen:
+                    seen.add(a.get_id()); apps.append(a)
         cur = Gio.AppInfo.get_default_for_type(ct, False)
+        # the default kept, even if only a parent type brought it
+        if cur and cur.should_show() and all(a.get_id() != cur.get_id() for a in apps):
+            apps.insert(0, cur)
         idx = -1
         lst = []
         for i, a in enumerate(apps[:16]):
@@ -321,11 +333,64 @@ def defaults():
             if cur and a.get_id() == cur.get_id():
                 idx = i
         rows.append({"key": key, "apps": lst, "cur": idx})
+    # Flamingo's: the terminal (xdg-terminal-exec's list; tools/terminal.py),
+    # after Photos and before Calls and SMS
+    try:
+        term = _terminal()
+        apps = term.terminals()
+        cur = term.current_id(apps)
+        if cur is None:
+            listed = json.loads(_capture(term.main, ["list"]))
+            cur = listed["apps"][listed["cur"]]["id"] if listed.get("cur", -1) >= 0 else None
+        lst = [{"id": a.get_id(), "name": a.get_display_name(), "icon": icon_of(a, 16)} for a in apps[:16]]
+        idx = next((i for i, a in enumerate(apps[:16]) if a.get_id() == cur), -1)
+        at = next((i for i, r in enumerate(rows) if r["key"] == "photos"), len(rows) - 1) + 1
+        rows.insert(at, {"key": "terminal", "apps": lst, "cur": idx})
+    except Exception as e:  # the other rows still show
+        print(f"terminal: {e}", file=sys.stderr)
+    # and the app store (tools/store.py), after the terminal
+    try:
+        st = _tool("store")
+        apps = st.stores()
+        cur = st.current()
+        lst = [{"id": a.get_id(), "name": a.get_display_name(), "icon": icon_of(a, 16)} for a in apps[:16]]
+        idx = next((i for i, a in enumerate(apps[:16]) if cur and a.get_id() == cur.get_id()), -1)
+        at = next((i for i, r in enumerate(rows) if r["key"] == "terminal"), len(rows) - 1) + 1
+        rows.insert(at, {"key": "store", "apps": lst, "cur": idx})
+    except Exception as e:
+        print(f"store: {e}", file=sys.stderr)
     never = gs("get", "org.gnome.desktop.media-handling", "autorun-never") == "true"
     return {"rows": rows, "autorun": not never}
 
 
+def _tool(name):
+    """Another of Flamingo's tools (tools/NAME.py), as a module."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("flamingo_" + name, os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _terminal():
+    return _tool("terminal")
+
+
+def _capture(f, args):
+    import io
+    import contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        f(args)
+    return buf.getvalue()
+
+
 def set_default(key, aid):
+    if key == "terminal":
+        # prints the command the shell should now run (Settings tells it)
+        return _terminal().main(["set", aid])
+    if key == "store":
+        return _tool("store").main(["set", aid])
     info = app(aid)
     if info is None:
         return 1
@@ -396,12 +461,10 @@ def main(a):
         if info:
             info.launch([], None)
     elif cmd == "details":
+        # the app's page in the chosen store (Settings › Apps › Default Apps › Store)
         info = app(a[1])
         fid = (flatpak_id(info) if info else "") or a[1].removesuffix(".desktop")
-        if shutil.which("gnome-software"):
-            subprocess.Popen(["gnome-software", "--details=" + fid], start_new_session=True)
-        elif shutil.which("plasma-discover"):
-            subprocess.Popen(["plasma-discover", "--application", "appstream://" + fid], start_new_session=True)
+        return _tool("store").main(["details", fid])
     elif cmd == "defaults":
         print(json.dumps(defaults()))
     elif cmd == "set-default":

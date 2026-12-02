@@ -7,6 +7,28 @@ return function()
 	on("dm.open", function(id) sys.call("notifications.invoke", id, "default"); sys.call("notifications.dismiss", id) end)
 	on("dm.close", function(id) sys.call("notifications.dismiss", id) end)
 	local shown_list = {}
+	-- a button pressed (id * 4 + which): its action, and the notification goes,
+	-- as gnome-shell destroys it after one (resident ones aside, which the
+	-- notifications service does not tell)
+	on("nt.act", function(v)
+		v = tonumber(v) or -1
+		local id, j = math.floor(v / 4), v % 4
+		for _, n in ipairs(shown_list or {}) do
+			if n.id == id then
+				local k = 0
+				for _, act in ipairs(n.actions or {}) do
+					if act.key ~= "default" and (act.label or "") ~= "" then
+						if k == j then
+							pcall(sys.call, "notifications.invoke", id, act.key)
+							pcall(sys.call, "notifications.dismiss", id)
+							return
+						end
+						k = k + 1
+					end
+				end
+			end
+		end
+	end)
 	on("dm.expand", function(id)
 		id = tonumber(id) or -1
 		if fact["dm.exp"] == id then fact["dm.exp"] = -1 return end
@@ -116,7 +138,18 @@ return function()
 				icon = (n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC,
 				pic = n.image or "", haspic = (n.image or "") ~= "",
 				ago = span(n.time), nobody = false, urgency = n.urgency or 1,
+				na = 0, a0 = "", a1 = "", a2 = "",
 			}
+			-- its buttons (messageList.js _addAction): the actions but the
+			-- default one (a click on the notification), three at most
+			local j = 0
+			for _, act in ipairs(n.actions or {}) do
+				if act.key ~= "default" and j < 3 and (act.label or "") ~= "" then
+					rows[k]["a" .. j] = act.label
+					j = j + 1
+				end
+			end
+			rows[k].na = j
 		end
 		model["nt"] = rows
 		shown_list = list
@@ -138,7 +171,7 @@ return function()
 		fact["bn.nobody"] = false
 		if newest and newest.id ~= last_newest then
 			last_newest = newest.id
-			fact["bn.exp"] = (a ~= nil and a.content) or (newest.urgency or 1) >= 2
+			fact["bn.force"] = (a ~= nil and a.content) or (newest.urgency or 1) >= 2
 		end
 		if a and not a.banners then fact["bn.show"] = false end
 	end

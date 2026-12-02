@@ -97,11 +97,12 @@ return function()
 	end
 	sys.watch("apps", function(l)
 		apps = l or {}
-		software = nil
-		for _, a in ipairs(apps) do
-			if a.id == "org.kde.discover" or a.id == "org.gnome.Software" or a.id == "io.github.kolunmi.Bazaar" then software = a end
-		end
-		fact["sm.sw"] = software ~= nil
+		-- Software: the chosen app store (Settings › Apps › Default Apps › Store)
+		run("python3", { home .. "/.config/pleamar/wm/tools/store.py", "current" }, function(out, code)
+			local ok, v = pcall(json.decode, out or "{}")
+			software = (code == 0 and ok and type(v) == "table" and v.id) and v or nil
+			fact["sm.sw"] = software ~= nil
+		end)
 		refresh()
 	end)
 	local flat = {}
@@ -211,7 +212,7 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 			local p = paths[k + 1] or home
 			pcall(sys.call, "apps.launch", "xdg-open '" .. p:gsub("'", "'\\''") .. "'")
 		elseif k == 7 and software then
-			pcall(sys.call, "apps.launch", software.exec)
+			pcall(sys.call, "apps.launch", "python3 " .. home .. "/.config/pleamar/wm/tools/store.py launch")
 		elseif k == 8 then
 			emit("st.open", -1)
 		elseif k == 9 then

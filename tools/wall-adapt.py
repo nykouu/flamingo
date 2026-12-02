@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Flamingo: the wallpaper in the theme's colours (Settings › Appearance ›
+Background › Adapt to theme colors), without touching the picture.
+
+GNOME's picture-uri keeps naming the original. With the option on and a
+theme chosen (Settings › Appearance › Style: a palette, Adaptive…), lutgen
+(github.com/ozwaldorf/lutgen-rs, `cargo install lutgen-cli`) makes a copy
+mapped onto the theme's colours — its roles and its accents — in
+~/.cache/flamingo/wall-adapted, and the shell draws that copy instead
+(the scene's wall.shown). Off, it draws the original again: nothing was
+changed, so there is nothing to restore.
+
+  wall-adapt.py show PATH     prints the picture to draw for PATH: its adapted
+                              copy (made if missing), or PATH itself when the
+                              option is off, no theme is on, PATH is not a
+                              picture, or lutgen is not installed
+  wall-adapt.py lut           prints a colour lookup table (.cube) of the theme
+                              for a video wallpaper (mpv --lut: the frames are
+                              mapped on the graphics card, the file untouched),
+                              or nothing when the option is off or no theme is on
+  wall-adapt.py get           prints on or off
+  wall-adapt.py set on|off    the option (~/.config/flamingo/settings.conf: adapt_wall)
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "flamingo")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "flamingo", "wall-adapted")
+HERE = os.path.dirname(os.path.abspath(__file__))
+KEEP = 12                      # adapted copies kept (the newest)
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
+
+
+def conf(cmd, *args):
+    r = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), cmd, *args],
+                       capture_output=True, text=True)
+    return r.stdout
+
+
+def is_on():
+    for line in conf("get-all").splitlines():
+        if line.strip() == "adapt_wall=1":
+            return True
+    return False
+
+
+def lutgen():
+    return shutil.which("lutgen") or (os.path.join(HOME, ".cargo", "bin", "lutgen")
+                                      if os.access(os.path.join(HOME, ".cargo", "bin", "lutgen"), os.X_OK) else None)
+
+
+def palette():
+    """The theme's colours, or None when GNOME's own style is on."""
+    try:
+        with open(os.path.join(CONF_DIR, "theme.json")) as f:
+            t = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not t.get("id") or t.get("id") == "default":
+        return None
+    cols = []
+    for v in list((t.get("roles") or {}).values()) + list(t.get("accents") or []):
+        if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):
+            v = v[1:].lower()
+            if v not in cols:
+                cols.append(v)
+    return cols or None
+
+
+def show(path):
+    if not path or not os.path.isfile(path) or not path.lower().endswith(PICTURES):
+        return path
+    if not is_on():
+        return path
+    cols = palette()
+    lg = lutgen()
+    if not cols or not lg:
+        if not lg:
+            print("wall-adapt: lutgen is not installed (cargo install lutgen-cli)", file=sys.stderr)
+        return path
+    st = os.stat(path)
+    key = hashlib.sha1(json.dumps([os.path.abspath(path), st.st_mtime_ns, st.st_size, cols]).encode()).hexdigest()[:20]
+    out = os.path.join(CACHE, key + ".png")
+    if os.path.isfile(out):
+        os.utime(out)                      # (the newest kept)
+        return out
+    os.makedirs(CACHE, exist_ok=True)
+    tmp = out + ".part.png"
+    r = subprocess.run([lg, "apply", "-o", tmp, path, "--", *cols], capture_output=True, text=True, timeout=300)
+    if r.returncode != 0 or not os.path.isfile(tmp):
+        print("wall-adapt: lutgen failed: " + (r.stderr or r.stdout).strip()[-400:], file=sys.stderr)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return path
+    os.replace(tmp, out)
+    # the oldest copies go
+    olds = sorted((os.path.join(CACHE, f) for f in os.listdir(CACHE) if f.endswith(".png") and ".part" not in f),
+                  key=os.path.getmtime, reverse=True)
+    for f in olds[KEEP:]:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    return out
+
+
+def lut():
+    """lutgen's Hald CLUT of the palette, as an Adobe .cube (cached)."""
+    if not is_on():
+        return ""
+    cols = palette()
+    lg = lutgen()
+    if not cols or not lg:
+        return ""
+    LEVEL = 8                                     # 64 steps an axis: smooth, and a small file
+    key = hashlib.sha1(json.dumps([cols, LEVEL]).encode()).hexdigest()[:20]
+    out = os.path.join(CACHE, key + ".cube")
+    if os.path.isfile(out):
+        return out
+    os.makedirs(CACHE, exist_ok=True)
+    hald = os.path.join(CACHE, key + ".hald.png")
+    r = subprocess.run([lg, "generate", "-l", str(LEVEL), "-o", hald, "--", *cols], capture_output=True, text=True, timeout=300)
+    if r.returncode != 0 or not os.path.isfile(hald):
+        print("wall-adapt: lutgen generate failed: " + (r.stderr or r.stdout).strip()[-400:], file=sys.stderr)
+        return ""
+    from PIL import Image
+    im = Image.open(hald).convert("RGB")
+    n = LEVEL * LEVEL
+    px = im.load()
+    w = im.width
+    # Hald order (red fastest, then green, then blue) is .cube's order
+    lines = ["TITLE \"flamingo\"", "LUT_3D_SIZE %d" % n]
+    for i in range(n * n * n):
+        rr, gg, bb = px[i % w, i // w]
+        lines.append("%.4f %.4f %.4f" % (rr / 255, gg / 255, bb / 255))
+    tmp = out + ".part"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, out)
+    os.remove(hald)
+    return out
+
+
+def main(a):
+    if not a:
+        print(__doc__, file=sys.stderr)
+        return 2
+    if a[0] == "show":
+        print(show(a[1] if len(a) > 1 else ""))
+    elif a[0] == "lut":
+        print(lut())
+    elif a[0] == "get":
+        print("on" if is_on() else "off")
+    elif a[0] == "set" and len(a) > 1:
+        conf("set", "adapt_wall", "1" if a[1] == "on" else "0")
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

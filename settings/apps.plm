@@ -98,7 +98,7 @@ part SettingsApps {
     fact df.n = 0                       // rows shown (Calls and SMS only with an app)
     fact df.autorun = true
     fact df.pop = -1                    // the open drop-down's row
-    model dfrows max 8 { title: text; app: text; icon: image 16, 16; has: bool }
+    model dfrows max 12 { title: text; app: text; icon: image 16, 16; has: bool }
     model dfapps max 16 { name: text; icon: image 16, 16; cur: bool }
     event df.drop ->                    // a row's drop-down: the logic fills dfapps
     event df.pick ->                    // (row * 100 + app)

@@ -241,6 +241,20 @@ part OverviewLayout {
     let ov.ow[16]
     let ov.oh[16]
     let ov.v[16]                // in the overview at all (this monitor, not put away, no dialog)
+    // the layout held after a window goes (see below)
+    fact ov.frozen = false
+    fact ov.lastn = 0
+    let ov.nopen = 0
+    repeat i in 0..16 {
+        ov.nopen += win.$i.open
+    }
+    on change ov.nopen { ov.lastn = ov.nopen }
+    // let go 750 ms after the window went, or after the pointer last moved
+    // (GNOME waits while the pointer moves over the workspace)
+    fact ov.fzmove = 0
+    on change cursor.x + cursor.y while ov.frozen { ov.fzmove = ov.fzmove + 1 }
+    on still ov.fzmove + ov.frozen for 750ms while ov.frozen { ov.frozen = false }
+    on change ov.open while not ov.open { ov.frozen = false }
     repeat i in 0..16 {
         fact ov.kv.$i = false
         fact ov.kx.$i = 0
@@ -273,15 +287,37 @@ part OverviewLayout {
         let tx = kcx - kw / 2 + (wm.rx[i] - wm.x0) * ks
         let ty = ov.ccy - kh / 2 + (wm.ry[i] - wm.y0) * ks
         // its slot (or the kept one)
-        let sx = if(ov.c[i], ov.sx[i] - ov.ccx, ov.kx.$i * ov.cw)
-        let sy = if(ov.c[i], ov.sy[i] - ov.ccy, ov.ky.$i * ov.cw)
-        let sw = if(ov.c[i], ov.sw[i], ov.kw.$i * ov.cw)
-        let sh = if(ov.c[i], ov.sh[i], ov.kh.$i * ov.cw)
+        let sx0 = if(ov.c[i], ov.sx[i] - ov.ccx, ov.kx.$i * ov.cw)
+        let sy0 = if(ov.c[i], ov.sy[i] - ov.ccy, ov.ky.$i * ov.cw)
+        let sw0 = if(ov.c[i], ov.sw[i], ov.kw.$i * ov.cw)
+        let sh0 = if(ov.c[i], ov.sh[i], ov.kh.$i * ov.cw)
+        // Once the overview is open, a window that goes makes the others
+        // glide to their new slots (workspace.js animateAllocation: 200 ms,
+        // ease-out-quad), after the layout has stayed as it was until the
+        // pointer is still for 750 ms (_doRemoveWindow, WINDOW_REPOSITIONING_DELAY),
+        // so several can be closed without the rest moving under the pointer.
+        // The springs count in card widths: the card growing or shrinking (the
+        // app grid, the window picker) does not set them moving.
+        prop ov.ax.$i = 0 ~200ms
+        prop ov.ay.$i = 0 ~200ms
+        prop ov.aw.$i = 0 ~200ms
+        prop ov.ah.$i = 0 ~200ms
+        let hold = ov.frozen or ov.nopen < ov.lastn
+        follow ov.ax.$i = if(hold, ov.ax.$i, sx0 / max(ov.cw, 1))
+        follow ov.ay.$i = if(hold, ov.ay.$i, sy0 / max(ov.cw, 1))
+        follow ov.aw.$i = if(hold, ov.aw.$i, sw0 / max(ov.cw, 1))
+        follow ov.ah.$i = if(hold, ov.ah.$i, sh0 / max(ov.cw, 1))
+        let glide = ov.t > 0.999
+        let sx = if(glide, ov.ax.$i * ov.cw, sx0)
+        let sy = if(glide, ov.ay.$i * ov.cw, sy0)
+        let sw = if(glide, ov.aw.$i * ov.cw, sw0)
+        let sh = if(glide, ov.ah.$i * ov.cw, sh0)
         let l = ov.lay.$i
         ov.ox[i] = if(ov.live, mix(tx, kcx + sx * k, l), 0)
         ov.oy[i] = if(ov.live, mix(ty, ov.ccy + sy * k, l), 0)
         ov.ow[i] = if(ov.live, max(mix(wm.rw[i] * ks, sw * k, l), 1), 1)
         ov.oh[i] = if(ov.live, max(mix(wm.rh[i] * ks, sh * k, l), 1), 1)
         ov.v[i] = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and not win.$i.dialog and abs(d) < 1.6
+        on change win.$i.open while not win.$i.open and ov.open { ov.frozen = true }
     }
 }

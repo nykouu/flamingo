@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Today's facts for the redesigned date menu (parts/datemenu/datemenu.plm).
+
+Only real sources, each left out when it is not set up:
+  weather   the location GNOME Weather gave gnome-shell (org.gnome.shell.weather
+            locations), its conditions from Open-Meteo (cached 15 minutes)
+  clocks    GNOME Clocks' world clocks (org.gnome.shell.world-clocks
+            locations); each place's time zone from Open-Meteo, cached
+  events    today's events from Evolution Data Server (GObject introspection
+            for ECal 2.0), from the calendars that are switched on
+
+  python3 today.py        key=value lines (logic/today.luau)
+"""
+import datetime, json, os, re, subprocess, time, urllib.request, math
+
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo")
+os.makedirs(CACHE, exist_ok=True)
+
+
+def gs(schema, key):
+    try:
+        r = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def places(v):
+    """GWeather locations, serialised: [<(uint32 2, <('Name', 'CODE', true, [(lat, lon)], …)>)>]"""
+    out = []
+    if not v:
+        return out
+    for chunk in v.split("<(uint32")[1:]:
+        name = re.search(r"\('((?:[^'\\]|\\.)*)'", chunk)
+        coord = re.search(r"\[\(\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)\)\]", chunk)
+        if name and coord:
+            out.append((name.group(1), math.degrees(float(coord.group(1))), math.degrees(float(coord.group(2)))))
+    return out
+
+
+def fetch(url, timeout=8):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def cached(name, maxage, make):
+    p = os.path.join(CACHE, name)
+    try:
+        if time.time() - os.path.getmtime(p) < maxage:
+            return json.load(open(p))
+    except Exception:
+        pass
+    try:
+        data = make()
+        json.dump(data, open(p, "w"))
+        return data
+    except Exception:
+        try:
+            return json.load(open(p))      # an old answer beats none while offline
+        except Exception:
+            return None
+
+
+def h24():
+    return (gs("org.gnome.desktop.interface", "clock-format") or "'24h'") != "'12h'"
+
+
+def hm(t):
+    if h24():
+        return t.strftime("%H:%M")
+    return t.strftime("%I:%M %p").lstrip("0")
+
+
+# WMO weather codes → (GNOME Weather's wording, icon: 0 clear, 2 few clouds,
+# 4 overcast, 5 fog, 6 scattered showers, 7 showers, 8 snow, 9 storm; +1 at night
+# for the first two)
+def condition(code):
+    if code == 0: return "Clear Sky", 0
+    if code in (1, 2): return ("Mainly Clear" if code == 1 else "Partly Cloudy"), 2
+    if code == 3: return "Overcast", 4
+    if code in (45, 48): return "Fog", 5
+    if 51 <= code <= 57: return "Drizzle", 6
+    if 61 <= code <= 67: return "Rain", 7
+    if 71 <= code <= 77: return "Snow", 8
+    if 80 <= code <= 82: return "Rain Showers", 7
+    if code in (85, 86): return "Snow Showers", 8
+    if code >= 95: return "Thunderstorm", 9
+    return "Unknown", 4
+
+
+def fahrenheit():
+    u = gs("org.gnome.GWeather4", "temperature-unit") or gs("org.gnome.GWeather", "temperature-unit") or "'default'"
+    if "fahrenheit" in u: return True
+    if "centigrade" in u: return False
+    loc = os.environ.get("LC_MEASUREMENT") or os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    return any(r in loc for r in ("_US", "_LR", "_MM"))
+
+
+def weather():
+    loc = places(gs("org.gnome.shell.weather", "locations"))
+    if not loc:
+        return
+    name, lat, lon = loc[0]
+    f = fahrenheit()
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+           "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
+           "&forecast_days=1&timezone=auto%s" % (lat, lon, "&temperature_unit=fahrenheit" if f else ""))
+    d = cached("weather-%.2f-%.2f-%s.json" % (lat, lon, "f" if f else "c"), 900, lambda: fetch(url))
+    if not d or "current" not in d:
+        return
+    c = d["current"]
+    text, icon = condition(int(c.get("weather_code", 3)))
+    if icon in (0, 2) and not c.get("is_day", 1):
+        icon += 1
+    print("wx=1")
+    print("wx.place=" + name)
+    print("wx.temp=%d°" % round(c["temperature_2m"]))
+    print("wx.cond=" + text)
+    print("wx.icon=%d" % icon)
+    try:
+        print("wx.range=H: %d°  L: %d°" % (round(d["daily"]["temperature_2m_max"][0]), round(d["daily"]["temperature_2m_min"][0])))
+    except Exception:
+        print("wx.range=")
+
+
+def clocks():
+    try:
+        from zoneinfo import ZoneInfo
+    except Exception:
+        return
+    now = datetime.datetime.now().astimezone()
+    for name, lat, lon in places(gs("org.gnome.shell.world-clocks", "locations"))[:4]:
+        url = "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=1" % (lat, lon)
+        d = cached("tz-%.2f-%.2f.json" % (lat, lon), 30 * 86400, lambda: {"timezone": fetch(url)["timezone"]})
+        if not d:
+            continue
+        try:
+            t = now.astimezone(ZoneInfo(d["timezone"]))
+        except Exception:
+            continue
+        off = (t.utcoffset() - now.utcoffset()).total_seconds() / 3600
+        o = "" if off == 0 else ("%+g h" % off)
+        day = t.date() - now.date()
+        if day.days > 0: o = (o + " · Tomorrow").lstrip(" ·")
+        if day.days < 0: o = (o + " · Yesterday").lstrip(" ·")
+        print("clock=%s|%s|%s" % (name.replace("|", " "), hm(t), o))
+
+
+def events():
+    try:
+        import gi
+        gi.require_version("ECal", "2.0")
+        gi.require_version("EDataServer", "1.2")
+        gi.require_version("ICalGLib", "3.0")
+        from gi.repository import ECal, EDataServer, ICalGLib
+    except Exception:
+        return
+    print("ev.ok=1")
+    reg = EDataServer.SourceRegistry.new_sync(None)
+    day0 = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    day1 = day0 + datetime.timedelta(days=1)
+    sexp = '(occur-in-time-range? (make-time "%s") (make-time "%s"))' % (
+        day0.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+        day1.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    found = []
+    for src in reg.list_sources(EDataServer.SOURCE_EXTENSION_CALENDAR):
+        if not src.get_enabled():
+            continue
+        ext = src.get_extension(EDataServer.SOURCE_EXTENSION_CALENDAR)
+        if hasattr(ext, "get_selected") and not ext.get_selected():
+            continue
+        try:
+            cl = ECal.Client.connect_sync(src, ECal.ClientSourceType.EVENTS, 5, None)
+            ok, comps = cl.get_object_list_as_comps_sync(sexp, None)
+        except Exception:
+            continue
+        for c in comps or []:
+            s = c.get_dtstart()
+            v = s.get_value() if s else None
+            if not v:
+                continue
+            allday = v.is_date()
+            t = datetime.datetime.fromtimestamp(v.as_timet_with_zone(ICalGLib.Timezone.get_utc_timezone()))
+            summary = c.get_summary()
+            title = summary.get_value() if summary else ""
+            found.append((0 if allday else 1, t, "All Day" if allday else hm(t), title))
+    for _, _, when, title in sorted(found)[:5]:
+        print("event=%s|%s" % (when, (title or "").replace("|", " ").replace("\n", " ")))
+
+
+for part in (weather, clocks, events):
+    try:
+        part()
+    except Exception:
+        pass

@@ -1,0 +1,39 @@
+-- The wallpaper drawn: wall.path's picture itself, or its copy in the
+-- theme's colours (Settings › Appearance › Background › Adapt to theme
+-- colors; tools/wall-adapt.py, with lutgen). wall.path is never changed for
+-- it, nor is GNOME's picture-uri: turned off, the original is simply drawn
+-- again.
+--
+-- wall.path is set from several places (logic/prefs.luau at start,
+-- logic/wallvideo.luau, Settings by `say`), and the logic does not hear its
+-- own changes: it is looked at once a second, with the theme's colours (a
+-- theme chosen in Settings, or Dark Style switching its variant), a string
+-- compare. Settings says wall.adapt when the option changes.
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local TOOL = home .. "/.config/pleamar/wm/tools/wall-adapt.py"
+	local last, gen = nil, 0
+	local function key()
+		local f = function(n) return tostring(fact[n]) end
+		return table.concat({ text["wall.path"] or "", f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
+	end
+	local function update(force)
+		local src = text["wall.path"] or ""
+		local k = key()
+		if not force and k == last then return end
+		last = k
+		gen = gen + 1
+		local mine = gen
+		-- nothing drawn yet: the original at once, while the copy is made
+		if (text["wall.shown"] or "") == "" and src ~= "" then text["wall.shown"] = src end
+		run("python3", { TOOL, "show", src }, function(out, code)
+			if mine ~= gen then return end          -- a newer one was asked for
+			local p = (out or ""):gsub("%s+$", "")
+			if code ~= 0 or p == "" then p = src end
+			if text["wall.shown"] ~= p then text["wall.shown"] = p end
+		end)
+	end
+	update(true)
+	every(1000, function() update(false) end)
+	on("wall.adapt", function() update(true) end)
+end

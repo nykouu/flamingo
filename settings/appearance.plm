@@ -71,6 +71,16 @@ part SettingsAppearance {
     event ap.remove ->
     model ap.walls max 48 { thumb: image 144, 108; chosen: bool; added: bool }   // (tools/thumbs.py: 288 x 216, the same shape)
     fact ap.scroll = 0
+    // Style and Background show their first row (each Style section's) until
+    // their Show More is pressed
+    fact ap.tmore = false
+    fact ap.csec = 0                  // the chosen style's section and place (the logic)
+    fact ap.cpos = 0
+    fact ap.wmore = false
+    event ap.tmore_ev
+    event ap.wmore_ev
+    on ap.tmore_ev { ap.tmore = not ap.tmore }
+    on ap.wmore_ev { ap.wmore = not ap.wmore }
     fact ap.lay = 0                    // the desktop layout: 0 GNOME, 1 Taskbar, 2 Top Bar & Dock, 3 Ubuntu
     event ap.lay_set ->
     // Window Button Layout: three places each side and hidden; 0 none,
@@ -96,6 +106,15 @@ part SettingsAppearance {
     // App Indicators: 0 Background Apps, 1 Topbar Icons, 2 Tray Menu
     fact ap.ind = 0
     fact ap.mono = false
+    // Background › Adapt to theme colors (tools/wall-adapt.py, with lutgen)
+    fact ap.adapt = false
+    fact ap.lutgen = true                 // lutgen is installed (the logic looks)
+    event ap.adapt_tog ->
+    on ap.adapt_tog { ap.adapt = not ap.adapt }
+    // More › Legacy Flyouts (settings.conf legacy_flyouts; the shell's ui.legacy)
+    fact ap.legacy = false
+    event ap.legacy_tog ->
+    on ap.legacy_tog { ap.legacy = not ap.legacy }
     fact ap.indpop = false
     event ap.ind_set ->
     event ap.mono_tog ->
@@ -122,11 +141,19 @@ part SettingsAppearance {
     let ap.sech = 30
     let ap.secy[6]
     let ap.sacc = 12
+    // Not expanded, a single row: the one with the chosen style, under its
+    // section's heading; expanded, every section and row
+    let ap.crow = floor(ap.cpos / ap.cols)
+    let ap.tcan = 0                     // the rows there are: more than one, the button shows
     repeat k in 0..6 {
         ap.secy[k] = ap.sacc
-        ap.sacc += if(ap.sn.$k > 0, ap.sech + ceil(ap.sn.$k / ap.cols) * ap.trow, 0)
+        let shown = ap.sn.$k > 0 and (ap.tmore or k == ap.csec)
+        ap.sacc += if(shown, ap.sech + if(ap.tmore, ceil(ap.sn.$k / ap.cols), 1) * ap.trow, 0)
+        ap.tcan += ceil(ap.sn.$k / ap.cols)
     }
-    let ap.c1h = ap.sacc
+    // the Show More / Show Less button: a flat button 34 high, 12 under the tiles
+    let ap.mbh = 34
+    let ap.c1h = ap.sacc + if(ap.tcan > 1, ap.mbh + 12, 0)
     // -- Accent Color (gone with a style that has a single accent of its own:
     // Adaptive, Zorin OS's)
     let ap.acc_on = not ap.single
@@ -143,15 +170,22 @@ part SettingsAppearance {
     let ap.c4y = ap.g4y + ap.title_h
     let ap.c4h = 12 + 46 + 12 + 34 + 12
     // -- App Indicators: a boxed list of two rows (no title of its own)
-    let ap.c5y = ap.c4y + ap.c4h + 24
+    let ap.g5y = ap.c4y + ap.c4h + 24
+    let ap.c5y = ap.g5y + ap.title_h
     let ap.c5h = sx.row + sx.row2
     let ap.ddw = 180
     let ap.ddx = ap.px + ap.pw - 12 - ap.ddw
     let ap.g3y = ap.c5y + ap.c5h + 24
     let ap.c3y = ap.g3y + 34 + 6
     let ap.nw = ap.walls.count
-    let ap.rows = max(ceil(ap.nw / ap.cols), 1)
-    let ap.c3h = 12 + ap.rows * 108 + (ap.rows - 1) * 12 + 12
+    let ap.wcan = ap.nw > ap.cols
+    let ap.rows = if(ap.wmore, max(ceil(ap.nw / ap.cols), 1), 1)
+    let ap.c3h = 12 + ap.rows * 108 + (ap.rows - 1) * 12 + 12 + if(ap.wcan, ap.mbh + 12, 0)
+    // under it, a boxed list of one row: Adapt to theme colors
+    let ap.c6y = ap.c3y + ap.c3h + 12
+    // -- More: one row, Legacy Flyouts
+    let ap.g7y = ap.c6y + sx.row2 + 24
+    let ap.c7y = ap.g7y + ap.title_h
     let ap.fx = ap.px + round((ap.pw - (ap.cols * 144 + (ap.cols - 1) * 12)) / 2)
     let ap.bln = (ap.bl.0 > 0) + (ap.bl.1 > 0) + (ap.bl.2 > 0)
     let ap.brn = (ap.br.0 > 0) + (ap.br.1 > 0) + (ap.br.2 > 0)
@@ -160,7 +194,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.c5h + 24
+    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 24 + ap.title_h + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -207,12 +241,14 @@ part SettingsAppearance {
         }
         repeat k in 0..6 {
             text pick(k, "GNOME", "Ubuntu", "Adaptive", "Dark", "Light", "Zorin OS") { at: ap.fx, ap.c1y + ap.secy[k] + ap.sech / 2; anchor: left center
-                 size: round(font.base * 9 / 11); weight: 700; family: font.ui; color: st.fg; opacity: adw.dim_a; show: ap.sn.$k > 0 }
+                 size: round(font.base * 9 / 11); weight: 700; family: font.ui; color: st.fg; opacity: adw.dim_a; show: ap.sn.$k > 0 and (ap.tmore or k == ap.csec) }
         }
         for t in ap.themes {
             let i = t.index
             let tx = ap.fx + mod(t.pos, ap.cols) * 156
-            let ty = ap.c1y + ap.secy[t.sec] + ap.sech + floor(t.pos / ap.cols) * ap.trow
+            let ty = ap.c1y + ap.secy[t.sec] + ap.sech + if(ap.tmore, floor(t.pos / ap.cols), 0) * ap.trow
+            group {
+            show: ap.tmore or (t.sec == ap.csec and floor(t.pos / ap.cols) == ap.crow)
             box { from: tx - 1.5, ty - 1.5; size: 147, 99; corner: 9; stroke: 3; color: accent_bg_color; show: t.chosen }
             group {
                 clip box { from: tx, ty; size: 144, 96; corner: 6 }
@@ -224,7 +260,9 @@ part SettingsAppearance {
                           size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             zone box apth { from: tx, ty; size: 144, 96; corner: 6; cursor: pointer; active: ap.on and not ap.busy; label: "{t.name}"; role: item; selected: t.chosen }
             on press apth { emit ap.theme(i) }
+            }
         }
+        MoreButton(ap.px, ap.c1y + ap.c1h - 12 - ap.mbh, ap.pw, ap.tmore, ap.on and ap.tcan > 1, ap.tmore_ev)
 
         // ---- Accent Color
         group {
@@ -279,6 +317,8 @@ part SettingsAppearance {
             let tx = ap.fx + col * 156
             let ty = ap.c3y + 12 + rw * 120
             group {
+            show: ap.wmore or i < ap.cols
+            group {
                 clip box { from: tx, ty; size: 144, 108; corner: 6 }
                 image w.thumb { at: tx, ty; size: 144, 108; fit: cover }
             }
@@ -299,7 +339,19 @@ part SettingsAppearance {
             zone ellipse aprm { at: tx + 144 - 6 - 10, ty + 6 + 10; radius: 10; cursor: pointer; active: ap.on and (apw.hover > 0.5 or aprm.hover > 0.5)
                                 label: pick(if(w.added, 0, 1), "Remove Background", "Hide Background"); role: button }
             on press aprm { emit ap.remove(i) }
+            }
         }
+        MoreButton(ap.px, ap.c3y + ap.c3h - 12 - ap.mbh, ap.pw, ap.wmore, ap.on and ap.wcan, ap.wmore_ev)
+        SCard(ap.px, ap.c6y, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Theme Colors",
+              if(ap.lutgen, "Recolor the wallpaper with the style's palette, keeping the original", "Needs lutgen (cargo install lutgen-cli)"), true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt, ap.on and ap.lutgen, ap.adapt_tog, "Adapt to Theme Colors")
+
+        // ---- More
+        text "More" { at: ap.px, ap.g7y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SCard(ap.px, ap.c7y, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.c7y, sx.row2, ap.pw - 24 - 46 - 12, "Legacy Flyouts", "GNOME 51's own Quick Settings, calendar and search", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 / 2 - 13, ap.legacy, ap.on, ap.legacy_tog, "Legacy Flyouts")
 
         // ---- Window Button Layout
         text "Window Button Layout" { at: ap.px, ap.g4y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
@@ -418,13 +470,14 @@ part SettingsAppearance {
         zone box aprs { from: ap.rs_x, ap.hy; size: ap.rs_w, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.bdef and not ap.bm; label: "Reset"; role: button }
 
         // ---- App Indicators (Adw.ComboRow) and Monochrome Icons (Adw.SwitchRow)
+        text "App Indicators" { at: ap.px, ap.g5y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c5y, ap.pw, ap.c5h)
-        SText(ap.px + 12, ap.c5y, sx.row, ap.pw - 24 - ap.ddw - 12, "App Indicators", "", false)
+        SText(ap.px + 12, ap.c5y, sx.row, ap.pw - 24 - ap.ddw - 12, "Show As", "", false)
         box { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * apind.hover + 0.2 * apind.pressed }
         text pick(ap.ind, "Background Apps", "Topbar Icons", "Tray Menu") { at: ap.ddx + 12, ap.c5y + 8 + 17; anchor: left center; width: ap.ddw - 48; lines: 1
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         image iw_pan_down { at: ap.ddx + ap.ddw - 26, ap.c5y + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-        zone box apind { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.indpop and not ap.bm; label: "App Indicators"; role: button }
+        zone box apind { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.indpop and not ap.bm; label: "Show As"; role: button }
         SSep(ap.px, ap.c5y + sx.row, ap.pw)
         SText(ap.px + 12, ap.c5y + sx.row, sx.row2, ap.pw - 24 - 46 - 12, "Monochrome Icons", "Draw them in the theme's text color", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c5y + sx.row + sx.row2 / 2 - 13, ap.mono, ap.on and not ap.indpop, ap.mono_tog, "Monochrome Icons")

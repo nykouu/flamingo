@@ -141,7 +141,7 @@ return function()
 
 	---------------------------------------------------------------- Default Apps
 	local TITLES = { web = "Web", mail = "Mail", calendar = "Calendar", music = "Music", video = "Video",
-		photos = "Photos", calls = "Calls", sms = "SMS" }
+		photos = "Photos", terminal = "Terminal", store = "Store", calls = "Calls", sms = "SMS" }
 	local drows = {}
 	local function load_defaults()
 		call({ "defaults" }, function(out)
@@ -177,7 +177,14 @@ return function()
 		local r = drows[math.floor(v / 100) + 1]
 		local a = r and (r.apps or {})[(v % 100) + 1]
 		if not a then return end
-		call({ "set-default", r.key, a.id }, function() load_defaults() end)
+		call({ "set-default", r.key, a.id }, function(out)
+			-- the terminal: the shell's Super+Return / Super+T take it at once
+			if r.key == "terminal" then
+				local c = (out or ""):gsub("%s+$", "")
+				if c ~= "" then pcall(sys.call, "say", "wm", "text term.cmd " .. c) end
+			end
+			load_defaults()
+		end)
 	end)
 	on("df.autorun_ev", function()
 		local to = not fact["df.autorun"]

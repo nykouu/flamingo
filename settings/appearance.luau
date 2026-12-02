@@ -239,15 +239,21 @@ return function()
 	local function show_themes()
 		local want = chosen_id()
 		local rows, single = {}, false
+		local csec, cpos = -1, 0
 		for i, t in ipairs(themes) do
 			local on = t.id == want
-			if on then single = t.single end
+			if on then single = t.single; csec, cpos = t.sec, t.pos end
 			local pic = t.preview
 			if t.sec == 2 and shot > 0 then pic = pic .. "?" .. shot end
 			rows[i] = { preview = pic, name = t.name, sec = t.sec, pos = t.pos, chosen = on }
 		end
 		model["ap.themes"] = rows
 		fact["ap.single"] = single
+		-- the row Style shows while it is not expanded: the chosen one's
+		-- (none chosen: the first section's first row)
+		if csec < 0 and themes[1] then csec, cpos = themes[1].sec, 0 end
+		fact["ap.csec"] = csec
+		fact["ap.cpos"] = cpos
 		-- a palette theme's own accents (theme.json: accents, accent_names), up to 16
 		local accs = type(cur.accents) == "table" and #cur.accents > 0 and cur.accents or nil
 		if accs then
@@ -446,6 +452,8 @@ return function()
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["app_indicators"] and IND_K[c["app_indicators"]] then fact["ap.ind"] = IND_K[c["app_indicators"]] end
 		if c["monochrome_icons"] then fact["ap.mono"] = c["monochrome_icons"] == "1" end
+		fact["ap.adapt"] = c["adapt_wall"] == "1"
+		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
@@ -466,6 +474,29 @@ return function()
 			if code ~= 0 then log("appearance: settings.conf:", out) end
 		end)
 		tell_shell("fact lay.mode " .. k)
+	end)
+	-- Background › Adapt to theme colors: kept in settings.conf; the shell
+	-- draws the adapted copy (logic/walladapt.luau), the picture is not touched
+	local ADAPT = home .. "/.config/pleamar/wm/tools/wall-adapt.py"
+	run("sh", { "-c", "command -v lutgen || test -x \"$HOME/.cargo/bin/lutgen\"" }, function(_, code)
+		fact["ap.lutgen"] = code == 0
+	end)
+	on("ap.adapt_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			run("python3", { ADAPT, "set", fact["ap.adapt"] == true and "on" or "off" }, function(out, code)
+				if code ~= 0 then log("appearance: adapt:", out) end
+				tell_shell("emit wall.adapt")
+			end)
+		end)
+	end)
+	on("ap.legacy_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.legacy"] == true
+			run("python3", { CONFPY, "set", "legacy_flyouts", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.legacy " .. tostring(v))
+		end)
 	end)
 	on("ap.mono_tog", function()
 		after(30, function()   -- (the scene has flipped it)

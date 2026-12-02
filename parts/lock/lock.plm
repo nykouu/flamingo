@@ -77,14 +77,19 @@ part Lock {
     on idle for 4s while lk.open and not lk.prompt { lk.hint = true }
     on idle for 120s while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false }
     on key Escape while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false; focus lk.pw }
-    on submit lk.pw while lk.open and not lk.busy { lk.prompt = true; lk.busy = true; lk.fail = false; emit lk.try }
+    // Enter on the clock only lifts it (GNOME: any key does); on the prompt it tries the password
+    on submit lk.pw while lk.open and not lk.prompt and not lk.busy { lk.prompt = true; lk.black = false; focus lk.pw }
+    on submit lk.pw while lk.open and lk.prompt and not lk.busy { lk.busy = true; lk.fail = false; emit lk.try }
 
     surface lockscreen {
         kind: lock
         size: full, full
         open: lk.open
         screens: each
-        keyboard: exclusive
+        // its own condition: without one, a surface follows the last `while`
+        // written in the scene (session.plm's overview/menus one), which is
+        // false while locked: the lock then had the keyboard only after a click
+        keyboard: exclusive while lk.open
 
         let lk.W = lockscreen.width
         let lk.H = lockscreen.height

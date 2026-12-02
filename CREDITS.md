@@ -90,7 +90,9 @@ projects onto the user's machine, under their own terms.
 | GNOME's wallpapers (converted to PNG on the machine) | [GNOME/gnome-backgrounds](https://gitlab.gnome.org/GNOME/gnome-backgrounds) | CC BY-SA (per picture, as GNOME publishes them) |
 | matugen (the Adaptive style), when Arch does not package it | [InioX/matugen](https://github.com/InioX/matugen) releases | GPL-2.0 |
 | Go, to build the installer when no ready-made one fits and the machine has no Go | [go.dev](https://go.dev/dl/) | BSD-3-Clause |
+| lutgen (Adapt to Theme Colors), built with cargo | [ozwaldorf/lutgen-rs](https://github.com/ozwaldorf/lutgen-rs), `lutgen-cli` on crates.io | see the project |
 | Rust (when the distribution's is too old) | [rustup](https://rustup.rs) | MIT / Apache-2.0 |
+| Weather data and time zones (the redesigned calendar, asked at run time, nothing shipped) | [Open-Meteo](https://open-meteo.com) | data CC BY 4.0 |
 
 ## Used at runtime, not bundled
 

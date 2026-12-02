@@ -105,8 +105,37 @@ part QuickSettings {
     fact kbl.max = 3
     // Airplane Mode (rfkill.js): shown while every radio is off
     fact air.on = false
+    // ---- Redesigned flyouts (not with Legacy Flyouts): edit mode, where each
+    // toggle shows a − (hide it) or a + (bring it back), and which are hidden
+    // (logic/qsmore.luau keeps them in settings.conf qs_hidden). The pencil
+    // takes the screenshot button's place; Screenshot becomes a toggle.
+    fact qs.edit = false
+    fact qh.net = false
+    fact qh.bt = false
+    fact qh.pp = false
+    fact qh.nl = false
+    fact qh.dark = false
+    fact qh.dnd = false
+    fact qh.kb = false
+    fact qh.air = false
+    fact qh.tile = false
+    fact qh.shot = false
+    event qs.hide_t ->                  // 0 net, 1 bt, 2 pp, 3 nl, 4 dark, 5 dnd, 6 kb, 7 air, 8 tile, 9 shot
+    event qs.shot_tog
+    event qs.move ->                    // dragged toggle * 1000 + area (0 grid, 1 Inactive) * 100 + the toggle dropped on + 1
+    on change qs.ed while not qs.ed { qs.dg = -1 }
+    on qs.shot_tog { menu.open = none; emit qs.screenshot }
+    on change qs.open { qs.edit = false }
+    let qs.ed = qs.edit and not ui.legacy
     // the sound devices (volume.js: a menu on the slider with two or more)
     model qsouts max 10 { name: text; cur: bool }
+    // the redesigned volume menu's mixer (not with Legacy Flyouts): each
+    // stream playing, its volume and mute (logic/qsmore.luau)
+    model qsapps max 8 { name: text; icon: image 16, 16; noicon: bool; vol: number; muted: bool }
+    event qs.app_vol ->
+    event qs.app_mute ->
+    fact qs.ad_i = -1                   // the app slider being dragged, and its value
+    fact qs.ad_v = 0
     model qsins max 10 { name: text; cur: bool }
     let qs.n_out = qsouts.count
     let qs.n_in = qsins.count
@@ -151,7 +180,10 @@ part QuickSettings {
     // Keyboard: the slider alone (no header)
     let qs.card_kb = 2 * shell.padding * 2 + qs.sb
     // Sound Output / Sound Input: the devices, a separator, Sound Settings
-    let qs.card_vo = 2 * shell.padding * 2 + qs.head_h + qs.n_out * qs.item_h + qs.sep_h + qs.item_h
+    // (redesigned: a separator, an Applications heading and a row per stream)
+    let qs.n_app = qsapps.count
+    let qs.mix_h = if(not ui.legacy and qs.n_app > 0, qs.sep_h + qs.item_h + qs.n_app * qs.item_h, 0)
+    let qs.card_vo = 2 * shell.padding * 2 + qs.head_h + qs.n_out * qs.item_h + qs.mix_h + qs.sep_h + qs.item_h
     let qs.card_vi = 2 * shell.padding * 2 + qs.head_h + qs.n_in * qs.item_h + qs.sep_h + qs.item_h
     let qs.sub_card = if(qs.mk == power, qs.card_pw, if(qs.mk == wifi, qs.card_wf, if(qs.mk == bt, qs.card_bt, if(qs.mk == tile, qs.card_tl,
                       if(qs.mk == pm, qs.card_pp, if(qs.mk == kbl, qs.card_kb, if(qs.mk == vout, qs.card_vo, if(qs.mk == vin, qs.card_vi, qs.card_bg))))))))
@@ -178,39 +210,153 @@ part QuickSettings {
     let qs.rm = qs.r2 + qs.sb + qs.gap + qs.dy_sv
     let qs.r3 = qs.rm + qs.has_mic * (qs.sb + qs.gap) + qs.dy_sm      // brightness (when there is a backlight)
     let qs.r4 = qs.r3 + qs.has_bri * (qs.sb + qs.gap)     // the toggles (qs.r3 already carries the submenu)
-    // Toggles in GNOME's order: network, bluetooth, (power mode, night
-    // light: not yet), dark style, do not disturb.
-    let qs.n_net = if(sys.net_kind == 2 or sys.wifi, 1, if(sys.net_kind == 1, 1, 0))
-    let qs.n_bt = sys.bt_present
-    let qs.k_net = 0
-    let qs.k_bt = qs.n_net
-    // panel.js: network, bluetooth, power mode, night light, dark style, do
-    // not disturb, keyboard, airplane mode (auto rotate: no sensor here)
-    let qs.n_pp = if(pp.has, 1, 0)
-    let qs.n_kb = if(kbl.has, 1, 0)
-    let qs.n_air = if(air.on, 1, 0)
-    let qs.k_pp = qs.n_net + qs.n_bt
-    let qs.k_nl = qs.k_pp + qs.n_pp
-    let qs.k_dark = qs.k_nl + 1
-    let qs.k_dnd = qs.k_dark + 1
-    let qs.k_kb = qs.k_dnd + 1
-    let qs.k_air = qs.k_kb + qs.n_kb
-    // Tiling (Flamingo's: GNOME has none), at the end
-    let qs.k_tile = qs.k_air + qs.n_air
-    let qs.n_tog = qs.k_tile + 1
+    // Toggles in GNOME's order (panel.js: network, bluetooth, power mode, night
+    // light, dark style, do not disturb, keyboard, airplane mode; auto rotate:
+    // no sensor here), then Tiling (Flamingo's) and, redesigned, Screenshot.
+    // Redesigned flyouts: the order is the user's (qo.*, edit mode's drag),
+    // and a hidden toggle (qh.*) goes to the Inactive section, seen only in
+    // edit mode. Per toggle: present (qs.p_), in the grid (qs.v_), inactive
+    // (qs.i_), its rank (qs.o_), its turn in the grid (qs.k_) and in Inactive
+    // (qs.j_), and shown at all (qs.n_).
+    fact qs.dg = -1                     // the toggle being dragged (edit mode), and where the pointer holds it
+    fact qs.dgx = 0
+    fact qs.dgy = 0
+    fact qs.px = 0                      // the pointer, while dragging
+    fact qs.py = 0
+    fact qo.net = 0
+    fact qo.bt = 1
+    fact qo.pp = 2
+    fact qo.nl = 3
+    fact qo.dark = 4
+    fact qo.dnd = 5
+    fact qo.kb = 6
+    fact qo.air = 7
+    fact qo.tile = 8
+    fact qo.shot = 9
+    let qs.p_net = if(sys.net_kind == 2 or sys.wifi, 1, if(sys.net_kind == 1, 1, 0))
+    let qs.h_net = if(qh.net and not ui.legacy, 1, 0)
+    let qs.v_net = qs.p_net * (1 - qs.h_net)
+    let qs.i_net = qs.p_net * qs.h_net
+    let qs.o_net = if(ui.legacy, 0, qo.net)
+    let qs.p_bt = sys.bt_present
+    let qs.h_bt = if(qh.bt and not ui.legacy, 1, 0)
+    let qs.v_bt = qs.p_bt * (1 - qs.h_bt)
+    let qs.i_bt = qs.p_bt * qs.h_bt
+    let qs.o_bt = if(ui.legacy, 1, qo.bt)
+    let qs.p_pp = if(pp.has, 1, 0)
+    let qs.h_pp = if(qh.pp and not ui.legacy, 1, 0)
+    let qs.v_pp = qs.p_pp * (1 - qs.h_pp)
+    let qs.i_pp = qs.p_pp * qs.h_pp
+    let qs.o_pp = if(ui.legacy, 2, qo.pp)
+    let qs.p_nl = 1
+    let qs.h_nl = if(qh.nl and not ui.legacy, 1, 0)
+    let qs.v_nl = qs.p_nl * (1 - qs.h_nl)
+    let qs.i_nl = qs.p_nl * qs.h_nl
+    let qs.o_nl = if(ui.legacy, 3, qo.nl)
+    let qs.p_dark = 1
+    let qs.h_dark = if(qh.dark and not ui.legacy, 1, 0)
+    let qs.v_dark = qs.p_dark * (1 - qs.h_dark)
+    let qs.i_dark = qs.p_dark * qs.h_dark
+    let qs.o_dark = if(ui.legacy, 4, qo.dark)
+    let qs.p_dnd = 1
+    let qs.h_dnd = if(qh.dnd and not ui.legacy, 1, 0)
+    let qs.v_dnd = qs.p_dnd * (1 - qs.h_dnd)
+    let qs.i_dnd = qs.p_dnd * qs.h_dnd
+    let qs.o_dnd = if(ui.legacy, 5, qo.dnd)
+    let qs.p_kb = if(kbl.has, 1, 0)
+    let qs.h_kb = if(qh.kb and not ui.legacy, 1, 0)
+    let qs.v_kb = qs.p_kb * (1 - qs.h_kb)
+    let qs.i_kb = qs.p_kb * qs.h_kb
+    let qs.o_kb = if(ui.legacy, 6, qo.kb)
+    let qs.p_air = if(air.on or qs.ed, 1, 0)
+    let qs.h_air = if(qh.air and not ui.legacy, 1, 0)
+    let qs.v_air = qs.p_air * (1 - qs.h_air)
+    let qs.i_air = qs.p_air * qs.h_air
+    let qs.o_air = if(ui.legacy, 7, qo.air)
+    let qs.p_tile = 1
+    let qs.h_tile = if(qh.tile and not ui.legacy, 1, 0)
+    let qs.v_tile = qs.p_tile * (1 - qs.h_tile)
+    let qs.i_tile = qs.p_tile * qs.h_tile
+    let qs.o_tile = if(ui.legacy, 8, qo.tile)
+    let qs.p_shot = if(ui.legacy, 0, 1)
+    let qs.h_shot = if(qh.shot and not ui.legacy, 1, 0)
+    let qs.v_shot = qs.p_shot * (1 - qs.h_shot)
+    let qs.i_shot = qs.p_shot * qs.h_shot
+    let qs.o_shot = if(ui.legacy, 9, qo.shot)
+    let qs.k_net = if(qs.o_bt < qs.o_net, qs.v_bt, 0) + if(qs.o_pp < qs.o_net, qs.v_pp, 0) + if(qs.o_nl < qs.o_net, qs.v_nl, 0) + if(qs.o_dark < qs.o_net, qs.v_dark, 0) + if(qs.o_dnd < qs.o_net, qs.v_dnd, 0) + if(qs.o_kb < qs.o_net, qs.v_kb, 0) + if(qs.o_air < qs.o_net, qs.v_air, 0) + if(qs.o_tile < qs.o_net, qs.v_tile, 0) + if(qs.o_shot < qs.o_net, qs.v_shot, 0)
+    let qs.j_net = if(qs.o_bt < qs.o_net, qs.i_bt, 0) + if(qs.o_pp < qs.o_net, qs.i_pp, 0) + if(qs.o_nl < qs.o_net, qs.i_nl, 0) + if(qs.o_dark < qs.o_net, qs.i_dark, 0) + if(qs.o_dnd < qs.o_net, qs.i_dnd, 0) + if(qs.o_kb < qs.o_net, qs.i_kb, 0) + if(qs.o_air < qs.o_net, qs.i_air, 0) + if(qs.o_tile < qs.o_net, qs.i_tile, 0) + if(qs.o_shot < qs.o_net, qs.i_shot, 0)
+    let qs.n_net = qs.v_net + if(qs.ed, qs.i_net, 0)
+    let qs.k_bt = if(qs.o_net < qs.o_bt, qs.v_net, 0) + if(qs.o_pp < qs.o_bt, qs.v_pp, 0) + if(qs.o_nl < qs.o_bt, qs.v_nl, 0) + if(qs.o_dark < qs.o_bt, qs.v_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.v_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.v_kb, 0) + if(qs.o_air < qs.o_bt, qs.v_air, 0) + if(qs.o_tile < qs.o_bt, qs.v_tile, 0) + if(qs.o_shot < qs.o_bt, qs.v_shot, 0)
+    let qs.j_bt = if(qs.o_net < qs.o_bt, qs.i_net, 0) + if(qs.o_pp < qs.o_bt, qs.i_pp, 0) + if(qs.o_nl < qs.o_bt, qs.i_nl, 0) + if(qs.o_dark < qs.o_bt, qs.i_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.i_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.i_kb, 0) + if(qs.o_air < qs.o_bt, qs.i_air, 0) + if(qs.o_tile < qs.o_bt, qs.i_tile, 0) + if(qs.o_shot < qs.o_bt, qs.i_shot, 0)
+    let qs.n_bt = qs.v_bt + if(qs.ed, qs.i_bt, 0)
+    let qs.k_pp = if(qs.o_net < qs.o_pp, qs.v_net, 0) + if(qs.o_bt < qs.o_pp, qs.v_bt, 0) + if(qs.o_nl < qs.o_pp, qs.v_nl, 0) + if(qs.o_dark < qs.o_pp, qs.v_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.v_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.v_kb, 0) + if(qs.o_air < qs.o_pp, qs.v_air, 0) + if(qs.o_tile < qs.o_pp, qs.v_tile, 0) + if(qs.o_shot < qs.o_pp, qs.v_shot, 0)
+    let qs.j_pp = if(qs.o_net < qs.o_pp, qs.i_net, 0) + if(qs.o_bt < qs.o_pp, qs.i_bt, 0) + if(qs.o_nl < qs.o_pp, qs.i_nl, 0) + if(qs.o_dark < qs.o_pp, qs.i_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.i_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.i_kb, 0) + if(qs.o_air < qs.o_pp, qs.i_air, 0) + if(qs.o_tile < qs.o_pp, qs.i_tile, 0) + if(qs.o_shot < qs.o_pp, qs.i_shot, 0)
+    let qs.n_pp = qs.v_pp + if(qs.ed, qs.i_pp, 0)
+    let qs.k_nl = if(qs.o_net < qs.o_nl, qs.v_net, 0) + if(qs.o_bt < qs.o_nl, qs.v_bt, 0) + if(qs.o_pp < qs.o_nl, qs.v_pp, 0) + if(qs.o_dark < qs.o_nl, qs.v_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.v_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.v_kb, 0) + if(qs.o_air < qs.o_nl, qs.v_air, 0) + if(qs.o_tile < qs.o_nl, qs.v_tile, 0) + if(qs.o_shot < qs.o_nl, qs.v_shot, 0)
+    let qs.j_nl = if(qs.o_net < qs.o_nl, qs.i_net, 0) + if(qs.o_bt < qs.o_nl, qs.i_bt, 0) + if(qs.o_pp < qs.o_nl, qs.i_pp, 0) + if(qs.o_dark < qs.o_nl, qs.i_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.i_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.i_kb, 0) + if(qs.o_air < qs.o_nl, qs.i_air, 0) + if(qs.o_tile < qs.o_nl, qs.i_tile, 0) + if(qs.o_shot < qs.o_nl, qs.i_shot, 0)
+    let qs.n_nl = qs.v_nl + if(qs.ed, qs.i_nl, 0)
+    let qs.k_dark = if(qs.o_net < qs.o_dark, qs.v_net, 0) + if(qs.o_bt < qs.o_dark, qs.v_bt, 0) + if(qs.o_pp < qs.o_dark, qs.v_pp, 0) + if(qs.o_nl < qs.o_dark, qs.v_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.v_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.v_kb, 0) + if(qs.o_air < qs.o_dark, qs.v_air, 0) + if(qs.o_tile < qs.o_dark, qs.v_tile, 0) + if(qs.o_shot < qs.o_dark, qs.v_shot, 0)
+    let qs.j_dark = if(qs.o_net < qs.o_dark, qs.i_net, 0) + if(qs.o_bt < qs.o_dark, qs.i_bt, 0) + if(qs.o_pp < qs.o_dark, qs.i_pp, 0) + if(qs.o_nl < qs.o_dark, qs.i_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.i_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.i_kb, 0) + if(qs.o_air < qs.o_dark, qs.i_air, 0) + if(qs.o_tile < qs.o_dark, qs.i_tile, 0) + if(qs.o_shot < qs.o_dark, qs.i_shot, 0)
+    let qs.n_dark = qs.v_dark + if(qs.ed, qs.i_dark, 0)
+    let qs.k_dnd = if(qs.o_net < qs.o_dnd, qs.v_net, 0) + if(qs.o_bt < qs.o_dnd, qs.v_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.v_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.v_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.v_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.v_kb, 0) + if(qs.o_air < qs.o_dnd, qs.v_air, 0) + if(qs.o_tile < qs.o_dnd, qs.v_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.v_shot, 0)
+    let qs.j_dnd = if(qs.o_net < qs.o_dnd, qs.i_net, 0) + if(qs.o_bt < qs.o_dnd, qs.i_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.i_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.i_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.i_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.i_kb, 0) + if(qs.o_air < qs.o_dnd, qs.i_air, 0) + if(qs.o_tile < qs.o_dnd, qs.i_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.i_shot, 0)
+    let qs.n_dnd = qs.v_dnd + if(qs.ed, qs.i_dnd, 0)
+    let qs.k_kb = if(qs.o_net < qs.o_kb, qs.v_net, 0) + if(qs.o_bt < qs.o_kb, qs.v_bt, 0) + if(qs.o_pp < qs.o_kb, qs.v_pp, 0) + if(qs.o_nl < qs.o_kb, qs.v_nl, 0) + if(qs.o_dark < qs.o_kb, qs.v_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.v_dnd, 0) + if(qs.o_air < qs.o_kb, qs.v_air, 0) + if(qs.o_tile < qs.o_kb, qs.v_tile, 0) + if(qs.o_shot < qs.o_kb, qs.v_shot, 0)
+    let qs.j_kb = if(qs.o_net < qs.o_kb, qs.i_net, 0) + if(qs.o_bt < qs.o_kb, qs.i_bt, 0) + if(qs.o_pp < qs.o_kb, qs.i_pp, 0) + if(qs.o_nl < qs.o_kb, qs.i_nl, 0) + if(qs.o_dark < qs.o_kb, qs.i_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.i_dnd, 0) + if(qs.o_air < qs.o_kb, qs.i_air, 0) + if(qs.o_tile < qs.o_kb, qs.i_tile, 0) + if(qs.o_shot < qs.o_kb, qs.i_shot, 0)
+    let qs.n_kb = qs.v_kb + if(qs.ed, qs.i_kb, 0)
+    let qs.k_air = if(qs.o_net < qs.o_air, qs.v_net, 0) + if(qs.o_bt < qs.o_air, qs.v_bt, 0) + if(qs.o_pp < qs.o_air, qs.v_pp, 0) + if(qs.o_nl < qs.o_air, qs.v_nl, 0) + if(qs.o_dark < qs.o_air, qs.v_dark, 0) + if(qs.o_dnd < qs.o_air, qs.v_dnd, 0) + if(qs.o_kb < qs.o_air, qs.v_kb, 0) + if(qs.o_tile < qs.o_air, qs.v_tile, 0) + if(qs.o_shot < qs.o_air, qs.v_shot, 0)
+    let qs.j_air = if(qs.o_net < qs.o_air, qs.i_net, 0) + if(qs.o_bt < qs.o_air, qs.i_bt, 0) + if(qs.o_pp < qs.o_air, qs.i_pp, 0) + if(qs.o_nl < qs.o_air, qs.i_nl, 0) + if(qs.o_dark < qs.o_air, qs.i_dark, 0) + if(qs.o_dnd < qs.o_air, qs.i_dnd, 0) + if(qs.o_kb < qs.o_air, qs.i_kb, 0) + if(qs.o_tile < qs.o_air, qs.i_tile, 0) + if(qs.o_shot < qs.o_air, qs.i_shot, 0)
+    let qs.n_air = qs.v_air + if(qs.ed, qs.i_air, 0)
+    let qs.k_tile = if(qs.o_net < qs.o_tile, qs.v_net, 0) + if(qs.o_bt < qs.o_tile, qs.v_bt, 0) + if(qs.o_pp < qs.o_tile, qs.v_pp, 0) + if(qs.o_nl < qs.o_tile, qs.v_nl, 0) + if(qs.o_dark < qs.o_tile, qs.v_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.v_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.v_kb, 0) + if(qs.o_air < qs.o_tile, qs.v_air, 0) + if(qs.o_shot < qs.o_tile, qs.v_shot, 0)
+    let qs.j_tile = if(qs.o_net < qs.o_tile, qs.i_net, 0) + if(qs.o_bt < qs.o_tile, qs.i_bt, 0) + if(qs.o_pp < qs.o_tile, qs.i_pp, 0) + if(qs.o_nl < qs.o_tile, qs.i_nl, 0) + if(qs.o_dark < qs.o_tile, qs.i_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.i_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.i_kb, 0) + if(qs.o_air < qs.o_tile, qs.i_air, 0) + if(qs.o_shot < qs.o_tile, qs.i_shot, 0)
+    let qs.n_tile = qs.v_tile + if(qs.ed, qs.i_tile, 0)
+    let qs.k_shot = if(qs.o_net < qs.o_shot, qs.v_net, 0) + if(qs.o_bt < qs.o_shot, qs.v_bt, 0) + if(qs.o_pp < qs.o_shot, qs.v_pp, 0) + if(qs.o_nl < qs.o_shot, qs.v_nl, 0) + if(qs.o_dark < qs.o_shot, qs.v_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.v_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.v_kb, 0) + if(qs.o_air < qs.o_shot, qs.v_air, 0) + if(qs.o_tile < qs.o_shot, qs.v_tile, 0)
+    let qs.j_shot = if(qs.o_net < qs.o_shot, qs.i_net, 0) + if(qs.o_bt < qs.o_shot, qs.i_bt, 0) + if(qs.o_pp < qs.o_shot, qs.i_pp, 0) + if(qs.o_nl < qs.o_shot, qs.i_nl, 0) + if(qs.o_dark < qs.o_shot, qs.i_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.i_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.i_kb, 0) + if(qs.o_air < qs.o_shot, qs.i_air, 0) + if(qs.o_tile < qs.o_shot, qs.i_tile, 0)
+    let qs.n_shot = qs.v_shot + if(qs.ed, qs.i_shot, 0)
+    let qs.n_tog = qs.v_net + qs.v_bt + qs.v_pp + qs.v_nl + qs.v_dark + qs.v_dnd + qs.v_kb + qs.v_air + qs.v_tile + qs.v_shot
+    let qs.ni = qs.i_net + qs.i_bt + qs.i_pp + qs.i_nl + qs.i_dark + qs.i_dnd + qs.i_kb + qs.i_air + qs.i_tile + qs.i_shot
     let qs.rows = ceil(qs.n_tog / 2)
+    // the Inactive section (edit mode only): a heading, then the hidden
+    // toggles two by two, or a row saying where to drag them
+    let qs.in_head = 30
+    let qs.in_rows = max(1, ceil(qs.ni / 2))
+    let qs.in_y = qs.r4 + qs.rows * (qs.th + qs.gap)
+    let qs.in_g = qs.in_y + qs.in_head
+    let qs.inact_h = if(qs.ed, qs.in_head + qs.in_rows * (qs.th + qs.gap), 0)
     // the row whose toggle's menu is (or was last) open, and the card's top
     // (.quick-toggle-menu margin-top 12, below the grid's 12 px row spacing)
     let qs.mrow = if(qs.mk == wifi, floor(qs.k_net / 2), if(qs.mk == bt, floor(qs.k_bt / 2), if(qs.mk == tile, floor(qs.k_tile / 2),
                   if(qs.mk == pm, floor(qs.k_pp / 2), if(qs.mk == kbl, floor(qs.k_kb / 2), 99)))))
     // the Background Apps row, after the toggles (moved down by a toggle's open menu)
-    let qs.bg_y = qs.r4 + qs.rows * (qs.th + qs.gap) + if(qs.mk == bg, 0, qs.dy_tog)
+    let qs.bg_y = qs.r4 + qs.rows * (qs.th + qs.gap) + qs.inact_h + if(qs.mk == bg, 0, qs.dy_tog)
     let qs.sub_y = if(qs.mk == power, qs.r1 + qs.ib + qs.gap + shell.padding * 2,
                       if(qs.mk == vout, qs.r2 + qs.sb + qs.gap + shell.padding * 2,
                       if(qs.mk == vin, qs.rm + qs.sb + qs.gap + shell.padding * 2,
                       if(qs.mk == bg, qs.bg_y + qs.bg_h + qs.gap + shell.padding * 2,
                       qs.r4 + qs.mrow * (qs.th + qs.gap) + qs.th + qs.gap + shell.padding * 2))))
-    let qs.ch = qs.r4 + qs.rows * qs.th + (qs.rows - 1) * qs.gap + qs.dy_tog - qs.cy + qs.bgv * (qs.gap + qs.bg_h)
+    // ---- (redesigned) under the rest: what plays (the media card), then the
+    // notifications (they leave the date menu); drawn by parts/quicksettings/qsnotes.plm
+    model mplayers max 8 { name: text }
+    service media as mp { playing: bool; title: text; artist: text; art: image 64, 64; players: mplayers }
+    event qs.mp_btn ->                      // 0 previous, 1 play/pause, 2 next
+    fact qs.nall = false                    // "N More Notifications": all of them
+    on change qs.open { qs.nall = false }
+    let qs.redo = not ui.legacy
+    let qs.art = 64
+    let qs.has_mp = if(qs.redo and mplayers.count > 0, 1, 0)
+    let qs.mp_h = 2 * shell.padding * 2 + qs.art
+    let qs.nlh = round(font.base * 1.36)                 // = nc.lh (parts/notifications/message.plm)
+    let qs.ncard = 58 + max(48, qs.nlh * 2 + 4)
+    let qs.n_nt = nt.count
+    let qs.has_nt = if(qs.redo and qs.n_nt > 0, 1, 0)
+    let qs.nshow = min(qs.n_nt, if(qs.nall, 5, 2))
+    let qs.nview = qs.nshow * (qs.ncard + shell.padding * 2) - shell.padding * 2
+    let qs.nhead = 34
+    let qs.nmore = if(qs.n_nt > 2, 1, 0)
+    let qs.nt_h = qs.nhead + qs.gap + qs.nview + qs.nmore * (qs.gap + qs.bg_h)
+    let qs.ext_y = qs.bg_y + qs.bgv * (qs.bg_h + qs.gap) + if(qs.mk == bg, qs.dy_tog, 0) - qs.bgv * qs.gap
+    let qs.ext_h = qs.has_mp * (qs.gap + qs.mp_h) + qs.has_nt * (qs.gap + qs.nt_h)
+    let qs.ch = qs.r4 + qs.rows * qs.th + (qs.rows - 1) * qs.gap + qs.dy_tog + qs.inact_h - qs.cy + qs.bgv * (qs.gap + qs.bg_h) + qs.ext_h
     let qs.h = qs.ch + 2 * qs.pad + 2
 
     // A toggle's place in the grid, by its turn.
@@ -244,10 +390,26 @@ part QuickSettings {
                      size: font.base; weight: 700; family: font.ui; color: fgc }
         text subtitle { at: tx, y + qs.th / 2 + 9; anchor: left center; width: tmax; lines: 1; show: sub
                         size: 12; weight: 400; family: font.ui; color: fgc }
-        zone box main { from: x, y; size: lw, qs.th; label: label; role: toggle; checked: checked }
-        zone box arrow { from: x + lw + 1, y; size: mw, qs.th; active: menu; label: "{label} menu"; role: button }
+        zone box main { from: x, y; size: lw, qs.th; active: not qs.ed; label: label; role: toggle; checked: checked }
+        zone box arrow { from: x + lw + 1, y; size: mw, qs.th; active: menu and not qs.ed; label: "{label} menu"; role: button }
         on press main { emit press }
         on press arrow { emit more }
+    }
+
+    // Edit mode's badge on a toggle's corner: − hides it, + brings it back
+    component QsBadge(x: number, y: number, hid: bool, idx: number, code: number) {
+        size: 24, 24
+        // the whole toggle is a handle while editing: it follows the pointer and,
+        // let go, says where it landed (logic/qsmore.luau reorders, hides, shows)
+        zone box dz { from: x, y; size: qs.tw, qs.th; corner: qs.th / 2; cursor: grab; label: "Move"; role: button }
+        on press dz { qs.px = pointer.x; qs.py = pointer.y; qs.dgx = pointer.x - x; qs.dgy = pointer.y - y; qs.dg = idx }
+        on drag dz { qs.px = pointer.x; qs.py = pointer.y }
+        on release dz { emit qs.move(code); qs.dg = -1 }
+        ellipse { at: x + qs.tw - 4, y + 4; radius: 11; color: if(hid, accent_bg_color, shell.fg_color); opacity: 0.92 + 0.08 * bz.hover }
+        box { from: x + qs.tw - 10, y + 3; size: 12, 2; corner: 1; color: if(hid, accent_fg_color, shell.bg_color) }
+        box { from: x + qs.tw - 5, y - 2; size: 2, 12; corner: 1; color: accent_fg_color; show: hid }
+        zone ellipse bz { at: x + qs.tw - 4, y + 4; radius: 12; cursor: pointer; label: if(hid, "Add", "Remove"); role: button }
+        on press bz { emit qs.hide_t(idx) }
     }
 
     group {
@@ -287,7 +449,7 @@ part QuickSettings {
             let qs.sx_pow = qs.cx + qs.cw - qs.ib
 
             group {
-                show: qs.bat > 0.5
+                show: qs.bat > 0.5 and not qs.ed
                 box { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.batz.hover) }
                 text number(sys.bat_percent, 0, " %") { at: qs.cx + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, qs.r1 + qs.ib / 2; anchor: left center
                      size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qs.batm }
@@ -314,11 +476,21 @@ part QuickSettings {
                 image iw_battery_level_100 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 100 }
                 image iw_battery_level_100_charged { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100) }
             }
-            zone box qs.batz { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; active: qs.bat > 0.5; label: "Power"; role: button }
+            zone box qs.batz { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; active: qs.bat > 0.5 and not qs.ed; label: "Power"; role: button }
+            group {
+                show: qs.ed
+                text "Quick Settings" { at: qs.cx + shell.padding, qs.r1 + qs.ib / 2; anchor: left center; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
+                ellipse { at: qs.sx_pow + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.z_done.hover) }
+                image iw_window_close { at: qs.sx_pow + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                zone ellipse qs.z_done { at: qs.sx_pow + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: "Done"; role: button }
+            }
+            group {
+                show: not qs.ed
 
             ellipse { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.z_shot.hover) }
-            image iw_screenshooter { at: qs.sx_shot + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
-            zone ellipse qs.z_shot { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: "Take Screenshot"; role: button }
+            image iw_screenshooter { at: qs.sx_shot + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy }
+            image iw_document_edit { at: qs.sx_shot + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not ui.legacy }
+            zone ellipse qs.z_shot { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: if(ui.legacy, "Take Screenshot", "Edit Quick Settings"); role: button }
 
             ellipse { at: qs.sx_set + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.z_set.hover) }
             image iw_org_gnome_Settings { at: qs.sx_set + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
@@ -331,6 +503,7 @@ part QuickSettings {
             ellipse { at: qs.sx_pow + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.z_pow.hover) }
             image iw_system_shutdown { at: qs.sx_pow + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
             zone ellipse qs.z_pow { at: qs.sx_pow + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: "Power Off"; role: button }
+            }
 
             // ---- Sliders (QuickSlider): a flat round icon button, then the
             // slider in a 6 px padded bin. Trough 4 px, $fg_color at 10 %,
@@ -341,7 +514,8 @@ part QuickSettings {
             let qs.s_x0 = qs.cx + qs.sb + shell.padding + shell.padding + shell.icon / 2
             let qs.s_x1 = qs.cx + qs.cw - shell.padding - shell.icon / 2
             // with a menu (two or more devices), the slider ends before its button
-            let qs.vmenu = qs.n_out > 1
+            // (redesigned: always, for the mixer, as the concept draws it)
+            let qs.vmenu = qs.n_out > 1 or (not ui.legacy and qs.n_out > 0)
             let qs.mmenu = qs.n_in > 1
             let qs.s_x1v = qs.s_x1 - if(qs.vmenu, qs.sb + shell.padding, 0)
             let qs.s_x1m = qs.s_x1 - if(qs.mmenu, qs.sb + shell.padding, 0)
@@ -388,29 +562,42 @@ part QuickSettings {
             image iw_display_brightness { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r3 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: qs.has_bri > 0.5 }
 
             // ---- Toggles
-            let qs.ty_net = qs.r4 + floor(qs.k_net / 2) * (qs.th + qs.gap) + if(floor(qs.k_net / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.ty_bt = qs.r4 + floor(qs.k_bt / 2) * (qs.th + qs.gap) + if(floor(qs.k_bt / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.ty_dark = qs.r4 + floor(qs.k_dark / 2) * (qs.th + qs.gap) + if(floor(qs.k_dark / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.ty_dnd = qs.r4 + floor(qs.k_dnd / 2) * (qs.th + qs.gap) + if(floor(qs.k_dnd / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_net = if(mod(qs.k_net, 2) == 0, qs.tx0, qs.tx1)
-            let qs.tx_bt = if(mod(qs.k_bt, 2) == 0, qs.tx0, qs.tx1)
-            let qs.tx_dark = if(mod(qs.k_dark, 2) == 0, qs.tx0, qs.tx1)
-            let qs.tx_dnd = if(mod(qs.k_dnd, 2) == 0, qs.tx0, qs.tx1)
-            let qs.ty_pp = qs.r4 + floor(qs.k_pp / 2) * (qs.th + qs.gap) + if(floor(qs.k_pp / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_pp = if(mod(qs.k_pp, 2) == 0, qs.tx0, qs.tx1)
-            let qs.ty_nl = qs.r4 + floor(qs.k_nl / 2) * (qs.th + qs.gap) + if(floor(qs.k_nl / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_nl = if(mod(qs.k_nl, 2) == 0, qs.tx0, qs.tx1)
-            let qs.ty_kb = qs.r4 + floor(qs.k_kb / 2) * (qs.th + qs.gap) + if(floor(qs.k_kb / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_kb = if(mod(qs.k_kb, 2) == 0, qs.tx0, qs.tx1)
-            let qs.ty_air = qs.r4 + floor(qs.k_air / 2) * (qs.th + qs.gap) + if(floor(qs.k_air / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_air = if(mod(qs.k_air, 2) == 0, qs.tx0, qs.tx1)
-            let qs.ty_tile = qs.r4 + floor(qs.k_tile / 2) * (qs.th + qs.gap) + if(floor(qs.k_tile / 2) > qs.mrow, qs.dy_tog, 0)
-            let qs.tx_tile = if(mod(qs.k_tile, 2) == 0, qs.tx0, qs.tx1)
+            // where each toggle is: dragged, under the pointer; inactive, in
+            // the Inactive section; else its turn in the grid
+            let qs.tx_net = if(qs.dg == 0, qs.px - qs.dgx, if(qs.h_net > 0.5, if(mod(qs.j_net, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_net, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_net = if(qs.dg == 0, qs.py - qs.dgy, if(qs.h_net > 0.5, qs.in_g + floor(qs.j_net / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_net / 2) * (qs.th + qs.gap) + if(floor(qs.k_net / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_bt = if(qs.dg == 1, qs.px - qs.dgx, if(qs.h_bt > 0.5, if(mod(qs.j_bt, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_bt, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_bt = if(qs.dg == 1, qs.py - qs.dgy, if(qs.h_bt > 0.5, qs.in_g + floor(qs.j_bt / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_bt / 2) * (qs.th + qs.gap) + if(floor(qs.k_bt / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_pp = if(qs.dg == 2, qs.px - qs.dgx, if(qs.h_pp > 0.5, if(mod(qs.j_pp, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_pp, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_pp = if(qs.dg == 2, qs.py - qs.dgy, if(qs.h_pp > 0.5, qs.in_g + floor(qs.j_pp / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_pp / 2) * (qs.th + qs.gap) + if(floor(qs.k_pp / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_nl = if(qs.dg == 3, qs.px - qs.dgx, if(qs.h_nl > 0.5, if(mod(qs.j_nl, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_nl, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_nl = if(qs.dg == 3, qs.py - qs.dgy, if(qs.h_nl > 0.5, qs.in_g + floor(qs.j_nl / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_nl / 2) * (qs.th + qs.gap) + if(floor(qs.k_nl / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_dark = if(qs.dg == 4, qs.px - qs.dgx, if(qs.h_dark > 0.5, if(mod(qs.j_dark, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dark, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_dark = if(qs.dg == 4, qs.py - qs.dgy, if(qs.h_dark > 0.5, qs.in_g + floor(qs.j_dark / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dark / 2) * (qs.th + qs.gap) + if(floor(qs.k_dark / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_dnd = if(qs.dg == 5, qs.px - qs.dgx, if(qs.h_dnd > 0.5, if(mod(qs.j_dnd, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dnd, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_dnd = if(qs.dg == 5, qs.py - qs.dgy, if(qs.h_dnd > 0.5, qs.in_g + floor(qs.j_dnd / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dnd / 2) * (qs.th + qs.gap) + if(floor(qs.k_dnd / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_kb = if(qs.dg == 6, qs.px - qs.dgx, if(qs.h_kb > 0.5, if(mod(qs.j_kb, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_kb, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_kb = if(qs.dg == 6, qs.py - qs.dgy, if(qs.h_kb > 0.5, qs.in_g + floor(qs.j_kb / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_kb / 2) * (qs.th + qs.gap) + if(floor(qs.k_kb / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_air = if(qs.dg == 7, qs.px - qs.dgx, if(qs.h_air > 0.5, if(mod(qs.j_air, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_air, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_air = if(qs.dg == 7, qs.py - qs.dgy, if(qs.h_air > 0.5, qs.in_g + floor(qs.j_air / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_air / 2) * (qs.th + qs.gap) + if(floor(qs.k_air / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_tile = if(qs.dg == 8, qs.px - qs.dgx, if(qs.h_tile > 0.5, if(mod(qs.j_tile, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_tile, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_tile = if(qs.dg == 8, qs.py - qs.dgy, if(qs.h_tile > 0.5, qs.in_g + floor(qs.j_tile / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_tile / 2) * (qs.th + qs.gap) + if(floor(qs.k_tile / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_shot = if(qs.dg == 9, qs.px - qs.dgx, if(qs.h_shot > 0.5, if(mod(qs.j_shot, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_shot, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_shot = if(qs.dg == 9, qs.py - qs.dgy, if(qs.h_shot > 0.5, qs.in_g + floor(qs.j_shot / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_shot / 2) * (qs.th + qs.gap) + if(floor(qs.k_shot / 2) > qs.mrow, qs.dy_tog, 0)))
+            // the drop: the grid or Inactive, the turn under the pointer, and
+            // the toggle there (+1; 0: none, the end)
+            let qs.d_area = if(qs.py >= qs.in_y - qs.gap / 2, 1, 0)
+            let qs.d_col = if(qs.px >= qs.tx1 - qs.gap / 2, 1, 0)
+            let qs.d_slot = clamp(floor((qs.py - if(qs.d_area == 1, qs.in_g, qs.r4) + qs.gap / 2) / (qs.th + qs.gap)), 0, 9) * 2 + qs.d_col
+            let qs.d_tid = if(qs.d_area == 1, if(qs.i_net > 0.5 and qs.j_net == qs.d_slot, 1, 0) + if(qs.i_bt > 0.5 and qs.j_bt == qs.d_slot, 2, 0) + if(qs.i_pp > 0.5 and qs.j_pp == qs.d_slot, 3, 0) + if(qs.i_nl > 0.5 and qs.j_nl == qs.d_slot, 4, 0) + if(qs.i_dark > 0.5 and qs.j_dark == qs.d_slot, 5, 0) + if(qs.i_dnd > 0.5 and qs.j_dnd == qs.d_slot, 6, 0) + if(qs.i_kb > 0.5 and qs.j_kb == qs.d_slot, 7, 0) + if(qs.i_air > 0.5 and qs.j_air == qs.d_slot, 8, 0) + if(qs.i_tile > 0.5 and qs.j_tile == qs.d_slot, 9, 0) + if(qs.i_shot > 0.5 and qs.j_shot == qs.d_slot, 10, 0),
+                              if(qs.v_net > 0.5 and qs.k_net == qs.d_slot, 1, 0) + if(qs.v_bt > 0.5 and qs.k_bt == qs.d_slot, 2, 0) + if(qs.v_pp > 0.5 and qs.k_pp == qs.d_slot, 3, 0) + if(qs.v_nl > 0.5 and qs.k_nl == qs.d_slot, 4, 0) + if(qs.v_dark > 0.5 and qs.k_dark == qs.d_slot, 5, 0) + if(qs.v_dnd > 0.5 and qs.k_dnd == qs.d_slot, 6, 0) + if(qs.v_kb > 0.5 and qs.k_kb == qs.d_slot, 7, 0) + if(qs.v_air > 0.5 and qs.k_air == qs.d_slot, 8, 0) + if(qs.v_tile > 0.5 and qs.k_tile == qs.d_slot, 9, 0) + if(qs.v_shot > 0.5 and qs.k_shot == qs.d_slot, 10, 0))
+            let qs.d_code = qs.dg * 1000 + qs.d_area * 100 + qs.d_tid
             let qs.icx = shell.padding * 2.5 + shell.icon / 2
 
             let qs.wifi_on = sys.wifi
             group {
                 show: qs.n_net > 0.5
+                opacity: if(qs.dg == 0, 0.85, 1)
                 QsToggle(qs.tx_net, qs.ty_net, if(sys.net_kind == 1, "Wired", "Wi-Fi"), net.name, sys.net_kind > 0.5, sys.net_kind == 1 or qs.wifi_on, qs.wifi, sys.net_kind != 1, "Wi-Fi", qs.wifi_menu) {
                     image iw_network_wired { at: qs.tx_net + qs.icx - shell.icon / 2, qs.ty_net + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.net_kind == 1 or qs.wifi_on, accent_fg_color, shell.fg_color); show: sys.net_kind == 1 }
                     // the signal, as the top bar shows it (network.js signalToIcon)
@@ -423,6 +610,7 @@ part QuickSettings {
             }
             group {
                 show: qs.n_bt > 0.5
+                opacity: if(qs.dg == 1, 0.85, 1)
                 QsToggle(qs.tx_bt, qs.ty_bt, "Bluetooth", qs.bt_sub, sys.bt_powered and qs.bt_n_on > 0.5, sys.bt_powered, qs.bluetooth, true, "Bluetooth", qs.bt_menu) {
                     image iw_bluetooth_active { at: qs.tx_bt + qs.icx - shell.icon / 2, qs.ty_bt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.bt_powered, accent_fg_color, shell.fg_color); show: sys.bt_powered }
                     image iw_bluetooth_disabled { at: qs.tx_bt + qs.icx - shell.icon / 2, qs.ty_bt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not sys.bt_powered }
@@ -430,38 +618,101 @@ part QuickSettings {
             }
             // Power Mode: the active profile's name and icon; Night Light
             group {
-                show: pp.has
+                show: qs.n_pp > 0.5
+                opacity: if(qs.dg == 2, 0.85, 1)
                 QsToggle(qs.tx_pp, qs.ty_pp, "Power Mode", pick(pp.cur, "Performance", "Balanced", "Power Saver"), true, pp.cur != 1, qs.pp_toggle, true, "Power Mode", qs.pp_menu) {
                     image iw_power_profile_performance { at: qs.tx_pp + qs.icx - shell.icon / 2, qs.ty_pp + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(pp.cur != 1, accent_fg_color, shell.fg_color); show: pp.cur == 0 }
                     image iw_power_profile_balanced { at: qs.tx_pp + qs.icx - shell.icon / 2, qs.ty_pp + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: pp.cur == 1 }
                     image iw_power_profile_power_saver { at: qs.tx_pp + qs.icx - shell.icon / 2, qs.ty_pp + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(pp.cur != 1, accent_fg_color, shell.fg_color); show: pp.cur == 2 }
                 }
             }
-            QsToggle(qs.tx_nl, qs.ty_nl, "Night Light", "", false, nl.on, qs.nl_toggle, false, "Night Light", qs.no_menu) {
-                image iw_night_light { at: qs.tx_nl + qs.icx - shell.icon / 2, qs.ty_nl + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(nl.on, accent_fg_color, shell.fg_color) }
+            group {
+                show: qs.n_nl > 0.5
+                opacity: if(qs.dg == 3, 0.85, 1)
+                QsToggle(qs.tx_nl, qs.ty_nl, "Night Light", "", false, nl.on, qs.nl_toggle, false, "Night Light", qs.no_menu) {
+                    image iw_night_light { at: qs.tx_nl + qs.icx - shell.icon / 2, qs.ty_nl + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(nl.on, accent_fg_color, shell.fg_color) }
+                }
             }
-            QsToggle(qs.tx_dark, qs.ty_dark, "Dark Style", "", false, dk > 0.5, qs.dark, false, "Dark Style", qs.no_menu) {
-                image iw_dark_mode { at: qs.tx_dark + qs.icx - shell.icon / 2, qs.ty_dark + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dk > 0.5, accent_fg_color, shell.fg_color) }
+            group {
+                show: qs.n_dark > 0.5
+                opacity: if(qs.dg == 4, 0.85, 1)
+                QsToggle(qs.tx_dark, qs.ty_dark, "Dark Style", "", false, dk > 0.5, qs.dark, false, "Dark Style", qs.no_menu) {
+                    image iw_dark_mode { at: qs.tx_dark + qs.icx - shell.icon / 2, qs.ty_dark + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dk > 0.5, accent_fg_color, shell.fg_color) }
+                }
             }
-            QsToggle(qs.tx_dnd, qs.ty_dnd, "Do Not Disturb", "", false, dnd, qs.dnd_toggle, false, "Do Not Disturb", qs.no_menu) {
-                image iw_notifications_disabled { at: qs.tx_dnd + qs.icx - shell.icon / 2, qs.ty_dnd + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dnd, accent_fg_color, shell.fg_color) }
+            group {
+                show: qs.n_dnd > 0.5
+                opacity: if(qs.dg == 5, 0.85, 1)
+                QsToggle(qs.tx_dnd, qs.ty_dnd, "Do Not Disturb", "", false, dnd, qs.dnd_toggle, false, "Do Not Disturb", qs.no_menu) {
+                    image iw_notifications_disabled { at: qs.tx_dnd + qs.icx - shell.icon / 2, qs.ty_dnd + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dnd, accent_fg_color, shell.fg_color) }
+                }
             }
             // Keyboard (its backlight), Airplane Mode
             group {
-                show: kbl.has
+                show: qs.n_kb > 0.5
+                opacity: if(qs.dg == 6, 0.85, 1)
                 QsToggle(qs.tx_kb, qs.ty_kb, "Keyboard", "", false, kbl.v > 0, qs.kb_toggle, true, "Keyboard", qs.kb_menu) {
                     image iw_display_brightness { at: qs.tx_kb + qs.icx - shell.icon / 2, qs.ty_kb + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(kbl.v > 0, accent_fg_color, shell.fg_color) }
                 }
             }
             group {
-                show: air.on
+                show: qs.n_air > 0.5
+                opacity: if(qs.dg == 7, 0.85, 1)
                 QsToggle(qs.tx_air, qs.ty_air, "Airplane Mode", "", false, air.on, qs.air_toggle, false, "Airplane Mode", qs.no_menu) {
                     image iw_airplane_mode { at: qs.tx_air + qs.icx - shell.icon / 2, qs.ty_air + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(air.on, accent_fg_color, shell.fg_color) }
                 }
             }
             // Tiling: on / off, its subtitle the layout while on; the arrow opens its layouts
-            QsToggle(qs.tx_tile, qs.ty_tile, "Tiling", pick(tl.mode, "Tiling", "Scrolling"), tl.on, tl.on, qs.tile_toggle, true, "Tiling", qs.tile_menu) {
-                image iw_view_grid { at: qs.tx_tile + qs.icx - shell.icon / 2, qs.ty_tile + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(tl.on, accent_fg_color, shell.fg_color) }
+            group {
+                show: qs.n_tile > 0.5
+                opacity: if(qs.dg == 8, 0.85, 1)
+                QsToggle(qs.tx_tile, qs.ty_tile, "Tiling", pick(tl.mode, "Tiling", "Scrolling"), tl.on, tl.on, qs.tile_toggle, true, "Tiling", qs.tile_menu) {
+                    image iw_view_grid { at: qs.tx_tile + qs.icx - shell.icon / 2, qs.ty_tile + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(tl.on, accent_fg_color, shell.fg_color) }
+                }
+            }
+            // (redesigned) Screenshot: closes the menu and takes one
+            group {
+                show: qs.n_shot > 0.5
+                opacity: if(qs.dg == 9, 0.85, 1)
+                QsToggle(qs.tx_shot, qs.ty_shot, "Screenshot", "", false, false, qs.shot_tog, false, "Take Screenshot", qs.no_menu) {
+                    image iw_screenshooter { at: qs.tx_shot + qs.icx - shell.icon / 2, qs.ty_shot + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                }
+            }
+            // edit mode: the Inactive heading (and where to drop when it is
+            // empty), the slot a drag would land in; each toggle's drag handle
+            // and badge, over it (declared after the toggles: they get the press)
+            group {
+                show: qs.ed
+                text "Inactive" { at: qs.cx + shell.padding, qs.in_y + qs.in_head / 2 - 4; anchor: left center; size: font.base; weight: 700; family: font.ui
+                                  color: shell.fg_color; opacity: 0.6 }
+                group {
+                    show: qs.ni < 0.5
+                    box { from: qs.cx + 0.5, qs.in_g + 0.5; size: qs.cw - 1, qs.th - 1; corner: qs.th / 2; stroke: 1; color: shell.fg_color; opacity: 0.25 }
+                    text "Drag toggles here to hide them" { at: qs.cx + qs.cw / 2, qs.in_g + qs.th / 2; anchor: center; size: font.base; weight: 400; family: font.ui
+                                                            color: shell.fg_color; opacity: 0.55 }
+                }
+                box { from: if(qs.d_col == 1, qs.tx1, qs.tx0), if(qs.d_area == 1, qs.in_g, qs.r4) + floor(qs.d_slot / 2) * (qs.th + qs.gap); size: qs.tw, qs.th
+                      corner: qs.th / 2; stroke: 2; color: accent_bg_color; opacity: 0.8; show: qs.dg >= 0 }
+                group { show: qs.n_net > 0.5
+                        QsBadge(qs.tx_net, qs.ty_net, qh.net, 0, qs.d_code) }
+                group { show: qs.n_bt > 0.5
+                        QsBadge(qs.tx_bt, qs.ty_bt, qh.bt, 1, qs.d_code) }
+                group { show: qs.n_pp > 0.5
+                        QsBadge(qs.tx_pp, qs.ty_pp, qh.pp, 2, qs.d_code) }
+                group { show: qs.n_nl > 0.5
+                        QsBadge(qs.tx_nl, qs.ty_nl, qh.nl, 3, qs.d_code) }
+                group { show: qs.n_dark > 0.5
+                        QsBadge(qs.tx_dark, qs.ty_dark, qh.dark, 4, qs.d_code) }
+                group { show: qs.n_dnd > 0.5
+                        QsBadge(qs.tx_dnd, qs.ty_dnd, qh.dnd, 5, qs.d_code) }
+                group { show: qs.n_kb > 0.5
+                        QsBadge(qs.tx_kb, qs.ty_kb, qh.kb, 6, qs.d_code) }
+                group { show: qs.n_air > 0.5
+                        QsBadge(qs.tx_air, qs.ty_air, qh.air, 7, qs.d_code) }
+                group { show: qs.n_tile > 0.5
+                        QsBadge(qs.tx_tile, qs.ty_tile, qh.tile, 8, qs.d_code) }
+                group { show: qs.n_shot > 0.5
+                        QsBadge(qs.tx_shot, qs.ty_shot, qh.shot, 9, qs.d_code) }
             }
 
             // ---- Background Apps: "N Background Apps", flat, and its menu's arrow
@@ -475,6 +726,33 @@ part QuickSettings {
                 image iw_go_next { at: qs.cx + qs.cw - shell.padding * 2.5 - shell.icon, qs.bg_y + qs.bg_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
             }
             zone box qs.bgz { from: qs.cx, qs.bg_y; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.bgv > 0.5; label: "Background Apps"; role: button }
+
+            // ---- (redesigned) the media card: the cover, title and artist,
+            // previous / play-pause / next (mpris.js MediaSection's controls)
+            group {
+                show: qs.has_mp > 0.5
+                let my = qs.ext_y + qs.gap
+                let bx = qs.cx + qs.cw - shell.padding * 2 - 3 * qs.ib
+                box { from: qs.cx, my; size: qs.cw, qs.mp_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                box { from: qs.cx + shell.padding * 2, my + shell.padding * 2; size: qs.art, qs.art; corner: shell.radius; color: shell.fg_color; opacity: 0.1 }
+                image iw_audio_x_generic { at: qs.cx + shell.padding * 2 + qs.art / 2 - shell.icon, my + shell.padding * 2 + qs.art / 2 - shell.icon; size: shell.icon * 2, shell.icon * 2; tint: shell.fg_color; opacity: 0.5 }
+                image mp.art { at: qs.cx + shell.padding * 2, my + shell.padding * 2; size: qs.art, qs.art }
+                let tx = qs.cx + shell.padding * 4 + qs.art
+                let tw = bx - tx - shell.padding
+                text mp.title { at: tx, my + qs.mp_h / 2 - 2; anchor: left bottom; width: tw; lines: 1; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                text mp.artist { at: tx, my + qs.mp_h / 2 + 2; anchor: left top; width: tw; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
+                repeat k in 0..3 {
+                    let cx = bx + k * qs.ib + qs.ib / 2
+                    ellipse { at: cx, my + qs.mp_h / 2; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.08 * mpb.$k.hover + 0.08 * mpb.$k.pressed }
+                    zone ellipse mpb.$k { at: cx, my + qs.mp_h / 2; radius: qs.ib / 2; cursor: pointer; active: qs.open and qs.sub == none
+                                          label: pick(k, "Previous Track", "Play or Pause", "Next Track"); role: button }
+                    on press mpb.$k { emit qs.mp_btn(k) }
+                }
+                image iw_media_skip_backward { at: bx + qs.ib / 2 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                image iw_media_playback_pause { at: bx + qs.ib * 1.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: mp.playing }
+                image iw_media_playback_start { at: bx + qs.ib * 1.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not mp.playing }
+                image iw_media_skip_forward { at: bx + qs.ib * 2.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+            }
 
             // ---- The open menu: the rest dims, the card on top
             box { from: qs.x, qs.y; size: qs.w, qs.h; corner: shell.modal_radius * 2.25; color: #000000; opacity: 0.4 * qs.dim }
@@ -588,9 +866,40 @@ part QuickSettings {
                         on press viz { emit qs.in_pick(d.index) }
                     }
                 }
+                // -- the mixer (redesigned): Applications, then each stream: its
+                // icon (a click mutes it), its name and its slider
+                group {
+                    show: qs.mk == vout and not ui.legacy and qs.n_app > 0
+                    let my = iy + qs.n_out * qs.item_h
+                    box { from: ix, my + qs.sep_h / 2; size: iw, 1; color: shell.fg_color; opacity: shell.borders_a }
+                    text "Applications" { at: ix + shell.padding * 2, my + qs.sep_h + qs.item_h / 2; anchor: left center; size: font.base; weight: 700; family: font.ui
+                                          color: shell.fg_color; opacity: 0.6 }
+                    let ax0 = ix + shell.padding * 2 + shell.icon + shell.padding * 2 + round(iw * 0.32)
+                    let ax1 = ix + iw - shell.padding * 2 - 8
+                    for a in qsapps {
+                        let y = my + qs.sep_h + qs.item_h + a.index * qs.item_h
+                        let cy = y + qs.item_h / 2
+                        let v = clamp(if(qs.ad_i == a.index, qs.ad_v, if(a.muted, 0, a.vol)), 0, 1)
+                        ellipse { at: ix + shell.padding * 2 + shell.icon / 2, cy; radius: shell.icon / 2 + 6; color: shell.fg_color; opacity: 0.08 * amz.hover }
+                        image a.icon { at: ix + shell.padding * 2, cy - shell.icon / 2; size: shell.icon, shell.icon; opacity: if(a.muted, 0.4, 1); show: not a.noicon }
+                        image iw_application_x_executable { at: ix + shell.padding * 2, cy - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; opacity: if(a.muted, 0.4, 1); show: a.noicon }
+                        text a.name { at: ix + shell.padding * 2 + shell.icon + shell.padding * 2, cy; anchor: left center; width: round(iw * 0.32) - shell.padding; lines: 1
+                                      size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: if(a.muted, 0.5, 1) }
+                        box { from: ax0, cy - 2; size: ax1 - ax0, 4; corner: 2; color: shell.fg_color; opacity: 0.1 }
+                        box { from: ax0, cy - 2; size: (ax1 - ax0) * v, 4; corner: 2; color: accent_bg_color }
+                        ellipse { at: mix(ax0, ax1, v), cy; radius: 8; color: shell.slider_color }
+                        zone ellipse amz { at: ix + shell.padding * 2 + shell.icon / 2, cy; radius: shell.icon / 2 + 6; cursor: pointer; active: qs.sub == vout
+                                           label: "Mute {a.name}"; role: toggle; checked: a.muted }
+                        on press amz { emit qs.app_mute(a.index) }
+                        zone box asz { from: ax0 - 8, y; size: ax1 - ax0 + 16, qs.item_h; cursor: pointer; active: qs.sub == vout; label: "{a.name} Volume"; role: slider; value: v }
+                        on press asz { qs.ad_i = a.index; qs.ad_v = clamp((pointer.x - ax0) / (ax1 - ax0), 0, 1); emit qs.app_vol(a.index + min(clamp((pointer.x - ax0) / (ax1 - ax0), 0, 1), 0.999)) }
+                        on drag asz { qs.ad_v = clamp((pointer.x - ax0) / (ax1 - ax0), 0, 1); emit qs.app_vol(a.index + min(clamp((pointer.x - ax0) / (ax1 - ax0), 0, 1), 0.999)) }
+                        on release asz { qs.ad_i = -1 }
+                    }
+                }
                 group {
                     show: qs.mk == vout or qs.mk == vin
-                    let ssy = iy + if(qs.mk == vout, qs.n_out, qs.n_in) * qs.item_h
+                    let ssy = iy + if(qs.mk == vout, qs.n_out, qs.n_in) * qs.item_h + if(qs.mk == vout, qs.mix_h, 0)
                     box { from: ix, ssy + qs.sep_h / 2; size: iw, 1; color: shell.fg_color; opacity: shell.borders_a }
                     box { from: ix, ssy + qs.sep_h; size: iw, qs.item_h; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: snset.hover }
                     text "Sound Settings" { at: ix + shell.padding * 2, ssy + qs.sep_h + qs.item_h / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
@@ -726,7 +1035,9 @@ part QuickSettings {
     }
 
     on press qs.catch { menu.open = none }
-    on press qs.z_shot { menu.open = none; emit qs.screenshot }
+    on press qs.z_shot while ui.legacy { menu.open = none; emit qs.screenshot }
+    on press qs.z_shot while not ui.legacy { toggle qs.edit }
+    on press qs.z_done { qs.edit = false }
     on press qs.z_set { menu.open = none; emit st.open(-1) }
     on press qs.batz { menu.open = none; emit st.open(3) }
     on press qs.z_lock { menu.open = none; emit lock }

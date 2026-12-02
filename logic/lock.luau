@@ -40,7 +40,18 @@ return function(opt)
 		end)
 	end)
 
-	-- a key typed on the clock goes into the field: it shows the prompt
+	-- a key typed on the clock goes into the field: it shows the prompt.
+	-- The scene focuses the field the moment the lock opens, when its surface
+	-- may not exist yet (the focus is then lost and only a click brings it):
+	-- focus it again once the surface is up.
+	on("fact:lk.open", function(v)
+		if not v then return end
+		for _, ms in ipairs({ 120, 450, 1200 }) do
+			after(ms, function()
+				if fact["lk.open"] and not fact["lk.busy"] then focus("lk.pw") end
+			end)
+		end
+	end)
 	on("text:lk.pw", function(v)
 		if v ~= nil and v ~= "" and not fact["lk.prompt"] then fact["lk.prompt"] = true end
 	end)

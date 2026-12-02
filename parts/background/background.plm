@@ -18,7 +18,7 @@
 // Needs before it: ov.* (parts/overview/layout.plm), wm.ws_pos, wall.path.
 
 part Background {
-    image wall = from wall.path, 0, 0
+    image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)
 
     let bg.shown = win.shown[screen.index]
     let bg.pools = win.pools[screen.index]
