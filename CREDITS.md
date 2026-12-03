@@ -26,6 +26,8 @@ this repository.
 | Adwaita Sans and Adwaita Mono fonts | `theme/fonts/` | [adwaita-fonts](https://gitlab.gnome.org/GNOME/adwaita-fonts) (based on Inter and Iosevka) | SIL Open Font License 1.1 (`theme/fonts/LICENSE`) |
 | GTK 3 colour template | `themes/gtk3-template.css` | [Rewaita](https://github.com/SwordPuffin/Rewaita) (`src/themes/gtk3-template.css`) | GPL-3.0 |
 | Theme palettes (colour values) | `themes/rewaita.json` | Rewaita (`src/themes/dark`, `light`) | GPL-3.0 |
+| Window Controls styles (GTK 4 and GTK 3 CSS, Breeze's two arrows; the arrows recoloured for the shell in `icons/w/breeze-*-symbolic.svg`) | `themes/window-controls/` | Rewaita (`src/themes/window-controls/`, `data/icons/hicolor/scalable/actions/`) | GPL-3.0 |
+| Dual Kawase blur (the algorithm, reimplemented in WGSL) | `shaders/dual-kawase.wgsl` | Marius Bjørge, “Bandwidth-Efficient Rendering”, SIGGRAPH 2015 | (an algorithm: no licence) |
 | Yaru palette and accents | `themes/yaru.json` | [Yaru](https://github.com/ubuntu/yaru) (`gtk/src/default/gtk-4.0/_colors.scss`, `common/accent-colors.scss.in`) | GPL-3.0 (Yaru's code; its icons are CC BY-SA 4.0 and none are bundled) |
 | Zorin palettes | `themes/zorin.json` | [Zorin OS desktop themes](https://github.com/ZorinOS/zorin-desktop-themes) (`gtk-4.0/gtk.css` colours) | GPL-2.0 (colour values only) |
 | Accent sets per theme | `themes/accents.json` | each theme's own published palette: Catppuccin, Dracula/Alucard, Nord, Gruvbox, Rosé Pine, Solarized, Tokyo Night, Everforest, Kanagawa, One Dark, Material, Nightfox, SynthWave '84 (sources listed in the file) | MIT or Apache-2.0, per project (colour values only) |

@@ -668,3 +668,102 @@ machine is not confirmed.
   mutter ends it when the right button comes up; here, letting go of the
   button while still holding Super keeps stretching until Super goes up.
   Tested headless (rdown/rup): floating 800 → 460 px, tiling split 0.50 → 0.66.
+
+## Round of 2026-12-02 (late)
+
+- **Add to Desktop** in the dash's app menu (under Pin to Dash / Unpin) and
+  the app grid's (after Add to New Folder): copies the app's .desktop file
+  into the Desktop folder, executable and marked trusted (`gio set …
+  metadata::trusted true`), as Desktop Icons NG does.
+- **Screenshot UI opens faster:** from Print it opens at once (the 260 ms
+  wait is kept only after Quick Settings, so the menu is out of the
+  picture); both captures run together and uncompressed (`grim -l 0`), and
+  the size is read from the PNG header instead of loading Pillow.
+- **Three-finger swipes in the scrolling layout:** not changed. pleamar-wm
+  0.7.31 reports a touchpad swipe only when it ends, so the strip cannot
+  follow the fingers; each swipe still moves one column with the 250 ms
+  glide. Needs continuous swipe progress from pleamar-wm.
+- **Settings › System › System Update** (Flamingo's own; GNOME leaves this to
+  GNOME Software): a page with a large Check for Updates pill. It runs
+  `tools/system-update.sh` in a terminal that stays hidden unless Show
+  Terminal (beside Back) is on: the system's packages in one `pkexec`
+  (the shell's password dialog), `flatpak update`, then `flamingo update`.
+  If sudo needs a password for the installer step, the terminal is shown
+  so it can be typed. AUR packages are not updated (pacman only).
+- **Quick Settings › Clipboard** (owner's design, redesigned flyouts only):
+  on, the last 30 texts copied are kept (`~/.cache/flamingo/clipboard`,
+  mode 600); the menu lists the latest 8, a press copies one again, Clear
+  History empties it. Off stops keeping them and empties the history.
+  Copies marked secret by a password manager (x-kde-passwordManagerHint)
+  are never kept. Text only.
+
+## Round of 2026-12-02 (night, Appearance)
+
+- **Lock screen:** a key on the clock now lifts it to the prompt, and a
+  letter goes into the field (GNOME's behaviour). The field sat in the
+  hidden prompt, so it never heard the key; the logic now does
+  (logic/lock.luau). Tested headless on an experiment copy: "a" then "b"
+  lifted it and typed both.
+- **Multitasking › Hot Edge** (Flamingo's own, under Hot Corner): the whole
+  bottom edge, held 120 ms, opens the overview (never closes it, as the dash
+  is there; off with the taskbar layout). settings.conf `hot_edge`. Tested
+  headless: the pointer at the bottom opened the overview.
+- **Appearance › Theme** (Flamingo's own group, under Accent Color): Icons,
+  Cursor, Sounds and Boot Animation drop-downs (tools/theme-assets.py:
+  GNOME's keys; kdeglobals [Icons] for Qt; the cursor reaches pleamar-wm's
+  pointer at the next login; Plymouth through pkexec, rebuilding the
+  initramfs), Tint Icons, Blur and Liquid Glass.
+  - **Tint Icons:** symbolic icons in the accent: the shell's (every
+    `tint:` that used the text colour), Settings', and GTK programs'
+    (`image` in CSS; not on accent buttons or window controls). Full-colour
+    app icons are not recoloured.
+  - **Blur / Liquid Glass** (one at a time): a glass body under each window
+    (the frame for windows we decorate, Settings' own background, and under
+    programs that draw their own frame). Blur is flat frosted glass; Liquid
+    Glass bends what is behind at its edges. The frosting is a dual Kawase
+    chain (shaders/dual-kawase.wgsl: four halvings, four doublings, 6 % of
+    the sharp backdrop let through). GTK 4/3 programs get see-through
+    backgrounds (their theme's colours at 78 %, tools/gtk-extras.py), Qt
+    programs Darkly's own opacity settings (78 %), Settings its own.
+    **Not seen working yet:** in a headless session the windows behind came
+    through sharp (the renderer did register the glass areas), so whether
+    the frosting shows live is unconfirmed.
+- **Appearance › Window Controls** (Rewaita's, under Window Button Layout;
+  order Default, Colored, MacOS, Breeze, Mint, Hidden): written into GTK 4
+  and GTK 3 (`flamingo-extras.css`), and our own title bars follow
+  (MacOS dots, Breeze arrows, Mint's accent close, Hidden takes the buttons
+  away). Our title bars keep GNOME's spacing for every style (Rewaita's
+  MacOS packs them closer).
+
+## Round of 2026-12-02 (late night, Appearance again)
+
+Corrections to the round above:
+- **Tint Icons now tints the apps' icons, not symbolic ones** (the symbolic
+  tint is gone from the shell, Settings and GTK CSS). tools/icon-tint.py
+  makes an icon theme, `Flamingo-Tinted` in ~/.local/share/icons: every
+  .desktop file's icon as the chosen theme draws it, at 256 px, its
+  lightness mapped onto the accent (a dark shade of it to a pale one), and
+  inherits the chosen theme for everything else. It becomes the icon theme
+  (GNOME's key and kdeglobals), so the shell, GTK and Qt programs all show
+  it; the chosen theme is kept (settings.conf icon_tint_base) and put back
+  when it is off. Made again when the accent, the style or the icon theme
+  changes (about 60 ms an icon). Icons given as a path in a .desktop file
+  cannot be replaced by a theme and stay as they are.
+- **Blur now works.** It had used pleamar's flat glass (`lens: false`),
+  which leaves the blur to the compositor, and pleamar-wm does none; both
+  effects are now pleamar's own glass (Blur: no bend, fully frosted).
+  Verified headless: a terminal behind a see-through Settings window comes
+  out frosted, with a faint trace of it left (the dual Kawase chain's 6 %).
+  GTK programs are told to read their CSS again when it changes (the
+  high-contrast flip Rewaita uses), so open windows go see-through at once.
+- **Window Effect** is one drop-down (None, Blur, Liquid Glass) instead of
+  two switches.
+- **Folder buttons** before the Icons, Cursor, Sounds and Boot Animation
+  drop-downs open where those themes go (~/.local/share/icons, …/sounds;
+  /usr/share/plymouth/themes).
+- **Desktop menu:** Hide Desktop Icons (Show Desktop Icons when hidden) and
+  Free Movement (a check item): icons carried by the left button and kept
+  where they are let go (~/.config/flamingo/desktop-positions.json, by file
+  name); off, they go back to the grid. settings.conf desktop_icons,
+  desktop_free_movement. The menu is checked headless; dragging is not (it
+  would write the real positions file).

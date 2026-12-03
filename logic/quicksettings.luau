@@ -207,6 +207,11 @@ return function()
 		local scheme = ({ default = "default", light = "prefer-light", dark = "prefer-dark" })[v]
 		if not scheme then return end
 		if v ~= "dark" then fact["qs.off_light"] = (v == "light") end
-		run("gsettings", { "set", "org.gnome.desktop.interface", "color-scheme", scheme }, function() end)
+		run("gsettings", { "set", "org.gnome.desktop.interface", "color-scheme", scheme }, function()
+			-- (the see-through backgrounds of Window Effect take the new colours)
+			if fact["ui.fx"] ~= nil and (tonumber(fact["ui.fx"]) or 0) > 0 then
+				run("python3", { (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/gtk-extras.py", "apply" }, function() end)
+			end
+		end)
 	end)
 end

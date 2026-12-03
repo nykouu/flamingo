@@ -218,6 +218,13 @@ part Windows {
                 body {
                     color: mix(adw.headerbar_bg_color, adw.headerbar_backdrop_color, bd)
                     shadow: 0, 2, 14, mix(28%, 16%, bd)     // mutter's shadow: approximate
+                    // Blur / Liquid Glass (Appearance › Theme): the frame is the glass
+                    glass: if(ui.fx > 0, 100%, 0%)
+                    tint: wm.fx_tint
+                    frost: wm.fx_frost
+                    refraction: wm.fx_refr
+                    dispersion: wm.fx_disp
+                    highlight: wm.fx_hi
                     box { from: x, y; size: w, h; corner: r }
                 }
                 box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
@@ -228,58 +235,136 @@ part Windows {
                     // windowcontrols > button: 24 px circles (16 px icon + 4 px), 34 apart,
                     // fg at 10 / 15 / 30 %; where button-layout puts them (State: wl / wr)
                     group {
-                        show: wl.0 > 0
-                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wl.0 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb0.$i.hover + 0.15 * wb0.$i.pressed) }
-                        image iw_window_minimize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 1 }
-                        image iw_window_maximize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.0 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb0.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.0 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.0 != 3)
+                                  opacity: if(ui.wc == 3, max(wb0.$i.hover, wb0.$i.pressed), adw.headerbar_fg_a * (0.10 * wb0.$i.hover + 0.15 * wb0.$i.pressed)) }
+                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.0 == 3; opacity: 1 - 0.1 * wb0.$i.hover - 0.1 * wb0.$i.pressed }
+                        let ic0 = if(ui.wc == 1, pick(wl.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.0 == 3, #ffffff, adw.headerbar_bg_color), max(wb0.$i.hover, wb0.$i.pressed)), if(ui.wc == 4 and wl.0 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia0 = if(ui.wc == 2, wb0.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.0 == 3), 1, adw.headerbar_fg_a))
+                        let isz0 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: ic0; opacity: ia0; show: wl.0 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: ic0; opacity: ia0; show: wl.0 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 3 }
                     }
                     group {
-                        show: wl.1 > 0
-                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wl.1 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb1.$i.hover + 0.15 * wb1.$i.pressed) }
-                        image iw_window_minimize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 1 }
-                        image iw_window_maximize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.1 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb1.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.1 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.1 != 3)
+                                  opacity: if(ui.wc == 3, max(wb1.$i.hover, wb1.$i.pressed), adw.headerbar_fg_a * (0.10 * wb1.$i.hover + 0.15 * wb1.$i.pressed)) }
+                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.1 == 3; opacity: 1 - 0.1 * wb1.$i.hover - 0.1 * wb1.$i.pressed }
+                        let ic1 = if(ui.wc == 1, pick(wl.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.1 == 3, #ffffff, adw.headerbar_bg_color), max(wb1.$i.hover, wb1.$i.pressed)), if(ui.wc == 4 and wl.1 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia1 = if(ui.wc == 2, wb1.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.1 == 3), 1, adw.headerbar_fg_a))
+                        let isz1 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: ic1; opacity: ia1; show: wl.1 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: ic1; opacity: ia1; show: wl.1 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 3 }
                     }
                     group {
-                        show: wl.2 > 0
-                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wl.2 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb2.$i.hover + 0.15 * wb2.$i.pressed) }
-                        image iw_window_minimize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 1 }
-                        image iw_window_maximize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wl.2 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb2.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.2 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.2 != 3)
+                                  opacity: if(ui.wc == 3, max(wb2.$i.hover, wb2.$i.pressed), adw.headerbar_fg_a * (0.10 * wb2.$i.hover + 0.15 * wb2.$i.pressed)) }
+                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.2 == 3; opacity: 1 - 0.1 * wb2.$i.hover - 0.1 * wb2.$i.pressed }
+                        let ic2 = if(ui.wc == 1, pick(wl.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.2 == 3, #ffffff, adw.headerbar_bg_color), max(wb2.$i.hover, wb2.$i.pressed)), if(ui.wc == 4 and wl.2 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia2 = if(ui.wc == 2, wb2.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.2 == 3), 1, adw.headerbar_fg_a))
+                        let isz2 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: ic2; opacity: ia2; show: wl.2 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: ic2; opacity: ia2; show: wl.2 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 3 }
                     }
                     group {
-                        show: wr.0 > 0
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wr.0 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb3.$i.hover + 0.15 * wb3.$i.pressed) }
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 1 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.0 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb3.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.0 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.0 != 3)
+                                  opacity: if(ui.wc == 3, max(wb3.$i.hover, wb3.$i.pressed), adw.headerbar_fg_a * (0.10 * wb3.$i.hover + 0.15 * wb3.$i.pressed)) }
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.0 == 3; opacity: 1 - 0.1 * wb3.$i.hover - 0.1 * wb3.$i.pressed }
+                        let ic3 = if(ui.wc == 1, pick(wr.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.0 == 3, #ffffff, adw.headerbar_bg_color), max(wb3.$i.hover, wb3.$i.pressed)), if(ui.wc == 4 and wr.0 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia3 = if(ui.wc == 2, wb3.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.0 == 3), 1, adw.headerbar_fg_a))
+                        let isz3 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: ic3; opacity: ia3; show: wr.0 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: ic3; opacity: ia3; show: wr.0 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 3 }
                     }
                     group {
-                        show: wr.1 > 0
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wr.1 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb4.$i.hover + 0.15 * wb4.$i.pressed) }
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 1 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.1 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb4.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.1 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.1 != 3)
+                                  opacity: if(ui.wc == 3, max(wb4.$i.hover, wb4.$i.pressed), adw.headerbar_fg_a * (0.10 * wb4.$i.hover + 0.15 * wb4.$i.pressed)) }
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.1 == 3; opacity: 1 - 0.1 * wb4.$i.hover - 0.1 * wb4.$i.pressed }
+                        let ic4 = if(ui.wc == 1, pick(wr.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.1 == 3, #ffffff, adw.headerbar_bg_color), max(wb4.$i.hover, wb4.$i.pressed)), if(ui.wc == 4 and wr.1 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia4 = if(ui.wc == 2, wb4.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.1 == 3), 1, adw.headerbar_fg_a))
+                        let isz4 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: ic4; opacity: ia4; show: wr.1 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: ic4; opacity: ia4; show: wr.1 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 3 }
                     }
                     group {
-                        show: wr.2 > 0
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color
+                        show: wr.2 > 0 and ui.wc != 5
+                        // Default and Colored: GNOME's round button
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
                                   opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb5.$i.hover + 0.15 * wb5.$i.pressed) }
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 1 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 2 and not wm.maxed.$i }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a; show: wr.2 == 3 }
+                        // MacOS: a coloured dot (the card's colour while the window is in the back)
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
+                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb5.$i.pressed) }
+                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.2 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.2 != 3)
+                                  opacity: if(ui.wc == 3, max(wb5.$i.hover, wb5.$i.pressed), adw.headerbar_fg_a * (0.10 * wb5.$i.hover + 0.15 * wb5.$i.pressed)) }
+                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.2 == 3; opacity: 1 - 0.1 * wb5.$i.hover - 0.1 * wb5.$i.pressed }
+                        let ic5 = if(ui.wc == 1, pick(wr.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.2 == 3, #ffffff, adw.headerbar_bg_color), max(wb5.$i.hover, wb5.$i.pressed)), if(ui.wc == 4 and wr.2 == 3, accent_fg_color, adw.headerbar_fg_color))))
+                        let ia5 = if(ui.wc == 2, wb5.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.2 == 3), 1, adw.headerbar_fg_a))
+                        let isz5 = if(ui.wc == 2, 12, 16)
+                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 1 and ui.wc != 3 }
+                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: ic5; opacity: ia5; show: wr.2 == 1 and ui.wc == 3 }
+                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 2 and not wm.maxed.$i and ui.wc != 3 }
+                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: ic5; opacity: ia5; show: wr.2 == 2 and not wm.maxed.$i and ui.wc == 3 }
+                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 2 and wm.maxed.$i }
+                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 3 }
                     }
                 }
             }
@@ -291,6 +376,25 @@ part Windows {
                 show: own
                 color: adw.window_bg_color
                 shadow: 0, 2, 14, mix(28%, 16%, bd)
+                glass: if(ui.fx > 0, 100%, 0%)
+                tint: wm.fx_tint
+                frost: wm.fx_frost
+                refraction: wm.fx_refr
+                dispersion: wm.fx_disp
+                highlight: wm.fx_hi
+                box { from: x, y; size: w, h; corner: r }
+            }
+            // a program that draws its own frame (libadwaita, GTK 3 with a
+            // header bar): the glass under it, its own shadow being its own
+            body {
+                show: ui.fx > 0 and not own and tbh == 0 and not full
+                color: adw.window_bg_color
+                glass: 100%
+                tint: wm.fx_tint
+                frost: wm.fx_frost
+                refraction: wm.fx_refr
+                dispersion: wm.fx_disp
+                highlight: wm.fx_hi
                 box { from: x, y; size: w, h; corner: r }
             }
             // Every window has Adwaita's corners ($window_radius, 15 px), whatever
@@ -318,32 +422,32 @@ part Windows {
             // this zone is pressed for it) or from ours.
             zone box move.$i { from: x, y; size: w, h; cursor: grabbing; active: win.$i.held > 0.5 and win.$i.held < 1.5 and not ov.open and not wm.rtiled[i]; label: "Move {win.$i.title}"; role: region; handle: i }
             zone box tbar.$i { from: x + 7 + wl.n * 34, y; size: max(w - 14 - (wl.n + wr.n) * 34, 0), tbh; active: tbh > 0 and not ov.open; label: "{win.$i.title}"; role: region }
-            zone box wb0.$i { at: x + 7 + 17 + 0 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.0 > 0
+            zone box wb0.$i { at: x + 7 + 17 + 0 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.0 > 0 and ui.wc != 5
                                 label: pick(wl.0, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb0.$i while wl.0 == 1 { minimize win.$i }
             on press wb0.$i while wl.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
             on press wb0.$i while wl.0 == 3 { close win.$i }
-            zone box wb1.$i { at: x + 7 + 17 + 1 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.1 > 0
+            zone box wb1.$i { at: x + 7 + 17 + 1 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.1 > 0 and ui.wc != 5
                                 label: pick(wl.1, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb1.$i while wl.1 == 1 { minimize win.$i }
             on press wb1.$i while wl.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
             on press wb1.$i while wl.1 == 3 { close win.$i }
-            zone box wb2.$i { at: x + 7 + 17 + 2 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.2 > 0
+            zone box wb2.$i { at: x + 7 + 17 + 2 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.2 > 0 and ui.wc != 5
                                 label: pick(wl.2, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb2.$i while wl.2 == 1 { minimize win.$i }
             on press wb2.$i while wl.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
             on press wb2.$i while wl.2 == 3 { close win.$i }
-            zone box wb3.$i { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.0 > 0
+            zone box wb3.$i { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.0 > 0 and ui.wc != 5
                                 label: pick(wr.0, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb3.$i while wr.0 == 1 { minimize win.$i }
             on press wb3.$i while wr.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
             on press wb3.$i while wr.0 == 3 { close win.$i }
-            zone box wb4.$i { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.1 > 0
+            zone box wb4.$i { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.1 > 0 and ui.wc != 5
                                 label: pick(wr.1, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb4.$i while wr.1 == 1 { minimize win.$i }
             on press wb4.$i while wr.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
             on press wb4.$i while wr.1 == 3 { close win.$i }
-            zone box wb5.$i { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.2 > 0
+            zone box wb5.$i { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.2 > 0 and ui.wc != 5
                                 label: pick(wr.2, "", "Minimize", "Maximize", "Close"); role: button }
             on press wb5.$i while wr.2 == 1 { minimize win.$i }
             on press wb5.$i while wr.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }

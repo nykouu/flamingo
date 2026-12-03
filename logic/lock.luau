@@ -100,6 +100,18 @@ return function(opt)
 		end
 		fact["lock.dk"] = bk
 	end)
+	-- a key on the clock lifts it to the prompt (GNOME: any key does), and a
+	-- letter goes into the field. The field is in the prompt, which is hidden
+	-- until then, so it cannot be what hears the key.
+	on("key_down", function(name)
+		if fact["lk.open"] ~= true or fact["lk.prompt"] == true or fact["lk.busy"] == true then return end
+		local mods = { Shift_L = 1, Shift_R = 1, Control_L = 1, Control_R = 1, Alt_L = 1, Alt_R = 1, Super_L = 1, Super_R = 1, Escape = 1, Caps_Lock = 1 }
+		if type(name) == "string" and mods[name] then return end
+		fact["lk.black"] = false
+		fact["lk.prompt"] = true
+		if type(name) == "string" and #name == 1 then text["lk.pw"] = name end
+		after(30, function() if fact["lk.open"] then focus("lk.pw") end end)
+	end)
 	on("key_down", function()
 		if fact["idle.fading"] or fact["idle.black"] then
 			fact["idle.fading"] = false

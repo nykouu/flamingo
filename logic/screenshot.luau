@@ -55,13 +55,14 @@ return function()
 	end
 
 	-- open: the screen first, then the overlay over it
-	on("shot.open", function()
+	on("shot.open", function(from_menu)
 		if busy or fact["shot.on"] == true then return end
 		busy = true
 		gen = gen + 1
 		local mine = gen
-		-- (from a menu: let it fade out of the picture first)
-		after(260, function()
+		-- (from a menu: let it fade out of the picture first; from a key, at once)
+		local wait = (tonumber(from_menu) or 0) == 1 and 220 or 0
+		after(wait, function()
 			run("python3", { TOOL, "grab" }, function(out, code)
 				busy = false
 				if mine ~= gen then return end

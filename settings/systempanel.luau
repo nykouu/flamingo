@@ -66,7 +66,7 @@ return function()
 		page = to
 		text["st.sub_title"] = title
 		if to == 6 then fact["st.sub2"] = true else fact["st.sub"] = true end
-		if to == 3 then fact["sy.sub"] = 1 else fact["sy.sub"] = 0 end
+		if to == 3 then fact["sy.sub"] = 1 elseif to == 8 then fact["sy.sub"] = 2 else fact["sy.sub"] = 0 end
 		if to == 5 or to == 6 then U.read(function() if page == to then build() end end) end
 		if to == 7 then rd_read() end
 		build()
@@ -97,6 +97,7 @@ return function()
 			add({ kind = 1, icon = 22, title = "Users", sub = "Add and remove accounts, change password", act = function() go(5, "Users") end })
 			add({ kind = 1, icon = 23, title = "Remote Desktop", sub = "Allow this device to be used remotely", act = function() go(7, "Remote Desktop") end })
 			add({ kind = 1, icon = 24, title = "Secure Shell", sub = "SSH network access", act = function() go(2, "Secure Shell") end })
+			add({ kind = 1, icon = 26, title = "System Update", sub = "Flamingo, system packages and Flatpak apps", act = function() go(8, "System Update") end })
 			add({ kind = 1, icon = 25, title = "About", sub = "Hardware details and software versions", act = function() go(3, "About") end })
 		elseif page == 1 then
 			local ntp = v.ntp == true
@@ -393,5 +394,31 @@ return function()
 			shell_clock()
 			refresh()
 		end)
+	end)
+
+	-- System Update (settings/system.plm): Check for Updates (re)starts the
+	-- page's terminal on tools/system-update.sh; its title says how it goes
+	local STEPS = { "Updating the system’s packages…", "Updating Flatpak apps…", "Updating Flamingo…" }
+	on("upd.check", function()
+		if (tonumber(fact["upd.state"]) or 0) == 1 then return end
+		fact["upd.run"] = false
+		fact["upd.state"] = 1
+		text["upd.step"] = "Starting…"
+		after(150, function() fact["upd.run"] = true end)
+	end)
+	on("text:upd.title", function(t)
+		t = t or ""
+		local n = tonumber(t:match("^step:(%d)"))
+		if n and STEPS[n] then
+			text["upd.step"] = STEPS[n]
+		elseif t == "password" then
+			-- sudo asks in the terminal: it has to be seen to be answered
+			text["upd.step"] = "Your password is needed in the terminal"
+			fact["upd.show"] = true
+		elseif t:match("^done:") then
+			local bad = t == "done:1"
+			fact["upd.state"] = bad and 3 or 2
+			text["upd.step"] = bad and "Show Terminal to see what went wrong" or os.date("Last checked at %H:%M")
+		end
 	end)
 end

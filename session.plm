@@ -72,6 +72,14 @@ scene Flamingo {
     include "parts/wm/tilekeys.plm"
     include "parts/overview/layout.plm"
     include "parts/background/background.plm"
+    // The frosting of every glass in the shell (the windows' Blur and Liquid
+    // Glass): a dual Kawase blur, four halvings and four doublings, then a
+    // touch of the sharp backdrop (shaders/dual-kawase.wgsl)
+    blur = file "shaders/dual-kawase.wgsl" {
+        passes: down 0.5 repeat 4, up 2 repeat 4, grade 1
+        values: 2.5, 0.06
+        reach: 40
+    }
     include "parts/wm/windows.plm"
     include "parts/wm/focusmouse.plm"
 

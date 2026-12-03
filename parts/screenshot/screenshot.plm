@@ -33,7 +33,7 @@ part Screenshot {
     event screenshot_full
     event screenshot_window
     on screenshot_ui { emit shot.open }
-    on qs.screenshot { emit shot.open }
+    on qs.screenshot { emit shot.open(1) }      // (1: from a menu that fades out first)
     // (the logic takes one opening at a time: every monitor's copy says it)
     fact shot.quick = -1                // 2 the screen, 1 the focused window: taken as soon as it is shown
     on screenshot_full { shot.quick = 2; emit shot.open }

@@ -106,12 +106,17 @@ return function()
 		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
 		-- Settings › Multitasking › Tiling and More
 		if tonumber(c["tile_gap"]) then fact["tl.gap"] = tonumber(c["tile_gap"]) end
+		if c["hot_edge"] then fact["he.on"] = c["hot_edge"] == "1" end
 		if c["tile_border"] then fact["tl.bon"] = c["tile_border"] == "1" end
 		if tonumber(c["tile_border_width"]) then fact["tl.bw"] = tonumber(c["tile_border_width"]) end
 		local FM = { click = 0, hover = 1, tiling = 2 }
 		if c["focus_mode"] and FM[c["focus_mode"]] then fact["wm.ffm"] = FM[c["focus_mode"]] end
 		-- Settings › Appearance › More › Legacy Flyouts
 		fact["ui.legacy"] = c["legacy_flyouts"] == "1"
+		local WC = { default = 0, colored = 1, macos = 2, breeze = 3, mint = 4, hidden = 5 }
+		fact["ui.wc"] = WC[c["window_controls"] or "default"] or 0
+		local FX = { none = 0, blur = 1, glass = 2 }
+		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
 		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end

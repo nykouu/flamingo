@@ -33,6 +33,7 @@ return function()
 		local c = {}
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["edge_tiling"] then fact["mt.edge_on"] = c["edge_tiling"] == "1" end
+		if c["hot_edge"] then fact["mt.he_on"] = c["hot_edge"] == "1" end
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
 		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
@@ -48,6 +49,13 @@ return function()
 			local v = fact["mt.hot_on"] == true
 			gset("org.gnome.desktop.interface", "enable-hot-corners", tostring(v))
 			call("say", "wm", "fact hc.on " .. tostring(v))
+		end)
+	end)
+	on("mt.he", function()
+		later(function()
+			local v = fact["mt.he_on"] == true
+			conf("hot_edge", v and "1" or "0")
+			call("say", "wm", "fact he.on " .. tostring(v))
 		end)
 	end)
 	on("mt.edge", function()

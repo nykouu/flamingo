@@ -445,6 +445,9 @@ def gsettings(schema, key, value):
 
 
 def reload_gtk():
+    # Settings › Appearance's extras follow the theme's colours (window
+    # effects' see-through backgrounds): written again first
+    subprocess.run([sys.executable, os.path.join(HERE, "gtk-extras.py"), "apply"], capture_output=True)
     # what Rewaita does: GTK re-reads its style when high contrast flips
     gsettings("org.gnome.desktop.a11y.interface", "high-contrast", "true")
     gsettings("org.gnome.desktop.a11y.interface", "high-contrast", "false")

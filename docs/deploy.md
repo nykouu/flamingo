@@ -652,3 +652,34 @@ sections stay hidden.
   (`xdg-user-dir DESKTOP`); "New Folder" creates folders there, "Move to
   Trash" uses `gio trash`. Needs python3-gobject (already a dependency).
 - **Screenshot:** new setting `shot_annotate` (true by default).
+
+## 33. System Update, clipboard history, Add to Desktop (2026-12-02)
+
+- **System Update** (`tools/system-update.sh`): needs `pkexec` (already a
+  dependency) and uses `flatpak` when it is installed. Nothing to install.
+- **Clipboard history** (`tools/clipboard.py`): `wl-paste --watch` from
+  wl-clipboard (already in every family's core list). Creates
+  `~/.cache/flamingo/clipboard/` (history.json, mode 600; `off` when the
+  toggle is off).
+- **Add to Desktop**: `gio` (glib2, already present) for the trusted mark.
+- **Screen Record**: wf-recorder is installed on this machine now (done).
+
+## 34. Appearance extras, Hot Edge (2026-12-02)
+
+- **`~/.config/gtk-4.0/flamingo-extras.css`, `gtk-3.0/flamingo-extras.css`**
+  and one `@import` line in each `gtk.css` (tools/gtk-extras.py owns them;
+  removed when nothing is on). Breeze controls also write
+  `minimize-symbolic.svg` and `maximize-symbolic.svg` beside them.
+- **`~/.config/darklyrc` [Style]** Menu/MenuBar/ToolBar/TabBar/Dolphin opacity
+  at 78 while Blur or Liquid Glass is on; the old values are kept in
+  `~/.config/flamingo/replaced-darklyrc.json` and put back.
+- **kdeglobals [Icons] Theme** when an icon theme is picked.
+- **Plymouth:** `pkexec plymouth-set-default-theme -R` (polkit asks); only
+  where plymouth is installed. Nothing to add to the installer.
+- settings.conf keys: `window_controls`, `window_effect`, `icon_tint`,
+  `hot_edge`.
+- **Tint Icons** (2026-12-02): creates `~/.local/share/icons/Flamingo-Tinted`
+  (removed when turned off); needs Pillow and GdkPixbuf's SVG loader
+  (librsvg; `rsvg-convert` is a fallback), both already there with the
+  installer's packages. settings.conf `icon_tint_base`.
+- **Free Movement**: `~/.config/flamingo/desktop-positions.json`.

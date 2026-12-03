@@ -525,6 +525,151 @@ return function()
 		end)
 	end)
 
+	-- ---- Theme: the icon, cursor, sound and boot themes (tools/theme-assets.py),
+	-- Tint Icons and Blur / Liquid Glass (settings.conf; tools/gtk-extras.py
+	-- writes GTK's and Qt's side), and Window Controls. The shell is told at once.
+	local ASSETS = home .. "/.config/pleamar/wm/tools/theme-assets.py"
+	local EXTRAS = home .. "/.config/pleamar/wm/tools/gtk-extras.py"
+	local KINDS = { [0] = "icons", "cursors", "sounds", "plymouth", "effect" }
+	local TINT = home .. "/.config/pleamar/wm/tools/icon-tint.py"
+	local SHOWN = { icons = "ap.t_icons", cursors = "ap.t_cursors", sounds = "ap.t_sounds", plymouth = "ap.t_ply" }
+	local lists = {}
+	local function load_kind(kind, then_)
+		run("python3", { ASSETS, "list", kind }, function(out, code)
+			local ok, v = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(v) ~= "table" then return end
+			lists[kind] = v
+			local name = v.current or ""
+			for _, it in ipairs(v.items or {}) do if it.id == v.current then name = it.name end end
+			if kind == "plymouth" then
+				fact["ap.ply_ok"] = v.installed == true and #(v.items or {}) > 0
+				if not fact["ap.ply_ok"] then name = "Not Installed" end
+			end
+			text[SHOWN[kind]] = name ~= "" and name or "None"
+			if then_ then then_(v) end
+		end)
+	end
+	for k = 0, 3 do load_kind(KINDS[k]) end
+	-- Window Effect: a drop-down of its own three
+	local EFFECTS = { "None", "Blur", "Liquid Glass" }
+	lists.effect = { items = { { id = 0, name = "None" }, { id = 1, name = "Blur" }, { id = 2, name = "Liquid Glass" } } }
+	on("ap.tfolder", function(r)
+		local kind = KINDS[tonumber(r) or -1]
+		if kind and kind ~= "effect" then run("python3", { ASSETS, "folder", kind }, function() end) end
+	end)
+	on("ap.tdrop", function(r)
+		local kind = KINDS[tonumber(r) or -1]
+		if not kind then return end
+		if kind == "effect" then
+			local rows = {}
+			for i, n in ipairs(EFFECTS) do rows[i] = { name = n } end
+			model["ap.tl"] = rows
+			fact["ap.tsel"] = tonumber(fact["ap.wfx"]) or 0
+			fact["ap.tk"] = 4
+			return
+		end
+		load_kind(kind, function(v)
+			local rows, sel = {}, -1
+			for i, it in ipairs(v.items or {}) do
+				rows[i] = { name = it.name }
+				if it.id == v.current then sel = i - 1 end
+			end
+			model["ap.tl"] = rows
+			fact["ap.tsel"] = sel
+			fact["ap.tk"] = tonumber(r)
+		end)
+	end)
+	on("ap.tpick", function(j)
+		local kind = KINDS[tonumber(fact["ap.tk"]) or -1]
+		fact["ap.tk"] = -1
+		if kind == "effect" then
+			local k = tonumber(j) or 0
+			if not EFFECTS[k + 1] then return end
+			fact["ap.wfx"] = k
+			fact["ui.fx"] = k
+			text["ap.t_fx"] = EFFECTS[k + 1]
+			run("python3", { CONFPY, "set", "window_effect", ({ [0] = "none", "blur", "glass" })[k] }, function()
+				run("python3", { EXTRAS, "apply" }, function() end)
+			end)
+			tell_shell("fact ui.fx " .. k)
+			return
+		end
+		local v = kind and lists[kind]
+		local it = v and (v.items or {})[(tonumber(j) or -1) + 1]
+		if not it or it.id == v.current then return end
+		text[SHOWN[kind]] = it.name
+		if kind == "plymouth" then fact["ap.ply_busy"] = true end
+		run("python3", { ASSETS, "set", kind, it.id }, function(out, code)
+			if kind == "plymouth" then fact["ap.ply_busy"] = false end
+			if code ~= 0 then log("appearance: theme-assets:", out) end
+			load_kind(kind)
+			if kind == "icons" then
+				if fact["ap.tint"] == true then text["ap.t_icons"] = it.name end
+				tell_shell("emit icons.reload")
+			end
+		end)
+	end)
+	local WC = { [0] = "default", "colored", "macos", "breeze", "mint", "hidden" }
+	local WCK = { default = 0, colored = 1, macos = 2, breeze = 3, mint = 4, hidden = 5 }
+	local FX = { [0] = "none", "blur", "glass" }
+	local FXK = { none = 0, blur = 1, glass = 2 }
+	run("python3", { CONFPY, "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local c = {}
+		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+		fact["ap.wc"] = WCK[c["window_controls"] or "default"] or 0
+		fact["ap.wfx"] = FXK[c["window_effect"] or "none"] or 0
+		fact["ui.fx"] = fact["ap.wfx"]
+		text["ap.t_fx"] = EFFECTS[(tonumber(fact["ap.wfx"]) or 0) + 1]
+		fact["ap.tint"] = c["icon_tint"] == "1"
+	end)
+	local function extras() run("python3", { EXTRAS, "apply" }, function(out, code) if code ~= 0 then log("appearance: gtk-extras:", out) end end) end
+	local function keep(key, value, then_)
+		run("python3", { CONFPY, "set", key, value }, function(out, code)
+			if code ~= 0 then log("appearance: settings.conf:", out) end
+			if then_ then then_() end
+		end)
+	end
+	on("ap.wc_set", function(k)
+		k = tonumber(k) or 0
+		if not WC[k] then return end
+		keep("window_controls", WC[k], extras)
+		tell_shell("fact ui.wc " .. k)
+	end)
+	on("ap.fx_set", function()
+		after(30, function()
+			local k = tonumber(fact["ap.wfx"]) or 0
+			fact["ui.fx"] = k
+			text["ap.t_fx"] = EFFECTS[k + 1]
+			keep("window_effect", FX[k] or "none", extras)
+			tell_shell("fact ui.fx " .. k)
+		end)
+	end)
+	-- Tint Icons: the apps' icons in the accent (tools/icon-tint.py makes an
+	-- icon theme of tinted copies: a few seconds; again when the accent changes)
+	local tinting = false
+	local function retint()
+		if fact["ap.tint"] ~= true or tinting then return end
+		tinting = true
+		run("python3", { TINT, "apply" }, function(out, code)
+			tinting = false
+			if code ~= 0 then log("appearance: icon-tint:", out) end
+			tell_shell("emit icons.reload")
+		end)
+	end
+	on("ap.tint_tog", function()
+		after(30, function()
+			local v = fact["ap.tint"] == true
+			keep("icon_tint", v and "1" or "0", function()
+				if v then retint()
+				else run("python3", { TINT, "off" }, function() tell_shell("emit icons.reload") end) end
+			end)
+		end)
+	end)
+	-- the accent or the theme changed: the tint follows (once theme.py is done)
+	on("ap.accent", function() after(1500, retint) end)
+	on("ap.theme", function() after(6000, retint) end)
+
 	-- the header bar's own minimize and maximize: the window manager does them
 	-- (parts/wm/windows.plm own_minimize / own_maximize: the focused window)
 	on("st.wmin", function() tell_shell("emit own_minimize") end)

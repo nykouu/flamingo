@@ -144,6 +144,12 @@ part Icons {
     image iw_focus_windows = file "w/focus-windows-symbolic.svg", 16, 16
     image iw_document_save = file "w/document-save-symbolic.svg", 16, 16
     image iw_media_record = file "w/media-record-symbolic.svg", 16, 16
+    image iw_edit_paste = file "w/edit-paste-symbolic.svg", 16, 16
+    image iw_folder_open = file "w/folder-open-symbolic.svg", 16, 16
+    image iw_breeze_minimize = file "w/breeze-minimize-symbolic.svg", 16, 16
+    image iw_breeze_maximize = file "w/breeze-maximize-symbolic.svg", 16, 16
+    image iw_software_update = file "w/software-update-available-symbolic.svg", 16, 16
+    image iw_software_update_96 = file "w/software-update-available-symbolic.svg", 96, 96
     image iw_printer = file "w/printer-symbolic.svg", 16, 16
     image iw_camera_photo = file "w/camera-photo-symbolic.svg", 16, 16
     // St.PasswordEntry's peek icon

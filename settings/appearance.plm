@@ -119,6 +119,35 @@ part SettingsAppearance {
     event ap.legacy_tog ->
     on ap.legacy_tog { ap.legacy = not ap.legacy }
     fact ap.indpop = false
+    // Theme (Flamingo's own group): the icon, cursor, sound and boot themes
+    // (drop-downs with a folder button; tools/theme-assets.py), the windows'
+    // effect (a drop-down: None, Blur, Liquid Glass; settings.conf
+    // window_effect, tools/gtk-extras.py makes GTK and Qt see-through) and
+    // Tint Icons (the apps' icons in the accent: tools/icon-tint.py)
+    model ap.tl max 64 { name: text }
+    fact ap.tk = -1                     // the drop-down open: 0 icons, 1 cursors, 2 sounds, 3 boot animation, 4 window effect
+    event ap.tfolder ->                 // (k) open the folder those themes go in
+    fact ap.tsel = -1                   // the one in use, in its list
+    fact ap.tscroll = 0
+    text ap.t_icons = ""
+    text ap.t_cursors = ""
+    text ap.t_sounds = ""
+    text ap.t_ply = ""
+    text ap.t_fx = "None"
+    fact ap.ply_ok = false              // Plymouth is installed
+    fact ap.ply_busy = false            // its initramfs is being made again
+    event ap.tdrop ->
+    event ap.tpick ->
+    fact ap.tint = false
+    event ap.tint_tog ->
+    on ap.tint_tog { ap.tint = not ap.tint }
+    fact ap.wfx = 0                      // 0 none, 1 Blur, 2 Liquid Glass
+    event ap.fx_set ->
+    // Window Controls (Rewaita's, under Window Button Layout): 0 Default,
+    // 1 Colored, 2 MacOS, 3 Breeze, 4 Mint, 5 Hidden (settings.conf window_controls)
+    fact ap.wc = 0
+    event ap.wc_set ->
+    on ap.wc_set(k) { ap.wc = k }
     event ap.ind_set ->
     event ap.mono_tog ->
 
@@ -169,11 +198,27 @@ part SettingsAppearance {
     let ap.c2h = 12 + ap.arows * 30 + (ap.arows - 1) * 12 + 12
     // -- Background (its header has a suffix: single-line, 34 px)
     // -- Window Button Layout: one row, the header bar (46) over Hidden (34)
-    let ap.g4y = if(ap.acc_on, ap.c2y + ap.c2h + 24, ap.g2y)
+    // -- Theme: four drop-down rows, then three switch rows (with subtitles)
+    let ap.g9y = if(ap.acc_on, ap.c2y + ap.c2h + 24, ap.g2y)
+    let ap.c9y = ap.g9y + ap.title_h
+    let ap.c9h = 5 * sx.row + sx.row2
+    let ap.tdw = 220
+    let ap.tdx = ap.px + ap.pw - 12 - ap.tdw
+    let ap.g4y = ap.c9y + ap.c9h + 24
     let ap.c4y = ap.g4y + ap.title_h
     let ap.c4h = 12 + 46 + 12 + 34 + 12
+    // -- Window Controls: six tiles, three a row (a small header bar with its
+    // buttons in that style, and the name), as Rewaita's flowbox
+    let ap.g10y = ap.c4y + ap.c4h + 24
+    let ap.c10y = ap.g10y + ap.title_h
+    let ap.wtw = round((ap.pw - 24 - 2 * 12) / 3)
+    let ap.wth = 10 + 40 + 6 + round(font.base * 1.25) + 10
+    let ap.c10h = 12 + 2 * ap.wth + 12 + 12
+    let st.wc_y = if(th.on, th.yellow, #f5c211)          // as the shell's (parts/wm/geometry.plm)
+    let st.wc_g = if(th.on, th.green, #2ec27e)
+    let st.wc_r = if(th.on, th.red, #e01b24)
     // -- App Indicators: a boxed list of two rows (no title of its own)
-    let ap.g5y = ap.c4y + ap.c4h + 24
+    let ap.g5y = ap.c10y + ap.c10h + 24
     let ap.c5y = ap.g5y + ap.title_h
     let ap.c5h = sx.row + sx.row2
     let ap.ddw = 180
@@ -199,7 +244,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2
+    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -363,6 +408,74 @@ part SettingsAppearance {
         SCard(ap.px, ap.c7y, ap.pw, sx.row2)
         SText(ap.px + 12, ap.c7y, sx.row2, ap.pw - 24 - 46 - 12, "Legacy Flyouts", "GNOME 51's own Quick Settings, calendar and search", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 / 2 - 13, ap.legacy, ap.on, ap.legacy_tog, "Legacy Flyouts")
+
+        // ---- Theme
+        text "Theme" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SCard(ap.px, ap.c9y, ap.pw, ap.c9h)
+        repeat r in 0..5 {
+            let ry = ap.c9y + r * sx.row
+            let ok = r != 3 or (ap.ply_ok and not ap.ply_busy)
+            SText(ap.px + 12, ry, sx.row, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Window Effect"), "", false)
+            // the folder its themes go in: a flat button before the drop-down
+            group {
+                show: r < 4
+                box { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * aptf.$r.hover + 0.09 * aptf.$r.pressed }
+                image iw_folder_open { at: ap.tdx - 6 - 34 + 9, ry + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+            zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r < 4 and ap.tk < 0 and not ap.indpop and not ap.bm
+                               label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", ""); role: button }
+            on press aptf.$r { emit ap.tfolder(r) }
+            group {
+                opacity: if(ok, 1, 0.5)
+                box { from: ap.tdx, ry + 8; size: ap.tdw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * aptd.$r.hover + 0.2 * aptd.$r.pressed }
+                text pick(r, "{ap.t_icons}", "{ap.t_cursors}", "{ap.t_sounds}", "{ap.t_ply}", "{ap.t_fx}") { at: ap.tdx + 12, ry + 8 + 17; anchor: left center; width: ap.tdw - 48; lines: 1
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_pan_down { at: ap.tdx + ap.tdw - 26, ry + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+            }
+            zone box aptd.$r { from: ap.tdx, ry + 8; size: ap.tdw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and ok and ap.tk < 0 and not ap.indpop and not ap.bm
+                               label: pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Window Effect"); role: button }
+            on press aptd.$r { emit ap.tdrop(r) }
+            SSep(ap.px, ry + sx.row - 1, ap.pw)
+        }
+        let ap.sw0 = ap.c9y + 5 * sx.row
+        SText(ap.px + 12, ap.sw0, sx.row2, ap.pw - 24 - 46 - 12, "Tint Icons", "Apps' icons in the accent color", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.sw0 + sx.row2 / 2 - 13, ap.tint, ap.on and ap.tk < 0, ap.tint_tog, "Tint Icons")
+
+        // ---- Window Controls (Rewaita's styles; Hidden last)
+        text "Window Controls" { at: ap.px, ap.g10y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SCard(ap.px, ap.c10y, ap.pw, ap.c10h)
+        repeat t in 0..6 {
+            let tr = floor(t / 3)
+            let tx = ap.px + 12 + (t - tr * 3) * (ap.wtw + 12)
+            let ty = ap.c10y + 12 + tr * (ap.wth + 12)
+            // the tile (Rewaita's .active-scheme: ringed in the accent)
+            box { from: tx, ty; size: ap.wtw, ap.wth; corner: 9; color: st.fg; opacity: adw.hover_a * apwc.$t.hover + 0.09 * apwc.$t.pressed }
+            box { from: tx - 1.5, ty - 1.5; size: ap.wtw + 3, ap.wth + 3; corner: 10.5; stroke: 3; color: accent_bg_color; show: ap.wc == t }
+            // a header bar, small, its buttons on the right as this style draws them
+            box { from: tx + 10, ty + 10; size: ap.wtw - 20, 40; corner: 8; color: adw.headerbar_bg_color }
+            box { from: tx + 10.5, ty + 10.5; size: ap.wtw - 21, 39; corner: 8; stroke: 1; color: #000006; opacity: sx.shade_a }
+            repeat b in 0..3 {
+                let kind = 3 - b                          // close outermost, then maximize, minimize
+                let cx = tx + ap.wtw - 10 - 8 - 12 - b * if(t == 2, 22, 30)
+                let cy = ty + 30
+                let kc = pick(kind - 1, st.wc_y, st.wc_g, st.wc_r)
+                ellipse { at: cx, cy; radius: 12; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a * 0.10; show: t <= 1 }
+                ellipse { at: cx, cy; radius: 8.5; color: kc; show: t == 2 }
+                ellipse { at: cx, cy; radius: 11; color: accent_bg_color; show: t == 4 and kind == 3 }
+                let ict = if(t == 1, kc, if(t == 4 and kind == 3, accent_fg_color, adw.headerbar_fg_color))
+                let ica = if(t == 1 or (t == 4 and kind == 3), 1, adw.headerbar_fg_a)
+                image iw_window_minimize { at: cx - 8, cy - 8; size: 16, 16; tint: ict; opacity: ica; show: kind == 1 and t != 2 and t != 3 and t != 5 }
+                image iw_breeze_minimize { at: cx - 8, cy - 8; size: 16, 16; tint: ict; opacity: ica; show: kind == 1 and t == 3 }
+                image iw_window_maximize { at: cx - 8, cy - 8; size: 16, 16; tint: ict; opacity: ica; show: kind == 2 and t != 2 and t != 3 and t != 5 }
+                image iw_breeze_maximize { at: cx - 8, cy - 8; size: 16, 16; tint: ict; opacity: ica; show: kind == 2 and t == 3 }
+                image iw_window_close { at: cx - 8, cy - 8; size: 16, 16; tint: ict; opacity: ica; show: kind == 3 and t != 2 and t != 5 }
+            }
+            text pick(t, "Default", "Colored", "MacOS", "Breeze", "Mint", "Hidden") { at: tx + ap.wtw / 2, ty + 10 + 40 + 6 + round(font.base * 1.25) / 2; anchor: center; width: ap.wtw - 12; lines: 1; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box apwc.$t { from: tx, ty; size: ap.wtw, ap.wth; corner: 9; cursor: pointer; active: ap.on and ap.tk < 0
+                               label: pick(t, "Default", "Colored", "MacOS", "Breeze", "Mint", "Hidden"); role: toggle; checked: ap.wc == t }
+            on press apwc.$t { emit ap.wc_set(t) }
+        }
 
         // ---- Window Button Layout
         text "Window Button Layout" { at: ap.px, ap.g4y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
@@ -533,6 +646,41 @@ part SettingsAppearance {
             on press apio.$c { ap.indpop = false; ap.ind = c; emit ap.ind_set(c) }
         }
     }
+    // ---- the Theme drop-downs: their choices in a popover under the button
+    // (up to eight shown, the rest scrolled), a check on the one in use
+    let ap.tn = ap.tl.count
+    let ap.tvis = min(ap.tn, 8)
+    let ap.tph = 6 + ap.tvis * 34 + 6
+    let ap.tpy0 = ap.c9y + max(ap.tk, 0) * sx.row + 8 + 34 + 4
+    let ap.tpy = if(ap.tpy0 + ap.tph > st.H - 6, ap.c9y + max(ap.tk, 0) * sx.row + 4 - ap.tph, ap.tpy0)
+    let ap.tmax = max(ap.tn - ap.tvis, 0) * 34
+    group {
+        show: ap.tk >= 0 and st.page == pg.appearance
+        zone box aptc { from: 0, 0; size: st.W, st.H; active: ap.tk >= 0; label: "Close"; role: region }
+        body {
+            color: adw.popover_bg_color
+            shadow: 0, 2, 8, 0.25
+            box { from: ap.tdx, ap.tpy; size: ap.tdw, ap.tph; corner: 12 }
+        }
+        zone box apts { from: ap.tdx, ap.tpy; size: ap.tdw, ap.tph; active: ap.tk >= 0; label: "Choices"; role: list }
+        group {
+            clip box { from: ap.tdx, ap.tpy + 6; size: ap.tdw, ap.tph - 12 }
+            for c in ap.tl {
+                let oy = ap.tpy + 6 + c.index * 34 - ap.tscroll
+                box { from: ap.tdx + 6, oy; size: ap.tdw - 12, 34; corner: 6; color: st.fg; opacity: adw.hover_a * aptz.hover + 0.09 * aptz.pressed }
+                text c.name { at: ap.tdx + 16, oy + 17; anchor: left center; width: ap.tdw - 16 - 38; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                image iw_object_select { at: ap.tdx + ap.tdw - 6 - 10 - 16, oy + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.tsel == c.index }
+                zone box aptz { from: ap.tdx + 6, oy; size: ap.tdw - 12, 34; corner: 6; cursor: pointer; active: ap.tk >= 0; role: item; label: "{c.name}"; selected: ap.tsel == c.index }
+                on press aptz { emit ap.tpick(c.index) }
+            }
+        }
+    }
+    on scroll apts { ap.tscroll = clamp(ap.tscroll - wheel * 34, 0, ap.tmax) }
+    on press aptc { ap.tk = -1 }
+    on key Escape while ap.tk >= 0 { ap.tk = -1 }
+    on change st.page { ap.tk = -1 }
+    on change ap.scroll { ap.tk = -1 }
+    on change ap.tk { ap.tscroll = clamp((ap.tsel - 3) * 34, 0, ap.tmax) }
     on press apind { ap.indpop = true }
     on press apic { ap.indpop = false }
     on key Escape while ap.indpop { ap.indpop = false }

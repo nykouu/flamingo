@@ -34,10 +34,15 @@ def need(*cmds):
 def grab():
     need("grim")
     os.makedirs(DIR, exist_ok=True)
-    subprocess.run(["grim", FULL], check=True)
-    subprocess.run(["grim", "-c", FULL_C], check=True)
-    from PIL import Image
-    w, h = Image.open(FULL).size
+    # both at once, uncompressed (-l 0): PNG compression was most of the wait
+    a = subprocess.Popen(["grim", "-l", "0", FULL])
+    b = subprocess.Popen(["grim", "-l", "0", "-c", FULL_C])
+    if a.wait() != 0 or b.wait() != 0:
+        sys.exit("grim failed")
+    # the size from the PNG's header (IHDR), without loading Pillow
+    with open(FULL, "rb") as f:
+        head = f.read(24)
+    w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
     print("ok", w, h)
 
 

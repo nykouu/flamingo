@@ -12,7 +12,7 @@
 part SettingsSystem {
     event sy.ntp ->
     event sy.open ->
-    fact sy.sub = 0                    // the subpage: 0 Date & Time, 1 About
+    fact sy.sub = 0                    // the subpage: 0 a list page, 1 About, 2 System Update
     fact sy.ntp_on = false
     text sy.tz = ""
     text sy.name = ""
@@ -27,6 +27,17 @@ part SettingsSystem {
     text sy.windowing = ""
     text sy.desktop = ""
     fact sy.scroll = 0
+    // System Update (Flamingo's own: GNOME's is GNOME Software): its terminal
+    // runs tools/system-update.sh while upd.run holds, hidden unless Show
+    // Terminal (upd.show); the script's title (upd.title) says how it goes and
+    // settings/systempanel.luau turns it into upd.state and upd.step
+    event upd.check ->
+    fact upd.run = false
+    fact upd.show = false
+    fact upd.state = 0                 // 0 not yet, 1 updating, 2 done, 3 something failed
+    fact upd.alive = 0
+    text upd.title = ""
+    text upd.step = "Flamingo, the system’s packages and Flatpak apps"
 
     let sy.here = st.page == pg.system
     let sy.act = sy.here and st.free
@@ -74,10 +85,51 @@ part SettingsSystem {
             SFact(sy.c2 + 4 * sx.row, "Firmware Version", "{sy.firmware}")
             let sy.max = max(sy.c2 + 5 * sx.row + 24 + sy.scroll - st.H, 0)
         }
+        // ---- System Update: the picture, what it is doing, Check for Updates
+        group {
+            show: st.sub and sy.sub == 2 and not upd.show
+            let up.cy = st.hb + (st.H - st.hb) / 2 - 40
+            image iw_software_update_96 { at: st.cx + st.cw / 2 - 48, up.cy - 150; size: 96, 96; tint: st.fg; opacity: st.fg_a * 0.8 }
+            text pick(upd.state, "System Update", "Updating…", "Up to Date", "Some Updates Failed") { at: st.cx + st.cw / 2, up.cy - 30; anchor: center; width: st.pw; lines: 1; align: center
+                 size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text upd.step { at: st.cx + st.cw / 2, up.cy + 8; anchor: center; width: st.pw; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            // a .pill .suggested-action button (libadwaita: padding 10 32, fully round)
+            let up.bw = 240
+            let up.bh = 48
+            let up.on = upd.state != 1
+            group {
+                opacity: if(up.on, 1, 0.5)
+                box { from: st.cx + st.cw / 2 - up.bw / 2, up.cy + 48; size: up.bw, up.bh; corner: up.bh / 2; color: accent_bg_color; opacity: 1 - 0.1 * upd.z.pressed + 0.06 * upd.z.hover }
+                text if(upd.state == 1, "Updating…", "Check for Updates") { at: st.cx + st.cw / 2, up.cy + 48 + up.bh / 2; anchor: center; width: up.bw - 32; lines: 1; align: center
+                     size: round(font.base * 1.15); weight: 700; family: font.ui; color: accent_fg_color }
+            }
+            zone box upd.z { from: st.cx + st.cw / 2 - up.bw / 2, up.cy + 48; size: up.bw, up.bh; corner: up.bh / 2; cursor: pointer; active: up.on and sy.act; label: "Check for Updates"; role: button }
+        }
+        // ---- its terminal: running whether shown or not
+        group {
+            show: st.sub and sy.sub == 2 and upd.show
+            SCard(st.px, st.hb + 12, st.pw, st.H - st.hb - 24)
+        }
+        terminal upd { at: st.px + 10, st.hb + 22; size: st.pw - 20, st.H - st.hb - 44; family: "Adwaita Mono"; font_size: round(font.base * 0.95)
+                       command: "sh", "-c", "exec bash \"$HOME/.config/pleamar/wm/tools/system-update.sh\""
+                       run: upd.run; colors: st.fg, adw.card_bg_color
+                       show: st.sub and sy.sub == 2 and upd.show; label: "System Update output" }
     }
+    on press upd.z { emit upd.check }
+    // Show Terminal: beside the back button, a toggle
+    group {
+        show: sy.here and st.sub and sy.sub == 2
+        box { from: st.cx + 7 + 34 + 6, 6; size: 34, 34; corner: adw.button_radius; color: st.fg
+              opacity: if(upd.show, 0.10 + 0.05 * upd.tz.hover + 0.2 * upd.tz.pressed, adw.hover_a * upd.tz.hover + 0.09 * upd.tz.pressed) }
+        image iw_utilities_terminal { at: st.cx + 7 + 34 + 6 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        zone box upd.tz { from: st.cx + 7 + 34 + 6, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: sy.act and st.sub and sy.sub == 2
+                          label: "Show Terminal"; role: toggle; checked: upd.show }
+    }
+    on press upd.tz { toggle upd.show }
     // About is drawn here; the panel's other pages are list pages
     // (settings/listpage.plm, settings/systempanel.luau)
-    on change sy.sub { lp.custom = sy.sub == 1 and st.sub }
+    on change sy.sub { lp.custom = sy.sub >= 1 and st.sub }
     on change st.sub while not st.sub and sy.here { sy.sub = 0; lp.custom = false }
     on scroll sy.sz { sy.scroll = clamp(sy.scroll - wheel * 48, 0, sy.max) }
 }

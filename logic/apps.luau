@@ -150,6 +150,12 @@ return function()
 		end)
 	end
 	store_check()
+	-- Settings › Appearance › Theme › Icons: found again in the new theme
+	on("icons.reload", function()
+		icon_file = {}
+		generic = nil
+		find_icons()
+	end)
 	sys.watch("apps", function(list)
 		store_check()
 		apps = list or {}
@@ -300,6 +306,13 @@ return function()
 	-- New Folder and Add to each folder; on a folder, Rename Folder and Delete
 	-- Folder; on the grid itself, New Folder (empty, opened to be named)
 	local agm = {}
+	-- Add to Desktop: the app's launcher in the Desktop folder
+	-- (tools/desktop-icons.py add; the desktop shows it, logic/desktop.luau)
+	local function to_desktop(id)
+		run("python3", { TOOLS .. "desktop-icons.py", "add", id }, function(out, code)
+			if code ~= 0 then log("add to desktop: " .. tostring(out)) end
+		end)
+	end
 	local function new_folder(apps_in)
 		local f = { id = "folder-" .. tostring(math.random(100000, 999999)) .. "-" .. #(folders or {}),
 			name = "Unnamed Folder", categories = {}, apps = apps_in, excluded = {} }
@@ -325,9 +338,10 @@ return function()
 			agm[#agm + 1] = { label = "New Folder", act = "new" }
 		elseif it and it.kind == "app" and it.app.id then
 			agm[#agm + 1] = { label = "Add to New Folder", act = "newwith", app = it.app }
+			agm[#agm + 1] = { label = "Add to Desktop", act = "desktop", app = it.app }
 			local n = 0
 			for _, x in ipairs(items) do
-				if x.kind == "folder" and n < 6 then
+				if x.kind == "folder" and n < 5 then
 					n = n + 1
 					agm[#agm + 1] = { label = "Add to “" .. (x.f.name or "Folder") .. "”", act = "addto", app = it.app, f = x.f }
 				end
@@ -357,6 +371,8 @@ return function()
 			r.f.apps = r.f.apps or {}
 			if not contains(r.f.apps, r.app.id) then r.f.apps[#r.f.apps + 1] = r.app.id end
 			show_list(); prune(); save(); show_list()
+		elseif r.act == "desktop" then
+			to_desktop(r.app.id)
 		elseif r.act == "rename" then
 			open_named(r.f)
 		elseif r.act == "delete" then
@@ -453,6 +469,7 @@ return function()
 		for _, a in ipairs(acts) do add(0, a.local_name or a.name or a.id, "exec", a.exec) end
 		add(1)
 		add(0, pinned and "Unpin" or "Pin to Dash", pinned and "unpin" or "pin")
+		if app and app.id then add(0, "Add to Desktop", "desktop", app.id) end
 		-- App Details: the app's page in the chosen store (tools/store.py;
 		-- Settings › Apps › Default Apps › Store), GNOME Software's place
 		if store_ok and app and app.id then
@@ -484,6 +501,10 @@ return function()
 		local r = menu[(tonumber(j) or -1) + 1]
 		if not r then return end
 		local k = tonumber(now("fact", "apm.at")) or 0
+		if r.act == "desktop" then
+			to_desktop(r.arg)
+			return
+		end
 		if r.act == "exec" then
 			pcall(sys.call, "apps.launch", r.arg)
 			fact["ov.open"] = false

@@ -18,6 +18,21 @@ part WmGeometry {
     let wm.aw = wm.W - wm.x0 - win.reserved[screen.index].right
     let wm.ah = wm.H - wm.y0 - max(lay.reserve_bottom, win.reserved[screen.index].bottom)
     let wm.tbh = 46                                    // headerbar.titlebar min-height
+    // Window Controls' colours (Rewaita's --yellow-1, --green-1, --red-1 as
+    // the theme has them; libadwaita's palette otherwise)
+    let wm.wc_y = if(th.on, th.yellow, #f5c211)
+    let wm.wc_g = if(th.on, th.green, #2ec27e)
+    let wm.wc_r = if(th.on, th.red, #e01b24)
+    // Window Effect: Blur is frosted glass laid flat (the dual Kawase frosting,
+    // a light tint of the window's colour, no bend at the edge); Liquid Glass
+    // bends what is behind at its edges, less frosted, with a rim of light.
+    // Both are pleamar's bending glass: its flat kind (`lens: false`) leaves
+    // the blur to the compositor, which pleamar-wm does not do.
+    let wm.fx_tint = if(ui.fx == 2, 12%, 18%)
+    let wm.fx_frost = if(ui.fx == 2, 45%, 100%)
+    let wm.fx_refr = if(ui.fx == 2, 100%, 0%)
+    let wm.fx_disp = if(ui.fx == 2, 60%, 0%)
+    let wm.fx_hi = if(ui.fx == 2, 100%, 25%)
 
     // ---- Tiling (Quick Settings › Tiling; KWin's / Pop Shell's way, as GNOME
     // has none): every window that takes part in the layout (not a dialog, not

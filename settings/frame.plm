@@ -107,8 +107,12 @@ part SettingsFrame {
     let st.sw_y = round(st.hb / 2 - 13)
 
     // ---- the content pane (window_bg) and the sidebar (sidebar_bg)
-    box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color }
-    box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color }
+    // Appearance › Theme › Blur / Liquid Glass: the window lets the shell's
+    // glass behind it through (as GTK programs' backgrounds do: tools/gtk-extras.py)
+    fact ui.fx = 0
+    let st.bg_a = if(ui.fx > 0, 0.78, 1)
+    box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color; opacity: st.bg_a }
+    box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color; opacity: st.bg_a }
     box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a }
 
     // ---- the sidebar's header bar: search (start), main menu (end), "Settings"

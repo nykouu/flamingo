@@ -19,7 +19,15 @@
 
 part Background {
     // desktop icons (logic/desktop.luau fills desk)
-    model desk max 64 { name: text; icon: image 48, 48 }
+    model desk max 64 { name: text; icon: image 48, 48; px: number; py: number }
+    // the desktop's menu: Hide Desktop Icons, and Free Movement (icons dragged
+    // anywhere and kept there; off, they stay in the grid). logic/desktop.luau
+    fact dsk.show = true
+    fact dsk.free = false
+    event dsk.place ->                   // (index · 10⁸ + x · 10⁴ + y): where an icon was let go
+    fact dsk.dg = -1                     // the icon being dragged
+    fact dsk.ddx = 0
+    fact dsk.ddy = 0
     event dsk.open ->
     event dsk.act ->
     fact dsk.sel = -1
@@ -111,14 +119,15 @@ part Background {
         // top left of the work area; a click selects, a second one opens; the
         // right button opens a menu
         group {
-            show: screen.index == 0 and ov.t < 0.999
+            show: screen.index == 0 and ov.t < 0.999 and dsk.show
             opacity: 1 - ov.t
             for d in desk {
                 let i = d.index
                 let col = floor(i / dsk.rows)
                 let row = i - col * dsk.rows
-                let x = wm.x0 + dsk.pad + col * dsk.cw
-                let y = wm.y0 + dsk.pad + row * dsk.ch
+                let free = dsk.free and d.px >= 0
+                let x = if(free, d.px, wm.x0 + dsk.pad + col * dsk.cw) + if(dsk.dg == i, dsk.ddx, 0)
+                let y = if(free, d.py, wm.y0 + dsk.pad + row * dsk.ch) + if(dsk.dg == i, dsk.ddy, 0)
                 let sel = dsk.sel == i
                 box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel, accent_bg_color, shell.system_fg_color)
                       opacity: if(sel, 0.45, 0.12 * dsz.hover) }
@@ -129,6 +138,13 @@ part Background {
                 on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
                 on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
                 on press right dsz { dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
+                // Free Movement: carried by the left button, kept where it is let go
+                on drag dsz while dsk.free { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy }
+                on release dsz while dsk.free and dsk.dg == i and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
+                    emit dsk.place(i * 100000000 + clamp(round(x), 0, ov.W - dsk.cw) * 10000 + clamp(round(y), wm.y0, ov.H - dsk.ch))
+                    dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+                }
+                on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
             }
         }
     }
@@ -156,10 +172,11 @@ part Background {
     // desktop's (New Folder, Open Desktop in Files, Change Background…)
     on change ov.open while ov.open { dsk.menu = -3 }
     on key Escape while dsk.menu > -3 { dsk.menu = -3 }
-    let dsk.n = if(dsk.menu >= 0, 2, 3)
+    let dsk.n = if(dsk.menu >= 0, 2, 5)
     let dsk.ih = 36
     let dsk.w = round(17 * font.base)
-    let dsk.h = dsk.n * dsk.ih + 14
+    let dsk.sep = if(dsk.menu == -2, 9, 0)                // a separator before the icons' two
+    let dsk.h = dsk.n * dsk.ih + 14 + dsk.sep
     let dsk.px = clamp(dsk.mx, 6, ov.W - 6 - dsk.w)
     let dsk.py = clamp(dsk.my, 6, ov.H - 6 - dsk.h)
     group {
@@ -173,18 +190,24 @@ part Background {
         }
         box { from: dsk.px + 0.5, dsk.py + 0.5; size: dsk.w - 1, dsk.h - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
         zone box dsk.body { from: dsk.px, dsk.py; size: dsk.w, dsk.h; corner: shell.modal_radius * 1.25; label: "Desktop menu"; role: region }
-        repeat j in 0..3 {
-            let ry = dsk.py + 7 + j * dsk.ih
+        box { from: dsk.px + 7 + 12, dsk.py + 7 + 3 * dsk.ih + 4; size: dsk.w - 14 - 24, 1; color: shell.fg_color; opacity: 0.1; show: dsk.menu == -2 }
+        repeat j in 0..5 {
+            let ry = dsk.py + 7 + j * dsk.ih + if(j >= 3, dsk.sep, 0)
+            let lb = if(dsk.menu >= 0, j, if(j == 3 and not dsk.show, 8, 3 + j))
             group {
                 show: j < dsk.n
                 box { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: dsm.$j.hover }
-                text pick(if(dsk.menu >= 0, j, 3 + j), "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…") {
+                text pick(lb, "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…", "Hide Desktop Icons", "Free Movement", "Show Desktop Icons") {
                      at: dsk.px + 7 + 12, ry + dsk.ih / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                // Free Movement is a check item (popupMenu.js's ornament: a check at the end)
+                image iw_object_select { at: dsk.px + dsk.w - 7 - 12 - shell.icon, ry + dsk.ih / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color
+                                         show: dsk.menu == -2 and j == 4 and dsk.free }
                 zone box dsm.$j { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; active: j < dsk.n
-                                  label: pick(if(dsk.menu >= 0, j, 3 + j), "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…"); role: button }
+                                  label: pick(lb, "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…", "Hide Desktop Icons", "Free Movement", "Show Desktop Icons"); role: button }
             }
             on press dsm.$j while dsk.menu == -2 and j == 2 { dsk.menu = -3; emit st.open(5) }
-            on press dsm.$j while not (dsk.menu == -2 and j == 2) { emit dsk.act(if(dsk.menu >= 0, j, 10 + j)) }
+            on press dsm.$j while not (dsk.menu == -2 and j == 2) and not (dsk.menu == -2 and j >= 3) { emit dsk.act(if(dsk.menu >= 0, j, 10 + j)) }
+            on press dsm.$j while dsk.menu == -2 and j >= 3 { dsk.menu = -3; emit dsk.act(10 + j) }
         }
     }
     on press dsk.catch { dsk.menu = -3 }

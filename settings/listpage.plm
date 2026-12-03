@@ -123,6 +123,7 @@ part SettingsListPage {
                 image iw_gs_remote_desktop { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 23 }
                 image iw_utilities_terminal { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 24 }
                 image iw_gs_about { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 25 }
+                image iw_software_update { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 26 }
                 image iw_night_light { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 30 }
                 image r.pic { at: st.px + 12, ry + rh / 2 - 16; size: 32, 32; show: r.has_pic and not r.round }
                 // an Adw.Avatar of 32 (a user's picture: round)

@@ -8,6 +8,9 @@ NG shows it: folders first, then files, by name.
   desktop-icons.py trash PATH     to the trash (gio trash)
   desktop-icons.py newfolder      "New Folder" (or "New Folder 2" …) in it
   desktop-icons.py files          the folder in the file manager
+  desktop-icons.py add ID         an app's .desktop file (by its id) copied there, trusted
+  desktop-icons.py place PATH X Y where an icon was put (Free Movement): kept in
+                                  ~/.config/flamingo/desktop-positions.json, by file name
 """
 import json, os, subprocess, sys, time, configparser
 
@@ -69,6 +72,23 @@ def icon_for(path):
             return n, None
     return ("folder" if os.path.isdir(path) else "text-x-generic"), None
 
+POS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "desktop-positions.json")
+
+def positions():
+    try:
+        v = json.load(open(POS))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def place(path, x, y):
+    p = positions()
+    p[os.path.basename(path)] = [int(float(x)), int(float(y))]
+    os.makedirs(os.path.dirname(POS), exist_ok=True)
+    with open(POS + ".tmp", "w") as f:
+        json.dump(p, f)
+    os.replace(POS + ".tmp", POS)
+
 def listing():
     d = desktop_dir()
     out = []
@@ -78,9 +98,11 @@ def listing():
         names = []
     full = [os.path.join(d, n) for n in names]
     full.sort(key=lambda p: (not os.path.isdir(p), os.path.basename(p).lower()))
+    pos = positions()
     for p in full[:64]:
         icon, label = icon_for(p)
-        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p})
+        xy = pos.get(os.path.basename(p)) or [-1, -1]
+        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1]})
     return out
 
 def sig(d):
@@ -106,6 +128,36 @@ def open_(p):
     else:
         subprocess.Popen(["gio", "open", p], start_new_session=True)
 
+def find_app(app_id):
+    name = app_id if app_id.endswith(".desktop") else app_id + ".desktop"
+    dirs = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")] + \
+        (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    for d in dirs:
+        base = os.path.join(d, "applications")
+        p = os.path.join(base, name)
+        if os.path.isfile(p):
+            return p
+        # (ids with dashes may live in subfolders: kde4-foo.desktop is kde4/foo.desktop)
+        p = os.path.join(base, *name.split("-", 1)) if "-" in name else ""
+        if p and os.path.isfile(p):
+            return p
+    return None
+
+def add(app_id):
+    src = find_app(app_id)
+    if not src:
+        sys.exit("no .desktop file for " + app_id)
+    d = desktop_dir()
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, os.path.basename(src))
+    if not os.path.exists(dst):
+        with open(src, "rb") as f, open(dst, "wb") as g:
+            g.write(f.read())
+    os.chmod(dst, 0o755)
+    # (what Nautilus and Desktop Icons NG ask before running a launcher)
+    subprocess.run(["gio", "set", dst, "metadata::trusted", "true"], capture_output=True)
+    print(dst)
+
 def main(a):
     if not a or a[0] == "watch":
         watch()
@@ -125,6 +177,10 @@ def main(a):
         d = desktop_dir()
         os.makedirs(d, exist_ok=True)
         subprocess.Popen(["gio", "open", d], start_new_session=True)
+    elif a[0] == "place":
+        place(a[1], a[2], a[3])
+    elif a[0] == "add":
+        add(a[1])
     elif a[0] == "list":
         print(json.dumps(listing()))
 

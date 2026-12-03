@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Flamingo: what Settings › Appearance adds to GTK and Qt programs on top of
+the theme (tools/theme.py writes the theme itself).
+
+  ~/.config/gtk-4.0/flamingo-extras.css and gtk-3.0/flamingo-extras.css,
+  imported by one line of each gtk.css that this owns (after the theme's):
+
+  - Window Controls (settings.conf window_controls): Rewaita's styles for the
+    title bar buttons (themes/window-controls/, from
+    https://github.com/SwordPuffin/Rewaita, GPL-3.0): default, colored,
+    macos, breeze, mint, hidden. Breeze needs its two arrows beside gtk.css.
+  - Window Effect (window_effect: none, blur, glass): the windows' own
+    backgrounds made partly transparent (the theme's colours, or Adwaita's),
+    so what the shell draws behind them (a blur or a glass) shows through,
+    instead of the whole window being dimmed. Qt programs with the Darkly
+    style get the same through Darkly's own opacity settings (~/.config/
+    darklyrc [Style]; what was there is kept in ~/.config/flamingo/
+    replaced-darklyrc.json and put back when the effect is off).
+
+  python3 gtk-extras.py apply      write them from settings.conf (and theme.json)
+  python3 gtk-extras.py off        take them all off
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+FLAMINGO = os.path.join(CONF, "flamingo")
+SETTINGS = os.path.join(FLAMINGO, "settings.conf")
+THEME = os.path.join(FLAMINGO, "theme.json")
+DARKLY = os.path.join(CONF, "darklyrc")
+DARKLY_BACKUP = os.path.join(FLAMINGO, "replaced-darklyrc.json")
+IMPORT = '@import url("flamingo-extras.css"); /* Flamingo extras (tools/gtk-extras.py) */'
+STYLES = ("default", "colored", "macos", "breeze", "mint", "hidden")
+ALPHA = 0.78           # how much of a window's own background is left
+DARKLY_KEYS = ("MenuOpacity", "MenuBarOpacity", "ToolBarOpacity", "TabBarOpacity",
+               "DolphinSidebarOpacity", "DolphinViewOpacity")
+
+# libadwaita's defaults (GNOME 48+: _defaults.scss), for when no theme is on
+ADW = {
+    False: {"window-bg-color": "#fafafb", "view-bg-color": "#ffffff", "headerbar-bg-color": "#ffffff",
+            "sidebar-bg-color": "#ebebed", "secondary-sidebar-bg-color": "#f3f3f5", "dialog-bg-color": "#fafafb",
+            "window-fg-color": "#000000", "card-bg-color": "#ffffff",
+            "red-1": "#f66151", "green-1": "#8ff0a4", "yellow-1": "#f9f06b"},
+    True: {"window-bg-color": "#222226", "view-bg-color": "#1d1d20", "headerbar-bg-color": "#2e2e32",
+           "sidebar-bg-color": "#2e2e32", "secondary-sidebar-bg-color": "#28282c", "dialog-bg-color": "#36363a",
+           "window-fg-color": "#ffffff", "card-bg-color": "#38383b",
+           "red-1": "#f66151", "green-1": "#8ff0a4", "yellow-1": "#f9f06b"},
+}
+
+
+def settings():
+    c = {}
+    try:
+        for line in open(SETTINGS):
+            k, _, v = line.strip().partition("=")
+            if k:
+                c[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return c
+
+
+def gget(schema, key):
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5).stdout
+        return out.strip().strip("'")
+    except Exception:
+        return ""
+
+
+def colours():
+    """The theme's roles, or Adwaita's for the colour scheme in use."""
+    try:
+        t = json.load(open(THEME))
+        roles = t.get("roles") or {}
+        if t.get("id") not in (None, "", "default", "light", "dark") and roles.get("window-bg-color"):
+            base = dict(ADW[bool(t.get("dark", True))])
+            base.update({k: v for k, v in roles.items() if isinstance(v, str)})
+            base.setdefault("secondary-sidebar-bg-color", base["sidebar-bg-color"])
+            base.setdefault("dialog-bg-color", base["window-bg-color"])
+            return base, True
+    except (OSError, ValueError):
+        pass
+    return dict(ADW[gget("org.gnome.desktop.interface", "color-scheme") == "prefer-dark"]), False
+
+
+def rgba(h, a):
+    h = h.strip()
+    if h.startswith("rgba") or h.startswith("rgb("):
+        return h
+    h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return "rgba(%d, %d, %d, %.2f)" % (r, g, b, a)
+
+
+def read(*p):
+    try:
+        return open(os.path.join(ROOT, *p)).read()
+    except OSError:
+        return ""
+
+
+# ---- what goes in
+def controls(version, style):
+    if style not in STYLES or style == "default":
+        return ""
+    return "/* Window Controls: %s (Rewaita's, GPL-3.0) */\n%s\n" % (style, read("themes", "window-controls", version, style + ".css"))
+
+
+def transparent(version, c):
+    w = rgba(c["window-bg-color"], ALPHA)
+    v = rgba(c["view-bg-color"], ALPHA)
+    hb = rgba(c["headerbar-bg-color"], ALPHA)
+    sb = rgba(c["sidebar-bg-color"], ALPHA)
+    ssb = rgba(c["secondary-sidebar-bg-color"], ALPHA)
+    if version == "gtk4":
+        # libadwaita's colours with their alpha: every surface that paints
+        # them lets the blur behind the window through
+        return ("/* Window Effect: see-through backgrounds */\n:root {\n"
+                "  --window-bg-color: %s;\n  --view-bg-color: %s;\n  --headerbar-bg-color: %s;\n"
+                "  --headerbar-backdrop-color: %s;\n  --sidebar-bg-color: %s;\n  --sidebar-backdrop-color: %s;\n"
+                "  --secondary-sidebar-bg-color: %s;\n  --secondary-sidebar-backdrop-color: %s;\n}\n"
+                "window.background, window.background:backdrop {\n  background-color: var(--window-bg-color);\n}\n"
+                % (w, v, hb, hb, sb, sb, ssb, ssb))
+    return ("/* Window Effect: see-through backgrounds */\n"
+            "window.background, window.background:backdrop, .background {\n  background-color: %s;\n}\n"
+            "headerbar, .titlebar, headerbar:backdrop, .titlebar:backdrop {\n  background-color: %s;\n  background-image: none;\n}\n"
+            ".view, textview text, treeview.view, iconview, scrolledwindow > viewport, list, row {\n  background-color: %s;\n}\n"
+            ".sidebar, placessidebar, placessidebar list, stacksidebar, .navigation-sidebar {\n  background-color: %s;\n}\n"
+            % (w, hb, v, sb))
+
+
+def gtk3_names(c):
+    """The names Rewaita's GTK 3 controls use, when no theme defines them."""
+    keys = ("window-bg-color", "window-fg-color", "card-bg-color", "red-1", "green-1", "yellow-1")
+    out = "".join("@define-color %s %s;\n" % (k, c[k]) for k in keys if k in c)
+    return out + "@define-color accent-bg-color @theme_selected_bg_color;\n@define-color accent-fg-color @theme_selected_fg_color;\n"
+
+
+# ---- the files
+def own_import(folder, on):
+    path = os.path.join(CONF, folder, "gtk.css")
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        lines = []
+    has = any("flamingo-extras.css" in l for l in lines)
+    if on == has:
+        return
+    if on:
+        at = 0
+        for i, l in enumerate(lines):
+            if l.strip().startswith("@import"):
+                at = i + 1
+        lines.insert(at, IMPORT)
+    else:
+        lines = [l for l in lines if "flamingo-extras.css" not in l]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + ("\n" if lines else ""))
+
+
+def write(folder, text):
+    """Writes it; says whether anything changed."""
+    path = os.path.join(CONF, folder, "flamingo-extras.css")
+    try:
+        before = open(path).read()
+    except OSError:
+        before = ""
+    if before == text:
+        return False
+    if text.strip():
+        own_import(folder, True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+    else:
+        own_import(folder, False)
+        if os.path.exists(path):
+            os.remove(path)
+    return True
+
+
+def arrows(on):
+    for folder in ("gtk-4.0", "gtk-3.0"):
+        for name in ("minimize-symbolic.svg", "maximize-symbolic.svg"):
+            dst = os.path.join(CONF, folder, name)
+            if on:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "w") as f:
+                    f.write(read("themes", "window-controls", name))
+            elif os.path.exists(dst) and "M2.8" in open(dst).read():
+                os.remove(dst)
+
+
+# ---- Darkly (Qt)
+def ini_set(path, section, values):
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        lines = []
+    out, sec, done, found_sec = [], None, set(), False
+    for l in lines:
+        m = re.match(r"^\[(.+)\]\s*$", l)
+        if m:
+            if sec == section:
+                out += ["%s=%s" % (k, v) for k, v in values.items() if k not in done and v is not None]
+            sec = m.group(1)
+            found_sec = found_sec or sec == section
+            out.append(l)
+            continue
+        k = l.partition("=")[0].strip()
+        if sec == section and k in values:
+            done.add(k)
+            if values[k] is not None:
+                out.append("%s=%s" % (k, values[k]))
+            continue
+        out.append(l)
+    if sec == section:
+        out += ["%s=%s" % (k, v) for k, v in values.items() if k not in done and v is not None]
+    elif not found_sec:
+        out += ["", "[%s]" % section] + ["%s=%s" % (k, v) for k, v in values.items() if v is not None]
+    with open(path, "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
+def ini_get(path, section, key):
+    sec = None
+    try:
+        for l in open(path):
+            m = re.match(r"^\[(.+)\]\s*$", l.strip())
+            if m:
+                sec = m.group(1)
+            elif sec == section and l.partition("=")[0].strip() == key:
+                return l.partition("=")[2].strip()
+    except OSError:
+        pass
+    return None
+
+
+def darkly(on):
+    if on:
+        if not os.path.exists(DARKLY_BACKUP):
+            old = {k: ini_get(DARKLY, "Style", k) for k in DARKLY_KEYS}
+            os.makedirs(FLAMINGO, exist_ok=True)
+            json.dump(old, open(DARKLY_BACKUP, "w"))
+        ini_set(DARKLY, "Style", {k: str(int(ALPHA * 100)) for k in DARKLY_KEYS})
+    elif os.path.exists(DARKLY_BACKUP):
+        try:
+            old = json.load(open(DARKLY_BACKUP))
+        except ValueError:
+            old = {}
+        ini_set(DARKLY, "Style", {k: old.get(k) for k in DARKLY_KEYS})
+        os.remove(DARKLY_BACKUP)
+
+
+def apply(everything=True):
+    s = settings() if everything else {}
+    style = s.get("window_controls", "default")
+    effect = s.get("window_effect", "none")
+    c, themed = colours()
+    css4 = controls("gtk4", style)
+    css3 = controls("gtk3", style)
+    if css3 and not themed:
+        css3 = gtk3_names(c) + css3
+    if effect in ("blur", "glass"):
+        css4 += transparent("gtk4", c)
+        css3 += transparent("gtk3", c)
+    changed = write("gtk-4.0", css4)
+    changed = write("gtk-3.0", css3) or changed
+    arrows(style == "breeze")
+    darkly(effect in ("blur", "glass"))
+    if changed:
+        # what Rewaita does: GTK programs read their style again when high
+        # contrast flips (open windows take the new CSS at once)
+        for v in ("true", "false"):
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.a11y.interface", "high-contrast", v], capture_output=True)
+
+
+def main(a):
+    cmd = a[0] if a else "apply"
+    if cmd == "apply":
+        apply()
+    elif cmd == "off":
+        apply(everything=False)
+    else:
+        sys.exit("unknown: " + cmd)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
