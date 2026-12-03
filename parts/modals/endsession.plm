@@ -30,7 +30,12 @@ part EndSession {
 
     on change es.open while es.open { es.left = 60 }
     every 1s while es.open { es.left = es.left - 1 }
-    on change es.left while es.open and es.left <= 0 { es.open = false; emit es.confirm(es.kind) }
+    on change es.left while es.open and es.left <= 0 and es.kind != logout { es.open = false; emit es.confirm(es.kind) }
+    // Log Out ends the window manager itself: the login screen's helper then
+    // sees the session end as it should. (logind's terminate-session, which
+    // pleamar's session.logout uses, kills SDDM's helper too: SDDM 0.21 takes
+    // that as a crash and never brings its greeter back, a black screen.)
+    on change es.left while es.open and es.left <= 0 and es.kind == logout and screen.index == 0 { es.open = false; quit }
     on key Escape while es.open { es.open = false }
 
     let es.w = round(24 * font.base)
@@ -90,5 +95,6 @@ part EndSession {
         }
     }
     on press esb.0 { es.open = false }
-    on press esb.1 { es.open = false; emit es.confirm(es.kind) }
+    on press esb.1 while es.kind != logout { es.open = false; emit es.confirm(es.kind) }
+    on press esb.1 while es.kind == logout { es.open = false; quit }
 }

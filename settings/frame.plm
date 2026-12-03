@@ -22,9 +22,20 @@ part SettingsFrame {
     let st.W = screen.width
     let st.H = screen.height
     let st.hb = adw.headerbar_h
-    let st.sbw = clamp(round(st.W * 0.25), 180, 280)
-    let st.cx = st.sbw
-    let st.cw = st.W - st.sbw
+    // Narrow (cc-window.blp's Adw.Breakpoint "max-width: 550sp"): the split
+    // view collapses into a navigation view: the sidebar fills the window,
+    // and a panel slides over it from the right (AdwNavigationView: a spring
+    // of damping ratio 1, mass 1, stiffness 1000; the page under it dimmed
+    // by shade_color as the other covers it), with a back button. The rows
+    // are not selectable then (on_split_view_collapsed_changed_cb).
+    let st.narrow = st.W <= 550
+    fact st.showc = false               // narrow: the panel is shown, not the sidebar
+    prop st.nv = 0 ~spring(1000, 63)
+    follow st.nv = if(st.narrow and st.showc, 1, 0)
+    let st.sbon = not st.narrow or not st.showc     // the sidebar can be used
+    let st.sbw = if(st.narrow, st.W, clamp(round(st.W * 0.25), 180, 280))
+    let st.cx = if(st.narrow, round(st.W * (1 - st.nv)), st.sbw)
+    let st.cw = st.W - if(st.narrow, 0, st.sbw)
     let st.pw = min(st.cw - 24, 600)
     let st.px = st.cx + round((st.cw - st.pw) / 2)
     let st.fg = adw.window_fg_color
@@ -64,6 +75,7 @@ part SettingsFrame {
     let st.free = not st.modal
     text st.sub_title = ""
     on change st.page { st.sub = false }
+    on change st.narrow while not st.narrow { st.showc = false }
 
     // ---- search (cc-window.blp's GtkSearchBar under the sidebar's header bar;
     // cc-panel-list.c's search view): Ctrl+F or the button; while there is a
@@ -103,7 +115,7 @@ part SettingsFrame {
     let st.brn = (ap.br.0 > 0) + (ap.br.1 > 0) + (ap.br.2 > 0)
     let st.lx = 7 + st.bln * 34
     // where a panel's header-bar switch goes (before the window buttons)
-    let st.sw_x = st.W - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 46
+    let st.sw_x = st.cx + st.cw - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 46
     let st.sw_y = round(st.hb / 2 - 13)
 
     // ---- the content pane (window_bg) and the sidebar (sidebar_bg)
@@ -114,19 +126,21 @@ part SettingsFrame {
     let st.bg_a = if(ui.fx > 0, ui.fx_alpha, 1)
     box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color; opacity: st.bg_a }
     box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color; opacity: st.bg_a }
-    box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a }
+    box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a; show: not st.narrow }
 
     // ---- the sidebar's header bar: search (start), main menu (end), "Settings"
     text "Settings" { at: st.sbw / 2, st.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
     box { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.search.hover + 0.09 * st.search.pressed + if(st.find, 0.1, 0) }
     image iw_edit_find { at: st.lx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-    zone box st.search { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; label: "Search"; role: toggle; checked: st.find }
-    box { from: st.sbw - 41, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.menu.hover + 0.09 * st.menu.pressed }
-    image iw_open_menu { at: st.sbw - 41 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-    zone box st.menu { from: st.sbw - 41, 6; size: 34, 34; corner: adw.button_radius; label: "Main Menu"; role: button }
+    zone box st.search { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon; label: "Search"; role: toggle; checked: st.find }
+    // (narrow: the one header bar carries the end window buttons too)
+    let st.mx = st.sbw - 41 - if(st.narrow and st.brn > 0, st.brn * 34 + 6, 0)
+    box { from: st.mx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.menu.hover + 0.09 * st.menu.pressed }
+    image iw_open_menu { at: st.mx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    zone box st.menu { from: st.mx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon; label: "Main Menu"; role: button }
 
     // ---- the sidebar's rows (a scrolled window under its header bar)
-    zone box st.sbz { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar; label: "Sidebar"; role: list }
+    zone box st.sbz { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar; active: st.sbon; label: "Sidebar"; role: list }
     on scroll st.sbz { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
     // the search bar (it slides down under the header bar)
     group {
@@ -154,7 +168,7 @@ part SettingsFrame {
         for f in stfound {
             let y = st.hb + st.sbar + 6 + f.index * (st.res_h + 2)
             box { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; color: st.fg
-                  opacity: if(st.page == f.k, adw.selected_a + 0.03 * stf.hover, adw.hover_a * stf.hover) }
+                  opacity: if(st.page == f.k and not st.narrow, adw.selected_a + 0.03 * stf.hover, adw.hover_a * stf.hover) }
             let ix = 6 + 8 + 6
             let iy = y + st.res_h / 2 - 8
             image iw_network_wireless { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 0 }
@@ -177,8 +191,8 @@ part SettingsFrame {
                           size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text f.desc { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) + 3; anchor: left top; width: st.sbw - 12 - 50; lines: 1
                           size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            zone box stf { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; cursor: pointer; active: st.free; label: "{f.name}"; role: tab; selected: st.page == f.k }
-            on press stf { st.page = f.k }
+            zone box stf { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon; label: "{f.name}"; role: tab; selected: st.page == f.k }
+            on press stf { st.page = f.k; st.showc = true }
         }
         // AdwStatusPage.compact: No Results Found
         group {
@@ -202,7 +216,7 @@ part SettingsFrame {
         let k = pick(d, 0, 10, 1, 15, 2, 3, 4, 5, 11, 6, 12, 7, 8, 13, 14, 9)
         let y = st.slot_y0 + d * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 11, 13, 0) + if(d >= 13, 13, 0)
         box { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; color: st.fg
-              opacity: if(st.page == k, adw.selected_a + 0.03 * str.$d.hover, adw.hover_a * str.$d.hover) }
+              opacity: if(st.page == k and not st.narrow, adw.selected_a + 0.03 * str.$d.hover, adw.hover_a * str.$d.hover) }
         let ix = 6 + 8 + 6
         let iy = y + st.row_h / 2 - 8
         image iw_network_wireless { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 0 }
@@ -223,26 +237,41 @@ part SettingsFrame {
         image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 15 }
         text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
-        zone box str.$d { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; cursor: pointer; active: st.free and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
+        zone box str.$d { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
                           label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays"); role: tab; selected: st.page == k }
-        on press str.$d { st.page = k }
+        on press str.$d { st.page = k; st.showc = true }
         on scroll str.$d { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
     }
     }
 
-    // ---- the content's header bar: back (on a subpage), the title, the close button
+    // ---- narrow: the panel's page over the sidebar's, sliding in, the
+    // sidebar dimmed as it is covered (and the moving page's edge shadow)
+    group {
+        show: st.narrow and st.nv > 0.001
+        box { from: 0, 0; size: st.W, st.H; color: #000006; opacity: adw.shade_a * st.nv }
+        body {
+            color: adw.window_bg_color
+            shadow: -6, 0, 24, adw.shade_a * 0.7 * if(st.nv < 0.999, 1, 0)
+            box { from: st.cx, 0; size: st.cw, st.H }
+        }
+    }
+    // ---- the content's header bar: back (on a subpage, or narrow), the title, the close button
     text pick(st.page, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
          size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: not st.sub and st.page != pg.mouse }
     text st.sub_title { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
          size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: st.sub }
+    let st.bx = st.cx + 7 + if(st.narrow, st.bln * 34 + if(st.bln > 0, 6, 0), 0)
+    let st.bk = (st.sub and not st.noback) or (st.narrow and not st.sub)
     group {
-        show: st.sub and not st.noback
-        box { from: st.cx + 7, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.back.hover + 0.09 * st.back.pressed }
-        image iw_go_previous { at: st.cx + 7 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        show: st.bk
+        box { from: st.bx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.back.hover + 0.09 * st.back.pressed }
+        image iw_go_previous { at: st.bx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
     }
-    zone box st.back { from: st.cx + 7, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: st.sub and st.free and not st.noback; label: "Back"; role: button }
-    on press st.back while not st.sub2 { st.sub = false }
+    zone box st.back { from: st.bx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: st.bk and st.free and (not st.narrow or st.showc); label: "Back"; role: button }
+    on press st.back while st.sub and not st.sub2 { st.sub = false }
     on press st.back while st.sub2 { st.sub2 = false }
+    on press st.back while st.narrow and not st.sub { st.showc = false }
+    on key Alt+Left while st.narrow and st.showc and not st.sub and st.free { st.showc = false }
     on key Escape while st.sub and st.free and not st.sub2 and not st.noback and not st.find { st.sub = false }
     on key Escape while st.sub2 and st.free and not st.find { st.sub2 = false }
     on change st.sub while not st.sub { st.sub2 = false }

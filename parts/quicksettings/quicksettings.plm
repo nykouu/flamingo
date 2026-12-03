@@ -121,7 +121,7 @@ part QuickSettings {
     event qs.gm_toggle ->
     // TV Mode (Flamingo's own: parts/tv/tv.plm): the desktop gives way to a 10-foot home
     event qs.tv_toggle
-    on qs.tv_toggle while screen.index == 0 { toggle tv.on; menu.open = none }
+    on qs.tv_toggle while screen.index == 0 and tv.enabled { toggle tv.on; menu.open = none }
     on change qs.sub while qs.sub == kbl { qs.mk = kbl }
     on change qs.sub while qs.sub == vout { qs.mk = vout }
     on change qs.sub while qs.sub == vin { qs.mk = vin }
@@ -353,7 +353,10 @@ part QuickSettings {
     let qs.v_gm = qs.p_gm * (1 - qs.h_gm)
     let qs.i_gm = qs.p_gm * qs.h_gm
     let qs.o_gm = if(ui.legacy, 12, qo.gm)
-    let qs.p_tv = if(ui.legacy, 0, 1)
+    // TV Mode is switched off for now (the owner, 2026-12-03): its toggle is
+    // not offered and the toggle event does nothing; parts/tv/ stays as it is
+    let tv.enabled = false
+    let qs.p_tv = if(ui.legacy or not tv.enabled, 0, 1)
     let qs.h_tv = if(qh.tv and not ui.legacy, 1, 0)
     let qs.v_tv = qs.p_tv * (1 - qs.h_tv)
     let qs.i_tv = qs.p_tv * qs.h_tv

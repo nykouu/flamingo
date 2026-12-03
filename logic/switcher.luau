@@ -40,9 +40,15 @@ return function()
 	local shown = {} -- the rows, each { w = the window, wins = its windows }
 	local placed = {} -- the chosen app's windows, by place: slots
 	-- the chosen app's windows, most recent first, for the previews
+	-- the redesigned switcher's title pill: the chosen window's title
+	local function title_of(slot)
+		local t = slot and now("text", "win." .. slot .. ".title") or ""
+		text["sw.ttl"] = t or ""
+	end
 	local function place(k)
 		placed = {}
 		local g = shown[k + 1]
+		title_of(g and g.w)
 		local pos = {}
 		if g and g.wins then
 			table.sort(g.wins, function(a, b) return a.stamp > b.stamp end)
@@ -85,11 +91,30 @@ return function()
 			rows[k] = { name = (nm ~= "" and nm) or nice(g.app), icon = now("text", "wm.ic." .. g.w) or "", multi = g.count > 1 }
 		end
 		model["sw.apps"] = rows
+		-- the redesigned switcher (parts/wm/switcher-dream.plm): each window's
+		-- cell (its app's row) and place in the app's stack, most recent in
+		-- front: sw.dd 0 alone, 1 in front of others, 2 and 3 behind, -1 not shown
+		local dc, dd = {}, {}
+		for k, g in ipairs(shown) do
+			table.sort(g.wins, function(a, b) return a.stamp > b.stamp end)
+			for p, w in ipairs(g.wins) do
+				dc[w.slot] = k - 1
+				dd[w.slot] = (p == 1 and (#g.wins > 1 and 1 or 0)) or (p <= 3 and p) or -1
+			end
+		end
+		for j = 0, 15 do
+			fact["sw.dc." .. j] = dc[j] or -1
+			fact["sw.dd." .. j] = dd[j] or -1
+		end
 		local sel = tonumber(now("fact", "sw.sel")) or 1
 		local n = #shown
 		place(n < 1 and 0 or (sel < 0 and n - 1 or math.min(sel, n - 1)))
 	end)
 	on("sw.app", function(k) place(tonumber(k) or 0) end)
+	on("sw.win", function(p)
+		p = tonumber(p) or -1
+		if p >= 0 and placed[p + 1] then title_of(placed[p + 1]) end
+	end)
 	on("sw.pick", function(k)
 		local g = shown[(tonumber(k) or -1) + 1]
 		if not g then return end

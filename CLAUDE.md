@@ -458,3 +458,7 @@ What Flamingo works around and could drop once pleamar has it is kept in
   real mice (tools/70-flamingo-pointer.rules). In a headless run the buttons
   are virtual, so with the rule installed a headless right-resize ends at
   once (the real mice hold nothing); test the resize itself in the session.
+- A big `let` inside a `repeat` costs a property per turn and per monitor
+  copy (session.plm runs four copies). Near the ceiling, write them out:
+  parts/wm/switcher-dream.src keeps the readable lets and
+  tools/expand-lets.py writes the .plm.

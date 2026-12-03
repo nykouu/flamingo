@@ -1,0 +1,35 @@
+// Dev preview: Flamingo Settings at 460 px wide, to see its narrow (collapsed)
+// layout (settings/frame.plm st.narrow) headless. Not part of the shell.
+language 0.9
+scene FlamingoSettingsNarrow {
+    surface { size: 460, 640; kind: window; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
+    permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id" }
+
+    include "theme/palette.plm"
+    include "icons/icons.plm"
+    include "settings/widgets.plm"
+    include "settings/frame.plm"
+    include "settings/wifi.plm"
+    include "settings/bluetooth.plm"
+    include "settings/sound.plm"
+    include "settings/power.plm"
+    include "settings/multitasking.plm"
+    include "settings/appearance.plm"
+    include "settings/notifications.plm"
+    include "settings/mouse.plm"
+    include "settings/keyboard.plm"
+    include "settings/shortcuts.plm"
+    include "settings/system.plm"
+    include "settings/network.plm"
+    include "settings/apps.plm"
+    include "settings/search.plm"
+    include "settings/listpage.plm"
+    include "settings/access.plm"
+    include "settings/privacy.plm"
+    include "settings/fwsec.plm"
+    include "settings/systime.plm"
+    include "settings/displays.plm"
+    include "settings/users.plm"
+    include "settings/chooser.plm"
+    include "settings/mainmenu.plm"
+}

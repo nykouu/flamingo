@@ -139,7 +139,7 @@ hidden. Opened by Super+L, the Lock button, and before Suspend.
 | Thing | GNOME 51 source | Status |
 | --- | --- | --- |
 | Wallpaper blurred (90) and darkened (0.65) | `unlockDialog.js` BLUR_RADIUS / BLUR_BRIGHTNESS | ✅ |
-| System indicators on the right of a bar with no background | unlock-dialog session mode, `panel.js` | ✅ shown · ❌ no quick settings menu while locked |
+| System indicators on the right of a bar with no background | unlock-dialog session mode, `panel.js` | ✅ shown · ✅ Quick Settings while locked (a click on the indicators): GNOME 51's menu sizes and colours, the battery, the power button (Suspend, Restart, Power Off), volume and brightness sliders, Wi-Fi (with its network), Bluetooth, Night Light, Dark Style and Airplane Mode; Settings, Lock, screenshot and the background apps are left out as unlock-dialog mode does; a click outside or Escape closes it without lifting the clock; tested headless through .status/exp · 🟡 no submenus (networks, Bluetooth devices, sound outputs, Power Mode), no mute button state, the toggles' hover is instant · ➕ Restart and Power Off ask for a second click ("Restart Now") instead of GNOME's end-session dialog, which Flamingo draws on the session surface and cannot show over the lock |
 | Clock: time 72 pt 800, date "%A %B %-d" title_1 400, 2em apart | `unlockDialog.js` Clock, `_login-lock.scss` | ✅ · ❌ tabular figures (no font features in pleamar) |
 | Hint "Click or press a key" after 4 s idle, 300 ms fade | `unlockDialog.js` HINT_TIMEOUT | ✅ |
 | Clock ⇄ prompt crossfade 300 ms (scale 0.3, 200 px), prompt 50 px lower | `unlockDialog.js` _setTransitionProgress, UnlockDialogLayout | ✅ · 🟡 spring, not ease-out-quad |
@@ -192,7 +192,7 @@ Checked against headless screenshots, 2026-11-28. Panel by panel coverage is in
 
 | Thing | GNOME 51 source | Status |
 | --- | --- | --- |
-| Window 980 × 640, split view, sidebar 25 % (180–280 px) with its border | `cc-window.blp`, libadwaita `AdwNavigationSplitView` | ✅ · ❌ no collapsed (narrow) mode yet |
+| Window 980 × 640, split view, sidebar 25 % (180–280 px) with its border | `cc-window.blp`, libadwaita `AdwNavigationSplitView` | ✅ · ✅ collapsed at 550 px wide and under (cc-window.blp's breakpoint): the sidebar fills the window with no selection (on_split_view_collapsed_changed_cb), its header bar carrying the end window buttons; a row slides its panel over it (AdwNavigationView's spring: damping ratio 1, stiffness 1000), the sidebar dimmed by shade_color as it is covered, with a back button (and Alt+Left); seen headless through preview-settings-narrow.plm (460 px) · 🟡 the moving page's edge shadow is a plain blur, not libadwaita's two gradients; panels whose own rows do not fit 436 px (Appearance's Layout cards) are cut at the sides |
 | Client-side header bars (47 px, flat in their pane): sidebar's search and main menu, content's title and close | `cc-window.blp`, `_header-bar.scss`, `_toolbars.scss` | ✅ drawn by Settings; the window manager carries it by them and rounds its corners · ❌ search and main menu do nothing yet |
 | Sidebar rows (36 px min, radius 9, 12 px icon gap, hover 7 % / selected 10 %) | `cc-panel-list.c`, `_sidebars.scss` | ✅ |
 | Preferences page (600 px clamp, 24 / 12 margins, 24 between groups), group titles, cards | `_preferences.scss`, `_lists.scss` %card | ✅ · 🟡 the card's shadow is one soft shadow, not libadwaita's three |
@@ -587,6 +587,8 @@ colours, icons and type from GNOME 51's tokens.
 | Notifications | in Quick Settings: a heading with Clear, the newest two, "N More Notifications" (up to five, scrolling) | the concept's grouped stack is not drawn; an expanded body is measured at the date menu's width |
 | Calendar | the weekday (accent) and the date, the weather card, today's events, the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; without GNOME Weather the weather card asks for it ("Requires GNOME Weather" and an Install… pill that opens its page in the chosen app store, tools/store.py; with no store, only the words), and with it but no place chosen it says "Select weather location…" and opens Weather, as weather.js's section does; the whole card is a button (opens GNOME Weather once there); seen headless asking for it; events and clocks are untested against EDS / GNOME Clocks |
 | Search | floating over the overview (the workspaces stay, dimmed to 55 %), one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |
+| TV Mode | switched off for now (the owner, 2026-12-03): its Quick Settings toggle is not offered (quicksettings.plm tv.enabled); parts/tv/ is kept as it is | — |
+| App switcher (Alt+Tab, Super+Tab) | the owner's Design Dreams mockup (parts/wm/switcher-dream.plm, from its .src through tools/expand-lets.py): the wallpaper over the windows under the top bar; a grid of cells (three to a row up to six, then four, then six), each the app's most recent window live and bottom-aligned, the app's icon on its bottom edge; an app with several windows shows two more behind it, smaller and darker, to either side, and a chevron; the chosen cell has a light 3 px ring 8 px out and its window's title in a dark pill; Down opens the stack into its windows (Left/Right, a click), Up goes back; same keys, order and commit as the GNOME switcher | the mockup has no sizes: proportions measured from it (a cell 19.5 % of the width, 3.5 % apart); its Files windows shown one per cell were read as the expanded stack; the fade is the old switcher's 100 ms; seen headless (two apps, a stack of three, Down) |
 
 ## The screenshot tool (2026-12-02)
 
@@ -691,8 +693,22 @@ machine is not confirmed.
   red accent, a user picture, the power menu, the prompt): screenshots
   compared with GDM's layout. Not run on SDDM's Qt 6 greeter (Arch) nor on
   a real login. Approximate: the top bar has no network/volume/battery
-  icons (SDDM gives a theme none), no accessibility menu, no fingerprint or
-  smart-card options, no banner message.
+  icons (SDDM gives a theme none), no fingerprint or smart-card options, no
+  banner message.
+  2026-12-03, after the first real login: the user's picture now reaches
+  SDDM (greeter-sync copies AccountsService's IconFile, or ~/.face, to
+  /var/lib/flamingo-greeter/faces/USER: SDDM reads only
+  /var/lib/AccountsService/icons, and AccountsService had kept a stock
+  picture where it was); Flamingo's Default style counts as dark (only Light
+  makes it light); the user list's names are %title_3 (15 pt bold) 18 px
+  from the avatar (.user-widget.horizontal); the bottom-right group is GDM
+  50+'s: the accessibility button (a two-column quick-toggle menu: High
+  Contrast and Large Text, the two the greeter can apply itself; GDM has ten)
+  and the cog-wheel Login Options button, fading in (200 ms) while a user is
+  chosen and there is more than one session, its menu a "Session Type"
+  section with the chosen one checked. Log Out now ends pleamar-wm itself
+  (the scene's `quit`): logind's terminate-session killed SDDM's helper,
+  which SDDM 0.21 takes as a crash, leaving a black screen.
 - **TV Mode** (Quick Settings › TV Mode; owner's design, not GNOME's;
   parts/tv/tv.plm, logic/tv.luau, 2026-12-03): a 10-foot home over the
   desktop in Google TV's layout (the focused item's name in large type,

@@ -22,6 +22,15 @@
 //   a 2 px fg-at-40 % focus ring), "Password" as its hint and the next arrow
 //   in its end (a spinner while it is checked), and the message under it.
 //   Escape, or two minutes untouched (IDLE_TIMEOUT), goes back to the clock.
+// Quick Settings while locked (sessionMode.js unlock-dialog keeps the
+// quickSettings indicator; status/system.js hides Settings and Lock when
+// locked, the background apps go): a click on the indicators opens the
+// menu as the session's (parts/quicksettings/quicksettings.plm: its sizes
+// and QsToggle), holding what needs no unlocking: the battery and the
+// power button (Suspend, Restart, Power Off), volume and brightness, and
+// the Wi-Fi, Bluetooth, Night Light, Dark Style and Airplane Mode toggles.
+// The actions are the session menu's own events (logic/quicksettings.luau,
+// logic/qsmore.luau, logic/prefs.luau).
 //
 // Needs before it: wall (Background), tb.* (the top bar's indicators),
 // shell.* (Palette). The logic checks the password (lk.try) and fills the
@@ -55,6 +64,32 @@ part Lock {
     event lk.try ->
     event lock
     fact lk.black = false           // locked by the idle fade: black until touched
+    // a quick toggle on the lock (QsToggle's look, without its menu; the hover
+    // is one fact, lk.th, not a spring per toggle and monitor copy)
+    component LkToggle(x: number, y: number, title: text, subtitle: text, sub: bool, checked: bool, press: event, idx: number) {
+        size: qs.tw, qs.th
+        box { from: x, y; size: qs.tw, qs.th; corner: qs.th / 2
+              color: if(checked, if(lk.th == idx, shell.accent_hover, accent_bg_color), if(lk.th == idx, shell.button_hover, shell.button)) }
+        children
+        text title { at: x + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, y + if(sub, qs.th / 2 - 8, qs.th / 2); anchor: left center; width: qs.tw - shell.padding * 5.5 - shell.icon; lines: 1
+                     size: font.base; weight: 700; family: font.ui; color: if(checked, accent_fg_color, shell.fg_color) }
+        text subtitle { at: x + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, y + qs.th / 2 + 9; anchor: left center; width: qs.tw - shell.padding * 5.5 - shell.icon; lines: 1; show: sub
+                        size: 12; weight: 400; family: font.ui; color: if(checked, accent_fg_color, shell.fg_color) }
+        zone box lkt { from: x, y; size: qs.tw, qs.th; corner: qs.th / 2; cursor: pointer; active: lk.qs and not lk.pm; label: title; role: toggle; checked: checked }
+        on press lkt { emit press }
+        on leave lkt { lk.th = -1 }
+        on enter lkt { lk.th = idx }
+    }
+    fact lk.th = -1
+    fact lk.qs = false              // Quick Settings open over the lock
+    fact lk.pm = false              // and its power menu
+    prop lk.qt = 0 ~150ms
+    follow lk.qt = if(lk.qs, 1, 0)
+    fact lk.vd = -1                 // a slider being dragged: its value (volume, brightness)
+    fact lk.bd = -1
+    on change lk.qs while not lk.qs { lk.pm = false }
+    on change lk.open while not lk.open { lk.qs = false }
+    on key Escape while lk.open and lk.qs { lk.qs = false }
     prop lk.p = 0 ~300ms
     follow lk.p = if(lk.prompt, 1, 0)
     prop lk.ho = 0 ~300ms
@@ -77,7 +112,7 @@ part Lock {
     on change lk.open while not lk.open { blur; lk.black = false }
     on idle for 4s while lk.open and not lk.prompt { lk.hint = true }
     on idle for 120s while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false }
-    on key Escape while lk.open and lk.prompt and not lk.busy { lk.prompt = false; lk.pw = ""; lk.fail = false; focus lk.pw }
+    on key Escape while lk.open and lk.prompt and not lk.busy and not lk.qs { lk.prompt = false; lk.pw = ""; lk.fail = false; focus lk.pw }
     // Enter on the clock only lifts it (GNOME: any key does); on the prompt it tries the password
     on submit lk.pw while lk.open and not lk.prompt and not lk.busy { lk.prompt = true; lk.black = false; focus lk.pw }
     on submit lk.pw while lk.open and lk.prompt and not lk.busy { lk.busy = true; lk.fail = false; emit lk.try }
@@ -250,9 +285,140 @@ part Lock {
         box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000; show: lk.black }
         zone box lk.any { from: 0, 0; size: lk.W, lk.H; active: lk.open; label: "Unlock"; role: region; agent: no }
         zone box lk.next { from: lk.nx - shell.padding, lk.ent_y; size: shell.icon + 2 * shell.padding, lk.ent_h; cursor: pointer; active: lk.open and lk.prompt and not lk.busy; label: "Submit"; role: button; agent: no }
+
+        // ---- Quick Settings while locked (see the top)
+        zone box lk.qsb { from: tb.qs_x, 0; size: tb.qs_w, tb.h; cursor: pointer; active: lk.open and not lk.black; label: "System menu"; role: button; checked: lk.qs }
+        let lq.bt = if(sys.bt_present, 1, 0)
+        let lq.br = if(qs.has_bri, 1, 0)
+        let lq.n = 4 + lq.bt
+        let lq.rows = ceil(lq.n / 2)
+        let lq.x = round(min(tb.qs_x + tb.qs_w / 2 - qs.w / 2, lk.W - 6 - qs.w))
+        let lq.y = shell.panel_h + 6
+        let lq.cx = lq.x + 1 + qs.pad
+        let lq.r1 = lq.y + 1 + qs.pad
+        let lq.r2 = lq.r1 + qs.ib + qs.gap
+        let lq.r3 = lq.r2 + qs.sb + qs.gap
+        let lq.rt = lq.r3 + lq.br * (qs.sb + qs.gap)
+        let lq.h = lq.rt - lq.y + lq.rows * qs.th + (lq.rows - 1) * qs.gap + qs.pad + 1
+        let lq.s0 = lq.cx + qs.sb + shell.padding * 2 + shell.icon / 2
+        let lq.s1 = lq.cx + qs.cw - shell.padding - shell.icon / 2
+        let lq.vol = if(lk.vd >= 0, lk.vd, if(sys.muted, 0, clamp(sys.vol / au.vmax, 0, 1)))
+        let lq.bri = if(lk.bd >= 0, lk.bd, clamp(sys.bri, 0, 1))
+        // (the sliders' rules: here, where the lets are)
+        on press lqs.0 { lk.vd = clamp((pointer.x - lq.s0) / (lq.s1 - lq.s0), 0, 1); emit qs.volume(lk.vd) }
+        on drag lqs.0 { lk.vd = clamp((pointer.x - lq.s0) / (lq.s1 - lq.s0), 0, 1); emit qs.volume(lk.vd) }
+        on release lqs.0 { lk.vd = -1 }
+        on press lqs.1 { lk.bd = clamp((pointer.x - lq.s0) / (lq.s1 - lq.s0), 0, 1); emit qs.brightness(lk.bd) }
+        on drag lqs.1 { lk.bd = clamp((pointer.x - lq.s0) / (lq.s1 - lq.s0), 0, 1); emit qs.brightness(lk.bd) }
+        on release lqs.1 { lk.bd = -1 }
+        group {
+            show: lk.qt > 0.005
+            opacity: lk.qt
+            pivot: lq.x + qs.w / 2, lq.y
+            scale: mix(0.96, 1, lk.qt)
+            move: 0, -6 * (1 - lk.qt)
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: lq.x, lq.y; size: qs.w, lq.h; corner: shell.modal_radius * 2.25 }
+            }
+            box { from: lq.x + 0.5, lq.y + 0.5; size: qs.w - 1, lq.h - 1; corner: shell.modal_radius * 2.25; stroke: 1; color: shell.outer_borders_color }
+            zone box lq.body { from: lq.x, lq.y; size: qs.w, lq.h; corner: shell.modal_radius * 2.25; active: lk.qs; label: "System menu"; role: region }
+            // the system row: the battery (laptops), the power button
+            group {
+                show: sys.bat_present
+                measure lq.batm
+                text number(sys.bat_percent, 0, " %") { at: lq.cx + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, lq.r1 + qs.ib / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: lq.batm }
+                box { from: lq.cx, lq.r1; size: shell.padding * 2.5 + shell.icon + shell.padding * 1.5 + lq.batm.width + shell.padding * 2, qs.ib; corner: qs.ib / 2; color: shell.button }
+                BatteryGlyph(lq.cx + shell.padding * 2.5 - 4, round(lq.r1 + qs.ib / 2 - 6), sys.bat_percent, sys.bat_charging, shell.fg_color)
+                text number(sys.bat_percent, 0, " %") { at: lq.cx + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, lq.r1 + qs.ib / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            }
+            ellipse { at: lq.cx + qs.cw - qs.ib / 2, lq.r1 + qs.ib / 2; radius: qs.ib / 2; color: if(lk.pm, shell.button_active, shell.button) }
+            image iw_system_shutdown { at: lq.cx + qs.cw - qs.ib / 2 - shell.icon / 2, lq.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+            zone ellipse lq.pow { at: lq.cx + qs.cw - qs.ib / 2, lq.r1 + qs.ib / 2; radius: qs.ib / 2; cursor: pointer; active: lk.qs; label: "Power Off / Log Out"; role: button }
+            // the sliders (GNOME 51's: the icon button, the trough, the fill, the knob)
+            repeat s in 0..2 {
+                let ry = if(s == 0, lq.r2, lq.r3) + qs.sb / 2
+                let v = if(s == 0, lq.vol, lq.bri)
+                let hx = mix(lq.s0, lq.s1, v)
+                group {
+                    show: s == 0 or lq.br > 0.5
+                    image iw_audio_volume_muted { at: lq.cx + qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: s == 0 and v < 0.01 }
+                    image iw_audio_volume_low { at: lq.cx + qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: s == 0 and v >= 0.01 and v < 0.34 }
+                    image iw_audio_volume_medium { at: lq.cx + qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: s == 0 and v >= 0.34 and v < 0.67 }
+                    image iw_audio_volume_high { at: lq.cx + qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: s == 0 and v >= 0.67 }
+                    image iw_display_brightness { at: lq.cx + qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: s == 1 }
+                    box { from: lq.s0, ry - 2; size: lq.s1 - lq.s0, 4; corner: 2; color: shell.fg_color; opacity: 0.1 }
+                    box { from: lq.s0, ry - 2; size: hx - lq.s0, 4; corner: 2; color: accent_bg_color }
+                    ellipse { at: hx, ry; radius: shell.icon / 2; color: shell.slider_color }
+                    zone ellipse lqm.$s { at: lq.cx + qs.sb / 2, ry; radius: qs.sb / 2; cursor: pointer; active: lk.qs and s == 0 and not lk.pm; label: "Mute"; role: button }
+                    zone box lqs.$s { from: lq.s0 - shell.padding - shell.icon / 2, ry - qs.sb / 2; size: lq.s1 - lq.s0 + 2 * shell.padding + shell.icon, qs.sb; cursor: pointer
+                                      active: lk.qs and not lk.pm; label: pick(s, "Volume", "Brightness"); role: slider; value: v }
+                }
+            }
+            // the toggles, two to a row
+            let lq.i_nl = 1 + lq.bt
+            LkToggle(lq.cx, lq.rt, if(sys.net_kind == 1, "Wired", "Wi-Fi"), net.name, sys.net_kind > 0.5, sys.net_kind == 1 or sys.wifi, qs.wifi, 0) {
+                image iw_network_wireless_signal_excellent { at: lq.cx + shell.padding * 2.5, lq.rt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.net_kind == 1 or sys.wifi, accent_fg_color, shell.fg_color) }
+            }
+            group {
+                show: lq.bt > 0.5
+                LkToggle(lq.cx + qs.tw + qs.gap, lq.rt, "Bluetooth", "", false, sys.bt_powered, qs.bluetooth, 1) {
+                    image iw_bluetooth_active { at: lq.cx + qs.tw + qs.gap + shell.padding * 2.5, lq.rt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.bt_powered, accent_fg_color, shell.fg_color) }
+                }
+            }
+            LkToggle(lq.cx + mod((lq.i_nl + 0), 2) * (qs.tw + qs.gap), lq.rt + floor((lq.i_nl + 0) / 2) * (qs.th + qs.gap), "Night Light", "", false, nl.on, qs.nl_toggle, 2) {
+                image iw_night_light { at: lq.cx + mod((lq.i_nl + 0), 2) * (qs.tw + qs.gap) + shell.padding * 2.5, lq.rt + floor((lq.i_nl + 0) / 2) * (qs.th + qs.gap) + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(nl.on, accent_fg_color, shell.fg_color) }
+            }
+            LkToggle(lq.cx + mod((lq.i_nl + 1), 2) * (qs.tw + qs.gap), lq.rt + floor((lq.i_nl + 1) / 2) * (qs.th + qs.gap), "Dark Style", "", false, dk > 0.5, qs.dark, 3) {
+                image iw_dark_mode { at: lq.cx + mod((lq.i_nl + 1), 2) * (qs.tw + qs.gap) + shell.padding * 2.5, lq.rt + floor((lq.i_nl + 1) / 2) * (qs.th + qs.gap) + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dk > 0.5, accent_fg_color, shell.fg_color) }
+            }
+            LkToggle(lq.cx + mod((lq.i_nl + 2), 2) * (qs.tw + qs.gap), lq.rt + floor((lq.i_nl + 2) / 2) * (qs.th + qs.gap), "Airplane Mode", "", false, air.on, qs.air_toggle, 4) {
+                image iw_airplane_mode { at: lq.cx + mod((lq.i_nl + 2), 2) * (qs.tw + qs.gap) + shell.padding * 2.5, lq.rt + floor((lq.i_nl + 2) / 2) * (qs.th + qs.gap) + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(air.on, accent_fg_color, shell.fg_color) }
+            }
+            // the power menu (status/system.js ShutdownItem's), over the rest
+            group {
+                show: lk.pm
+                let lq.py = lq.r1 + qs.ib + qs.gap
+                let lq.ih = round(font.base * 2.6)
+                body {
+                    color: shell.bg_color
+                    shadow: 0, 2, 4, shell.shadow_a
+                    box { from: lq.cx, lq.py; size: qs.cw, 3 * lq.ih + 2 * shell.padding; corner: shell.modal_radius }
+                }
+                box { from: lq.cx + 0.5, lq.py + 0.5; size: qs.cw - 1, 3 * lq.ih + 2 * shell.padding - 1; corner: shell.modal_radius; stroke: 1; color: shell.outer_borders_color }
+                repeat p in 0..3 {
+                    let iy = lq.py + shell.padding + p * lq.ih
+                    box { from: lq.cx + shell.padding, iy; size: qs.cw - 2 * shell.padding, lq.ih; corner: shell.radius; color: if(lk.pc == p, adw.destructive_bg_color, shell.fg_color)
+                          opacity: if(lk.pc == p, 1, if(lk.ph == p, adw.hover_a, 0)) }
+                    text pick(p, "Suspend", "Restart", "Power Off") { at: lq.cx + shell.padding * 3, iy + lq.ih / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: lk.pc != p }
+                    text pick(p, "", "Restart Now", "Power Off Now") { at: lq.cx + shell.padding * 3, iy + lq.ih / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: adw.destructive_fg_color; show: lk.pc == p }
+                    zone box lqp.$p { from: lq.cx + shell.padding, iy; size: qs.cw - 2 * shell.padding, lq.ih; corner: shell.radius; cursor: pointer; active: lk.pm; label: pick(p, "Suspend", "Restart", "Power Off"); role: button }
+                    on leave lqp.$p { lk.ph = -1 }
+                    on enter lqp.$p { lk.ph = p }
+                }
+            }
+        }
     }
     on press lk.any while lk.black { lk.black = false; focus lk.pw }
-    on press lk.any while not lk.black { lk.prompt = true; focus lk.pw }
+    on press lk.any while not lk.black and not lk.qs { lk.prompt = true; focus lk.pw }
+    on press lk.any while lk.qs { lk.qs = false }
     on change cursor.x while lk.black { lk.black = false }
+    fact lk.ph = -1                 // the power menu item under the pointer
+    on press lk.qsb { toggle lk.qs }
+    on press lq.pow { toggle lk.pm }
+    on press lqm.0 { emit qs.mute }
+    // Suspend keeps the lock; Restart and Power Off ask for a second click
+    // (the session's confirmation dialog is not drawn over the lock)
+    on press lqp.0 { lk.qs = false; emit qs.suspend }
+    // (a second click on the same item, now "… Now" in the destructive colour, does it)
+    fact lk.pc = -1
+    on change lk.pm { lk.pc = -1 }
+    on press lqp.1 while lk.pc == 1 { lk.qs = false; emit es.confirm(0) }
+    on press lqp.2 while lk.pc == 2 { lk.qs = false; emit es.confirm(1) }
+    on press lqp.1 while lk.pc != 1 { lk.pc = 1 }
+    on press lqp.2 while lk.pc != 2 { lk.pc = 2 }
     on press lk.next { lk.busy = true; lk.fail = false; emit lk.try }
 }

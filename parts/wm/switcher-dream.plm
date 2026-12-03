@@ -1,0 +1,115 @@
+// The readable source of parts/wm/switcher-dream.plm: edit this, then run
+// python3 tools/expand-lets.py (it writes out the per-window lets).
+// The redesigned app switcher (not with Legacy Flyouts): GNOME's design
+// team's Alt+Tab mockup (the "design dreams" board). Same keys, list and
+// logic as Switcher (parts/wm/switcher.plm), drawn as a full-screen grid:
+//   - the windows go: the wallpaper fills the screen under the top bar;
+//   - each app is a cell holding its most recent window, live; an app with
+//     more windows shows them stacked behind it (up to two, smaller, to
+//     either side) and a chevron under its icon;
+//   - the app's icon sits on the window's bottom edge;
+//   - the chosen cell has a light ring around its window and, under the
+//     icon, the window's title in a dark pill;
+//   - Down opens the chosen app's stack: its windows become the cells
+//     (Left/Right choose one), Up goes back to the apps.
+// The mockup gives no sizes: these are its proportions (a cell about a fifth
+// of the screen wide, three to a row, the rows a third of the height apart),
+// and its fade is the old switcher's (100 ms).
+//
+// Needs before it: Switcher, the wallpaper (wall, wall.fit, wm.wp: Background),
+// wicon.$i (Windows), tb.z (the top bar's place).
+
+part SwitcherDream {
+    let swd.on = not ui.legacy
+    // the cells: the apps, or the chosen app's windows
+    let swd.n = if(sw.thumbs, sw.tn, sw.n)
+    let swd.cur = if(sw.thumbs, max(sw.wsel, 0), sw.cur)
+    let swd.cols = max(if(swd.n <= 3, swd.n, if(swd.n <= 6, 3, if(swd.n <= 12, 4, 6))), 1)
+    let swd.rows = max(ceil(swd.n / swd.cols), 1)
+    let swd.gx = round(screen.width * 0.035)
+    let swd.gy = round(screen.height * 0.12)                        // the icon and the title under each row
+    let swd.cw = round(min(screen.width * 0.195, (screen.width * 0.88 - (swd.cols - 1) * swd.gx) / swd.cols))
+    let swd.ch = round(min(swd.cw * 0.82, (screen.height * 0.74 - (swd.rows - 1) * swd.gy) / swd.rows))
+    let swd.gw = swd.cols * swd.cw + (swd.cols - 1) * swd.gx
+    let swd.gh = swd.rows * swd.ch + (swd.rows - 1) * swd.gy
+    let swd.x0 = round(screen.width / 2 - swd.gw / 2)
+    let swd.y0 = round(screen.height / 2 - swd.gh / 2)
+    let swd.last = swd.n - (swd.rows - 1) * swd.cols                // cells in the last row (centred)
+    let swd.icon = clamp(round(screen.width * 0.03), 32, 64)
+    let swd.ring = 8                                                // the ring: 8 px out, 3 px wide
+    // the chosen cell, for its title
+    let swd.crow = floor(swd.cur / swd.cols)
+    let swd.cx = swd.x0 + mod(swd.cur, swd.cols) * (swd.cw + swd.gx) + if(swd.crow == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0) + swd.cw / 2
+    let swd.cy = swd.y0 + swd.crow * (swd.ch + swd.gy) + swd.ch
+    measure swd.tm
+
+    // the wallpaper over the windows (the top bar stays above)
+    group {
+        z: 999992
+        show: swd.on and sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        opacity: sw.t
+        box { from: 0, 0; size: screen.width, screen.height; color: shell.system_base_color }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: cover; show: wall.fit == 0 }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: contain; show: wall.fit == 1 }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: fill; show: wall.fit == 2 }
+    }
+    group {
+        z: 999993
+        show: swd.on and sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        opacity: sw.t
+        // two passes: the windows behind (stacks), then the ones in front
+        repeat pass in 0..2 {
+            repeat j in 0..16 {
+                // (written out, not as lets: a let per window and monitor copy
+                // was more than the scene has room for; the readable source is
+                // parts/wm/switcher-dream.src, tools/expand-lets.py)
+                group {
+                    show: (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) >= 0 and (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) < swd.n and (if(sw.thumbs, 0, sw.dd.$j)) >= 0 and win.$j.open and (if(pass == 0, ((if(sw.thumbs, 0, sw.dd.$j)) >= 2), not ((if(sw.thumbs, 0, sw.dd.$j)) >= 2)))
+                    // the ring (the chosen one): light, a little filled
+                    box { from: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))) - swd.ring, (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))) - swd.ring; size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) + 2 * swd.ring, (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) + 2 * swd.ring; corner: shell.radius * 2 + swd.ring
+                          color: #ffffff; opacity: if(((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) == swd.cur) and not ((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.14, 0) }
+                    box { from: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))) - swd.ring + 1.5, (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))) - swd.ring + 1.5; size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) + 2 * swd.ring - 3, (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) + 2 * swd.ring - 3; corner: shell.radius * 2 + swd.ring - 1.5
+                          stroke: 3; color: #ffffff; opacity: if(((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) == swd.cur) and not ((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.85, 0) }
+                    body {
+                        color: shell.system_base_color
+                        shadow: 0, 4, 16, shell.shadow_a
+                        box { from: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))), (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))); size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))), (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))); corner: shell.radius * 2 }
+                    }
+                    group {
+                        clip box { from: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))), (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))); size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))), (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))); corner: shell.radius * 2 }
+                        window win.$j { at: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))), (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))); size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))), (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))); ask: -1, -1 }
+                        box { from: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))), (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))); size: (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))), (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))); color: #000000; opacity: if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.25, 0) }
+                    }
+                    group {
+                        show: not ((if(sw.thumbs, 0, sw.dd.$j)) >= 2)
+                        image wicon.$j { at: round((round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))) + (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - swd.icon / 2), round((round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))) + (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) - swd.icon / 2); size: swd.icon, swd.icon }
+                        // .switcher-arrow's place: a chevron under a stack's icon
+                        path {
+                            at: (round((swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)) + swd.cw / 2 - (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 + if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), if((if(sw.thumbs, 0, sw.dd.$j)) == 2, -1, 1) * (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) * 0.26, 0))) + (round((max(win.$j.width, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2, (round((swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)) + swd.ch - (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) / 2 - (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) / 2 - if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), (round((max(win.$j.height, 1)) * (min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)))) * 0.08, 0))) + (round((max(win.$j.height, 1)) * ((min(min(swd.cw / (max(win.$j.width, 1)), swd.ch / (max(win.$j.height, 1))), 1)) * if(((if(sw.thumbs, 0, sw.dd.$j)) >= 2), 0.82, 1)))) + swd.icon / 2 + 14; stroke: 2.5; color: #ffffff; opacity: 0.9; show: (if(sw.thumbs, 0, sw.dd.$j)) == 1
+                            move -7, -3
+                            line 0, 4
+                            line 7, -3
+                        }
+                        zone box swdz.$j { from: (swd.x0 + mod((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)), swd.cols) * (swd.cw + swd.gx) + if((floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)), (swd.y0 + (floor((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) / swd.cols)) * (swd.ch + swd.gy)); size: swd.cw, swd.ch + swd.icon / 2; cursor: pointer; active: sw.shown and pass == 1
+                                           label: "{win.$j.title}"; role: item; selected: ((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) == swd.cur) }
+                        on press swdz.$j while sw.thumbs { sw.wsel = (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)); emit sw.pick(sw.cur); sw.open = false }
+                        on press swdz.$j while not sw.thumbs { sw.sel = (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)); emit sw.pick((if(sw.thumbs, sw.tpos.$j, sw.dc.$j))); sw.open = false }
+                        on enter swdz.$j while sw.t > 0.99 and sw.open and not ((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) == swd.cur) and sw.thumbs { sw.wsel = (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)); sw.taps = sw.taps + 1 }
+                        on enter swdz.$j while sw.t > 0.99 and sw.open and not ((if(sw.thumbs, sw.tpos.$j, sw.dc.$j)) == swd.cur) and not sw.thumbs { sw.sel = (if(sw.thumbs, sw.tpos.$j, sw.dc.$j)); sw.taps = sw.taps + 1 }
+                    }
+                }
+            }
+        }
+        // the chosen window's title, in a pill under its icon (measured by a
+        // copy first: a let reads a measure only after its text)
+        text sw.ttl { at: swd.cx, swd.cy; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.osd_fg_color; opacity: 0.003; measure: swd.tm }
+        let swd.tw = swd.tm.width + 2 * shell.padding * 3
+        let swd.th = round(font.base * 2.4)
+        let swd.ty = swd.cy + swd.icon / 2 + if(sw.thumbs, 12, 26)
+        group {
+            show: swd.tm.width > 0
+            box { from: round(swd.cx - swd.tw / 2), swd.ty; size: swd.tw, swd.th; corner: swd.th / 2; color: shell.osd_bg_color; opacity: 0.85 }
+            text sw.ttl { at: swd.cx, swd.ty + swd.th / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.osd_fg_color }
+        }
+    }
+}

@@ -37,7 +37,7 @@ part SettingsMenu {
     // ---- the popover (a GtkPopoverMenu: 6 px padding, rows of 34, radius 9;
     // an accelerator dimmed at a row's end)
     let mm.pw = 220
-    let mm.px = clamp(st.sbw - 41 + 17 - mm.pw / 2, 6, st.W - mm.pw - 6)
+    let mm.px = clamp(st.mx + 17 - mm.pw / 2, 6, st.W - mm.pw - 6)
     let mm.py = 6 + 34 + 4
     group {
         show: mm.open

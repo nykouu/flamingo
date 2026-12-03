@@ -32,7 +32,12 @@ part Switcher {
     event sw.build ->
     event sw.pick ->
     event sw.app ->                      // the chosen app changed: the logic places its windows (sw.tpos.N)
-    event sw.app ->                      // the chosen app changed: the logic places its windows (sw.tpos.N)
+    event sw.win ->                      // the chosen window changed (the redesigned switcher's title)
+    text sw.ttl = ""                     // its title (the logic)
+    repeat j in 0..16 {                  // the redesigned switcher: window slot j's cell and place in its stack (the logic)
+        fact sw.dc.$j = -1
+        fact sw.dd.$j = -1
+    }
     model sw.apps max 16 { name: text; icon: image 96, 96; multi: bool }
     fact sw.open = false
     fact sw.shown = false
@@ -71,7 +76,11 @@ part Switcher {
     on key Alt+Up while sw.open and sw.tfocus { sw.tfocus = false; sw.taps = sw.taps + 1 }
     // another app: its windows go; 500 ms on one with several shows them
     on change sw.cur while sw.open { sw.thumbs = false; sw.tfocus = false; sw.wsel = -1; emit sw.app(sw.cur) }
-    on still sw.cur for 500ms while sw.open and sw.shown and sw.multi and not sw.thumbs { sw.thumbs = true }
+    on still sw.cur for 500ms while sw.open and sw.shown and sw.multi and not sw.thumbs and ui.legacy { sw.thumbs = true }
+    // (redesigned: Up leaves the app's windows for the apps again)
+    on key Up while sw.open and sw.thumbs and not ui.legacy { sw.thumbs = false; sw.wsel = -1; emit sw.app(sw.cur) }
+    on key Alt+Up while sw.open and sw.thumbs and not ui.legacy { sw.thumbs = false; sw.wsel = -1; emit sw.app(sw.cur) }
+    on change sw.wsel while sw.open and sw.wsel >= 0 { emit sw.win(sw.wsel) }
     on change sw.open while not sw.open { sw.thumbs = false; sw.tfocus = false; sw.wsel = -1 }
     // shown after 150 ms
     on still sw.open for 150ms while sw.open { sw.shown = true }
@@ -100,7 +109,7 @@ part Switcher {
 
     group {
         z: 2000002
-        show: sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        show: sw.t > 0.005 and screen.index == 0 and sw.n > 0 and ui.legacy
         opacity: sw.t
         body {
             color: shell.osd_bg_color
@@ -147,7 +156,7 @@ part Switcher {
     follow sw.tt = if(sw.thumbs and sw.shown and sw.tn > 0, 1, 0)
     group {
         z: 2000002
-        show: sw.tt > 0.005 and screen.index == 0
+        show: sw.tt > 0.005 and screen.index == 0 and ui.legacy
         opacity: sw.tt * sw.t
         body {
             color: shell.osd_bg_color
@@ -156,24 +165,17 @@ part Switcher {
         }
         box { from: sw.tx + 0.5, sw.ty + 0.5; size: sw.tw - 1, sw.th - 1; corner: shell.modal_radius + 12; stroke: 1; color: #ffffff; opacity: 0.1 }
         repeat j in 0..16 {
-            let p = sw.tpos.$j
-            let ix = sw.tx + 12 + p * (sw.tiw + 12)
-            let iy = sw.ty + 12
-            let ww = max(win.$j.width, 1)
-            let wh = max(win.$j.height, 1)
-            let sc = min(min(sw.tsz / ww, sw.tsz / wh), 1)
-            let pw = round(ww * sc)
-            let ph = round(wh * sc)
+            // (written out, not as lets: the scene is near its room for properties)
             group {
-                show: p >= 0 and p < sw.tn
+                show: (sw.tpos.$j) >= 0 and (sw.tpos.$j) < sw.tn
                 // the chosen one: the tile at 20 %; with the keys on the apps, an outline
-                box { from: ix, iy; size: sw.tiw, sw.tih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.wsel == p and sw.tfocus, 0.2, 0) }
-                box { from: ix + 1, iy + 1; size: sw.tiw - 2, sw.tih - 2; corner: 15; stroke: 2; color: shell.osd_fg_color; opacity: if(sw.wsel == p and not sw.tfocus, 0.2, 0) }
-                window win.$j { at: ix + 6 + round((sw.tsz - pw) / 2), iy + 6 + round((sw.tsz - ph) / 2); size: pw, ph; ask: -1, -1 }
-                text win.$j.title { at: ix + sw.tiw / 2, iy + 6 + sw.tsz + 6 + 10; anchor: center; width: sw.tiw - 12; lines: 1; align: center
+                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)), (sw.ty + 12); size: sw.tiw, sw.tih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.wsel == (sw.tpos.$j) and sw.tfocus, 0.2, 0) }
+                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + 1, (sw.ty + 12) + 1; size: sw.tiw - 2, sw.tih - 2; corner: 15; stroke: 2; color: shell.osd_fg_color; opacity: if(sw.wsel == (sw.tpos.$j) and not sw.tfocus, 0.2, 0) }
+                window win.$j { at: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + 6 + round((sw.tsz - (round((max(win.$j.width, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1))))) / 2), (sw.ty + 12) + 6 + round((sw.tsz - (round((max(win.$j.height, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1))))) / 2); size: (round((max(win.$j.width, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1)))), (round((max(win.$j.height, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1)))); ask: -1, -1 }
+                text win.$j.title { at: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + sw.tiw / 2, (sw.ty + 12) + 6 + sw.tsz + 6 + 10; anchor: center; width: sw.tiw - 12; lines: 1; align: center
                                     size: font.base; weight: 400; family: font.ui; color: shell.osd_fg_color }
-                zone box swt.$j { from: ix, iy; size: sw.tiw, sw.tih; corner: 16; cursor: pointer; active: sw.tt > 0.5; label: "{win.$j.title}"; role: item; selected: sw.wsel == p }
-                on press swt.$j { sw.wsel = p; sw.tfocus = true; emit sw.pick(sw.cur); sw.open = false }
+                zone box swt.$j { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)), (sw.ty + 12); size: sw.tiw, sw.tih; corner: 16; cursor: pointer; active: sw.tt > 0.5; label: "{win.$j.title}"; role: item; selected: sw.wsel == (sw.tpos.$j) }
+                on press swt.$j { sw.wsel = (sw.tpos.$j); sw.tfocus = true; emit sw.pick(sw.cur); sw.open = false }
             }
         }
     }

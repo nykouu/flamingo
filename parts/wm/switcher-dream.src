@@ -1,0 +1,129 @@
+// The readable source of parts/wm/switcher-dream.plm: edit this, then run
+// python3 tools/expand-lets.py (it writes out the per-window lets).
+// The redesigned app switcher (not with Legacy Flyouts): GNOME's design
+// team's Alt+Tab mockup (the "design dreams" board). Same keys, list and
+// logic as Switcher (parts/wm/switcher.plm), drawn as a full-screen grid:
+//   - the windows go: the wallpaper fills the screen under the top bar;
+//   - each app is a cell holding its most recent window, live; an app with
+//     more windows shows them stacked behind it (up to two, smaller, to
+//     either side) and a chevron under its icon;
+//   - the app's icon sits on the window's bottom edge;
+//   - the chosen cell has a light ring around its window and, under the
+//     icon, the window's title in a dark pill;
+//   - Down opens the chosen app's stack: its windows become the cells
+//     (Left/Right choose one), Up goes back to the apps.
+// The mockup gives no sizes: these are its proportions (a cell about a fifth
+// of the screen wide, three to a row, the rows a third of the height apart),
+// and its fade is the old switcher's (100 ms).
+//
+// Needs before it: Switcher, the wallpaper (wall, wall.fit, wm.wp: Background),
+// wicon.$i (Windows), tb.z (the top bar's place).
+
+part SwitcherDream {
+    let swd.on = not ui.legacy
+    // the cells: the apps, or the chosen app's windows
+    let swd.n = if(sw.thumbs, sw.tn, sw.n)
+    let swd.cur = if(sw.thumbs, max(sw.wsel, 0), sw.cur)
+    let swd.cols = max(if(swd.n <= 3, swd.n, if(swd.n <= 6, 3, if(swd.n <= 12, 4, 6))), 1)
+    let swd.rows = max(ceil(swd.n / swd.cols), 1)
+    let swd.gx = round(screen.width * 0.035)
+    let swd.gy = round(screen.height * 0.12)                        // the icon and the title under each row
+    let swd.cw = round(min(screen.width * 0.195, (screen.width * 0.88 - (swd.cols - 1) * swd.gx) / swd.cols))
+    let swd.ch = round(min(swd.cw * 0.82, (screen.height * 0.74 - (swd.rows - 1) * swd.gy) / swd.rows))
+    let swd.gw = swd.cols * swd.cw + (swd.cols - 1) * swd.gx
+    let swd.gh = swd.rows * swd.ch + (swd.rows - 1) * swd.gy
+    let swd.x0 = round(screen.width / 2 - swd.gw / 2)
+    let swd.y0 = round(screen.height / 2 - swd.gh / 2)
+    let swd.last = swd.n - (swd.rows - 1) * swd.cols                // cells in the last row (centred)
+    let swd.icon = clamp(round(screen.width * 0.03), 32, 64)
+    let swd.ring = 8                                                // the ring: 8 px out, 3 px wide
+    // the chosen cell, for its title
+    let swd.crow = floor(swd.cur / swd.cols)
+    let swd.cx = swd.x0 + mod(swd.cur, swd.cols) * (swd.cw + swd.gx) + if(swd.crow == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0) + swd.cw / 2
+    let swd.cy = swd.y0 + swd.crow * (swd.ch + swd.gy) + swd.ch
+    measure swd.tm
+
+    // the wallpaper over the windows (the top bar stays above)
+    group {
+        z: 999992
+        show: swd.on and sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        opacity: sw.t
+        box { from: 0, 0; size: screen.width, screen.height; color: shell.system_base_color }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: cover; show: wall.fit == 0 }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: contain; show: wall.fit == 1 }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: fill; show: wall.fit == 2 }
+    }
+    group {
+        z: 999993
+        show: swd.on and sw.t > 0.005 and screen.index == 0 and sw.n > 0
+        opacity: sw.t
+        // two passes: the windows behind (stacks), then the ones in front
+        repeat pass in 0..2 {
+            repeat j in 0..16 {
+                let c = if(sw.thumbs, sw.tpos.$j, sw.dc.$j)
+                let d = if(sw.thumbs, 0, sw.dd.$j)
+                let back = d >= 2
+                let row = floor(c / swd.cols)
+                let cx = swd.x0 + mod(c, swd.cols) * (swd.cw + swd.gx) + if(row == swd.rows - 1, (swd.cols - swd.last) * (swd.cw + swd.gx) / 2, 0)
+                let cy = swd.y0 + row * (swd.ch + swd.gy)
+                let ww = max(win.$j.width, 1)
+                let wh = max(win.$j.height, 1)
+                let sc0 = min(min(swd.cw / ww, swd.ch / wh), 1)
+                let sc = sc0 * if(back, 0.82, 1)
+                let pw = round(ww * sc)
+                let ph = round(wh * sc)
+                // in front: centred, on the cell's floor; behind: to either side, a little higher
+                let fh = round(wh * sc0)                               // the front window's height
+                let px = round(cx + swd.cw / 2 - pw / 2 + if(back, if(d == 2, -1, 1) * pw * 0.26, 0))
+                let py = round(cy + swd.ch - fh / 2 - ph / 2 - if(back, fh * 0.08, 0))
+                let sel = c == swd.cur
+                group {
+                    show: c >= 0 and c < swd.n and d >= 0 and win.$j.open and (if(pass == 0, back, not back))
+                    // the ring (the chosen one): light, a little filled
+                    box { from: px - swd.ring, py - swd.ring; size: pw + 2 * swd.ring, ph + 2 * swd.ring; corner: shell.radius * 2 + swd.ring
+                          color: #ffffff; opacity: if(sel and not back, 0.14, 0) }
+                    box { from: px - swd.ring + 1.5, py - swd.ring + 1.5; size: pw + 2 * swd.ring - 3, ph + 2 * swd.ring - 3; corner: shell.radius * 2 + swd.ring - 1.5
+                          stroke: 3; color: #ffffff; opacity: if(sel and not back, 0.85, 0) }
+                    body {
+                        color: shell.system_base_color
+                        shadow: 0, 4, 16, shell.shadow_a
+                        box { from: px, py; size: pw, ph; corner: shell.radius * 2 }
+                    }
+                    group {
+                        clip box { from: px, py; size: pw, ph; corner: shell.radius * 2 }
+                        window win.$j { at: px, py; size: pw, ph; ask: -1, -1 }
+                        box { from: px, py; size: pw, ph; color: #000000; opacity: if(back, 0.25, 0) }
+                    }
+                    group {
+                        show: not back
+                        image wicon.$j { at: round(px + pw / 2 - swd.icon / 2), round(py + ph - swd.icon / 2); size: swd.icon, swd.icon }
+                        // .switcher-arrow's place: a chevron under a stack's icon
+                        path {
+                            at: px + pw / 2, py + ph + swd.icon / 2 + 14; stroke: 2.5; color: #ffffff; opacity: 0.9; show: d == 1
+                            move -7, -3
+                            line 0, 4
+                            line 7, -3
+                        }
+                        zone box swdz.$j { from: cx, cy; size: swd.cw, swd.ch + swd.icon / 2; cursor: pointer; active: sw.shown and pass == 1
+                                           label: "{win.$j.title}"; role: item; selected: sel }
+                        on press swdz.$j while sw.thumbs { sw.wsel = c; emit sw.pick(sw.cur); sw.open = false }
+                        on press swdz.$j while not sw.thumbs { sw.sel = c; emit sw.pick(c); sw.open = false }
+                        on enter swdz.$j while sw.t > 0.99 and sw.open and not sel and sw.thumbs { sw.wsel = c; sw.taps = sw.taps + 1 }
+                        on enter swdz.$j while sw.t > 0.99 and sw.open and not sel and not sw.thumbs { sw.sel = c; sw.taps = sw.taps + 1 }
+                    }
+                }
+            }
+        }
+        // the chosen window's title, in a pill under its icon (measured by a
+        // copy first: a let reads a measure only after its text)
+        text sw.ttl { at: swd.cx, swd.cy; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.osd_fg_color; opacity: 0.003; measure: swd.tm }
+        let swd.tw = swd.tm.width + 2 * shell.padding * 3
+        let swd.th = round(font.base * 2.4)
+        let swd.ty = swd.cy + swd.icon / 2 + if(sw.thumbs, 12, 26)
+        group {
+            show: swd.tm.width > 0
+            box { from: round(swd.cx - swd.tw / 2), swd.ty; size: swd.tw, swd.th; corner: swd.th / 2; color: shell.osd_bg_color; opacity: 0.85 }
+            text sw.ttl { at: swd.cx, swd.ty + swd.th / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.osd_fg_color }
+        }
+    }
+}

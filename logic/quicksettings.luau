@@ -194,6 +194,7 @@ return function()
 		local by_place = { [0] = "reboot", [1] = "poweroff", [2] = "logout" }
 		local by_name = { restart = "reboot", poweroff = "poweroff", logout = "logout" }
 		local what = by_place[tonumber(kind) or -1] or by_name[kind]
+		-- (Log Out is the scene's own `quit` now: parts/modals/endsession.plm)
 		if not what then
 			log("end session: unknown choice", kind)
 			return

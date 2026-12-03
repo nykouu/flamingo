@@ -159,3 +159,28 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   in again.
 - **A reload that fails keeps watching only the last good scene's files**:
   touch session.plm after fixing a newly included part.
+
+## Displays: missing features (no workaround)
+
+- **No HDR.** pleamar-wm 0.7.31 sends no PQ / BT.2020 signal, sets no HDR
+  metadata on the monitor and offers no colour-management protocol
+  (`wp_color_management_v1`), so programs can't hand it HDR frames and
+  Flamingo Settings has nothing to switch. (Its binary names the DRM
+  properties `Colorspace` and `HDR_OUTPUT_METADATA`, but no option reaches
+  them.) This laptop's own panel (TL160ADMP03-0) declares no HDR in its EDID
+  either: an external HDR monitor would be the case to support. *Fix:* a
+  per-monitor HDR option in session.conf (output in PQ / BT.2020 with the
+  monitor's metadata, composition in linear light at more than 8 bits, SDR
+  content mapped to a chosen brightness) and the colour-management
+  protocol; then Settings › Displays gets GNOME 51's "High Dynamic Range"
+  row and its SDR brightness slider, shown only for monitors that declare
+  HDR.
+- **No DRM leasing (VR).** pleamar-wm offers no `wp_drm_lease_device_v1`,
+  so SteamVR's direct mode and Monado can't take a wired headset's display
+  (and XWayland offers X11 programs no RandR leases without it). Nothing
+  suggests it honours the connector's `non-desktop` property either: a
+  headset would likely light up as one more monitor. Streamed headsets
+  (WiVRn, ALVR) don't need it and should work. Until then a wired headset
+  needs a session that leases (Plasma). *Fix:* `wp_drm_lease_device_v1`
+  offering non-desktop connectors, and those connectors left out of the
+  desktop; Settings › Displays then leaves them out as GNOME does.

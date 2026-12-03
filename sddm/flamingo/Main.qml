@@ -10,7 +10,10 @@
 //                   back button, the password entry (3em, radius 12, the next
 //                   arrow inside it); the message 2em under it; a shake when
 //                   the password is wrong
-//   bottom right    Login Options: the sessions (AuthMenuButton's Session Type)
+//   bottom right    the accessibility button (A11yMenuButton: Large Text and
+//                   High Contrast, the two the greeter can do itself) and,
+//                   while a user is chosen, Login Options (AuthMenuButton,
+//                   cog-wheel: a "Session Type" section, the chosen one checked)
 //   bottom centre   the logo, when theme.conf names one
 //
 // Colours and the wallpaper are the signed-in user's Flamingo ones
@@ -41,7 +44,10 @@ Rectangle {
     readonly property string pic: cfg("background", "") === "" ? "" : "file://" + cfg("background", "") + "?" + cfg("stamp", "0")
 
     // ---- metrics (gnome-shell-sass: 11 pt at 96 dpi; $base_padding 6, $base_margin 4)
-    readonly property real em: 14.667
+    // (Large Text: org.gnome.desktop.interface text-scaling-factor 1.25)
+    property bool largeText: false
+    property bool highContrast: false
+    readonly property real em: 14.667 * (largeText ? 1.25 : 1)
     readonly property real pad: 6
     readonly property real mar: 4
     readonly property real radius: 8                // $base_border_radius
@@ -154,25 +160,26 @@ Rectangle {
                         id: row
                         property string uname: model.name
                         property string label: model.realName !== "" ? model.realName : model.name
-                        property string iconPath: model.icon
+                        property string iconPath: root.faceOf(model.name, model.icon)
                         property bool needsPw: model.needsPassword
                         width: users.width - 2 * root.mar * 2
                         x: root.mar * 2
                         height: 64 + 2 * root.pad * 1.5 + 4
                         radius: root.modalRadius
-                        color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, ma.pressed ? 0.2 : ((ma.containsMouse || (users.activeFocus && ListView.isCurrentItem)) ? 0.12 : 0.07))
+                        color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, (ma.pressed ? 0.2 : ((ma.containsMouse || (users.activeFocus && ListView.isCurrentItem)) ? 0.12 : 0.07)) + (root.highContrast ? 0.13 : 0))
+                        border.width: root.highContrast ? 1 : 0; border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.5)
                         UserAvatar {
                             id: av
                             x: root.pad * 1.5 + 2; anchors.verticalCenter: parent.verticalCenter
                             size: 64; path: row.iconPath
                         }
                         Text {
-                            anchors.left: av.right; anchors.leftMargin: 15
+                            anchors.left: av.right; anchors.leftMargin: root.pad * 3
                             anchors.right: parent.right; anchors.rightMargin: root.pad * 2
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.label
                             elide: Text.ElideRight
-                            font.family: root.family; font.pixelSize: root.em + 2 * 96 / 72; font.weight: Font.Bold
+                            font.family: root.family; font.pixelSize: 15 * 96 / 72 * (root.largeText ? 1.25 : 1); font.weight: Font.Bold
                             color: root.fg
                         }
                         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: { users.currentIndex = index; root.choose(index) } }
@@ -249,9 +256,9 @@ Rectangle {
                             id: entryBox
                             anchors.fill: parent
                             radius: root.radius * 1.5
-                            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.1)
-                            border.width: pw.activeFocus ? 2 : 0
-                            border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.5)
+                            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, root.highContrast ? 0.2 : 0.1)
+                            border.width: pw.activeFocus ? 2 : (root.highContrast ? 1 : 0)
+                            border.color: pw.activeFocus ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.5) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.5)
                             TextInput {
                                 id: pw
                                 anchors.left: parent.left; anchors.leftMargin: root.pad * 1.5
@@ -332,15 +339,32 @@ Rectangle {
             }
         }
 
-        // ---- bottom right: Login Options (.login-dialog-bottom-button-group: padding 32)
-        Rectangle {
-            id: optBtn
+        // ---- bottom right (.login-dialog-bottom-button-group: padding 32,
+        // spacing 16): accessibility, then Login Options (both .login-dialog-button:
+        // round system buttons, padding 16 px around a 16 px icon)
+        Row {
+            id: bottomGroup
             anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 32
-            width: 16 + 32; height: width; radius: width / 2
-            visible: root.asking && sessionModel.rowCount() > 1
-            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, sessMenu.visible ? 0.3 : (om.pressed ? 0.3 : (om.containsMouse ? 0.15 : 0.1)))
-            Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(16, 16); source: root.ic + "emblem-system-symbolic.svg" }
-            MouseArea { id: om; anchors.fill: parent; hoverEnabled: true; onClicked: sessMenu.visible = !sessMenu.visible }
+            spacing: 16
+            Rectangle {
+                id: a11yBtn
+                width: 16 + 32; height: width; radius: width / 2
+                color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, a11yMenu.visible || am.pressed ? 0.3 : (am.containsMouse ? 0.15 : 0.1))
+                Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(16, 16); source: root.ic + "org.gnome.Settings-accessibility-symbolic.svg" }
+                MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; onClicked: { sessMenu.visible = false; a11yMenu.visible = !a11yMenu.visible } }
+            }
+            Rectangle {
+                id: optBtn
+                width: 16 + 32; height: width; radius: width / 2
+                // (AuthMenuButton: only a section with more than one item is shown;
+                // it fades in and out in 200 ms)
+                visible: opacity > 0
+                opacity: root.asking && sessionModel.rowCount() > 1 ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
+                color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, sessMenu.visible || om.pressed ? 0.3 : (om.containsMouse ? 0.15 : 0.1))
+                Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(16, 16); source: root.ic + "cog-wheel-symbolic.svg" }
+                MouseArea { id: om; anchors.fill: parent; hoverEnabled: true; onClicked: { a11yMenu.visible = false; sessMenu.visible = !sessMenu.visible } }
+            }
         }
         // the logo (org.gnome.login-screen logo: theme.conf logo=)
         Image {
@@ -355,8 +379,8 @@ Rectangle {
         // ---- menus: a click outside closes them
         MouseArea {
             anchors.fill: parent
-            visible: powerMenu.visible || sessMenu.visible
-            onClicked: { powerMenu.visible = false; sessMenu.visible = false }
+            visible: powerMenu.visible || sessMenu.visible || a11yMenu.visible
+            onClicked: { powerMenu.visible = false; sessMenu.visible = false; a11yMenu.visible = false }
         }
         PopMenu {
             id: powerMenu
@@ -369,12 +393,16 @@ Rectangle {
             ]
             onPicked: root.power(i)
         }
+        // Login Options' menu (.login-dialog-auth-menu-button-popup: padding 18,
+        // 12 from the button; a section's label 10 pt bold, then its items, the
+        // active one with the check ornament at its end)
         Rectangle {
             id: sessMenu
             visible: false
-            anchors.right: optBtn.left; anchors.rightMargin: root.pad * 2
-            anchors.bottom: optBtn.bottom
-            width: 280; height: sessCol.height + 2 * root.pad * 3
+            anchors.right: bottomGroup.right; anchors.rightMargin: 0
+            anchors.bottom: bottomGroup.top; anchors.bottomMargin: root.pad * 2
+            width: Math.max(220, sessCol.implicitWidth) + 2 * root.pad * 3
+            height: sessCol.height + 2 * root.pad * 3
             radius: root.modalRadius
             color: root.popBg
             border.width: 1; border.color: Qt.rgba(0, 0, 0, root.dark ? 0.35 : 0.12)
@@ -382,29 +410,64 @@ Rectangle {
                 id: sessCol
                 x: root.pad * 3; y: root.pad * 3
                 width: parent.width - 2 * x
-                Text { text: "Session Type"; font.family: root.family; font.pixelSize: root.em - 96 / 72; font.weight: Font.Bold; color: root.popFg; bottomPadding: root.pad }
+                Text { leftPadding: root.pad * 2; bottomPadding: root.pad; text: "Session Type"; font.family: root.family; font.pixelSize: root.em - 96 / 72; font.weight: Font.Bold; color: root.popFg }
                 Repeater {
                     model: sessionModel
                     Rectangle {
-                        width: sessCol.width; height: 36; radius: root.radius
-                        color: Qt.rgba(root.popFg.r, root.popFg.g, root.popFg.b, sm.containsMouse ? 0.08 : 0)
-                        Rectangle {
-                            x: root.pad; anchors.verticalCenter: parent.verticalCenter
-                            width: 16; height: 16; radius: 8
-                            color: index === root.session ? root.accent : "transparent"
-                            border.width: index === root.session ? 0 : 2
-                            border.color: Qt.rgba(root.popFg.r, root.popFg.g, root.popFg.b, 0.25)
-                            Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: "#ffffff"; visible: index === root.session }
-                        }
-                        Text { x: root.pad * 2 + 16 + root.pad; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - root.pad; elide: Text.ElideRight
+                        width: sessCol.width; height: Math.round(root.em * 1.25) + 2 * root.pad * 1.5; radius: root.radius
+                        color: Qt.rgba(root.popFg.r, root.popFg.g, root.popFg.b, sm.pressed ? 0.16 : (sm.containsMouse ? 0.07 : 0))
+                        Text { x: root.pad * 2; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 16 - 3 * root.pad * 2; elide: Text.ElideRight
                                text: model.name; font.family: root.family; font.pixelSize: root.em; color: root.popFg }
+                        Image { anchors.right: parent.right; anchors.rightMargin: root.pad * 2; anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16; sourceSize: Qt.size(16, 16); visible: index === root.session
+                                source: Qt.resolvedUrl((root.dark ? "icons/white/" : "icons/dark/") + "object-select-symbolic.svg") }
                         MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; onClicked: { root.session = index; sessMenu.visible = false } }
+                    }
+                }
+            }
+        }
+        // the accessibility menu (A11yMenuButton: a QuickSettingsMenu of two
+        // columns of quick toggles; here the two the greeter can do itself)
+        Rectangle {
+            id: a11yMenu
+            visible: false
+            anchors.right: bottomGroup.right
+            anchors.bottom: bottomGroup.top; anchors.bottomMargin: root.pad * 2
+            readonly property real tw: Math.round(12 * root.em)
+            width: 2 * tw + root.pad * 2 + 2 * root.pad * 3 + 2
+            height: 48 + 2 * root.pad * 3 + 2
+            radius: root.modalRadius * 2.25
+            color: root.popBg
+            border.width: 1; border.color: Qt.rgba(0, 0, 0, root.dark ? 0.35 : 0.12)
+            Row {
+                x: root.pad * 3 + 1; y: root.pad * 3 + 1
+                spacing: root.pad * 2
+                Repeater {
+                    model: [{ t: "High Contrast", i: "accessibility-high-contrast-symbolic.svg" }, { t: "Large Text", i: "accessibility-large-text-symbolic.svg" }]
+                    Rectangle {
+                        readonly property bool on: index === 0 ? root.highContrast : root.largeText
+                        width: a11yMenu.tw; height: 48; radius: 24
+                        color: on ? (tm.containsMouse ? Qt.lighter(root.accent, 1.1) : root.accent)
+                                  : Qt.rgba(root.popFg.r, root.popFg.g, root.popFg.b, tm.containsMouse ? 0.14 : 0.1)
+                        Image { x: root.pad * 2.5; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; sourceSize: Qt.size(16, 16)
+                                source: Qt.resolvedUrl((on || root.dark ? "icons/white/" : "icons/dark/") + modelData.i) }
+                        Text { x: root.pad * 2.5 + 16 + root.pad * 1.5; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - root.pad * 1.5; elide: Text.ElideRight
+                               text: modelData.t; font.family: root.family; font.pixelSize: root.em; font.weight: Font.Bold; color: on ? "#ffffff" : root.popFg }
+                        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: { if (index === 0) root.highContrast = !root.highContrast; else root.largeText = !root.largeText } }
                     }
                 }
             }
         }
     }
 
+    // a user's picture: SDDM's (/var/lib/AccountsService/icons), else the one
+    // tools/greeter-sync.py copied where SDDM can read it (face_<user>);
+    // SDDM's own stock face counts as none
+    function faceOf(name, icon) {
+        var stock = icon === "" || /\/sddm\/faces\/\.face\.icon$/.test(icon)
+        return stock ? cfg("face_" + name, "") : icon
+    }
     // ---- what the user does
     function userLabel(i) { var it = users.itemAtIndex(i); return it ? it.label : "" }
     function userIcon(i) { var it = users.itemAtIndex(i); return it ? it.iconPath : "" }
@@ -418,7 +481,7 @@ Rectangle {
     function cancel() {
         if (busy) return
         sel = -1; typedUser = ""; message = ""; warn = false; pw.text = ""
-        powerMenu.visible = false; sessMenu.visible = false
+        powerMenu.visible = false; sessMenu.visible = false; a11yMenu.visible = false
         users.forceActiveFocus()
     }
     function next() {

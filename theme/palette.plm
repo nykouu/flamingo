@@ -123,6 +123,7 @@ part Palette {
     let adw.view_bg_color = if(th.on, th.view, mix(#ffffff, #1d1d20, dk))
     let adw.headerbar_bg_color = if(th.on, th.hb, mix(#ffffff, #2e2e32, dk))
     let adw.headerbar_shade_a = mix(0.12, 0.36, dk)          // over #000006
+    let adw.shade_a = mix(0.07, 0.25, dk)                    // shade_color over #000006 (navigation dimming)
     let adw.headerbar_fg_color = if(th.on, th.hbfg, adw.window_fg_color)
     let adw.headerbar_fg_a = if(th.on, 1, adw.window_fg_a)
     let adw.headerbar_backdrop_color = if(th.on, th.hb, adw.window_bg_color)
@@ -143,6 +144,7 @@ part Palette {
     let adw.popover_bg_color = if(th.on, th.pop, mix(#ffffff, #36363a, dk))
     let adw.destructive_bg_color = if(th.on, th.red, mix(#e01b24, #c01c28, dk))
     let adw.destructive_color = if(th.on, th.red, mix(#c01c28, #ff7b63, dk))     // libadwaita: red_4 / #ff7b63
+    let adw.destructive_fg_color = if(th.on, th.accfg, #ffffff)                  // on destructive_bg_color
     let adw.success_bg_color = if(th.on, th.green, mix(#2ec27e, #26a269, dk))
     let adw.warning_bg_color = if(th.on, th.yellow, mix(#e5a50a, #cd9309, dk))
     let adw.error_bg_color = if(th.on, th.red, mix(#e01b24, #c01c28, dk))

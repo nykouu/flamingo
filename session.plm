@@ -153,6 +153,7 @@ scene Flamingo {
     include "parts/tv/tv.plm"
     include "parts/wm/hotcorner.plm"
     include "parts/wm/switcher.plm"
+    include "parts/wm/switcher-dream.plm"
     include "parts/osd/osd.plm"
     include "parts/power/power.plm"
     on tb.activities { toggle ov.open }

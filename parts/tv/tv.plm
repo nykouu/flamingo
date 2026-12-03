@@ -139,7 +139,8 @@ part TV {
     on tv.k(v) while v == 4 and tv.mn and tv.m == 5 { tv.menu = false; es.kind = poweroff; es.open = true }
     on tv.k(v) while v == 4 and tv.mn and tv.m == 6 { tv.on = false }
     // the Restart / Power Off dialog from here: choose confirms, back cancels
-    on tv.k(v) while v == 4 and tv.on and es.open and screen.index == 0 { es.open = false; emit es.confirm(es.kind) }
+    on tv.k(v) while v == 4 and tv.on and es.open and screen.index == 0 and es.kind != logout { es.open = false; emit es.confirm(es.kind) }
+    on tv.k(v) while v == 4 and tv.on and es.open and screen.index == 0 and es.kind == logout { es.open = false; quit }
     on tv.k(v) while v == 5 and tv.on and es.open and screen.index == 0 { es.open = false }
 
     // ---- windows: one at a time, fullscreen

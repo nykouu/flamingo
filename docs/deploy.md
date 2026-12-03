@@ -746,6 +746,12 @@ sections stay hidden.
 - settings.conf `window_previews`.
 
 ## 39. The login screen: SDDM and Flamingo's theme (2026-12-03)
+- **Permissions:** SDDM's own user reads the theme, so every file in it must
+  be world-readable: install with `chmod -R a+rX` (the installer does; a
+  plain `cp` of files made with mode 600 gave "UserAvatar.qml: Permission
+  denied"). The folder `/var/lib/flamingo-greeter` (owned by the user) is
+  what carries the colours, the wallpaper and the user's picture; without
+  it the theme shows GDM's defaults.
 
 Installer question "Install SDDM and Flamingo's login screen?" (default no,
 yes when SDDM already runs); the stage is installer/loginscreen.go:

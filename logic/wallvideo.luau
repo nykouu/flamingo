@@ -32,6 +32,7 @@ return function()
 	local ADAPT = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-adapt.py"
 	local STILL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-still.py"
 	local lut = ""          -- the table the running mpv uses ("" none)
+	local retries = 0       -- mpv started again after ending at once
 	local function start(path, table_)
 		local args = {
 			"--gpu-context=x11egl", "--x11-name=" .. APP, "--title=" .. APP,
@@ -54,11 +55,17 @@ return function()
 		end
 		args[#args + 1] = "--"
 		args[#args + 1] = path
+		local began = os.time()
 		local ok, id = pcall(spawn, "mpv", args, function() end, function(_, code)
-			-- (ended by itself: a file it can't play; not restarted)
+			-- (ended by itself: a file it can't play; started again twice if
+			-- it ended within 10 s, then left)
 			if playing == path then
 				log("video wallpaper: mpv ended (" .. tostring(code) .. ") for", path)
 				player = nil
+				if os.time() - began < 10 and retries < 2 then
+					retries = retries + 1
+					after(2000, function() if playing == path and not player then start(path, table_) end end)
+				end
 			end
 		end, { env = { DISPLAY = sys.ask("env", "FLAMINGO_DISPLAY") or sys.ask("env", "DISPLAY") or ":0" } })
 		if ok then player = id else log("video wallpaper: mpv could not start:", id) end
@@ -83,15 +90,26 @@ return function()
 		end
 		-- (its X display: the one Flamingo's XWayland is on; logic/wm.luau's too)
 	end
+	-- XWayland starts after the logic (2 to 3 s into a login): mpv, an X11
+	-- program here, waits until its display answers, or it ends at once with
+	-- nothing to draw on (the video never played after logging in)
+	local function when_x(path, f, tries)
+		local dpy = sys.ask("env", "FLAMINGO_DISPLAY") or sys.ask("env", "DISPLAY") or ":0"
+		run("xprop", { "-display", dpy, "-root", "_NET_SUPPORTED" }, function(_, code)
+			if playing ~= path then return end
+			if code == 0 or tries >= 60 then f() else after(500, function() when_x(path, f, tries + 1) end) end
+		end)
+	end
 	-- the table first (none: "" at once when the option is off), then mpv
 	local function play(path)
 		if player and playing == path then return end
 		stop()
 		playing = path
+		retries = 0
 		run("python3", { ADAPT, "lut" }, function(out)
 			if playing ~= path or player then return end
 			lut = (out or ""):gsub("%s+$", "")
-			start(path, lut)
+			when_x(path, function() if playing == path and not player then start(path, lut) end end, 0)
 		end)
 	end
 	-- the option, the theme or Dark Style changed: another table (or none)

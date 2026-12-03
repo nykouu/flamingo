@@ -75,6 +75,9 @@ return function(env)
 	local function after_change(code, out, what)
 		if code ~= 0 and not (out or ""):match("cancelled") then log("users:", what, out) end
 		U.read(env.rebuild)
+		-- the login screen's copy of the picture (tools/greeter-sync.py: SDDM
+		-- can't read AccountsService's stock pictures where they are)
+		if what == "avatar" and code == 0 then run("python3", { TOOLS .. "greeter-sync.py" }, function() end) end
 	end
 
 	-- ---- the rows (cc-user-page.blp)

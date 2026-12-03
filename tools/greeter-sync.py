@@ -6,6 +6,11 @@ read your settings, so this writes them where it can:
   /var/lib/flamingo-greeter/theme.conf      (the theme's theme.conf.user links here)
   /var/lib/flamingo-greeter/background.jpg  (the wallpaper, blurred and dimmed
                                              as Flamingo's lock screen shows it)
+  /var/lib/flamingo-greeter/faces/USER      (your picture: SDDM looks only in
+                                             /var/lib/AccountsService/icons, and
+                                             AccountsService leaves a stock picture
+                                             where it is; ~/.face is behind your
+                                             home folder's permissions)
 
 The folder is made by the installer (Login Screen stage) and owned by you; if
 it isn't there, this does nothing. Run by the shell when the style, accent,
@@ -16,7 +21,7 @@ theme or wallpaper changes (logic/greeter.luau), and by the installer.
 Without --wall, GNOME's picture-uri; without --palette, Adwaita's colours for
 org.gnome.desktop.interface color-scheme and accent-color.
 """
-import hashlib, json, os, subprocess, sys, time
+import hashlib, json, os, pwd, re, shutil, subprocess, sys, time
 
 DIR = os.environ.get("FLAMINGO_GREETER_DIR", "/var/lib/flamingo-greeter")
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -47,6 +52,47 @@ def picture(wall):
         except Exception:
             return ""
     return wall
+
+
+def face():
+    """The signed-in user's picture: AccountsService's IconFile, else ~/.face."""
+    uid = os.getuid()
+    try:
+        out = subprocess.run(["busctl", "get-property", "org.freedesktop.Accounts",
+                              "/org/freedesktop/Accounts/User%d" % uid, "org.freedesktop.Accounts.User", "IconFile"],
+                             capture_output=True, text=True, timeout=5).stdout.strip()
+        m = re.match(r'^s "(.*)"$', out)
+        if m and m.group(1) and os.path.isfile(m.group(1)):
+            return m.group(1)
+    except Exception:
+        pass
+    for p in ("~/.face", "~/.face.icon"):
+        p = os.path.expanduser(p)
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
+def copy_face(user):
+    """Copies it where SDDM can read it; the path, or "" when there is none."""
+    src = face()
+    out = os.path.join(DIR, "faces", user)
+    if not src:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        return ""
+    os.makedirs(os.path.dirname(out), mode=0o755, exist_ok=True)
+    os.chmod(os.path.dirname(out), 0o755)
+    try:
+        if open(src, "rb").read() != open(out, "rb").read():
+            raise OSError
+    except OSError:
+        shutil.copyfile(src, out + ".tmp")
+        os.chmod(out + ".tmp", 0o644)
+        os.replace(out + ".tmp", out)
+    return out
 
 
 def background(src, dark, out):
@@ -91,7 +137,9 @@ def main(a):
         conf["dark"] = "true" if pal[0] in ("1", "true") else "false"
         conf["base"], conf["bg"], conf["fg"], conf["popup"], conf["popupfg"], conf["accent"] = pal[1:7]
     else:
-        conf["dark"] = "true" if gget("org.gnome.desktop.interface", "color-scheme") == "prefer-dark" else "false"
+        # (Flamingo's Default style keeps the shell dark, and GDM is always dark:
+        # only an explicit Light makes the login screen light)
+        conf["dark"] = "false" if gget("org.gnome.desktop.interface", "color-scheme") == "prefer-light" else "true"
         conf["accent"] = ACCENTS.get(gget("org.gnome.desktop.interface", "accent-color"), ACCENTS["blue"])
     conf["clock24"] = "true" if gget("org.gnome.desktop.interface", "clock-format") == "24h" else "false"
 
@@ -114,8 +162,26 @@ def main(a):
             src = ""
     conf["background"] = bg if src and os.path.isfile(bg) else ""
     conf["stamp"] = stamp
+    # every user's picture (other users' lines are kept from the last file)
+    me = pwd.getpwuid(os.getuid()).pw_name
+    faces = {}
+    try:
+        for line in open(os.path.join(DIR, "theme.conf")):
+            k, _, v = line.strip().partition("=")
+            if k.startswith("face_") and k != "face_" + me and os.path.isfile(v):
+                faces[k] = v
+    except OSError:
+        pass
+    try:
+        mine = copy_face(me)
+    except OSError as e:
+        print("greeter-sync: the picture:", e, file=sys.stderr)
+        mine = ""
+    if mine:
+        faces["face_" + me] = mine
     body = "[General]\n; written by Flamingo (tools/greeter-sync.py): your style, accent, wallpaper and clock\n"
     body += "".join("%s=%s\n" % (k, conf[k]) for k in ("dark", "accent", "base", "bg", "fg", "popup", "popupfg", "background", "stamp", "clock24"))
+    body += "".join("%s=%s\n" % (k, faces[k]) for k in sorted(faces))
     out = os.path.join(DIR, "theme.conf")
     try:
         same = open(out).read() == body

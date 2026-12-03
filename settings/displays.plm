@@ -165,7 +165,7 @@ part SettingsDisplays {
         box { from: st.cx, 0; size: st.cw, st.hb; color: adw.window_bg_color }
         zone box dphb { from: st.cx, 0; size: st.cw, st.hb; active: dp.dirty and st.page == pg.displays; label: "Header bar"; role: region }
         SButton(st.cx + 6, 6, 90, "Cancel", false, false, dp.dirty and st.free, dp.cancel, 0)
-        SButton(st.W - 6 - 90, 6, 90, "Apply", false, true, dp.dirty and dp.ok and st.free, dp.apply, 0)
+        SButton(st.cx + st.cw - 6 - 90, 6, 90, "Apply", false, true, dp.dirty and dp.ok and st.free, dp.apply, 0)
         text if(dp.ok, "Apply Changes?", "Changes Cannot be Applied") { at: st.cx + st.cw / 2, if(dp.ok, st.hb / 2, st.hb / 2 - 8); anchor: center; width: st.cw - 220; lines: 1; align: center
              size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         text "This could be due to hardware limitations." { at: st.cx + st.cw / 2, st.hb / 2 + 9; anchor: center; width: st.cw - 220; lines: 1; align: center
