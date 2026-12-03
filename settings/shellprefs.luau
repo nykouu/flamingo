@@ -34,6 +34,7 @@ return function()
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["edge_tiling"] then fact["mt.edge_on"] = c["edge_tiling"] == "1" end
 		if c["hot_edge"] then fact["mt.he_on"] = c["hot_edge"] == "1" end
+		fact["mt.imm_on"] = c["immersive_workspace"] == "1"
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
 		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
@@ -49,6 +50,20 @@ return function()
 			local v = fact["mt.hot_on"] == true
 			gset("org.gnome.desktop.interface", "enable-hot-corners", tostring(v))
 			call("say", "wm", "fact hc.on " .. tostring(v))
+		end)
+	end)
+	-- Immersive Workspace: kept, Super+0 added to keys.conf once (keys-conf.py
+	-- sync), and the shell told at once
+	on("mt.imm", function()
+		later(function()
+			local v = fact["mt.imm_on"] == true
+			conf("immersive_workspace", v and "1" or "0")
+			if v then
+				run("python3", { TOOLS .. "keys-conf.py", "sync" }, function(out, code)
+					if code ~= 0 then log("settings: keys-conf sync:", out) end
+				end)
+			end
+			call("say", "wm", "fact imm.on " .. tostring(v))
 		end)
 	end)
 	on("mt.he", function()

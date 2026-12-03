@@ -9,9 +9,9 @@ and sets it as the icon theme (org.gnome.desktop.interface icon-theme,
 kdeglobals [Icons]). The theme chosen in Settings is kept in settings.conf
 (icon_tint_base) and put back when tinting is turned off.
 
-The tint keeps each icon's light and shade and takes its colour away: its
-lightness mapped onto the accent, from a dark shade of it to a pale one
-(as a monochrome "tinted" home screen does).
+The tint is gentle: each icon's lightness mapped onto the accent (a dark
+shade of it to a pale one), then laid half over the icon as it was, so its
+own colours still show through.
 
   python3 icon-tint.py apply     make it again (the accent or the icon theme changed)
   python3 icon-tint.py off       back to the chosen theme
@@ -33,6 +33,7 @@ DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "sha
 NAME = "Flamingo-Tinted"
 DEST = os.path.join(DATA_HOME, "icons", NAME)
 SIZE = 256
+STRENGTH = 0.5          # how much of the accent version (the rest: the icon itself)
 GNOME = {"blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "#c88800", "orange": "#ed5b00",
          "red": "#e62d42", "pink": "#d56199", "purple": "#9141ac", "slate": "#6f8396"}
 
@@ -143,6 +144,7 @@ def tint(im, acc):
     grey = ImageOps.autocontrast(im.convert("L"), cutoff=1)
     out = ImageOps.colorize(grey, black=lo, white=hi, mid=acc).convert("RGBA")
     out.putalpha(alpha)
+    out = Image.blend(im, out, STRENGTH)
     canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     canvas.paste(out, ((SIZE - out.width) // 2, (SIZE - out.height) // 2))
     return canvas
@@ -187,7 +189,7 @@ def apply():
             st = os.stat(src)
         except OSError:
             continue
-        key = hashlib.sha1(("%s|%d|%s" % (src, st.st_mtime_ns, acc_hex)).encode()).hexdigest()
+        key = hashlib.sha1(("%s|%d|%s|%s" % (src, st.st_mtime_ns, acc_hex, STRENGTH)).encode()).hexdigest()
         out = os.path.join(DEST, "256x256", "apps", name + ".png")
         man[name] = key
         if old.get(name) == key and os.path.exists(out):

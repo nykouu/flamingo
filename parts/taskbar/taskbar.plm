@@ -10,17 +10,20 @@
 // Needs before it: tb.* (TopBar), dk.* and the dock's icons (OverviewChrome).
 
 part Taskbar {
-    let tk.bw = 48
+    let tk.bw = lay.tbh                                  // square buttons, as thick as the bar
+    let tk.is = round(lay.tbh * 2 / 3)                   // their icons: 32 in a 48 px bar
+    let tk.dots = lay.ind == 1
     let tk.x0 = tk.bw + 4
     group {
         z: tb.z
         show: tb.show and lay.tb
         move: 0, tb.dy
+        opacity: tb.fade
         // the start button: the distribution's logo (start-here), or the app grid's
         box { from: 4, 4; size: tk.bw - 8, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
               opacity: 0.12 * tkst.hover + if(menu.open == start, 0.22, 0) }
-        image sm.start { at: tk.bw / 2 - 16, tb.h / 2 - 16; size: 32, 32; show: sm.has_start }
-        image iw_view_app_grid_64 { at: tk.bw / 2 - 12, tb.h / 2 - 12; size: 24, 24; tint: tb.fg; show: not sm.has_start }
+        image sm.start { at: tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is; show: sm.has_start and sm.icon == 0 }
+        image iw_view_app_grid_64 { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: not sm.has_start or sm.icon == 1 }
         zone box tkst { from: 0, 0; size: tk.bw, tb.h; cursor: pointer; active: lay.tb; label: "Start"; role: button; checked: menu.open == start }
         repeat k in 0..12 {
             let x = tk.x0 + k * tk.bw
@@ -29,21 +32,27 @@ part Taskbar {
                 show: k < dk.n
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkz.$k.hover + if(foc, 0.14, 0) + 0.06 * tkz.$k.pressed + if(apm.open == k, 0.2, 0) }
-                image dki.$k { at: x + tk.bw / 2 - 16, tb.h / 2 - 16; size: 32, 32 }
+                image dki.$k { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tb.h - 5; size: if(foc, 18, 8), 3; corner: 1.5
-                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: win.dock.0.$k.windows > 0 }
+                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: win.dock.0.$k.windows > 0 and not tk.dots }
+                ellipse { at: x + tk.bw / 2, tb.h - 4.5; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
+                          show: win.dock.0.$k.windows > 0 and tk.dots }
                 zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: lay.tb and k < dk.n; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
-                    opacity: tkz.$k.hover * (apm.open < 0)
+                    opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k)
                     measure tkl.$k
                     let lw = tkl.$k.width + 2 * shell.padding * 2
                     box { from: x + tk.bw / 2 - lw / 2, -38; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
                     text dk.nm.$k { at: x + tk.bw / 2, -23; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: tkl.$k }
                 }
             }
-            on press tkz.$k while foc and win.dock.0.$k.windows == 1 and win.focus >= 0 { minimize win(win.focus) }
-            on press tkz.$k while not (foc and win.dock.0.$k.windows == 1 and win.focus >= 0) { dock k on 0; menu.open = none; ov.open = false }
+            on press tkz.$k while foc and win.dock.0.$k.windows == 1 and win.focus >= 0 { minimize win(win.focus); hp.k = -1 }
+            on press tkz.$k while not (foc and win.dock.0.$k.windows == 1 and win.focus >= 0) { dock k on 0; menu.open = none; ov.open = false; hp.k = -1 }
+            // window previews (parts/taskbar/previews.plm)
+            on hover tkz.$k for 500ms while hp.on and win.dock.0.$k.windows > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
+            on enter tkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows == 0 { hp.k = -1 }
+            on enter tkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
             on press right tkz.$k while screen.index == 0 { apm.ax = x + tk.bw / 2; apm.ay = lay.bar_y; apm.side = 0; emit apm.build(k) }
         }
     }

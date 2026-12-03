@@ -25,6 +25,66 @@ part DateMenu {
     event dm.close ->
     event dm.expand ->
     event dm.hov
+    // ---- notification groups (messageList.js NotificationMessageGroup,
+    // GNOME 48+): an app's notes stack, its newest on top and two more
+    // peeking 10 and 10 / 1.4 px under it, 6 px narrower each side
+    // (HEIGHT_OFFSET_STACKED, HEIGHT_OFFSET_REDUCTION_STACKED,
+    // WIDTH_OFFSET_STACKED). A click on the stack opens it: a header (the
+    // app as %title_2 and a collapse button) over every note, 15 px more
+    // after them (ADDITIONAL_BOTTOM_MARGIN_EXPANDED_GROUP); 200 ms
+    // (GROUP_EXPENSION_TIME). One group open at a time.
+    let dm.goff = 10
+    let dm.gw = 6
+    let dm.gmore = 15
+    let dm.ghdr = shell.padding * 2 + 32                // .message-group-header: padding 6; the button, 32
+    fact dm.gl = -1                                     // the group open (or closing): its top note's id
+    fact dm.ge = false
+    pose dm.gt = 0
+    gesture dm.gin asked {                              // from where it is (an open half-way closed group)
+        200ms out_quad { dm.gt: 1 }
+    }
+    gesture dm.gsw asked {                              // another group: this one from shut
+        0ms { dm.gt: 0 }
+        200ms out_quad { dm.gt: 1 }
+    }
+    gesture dm.gout asked {
+        200ms out_quad { dm.gt: 0 }
+    }
+    // (a pose goes back to its base when its gesture ends: open, this holds it)
+    posture dm.gheld while dm.ge {
+        1000ms { dm.gt: 1 }
+    }
+    gesture dm.gshut asked {
+        0ms { dm.gt: 0 }
+    }
+    // (the hover is a fact, not each copy's spring: a spring per row and
+    // monitor copy was more than the scene has room for)
+    fact dm.ckh = false
+    fact dw.hov = false
+    on change menu.open while menu.open != date { dw.hov = false; dm.ckh = false }
+    event dm.gopen
+    event dm.gclose
+    on dm.gopen(v) while v != dm.gl { dm.gl = v; dm.ge = true; play dm.gsw }
+    on dm.gopen(v) while v == dm.gl and not dm.ge { dm.ge = true; play dm.gin }
+    on dm.gclose while dm.ge { dm.ge = false; play dm.gout }
+    on change menu.open while menu.open != date and dm.ge { dm.ge = false; play dm.gshut }
+    // a collapsed stack's cover, and the open group's collapse button
+    // (.message-collapse-button: the foreground at 20 %, 30 % hovered, a 24 px
+    // circle in its 4 px border)
+    component GroupCover(x: number, y: number, w: number, h: number, r: number, on: bool, go: event, arg: number, many: number) {
+        size: w, h
+        zone box zg { from: x, y; size: w, h; corner: r; cursor: pointer; active: on; label: "{many} notifications"; role: button }
+        on press zg { emit go(arg) }
+    }
+    component GroupCollapse(cx: number, cy: number, on: bool, go: event) {
+        size: 32, 32
+        ellipse { at: cx, cy; radius: 12; color: shell.fg_color; opacity: if(dm.ckh, 0.3, 0.2) }
+        image iw_group_collapse { at: cx - 8, cy - 8; size: 16, 16; tint: shell.fg_color }
+        zone ellipse zk { at: cx, cy; radius: 16; cursor: pointer; active: on; label: "Collapse"; role: button }
+        on press zk { emit go }
+        on leave zk { dm.ckh = false }
+        on enter zk { dm.ckh = true }
+    }
     fact dm.exp = -1
     fact dm.exp_pic = false
     text dm.exp_body = ""
@@ -53,7 +113,9 @@ part DateMenu {
     // the world clocks under it. The notifications move to Quick Settings.
     // logic/today.luau fills these (tools/today.py: only real sources; a
     // section with none set up is left out).
-    fact td.wx = false
+    fact td.wx = false                  // the weather card is shown
+    fact td.ws = 0                      // what it holds: 1 the weather, 2 choose a place, 3 get GNOME Weather (from the app store), 4 the same, no store
+    event td.wgo ->                     // the card pressed (logic/today.luau)
     text td.place = ""
     text td.temp = ""
     text td.cond = ""
@@ -150,12 +212,54 @@ part DateMenu {
                 column dm.msgs {
                     at: dm.lx, dm.ly
                     view: dm.list_w - shell.margin * 3, dm.col_h - 60
-                    gap: shell.padding * 2
+                    gap: 0
+                    // each row carries its card's 12 px margin (.message-view
+                    // .message: margin-bottom)
+                    // (the lets of a layout's `for` can't be read by what it holds:
+                    // written out. ch: the card's height; the group's opening
+                    // dm.gt when it is the open one; peek: the cards peeking out)
                     for n in nt {
                         group {
-                            size: dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)
-                            NoteCard(0, 0, dm.list_w - shell.margin * 3, (58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
+                            size: dm.list_w - shell.margin * 3, (if(n.gk == 0, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)) + ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + shell.padding * 2 + (1 - (if(n.gid == dm.gl, dm.gt, 0))) * (if(n.gn > 1, dm.goff, 0) + if(n.gn > 2, dm.goff / 1.4, 0)), (if(n.gid == dm.gl, dm.gt, 0)) * (((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + shell.padding * 2)) + if((n.gn > 1) and n.gk == n.gn - 1, (if(n.gid == dm.gl, dm.gt, 0)) * dm.gmore, 0))
+                            // the group's top note: under it, two more peeking out
+                            // (:second-in-stack, :lower-in-stack: 6 px narrower each
+                            // side, darker); over it, while open, the group's header
+                            group {
+                                show: n.gk == 0
+                                group {
+                                    show: (n.gn > 1) and (if(n.gid == dm.gl, dm.gt, 0)) < 0.999
+                                    opacity: 1 - (if(n.gid == dm.gl, dm.gt, 0))
+                                    body {
+                                        color: shell.message_stack3
+                                        show: n.gn > 2
+                                        box { from: 2 * dm.gw, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)) + ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + dm.goff + dm.goff / 1.4 - ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)); size: dm.list_w - shell.margin * 3 - 4 * dm.gw, ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)); corner: shell.modal_radius + 2 }
+                                    }
+                                    body {
+                                        color: shell.message_stack2
+                                        shadow: 0, 1, 1, adw.card_shadow_a
+                                        box { from: dm.gw, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)) + ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + dm.goff - ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)); size: dm.list_w - shell.margin * 3 - 2 * dm.gw, ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)); corner: shell.modal_radius + 2 }
+                                    }
+                                }
+                                group {
+                                    show: (n.gn > 1) and (if(n.gid == dm.gl, dm.gt, 0)) > 0.001
+                                    opacity: (if(n.gid == dm.gl, dm.gt, 0))
+                                    text n.app { at: shell.padding + shell.margin, dm.ghdr / 2; anchor: left center; width: dm.list_w - shell.margin * 3 - 2 * shell.padding - 40; lines: 1
+                                                 size: 20; weight: 800; family: font.ui; color: shell.fg_color }
+                                    GroupCollapse(dm.list_w - shell.margin * 3 - shell.padding - 16, dm.ghdr / 2, menu.open == date and (if(n.gid == dm.gl, dm.gt, 0)) > 0.5, dm.gclose)
+                                }
+                                NoteCard(0, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)), dm.list_w - shell.margin * 3, ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
                                      if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, menu.open == date, dm.open, dm.close, dm.expand, dm.hov, n.id, n.na, n.a0, n.a1, n.a2)
+                                // (collapsed: a click anywhere on the stack opens it)
+                                GroupCover(0, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)), dm.list_w - shell.margin * 3, ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + (if(n.gn > 1, dm.goff, 0) + if(n.gn > 2, dm.goff / 1.4, 0)), shell.modal_radius + 2, menu.open == date and (n.gn > 1) and not (n.gid == dm.gl and dm.ge), dm.gopen, n.gid, n.gn)
+                            }
+                            // the others: their own cards while the group opens
+                            group {
+                                show: n.gk > 0 and (if(n.gid == dm.gl, dm.gt, 0)) > 0.001
+                                opacity: (if(n.gid == dm.gl, dm.gt, 0))
+                                clip box { from: -shell.padding * 2, 0; size: dm.list_w, (if(n.gk == 0, (if(n.gid == dm.gl, dm.gt, 0) * dm.ghdr * if(n.gn > 1, 1, 0)) + ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + shell.padding * 2 + (1 - (if(n.gid == dm.gl, dm.gt, 0))) * (if(n.gn > 1, dm.goff, 0) + if(n.gn > 2, dm.goff / 1.4, 0)), (if(n.gid == dm.gl, dm.gt, 0)) * (((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)) + shell.padding * 2)) + if((n.gn > 1) and n.gk == n.gn - 1, (if(n.gid == dm.gl, dm.gt, 0)) * dm.gmore, 0)) }
+                                NoteCard(0, 0, dm.list_w - shell.margin * 3, ((58 + max(if(n.haspic, 48, 0), nc.lh + 4 + nc.lh * if(n.id == dm.exp, dm.lines, 1))) + if(n.id == dm.exp and n.na > 0, nc.actrow, 0)), shell.modal_radius + 2, false, n.icon, n.pic, n.haspic, n.app, n.title, n.body, n.ago,
+                                     if(n.id == dm.exp, dm.lines, 1), n.id == dm.exp, n.nobody, menu.open == date, dm.open, dm.close, dm.expand, dm.hov, n.id, n.na, n.a0, n.a1, n.a2)
+                            }
                         }
                     }
                 }
@@ -180,10 +284,13 @@ part DateMenu {
                 text pick(clk.month - 1, "January {clk.day}", "February {clk.day}", "March {clk.day}", "April {clk.day}", "May {clk.day}", "June {clk.day}", "July {clk.day}", "August {clk.day}", "September {clk.day}", "October {clk.day}", "November {clk.day}", "December {clk.day}") { at: dw_lx, dm.ly + 50; anchor: left center
                      size: 30; weight: 800; family: font.ui; color: shell.fg_color }
                 // the weather (dateMenu.js WeatherSection: the place, now and later)
+                let dw_wy = dm.ly + dm.date_h + shell.padding * 2
                 group {
                     show: td.wx
-                    let dw_wy = dm.ly + dm.date_h + shell.padding * 2
-                    box { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                    box { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: mix(shell.card_bg_color, shell.fg_color, adw.hover_a * if(dw.hov and td.ws != 4, 1, 0)) }
+                }
+                group {
+                    show: td.ws == 1
                     let dw_ic = 32
                     let dw_ix = dm.lx + shell.padding * 3
                     let dw_iy = dw_wy + dm.wx_h / 2 - dw_ic / 2
@@ -206,6 +313,40 @@ part DateMenu {
                     text td.range { at: dm.lx + dm.list_w - shell.padding * 3, dw_wy + dm.wx_h / 2 + 3; anchor: right top; size: font.base; weight: 400; family: font.ui
                                     color: shell.fg_color; opacity: 0.7 }
                 }
+                // no GNOME Weather (weather.js: the section needs it, as the
+                // place comes from it): the card asks for it, and opens its
+                // page in the app store; with it but no place, it opens it to
+                // choose one ("Select weather location…")
+                group {
+                    show: td.ws >= 2
+                    let dw_ic2 = 32
+                    let dw_ix2 = dm.lx + shell.padding * 3
+                    image iw_weather_few_clouds { at: dw_ix2, dw_wy + dm.wx_h / 2 - dw_ic2 / 2; size: dw_ic2, dw_ic2; tint: shell.fg_color; opacity: 0.55 }
+                    let dw_tx2 = dw_ix2 + dw_ic2 + shell.padding * 3
+                    measure dw.inm
+                    text "Install…" { at: dm.lx + dm.list_w / 2, dw_wy + dm.wx_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: dw.inm }
+                    let dw_bw = if(td.ws == 3, dw.inm.width + 2 * shell.padding * 3, 0)
+                    text "Weather" { at: dw_tx2, dw_wy + dm.wx_h / 2 - 1; anchor: left bottom; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
+                    text pick(td.ws - 2, "Select weather location…", "Requires GNOME Weather", "Install GNOME Weather to see the forecast") {
+                        at: dw_tx2, dw_wy + dm.wx_h / 2 + 3; anchor: left top; width: dm.lx + dm.list_w - dw_tx2 - shell.padding * 3 - if(td.ws == 3, dw_bw + shell.padding * 2, 0); lines: 2
+                        size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
+                    // the button (a pill, %button: the foreground at 10 %, 15 %
+                    // hovered): only with a store to open
+                    group {
+                        show: td.ws == 3
+                        let dw_bx = dm.lx + dm.list_w - shell.padding * 3 - dw_bw
+                        let dw_bh = 34
+                        box { from: dw_bx, dw_wy + dm.wx_h / 2 - dw_bh / 2; size: dw_bw, dw_bh; corner: dw_bh / 2; color: shell.fg_color; opacity: if(dw.hov, adw.button_hover_a, adw.button_a) }
+                        text "Install…" { at: dw_bx + dw_bw / 2, dw_wy + dm.wx_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    }
+                }
+                // the whole card is the button (WeatherSection is a St.Button)
+                zone box dw.card { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; cursor: pointer
+                                   active: menu.open == date and td.wx and td.ws != 4; role: button
+                                   label: pick(td.ws, "Weather", "Open Weather", "Select weather location", "Install GNOME Weather", "Weather") }
+                on press dw.card { emit td.wgo }
+                on leave dw.card { dw.hov = false }
+                on enter dw.card { dw.hov = true }
                 // today's events (EventsSection): the time, then what
                 group {
                     show: td.evok

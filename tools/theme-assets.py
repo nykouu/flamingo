@@ -3,7 +3,7 @@
 (Plymouth) themes installed, and which one is in use.
 
   theme-assets.py list KIND      JSON {current, items: [{id, name}]}
-                                 KIND: icons, cursors, sounds, plymouth
+                                 KIND: icons, cursors, sounds, plymouth, sddm
   theme-assets.py folder KIND    opens the folder its themes go in (the user's own,
                                  made if missing; Plymouth's: the system's)
   theme-assets.py set KIND ID    use it:
@@ -15,6 +15,11 @@
                tools/sound-path.py)
      plymouth  pkexec plymouth-set-default-theme -R ID (asks for the password,
                rebuilds the initramfs; seen at the next boot). Prints when done.
+     sddm      the login screen's theme: pkexec writes [Theme] Current=ID to
+               /etc/sddm.conf.d/flamingo-theme.conf (seen at the next login).
+               `list sddm` says whether SDDM is the display manager here
+               ("active"): another one (GDM, Plasma Login Manager…) does not
+               read SDDM's themes.
 """
 import json
 import os
@@ -181,7 +186,64 @@ def conf_get(key):
 
 
 FOLDERS = {"icons": os.path.join(DATA[0], "icons"), "cursors": os.path.join(DATA[0], "icons"),
-           "sounds": os.path.join(DATA[0], "sounds"), "plymouth": "/usr/share/plymouth/themes"}
+           "sounds": os.path.join(DATA[0], "sounds"), "plymouth": "/usr/share/plymouth/themes",
+           "sddm": "/usr/share/sddm/themes"}
+
+
+def sddm_conf_current():
+    """[Theme] Current= as SDDM reads it: its defaults (/usr/lib/sddm/sddm.conf.d),
+    then /etc/sddm.conf.d and /etc/sddm.conf, the last one saying it winning."""
+    files = []
+    for d in ("/usr/lib/sddm/sddm.conf.d", "/etc/sddm.conf.d"):
+        try:
+            files += sorted(os.path.join(d, f) for f in os.listdir(d) if f.endswith(".conf"))
+        except OSError:
+            pass
+    files.append("/etc/sddm.conf")
+    cur = ""
+    for f in files:
+        sect = ""
+        try:
+            for line in open(f, errors="replace"):
+                line = line.strip()
+                if line.startswith("["):
+                    sect = line.strip("[]")
+                elif sect == "Theme" and line.startswith("Current="):
+                    cur = line.split("=", 1)[1].strip()
+        except OSError:
+            pass
+    return cur
+
+
+def sddm():
+    """(current, items, active): the themes in SDDM's theme folders, and
+    whether SDDM is the display manager (display-manager.service)."""
+    try:
+        dm = os.path.basename(os.path.realpath("/etc/systemd/system/display-manager.service"))
+    except OSError:
+        dm = ""
+    active = dm == "sddm.service"
+    items = []
+    for base in ("/usr/share/sddm/themes", "/usr/local/share/sddm/themes"):
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            continue
+        for i in names:
+            meta = os.path.join(base, i, "metadata.desktop")
+            if not os.path.isfile(meta):
+                continue
+            name = i
+            try:
+                for line in open(meta, errors="replace"):
+                    if line.startswith("Name="):
+                        name = line.split("=", 1)[1].strip() or i
+                        break
+            except OSError:
+                pass
+            if not any(x["id"] == i for x in items):
+                items.append({"id": i, "name": name})
+    return sddm_conf_current(), items, active
 
 
 def listing(kind):
@@ -197,6 +259,10 @@ def listing(kind):
         items, cur = sounds(), gget("org.gnome.desktop.sound", "theme-name")
     elif kind == "plymouth":
         cur, items = plymouth()
+    elif kind == "sddm":
+        cur, items, active = sddm()
+        items.sort(key=lambda x: x["name"].lower())
+        return {"kind": kind, "current": cur, "items": items[:64], "installed": bool(items), "active": active}
     else:
         sys.exit("unknown: " + kind)
     items.sort(key=lambda x: x["name"].lower())
@@ -206,7 +272,7 @@ def listing(kind):
 def main(a):
     if len(a) >= 2 and a[0] == "folder" and a[1] in FOLDERS:
         d = FOLDERS[a[1]]
-        if a[1] != "plymouth":
+        if a[1] not in ("plymouth", "sddm"):
             os.makedirs(d, exist_ok=True)
         subprocess.Popen(["gio", "open", d], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif len(a) >= 2 and a[0] == "list":
@@ -230,6 +296,14 @@ def main(a):
             gset("org.gnome.desktop.sound", "theme-name", tid)
         elif kind == "plymouth":
             r = subprocess.run(["pkexec", "plymouth-set-default-theme", "-R", tid])
+            sys.exit(r.returncode)
+        elif kind == "sddm":
+            if tid not in [x["id"] for x in sddm()[1]]:
+                sys.exit("no such theme: " + tid)
+            # (the name goes in as an argument, never into the script)
+            r = subprocess.run(["pkexec", "sh", "-c",
+                                'mkdir -p /etc/sddm.conf.d && printf "[Theme]\\nCurrent=%s\\n" "$1" > /etc/sddm.conf.d/flamingo-theme.conf',
+                                "sh", tid])
             sys.exit(r.returncode)
         else:
             sys.exit("unknown: " + kind)

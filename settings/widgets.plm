@@ -84,6 +84,35 @@ part SettingsWidgets {
         on press z { emit press }
     }
 
+    // GtkScrollbar's overlay indicator (libadwaita _scrolling.scss): a 3 px
+    // slider 4 px from the edge, 20 % of the foreground, at least 40 px long,
+    // inside a trough with 9 px margins; hovered, 8 px wide, 8 px from the
+    // edge, over a 10 % trough (40 % under the pointer, 60 % held); all
+    // 200 ms. Shown while the page scrolls (GTK hides it a second after),
+    // or while the pointer is over it. Dragged, it scrolls: `set` (0..1).
+    component SScroll(scroll: number, limit: number, on: bool, set: event) {
+        size: 16, 40
+        prop vis = 0 ~200ms
+        on change scroll { vis: 1 ~200ms; vis: 0 after 1000ms }
+        prop hv = 0 ~200ms
+        follow hv = if(z.hover > 0.5, 1, 0)
+        let view = st.H - st.hb
+        let top = st.hb + 9
+        let tr = view - 18
+        let len = clamp(tr * view / max(view + limit, 1), 40, tr)
+        let sy = top + (tr - len) * clamp(scroll / max(limit, 1), 0, 1)
+        let wd = 3 + 5 * hv
+        let rx = st.cx + st.cw - (4 + 4 * hv) - wd
+        group {
+            show: on and limit > 0.5
+            opacity: max(vis, hv)
+            box { from: st.cx + st.cw - 16, top; size: 8, tr; corner: 4; color: st.fg; opacity: 0.10 * hv }
+            box { from: rx, sy; size: wd, len; corner: wd / 2; color: st.fg; opacity: 0.2 + 0.2 * z.hover + 0.2 * z.pressed }
+        }
+        zone box z { from: st.cx + st.cw - 16, st.hb; size: 16, view; active: on and limit > 0.5; label: "Scroll bar"; role: slider; value: clamp(scroll / max(limit, 1), 0, 1) }
+        on drag z { emit set(clamp((pointer.y - top - len / 2) / max(tr - len, 1), 0, 1)) }
+    }
+
     // GtkScale: emits the value (0..1) while pressed and dragged
     component SScale(x: number, y: number, w: number, value: number, on: bool, set: event, label: text) {
         size: w, 24
@@ -141,6 +170,36 @@ part SettingsWidgets {
         box { from: x, y; size: 34, 34; corner: 17; color: st.fg; opacity: adw.hover_a * z.hover + 0.09 * z.pressed }
         zone box z { from: x, y; size: 34, 34; corner: 17; cursor: pointer; active: on; label: label; role: button }
         on press z { emit press(arg) }
+    }
+
+    // AdwToggleGroup: n linked toggles (2 or 3) in a trough (the foreground at
+    // 10 %, radius 9, 3 px inside), the active one raised (white; 20 % white
+    // in the dark) with a soft shadow
+    component SToggles(x: number, y: number, w: number, n: number, sel: number, on: bool, press: event, l0: text, l1: text, l2: text) {
+        size: w, 34
+        let tw = (w - 6) / n
+        box { from: x, y; size: w, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 }
+        body {
+            color: #ffffff
+            opacity: mix(1, 0.2, dk)
+            shadow: 0, 1, 2, mix(0.12, 0, dk)
+            box { from: x + 3 + sel * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3 }
+        }
+        repeat j in 0..3 {
+            group {
+                show: j < n
+                box { from: x + 3 + j * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; color: st.fg
+                      opacity: if(j == sel, 0, adw.hover_a * pick(j, z0.hover, z1.hover, z2.hover)) }
+                text pick(j, l0, l1, l2) { at: x + 3 + j * tw + tw / 2, y + 17; anchor: center; width: tw - 12; lines: 1; align: center
+                                           size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+        }
+        zone box z0 { from: x + 3, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on; label: l0; role: tab; selected: sel == 0 }
+        zone box z1 { from: x + 3 + tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on; label: l1; role: tab; selected: sel == 1 }
+        zone box z2 { from: x + 3 + 2 * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and n > 2; label: l2; role: tab; selected: sel == 2 }
+        on press z0 { emit press(0) }
+        on press z1 { emit press(1) }
+        on press z2 { emit press(2) }
     }
 
     // AdwAlertDialog / AdwDialog: the window dimmed (black at 25 %), the

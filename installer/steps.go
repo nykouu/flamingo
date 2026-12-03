@@ -87,6 +87,9 @@ func (x *Install) Steps() []Step {
 	if x.C["cursor"] != "keep" {
 		add("Cursor: "+map[string]string{"adwaita": "Adwaita", "bibata": "Bibata Modern Classic"}[x.C["cursor"]], stepCursor)
 	}
+	if x.C.Yes("sddm") {
+		add("Login Screen: SDDM and Flamingo's", stepLoginScreen)
+	}
 	if x.C.Yes("darkly") {
 		add("Darkly (Qt style)", stepDarkly)
 	}
@@ -108,10 +111,11 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.40, "Flamingo's packages", stepPackages, true},
 		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
 		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
-		{0.05, "the laptop brightness keys", stepHotkeys, false},
+		{0.05, "the brightness keys and the mouse buttons", stepHotkeys, false},
 		{0.05, "pkexec inside pleamar-wm", stepShells, false},
 		{0.12, "pleamar-wm on the login screen", stepSession, false},
 		{0.04, "the flamingo command", stepCommand, true},
+		{0.02, "the login screen's theme", stepLoginTheme, true},
 	}
 	at := 0.0
 	for _, p := range parts {
@@ -523,14 +527,18 @@ func stepShells(ctx context.Context, x *Install, r Reporter) error {
 }
 
 func stepHotkeys(ctx context.Context, x *Install, r Reporter) error {
-	rule := filepath.Join(x.Src, "tools", "70-flamingo-hotkeys.rules")
-	if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-m", "644", rule, "/etc/udev/rules.d/") != nil {
-		r.Warn("could not install the udev rule")
-		return nil
+	// the laptop's hotkey devices (brightness keys: tools/hotkeys.py) and the
+	// pointing devices (the right button's release: tools/buttons.py)
+	for _, name := range []string{"70-flamingo-hotkeys.rules", "70-flamingo-pointer.rules"} {
+		rule := filepath.Join(x.Src, "tools", name)
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-m", "644", rule, "/etc/udev/rules.d/") != nil {
+			r.Warn("could not install " + name)
+			return nil
+		}
 	}
 	x.Sys.Run(ctx, r, nil, "sudo", "-n", "udevadm", "control", "--reload")
 	x.Sys.Run(ctx, r, nil, "sudo", "-n", "udevadm", "trigger", "-s", "input")
-	r.Ok("rule installed (in effect now, or from the next boot)")
+	r.Ok("rules installed (in effect now, or from the next boot)")
 	return nil
 }
 
@@ -898,7 +906,7 @@ func (x *Install) NeedsSudo() bool {
 	if x.Mode != "update" {
 		return true
 	}
-	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0
+	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x)
 }
 
 // readLines: a small helper for tests and the done screen

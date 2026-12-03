@@ -110,7 +110,8 @@ part SettingsFrame {
     // Appearance › Theme › Blur / Liquid Glass: the window lets the shell's
     // glass behind it through (as GTK programs' backgrounds do: tools/gtk-extras.py)
     fact ui.fx = 0
-    let st.bg_a = if(ui.fx > 0, 0.78, 1)
+    fact ui.fx_alpha = 0.78
+    let st.bg_a = if(ui.fx > 0, ui.fx_alpha, 1)
     box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color; opacity: st.bg_a }
     box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color; opacity: st.bg_a }
     box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a }
@@ -245,72 +246,143 @@ part SettingsFrame {
     on key Escape while st.sub and st.free and not st.sub2 and not st.noback and not st.find { st.sub = false }
     on key Escape while st.sub2 and st.free and not st.find { st.sub2 = false }
     on change st.sub while not st.sub { st.sub2 = false }
+    // Window Controls' colours (as the shell's: parts/wm/geometry.plm); the
+    // style is Appearance's ap.wc (Rewaita's: 0 Default … 5 Hidden)
+    let st.wc_y = if(th.on, th.yellow, #f5c211)
+    let st.wc_g = if(th.on, th.green, #2ec27e)
+    let st.wc_r = if(th.on, th.red, #e01b24)
     // windowcontrols > button: 24 px circles 34 apart, the foreground at 10 / 15 / 30 %;
     // minimize and maximize are asked of the window manager (the logic says
     // own_minimize / own_maximize to it), close ends Settings
     group {
-        show: ap.bl.0 > 0
-        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.0.hover + 0.15 * stwb.0.pressed }
-        image iw_window_minimize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 1 }
-        image iw_window_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 2 }
-        image iw_window_close { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.0 == 3 }
+        show: ap.bl.0 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.0.hover + 0.15 * stwb.0.pressed; show: ap.wc <= 1 }
+        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 8.5; color: pick(ap.bl.0 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.0.pressed; show: ap.wc == 2 }
+        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.bl.0 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.bl.0 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.0.hover, stwb.0.pressed), 0.10 * stwb.0.hover + 0.15 * stwb.0.pressed) }
+        ellipse { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.bl.0 == 3; opacity: 1 - 0.1 * stwb.0.hover - 0.1 * stwb.0.pressed }
+        let sic0 = if(ap.wc == 1, pick(ap.bl.0 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.bl.0 == 3, #ffffff, adw.window_bg_color), max(stwb.0.hover, stwb.0.pressed)), if(ap.wc == 4 and ap.bl.0 == 3, accent_fg_color, st.fg))))
+        let sia0 = if(ap.wc == 2, stwb.0.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.bl.0 == 3), 1, st.fg_a))
+        let sis0 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc == 3 }
+        image iw_window_close { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 3 }
     }
-    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0; label: pick(ap.bl.0, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0 and ap.wc != 5; label: pick(ap.bl.0, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.0 while ap.bl.0 == 1 { emit st.wmin }
     on press stwb.0 while ap.bl.0 == 2 { emit st.wmax }
     on press stwb.0 while ap.bl.0 == 3 { quit }
     group {
-        show: ap.bl.1 > 0
-        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.1.hover + 0.15 * stwb.1.pressed }
-        image iw_window_minimize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 1 }
-        image iw_window_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 2 }
-        image iw_window_close { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.1 == 3 }
+        show: ap.bl.1 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.1.hover + 0.15 * stwb.1.pressed; show: ap.wc <= 1 }
+        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 8.5; color: pick(ap.bl.1 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.1.pressed; show: ap.wc == 2 }
+        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.bl.1 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.bl.1 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.1.hover, stwb.1.pressed), 0.10 * stwb.1.hover + 0.15 * stwb.1.pressed) }
+        ellipse { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.bl.1 == 3; opacity: 1 - 0.1 * stwb.1.hover - 0.1 * stwb.1.pressed }
+        let sic1 = if(ap.wc == 1, pick(ap.bl.1 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.bl.1 == 3, #ffffff, adw.window_bg_color), max(stwb.1.hover, stwb.1.pressed)), if(ap.wc == 4 and ap.bl.1 == 3, accent_fg_color, st.fg))))
+        let sia1 = if(ap.wc == 2, stwb.1.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.bl.1 == 3), 1, st.fg_a))
+        let sis1 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc == 3 }
+        image iw_window_close { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 3 }
     }
-    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0; label: pick(ap.bl.1, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0 and ap.wc != 5; label: pick(ap.bl.1, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.1 while ap.bl.1 == 1 { emit st.wmin }
     on press stwb.1 while ap.bl.1 == 2 { emit st.wmax }
     on press stwb.1 while ap.bl.1 == 3 { quit }
     group {
-        show: ap.bl.2 > 0
-        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.2.hover + 0.15 * stwb.2.pressed }
-        image iw_window_minimize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 1 }
-        image iw_window_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 2 }
-        image iw_window_close { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.bl.2 == 3 }
+        show: ap.bl.2 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.2.hover + 0.15 * stwb.2.pressed; show: ap.wc <= 1 }
+        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 8.5; color: pick(ap.bl.2 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.2.pressed; show: ap.wc == 2 }
+        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.bl.2 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.bl.2 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.2.hover, stwb.2.pressed), 0.10 * stwb.2.hover + 0.15 * stwb.2.pressed) }
+        ellipse { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.bl.2 == 3; opacity: 1 - 0.1 * stwb.2.hover - 0.1 * stwb.2.pressed }
+        let sic2 = if(ap.wc == 1, pick(ap.bl.2 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.bl.2 == 3, #ffffff, adw.window_bg_color), max(stwb.2.hover, stwb.2.pressed)), if(ap.wc == 4 and ap.bl.2 == 3, accent_fg_color, st.fg))))
+        let sia2 = if(ap.wc == 2, stwb.2.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.bl.2 == 3), 1, st.fg_a))
+        let sis2 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc == 3 }
+        image iw_window_close { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 3 }
     }
-    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0; label: pick(ap.bl.2, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0 and ap.wc != 5; label: pick(ap.bl.2, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.2 while ap.bl.2 == 1 { emit st.wmin }
     on press stwb.2 while ap.bl.2 == 2 { emit st.wmax }
     on press stwb.2 while ap.bl.2 == 3 { quit }
     group {
-        show: ap.br.0 > 0
-        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.3.hover + 0.15 * stwb.3.pressed }
-        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 1 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 2 }
-        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.0 == 3 }
+        show: ap.br.0 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.3.hover + 0.15 * stwb.3.pressed; show: ap.wc <= 1 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 8.5; color: pick(ap.br.0 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.3.pressed; show: ap.wc == 2 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.br.0 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.br.0 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.3.hover, stwb.3.pressed), 0.10 * stwb.3.hover + 0.15 * stwb.3.pressed) }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.br.0 == 3; opacity: 1 - 0.1 * stwb.3.hover - 0.1 * stwb.3.pressed }
+        let sic3 = if(ap.wc == 1, pick(ap.br.0 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.br.0 == 3, #ffffff, adw.window_bg_color), max(stwb.3.hover, stwb.3.pressed)), if(ap.wc == 4 and ap.br.0 == 3, accent_fg_color, st.fg))))
+        let sia3 = if(ap.wc == 2, stwb.3.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.br.0 == 3), 1, st.fg_a))
+        let sis3 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc == 3 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 3 }
     }
-    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0; label: pick(ap.br.0, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0 and ap.wc != 5; label: pick(ap.br.0, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.3 while ap.br.0 == 1 { emit st.wmin }
     on press stwb.3 while ap.br.0 == 2 { emit st.wmax }
     on press stwb.3 while ap.br.0 == 3 { quit }
     group {
-        show: ap.br.1 > 0
-        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.4.hover + 0.15 * stwb.4.pressed }
-        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 1 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 2 }
-        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.1 == 3 }
+        show: ap.br.1 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.4.hover + 0.15 * stwb.4.pressed; show: ap.wc <= 1 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 8.5; color: pick(ap.br.1 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.4.pressed; show: ap.wc == 2 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.br.1 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.br.1 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.4.hover, stwb.4.pressed), 0.10 * stwb.4.hover + 0.15 * stwb.4.pressed) }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.br.1 == 3; opacity: 1 - 0.1 * stwb.4.hover - 0.1 * stwb.4.pressed }
+        let sic4 = if(ap.wc == 1, pick(ap.br.1 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.br.1 == 3, #ffffff, adw.window_bg_color), max(stwb.4.hover, stwb.4.pressed)), if(ap.wc == 4 and ap.br.1 == 3, accent_fg_color, st.fg))))
+        let sia4 = if(ap.wc == 2, stwb.4.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.br.1 == 3), 1, st.fg_a))
+        let sis4 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc == 3 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 3 }
     }
-    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0; label: pick(ap.br.1, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0 and ap.wc != 5; label: pick(ap.br.1, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.4 while ap.br.1 == 1 { emit st.wmin }
     on press stwb.4 while ap.br.1 == 2 { emit st.wmax }
     on press stwb.4 while ap.br.1 == 3 { quit }
     group {
-        show: ap.br.2 > 0
-        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.5.hover + 0.15 * stwb.5.pressed }
-        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 1 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 2 }
-        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.br.2 == 3 }
+        show: ap.br.2 > 0 and ap.wc != 5
+        // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
+        // only while hovered (red behind close); Mint: close in the accent
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 12; color: st.fg; opacity: 0.10 + 0.05 * stwb.5.hover + 0.15 * stwb.5.pressed; show: ap.wc <= 1 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 8.5; color: pick(ap.br.2 - 1, st.wc_y, st.wc_g, st.wc_r); opacity: 1 - 0.2 * stwb.5.pressed; show: ap.wc == 2 }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 11; color: if(ap.wc == 3 and ap.br.2 == 3, st.wc_r, st.fg); show: ap.wc == 3 or (ap.wc == 4 and ap.br.2 != 3)
+                  opacity: if(ap.wc == 3, max(stwb.5.hover, stwb.5.pressed), 0.10 * stwb.5.hover + 0.15 * stwb.5.pressed) }
+        ellipse { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 11; color: accent_bg_color; show: ap.wc == 4 and ap.br.2 == 3; opacity: 1 - 0.1 * stwb.5.hover - 0.1 * stwb.5.pressed }
+        let sic5 = if(ap.wc == 1, pick(ap.br.2 - 1, st.wc_y, st.wc_g, st.wc_r), if(ap.wc == 2, adw.window_bg_color, if(ap.wc == 3, mix(st.fg, if(ap.br.2 == 3, #ffffff, adw.window_bg_color), max(stwb.5.hover, stwb.5.pressed)), if(ap.wc == 4 and ap.br.2 == 3, accent_fg_color, st.fg))))
+        let sia5 = if(ap.wc == 2, stwb.5.hover, if(ap.wc == 1 or (ap.wc == 4 and ap.br.2 == 3), 1, st.fg_a))
+        let sis5 = if(ap.wc == 2, 12, 16)
+        image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 1 and ap.wc != 3 }
+        image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 1 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc != 3 }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc == 3 }
+        image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 3 }
     }
-    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0; label: pick(ap.br.2, "", "Minimize", "Maximize", "Close"); role: button }
+    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0 and ap.wc != 5; label: pick(ap.br.2, "", "Minimize", "Maximize", "Close"); role: button }
     on press stwb.5 while ap.br.2 == 1 { emit st.wmin }
     on press stwb.5 while ap.br.2 == 2 { emit st.wmax }
     on press stwb.5 while ap.br.2 == 3 { quit }

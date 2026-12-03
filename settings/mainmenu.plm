@@ -29,6 +29,10 @@ part SettingsMenu {
     on key Ctrl+Shift+question while mm.dlg == 0 { mm.open = false; mm.dlg = 1 }
     on key Alt+Left while st.sub and st.free and not st.sub2 and not st.noback { st.sub = false }
     on key Alt+Left while st.sub2 and st.free { st.sub2 = false }
+    // the mouse's back (thumb) button does the same (AdwNavigationView: Back,
+    // Alt+Left and the back button all pop the page)
+    on key XF86Back while st.sub and st.free and not st.sub2 and not st.noback { st.sub = false }
+    on key XF86Back while st.sub2 and st.free { st.sub2 = false }
 
     // ---- the popover (a GtkPopoverMenu: 6 px padding, rows of 34, radius 9;
     // an accelerator dimmed at a row's end)

@@ -104,6 +104,19 @@ return function()
 		-- Settings › Appearance › Layout (parts/layout.plm)
 		local LAYOUTS = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
+		-- its Advanced Layout Settings (parts/layout.plm)
+		local function num(k, f, lo, hi) local v = tonumber(c[k]); if v then fact[f] = math.max(lo, math.min(hi, v)) end end
+		num("panel_size", "lay.tbh", 32, 64)
+		num("dock_icon_size", "lay.di", 32, 64)
+		num("panel_opacity", "lay.op", 0, 1)
+		num("menu_height", "sm.hh", 400, 800)
+		if c["dock_extend"] then fact["lay.ext"] = c["dock_extend"] == "1" end
+		if c["show_apps_button"] then fact["lay.sab"] = c["show_apps_button"] ~= "0" end
+		fact["lay.prev"] = c["window_previews"] == "1"
+		local IND = { default = 0, dots = 1, line = 2 }
+		if IND[c["running_indicator"] or ""] then fact["lay.ind"] = IND[c["running_indicator"]] end
+		if c["menu_button_icon"] then fact["sm.icon"] = (c["menu_button_icon"] == "show-apps") and 1 or 0 end
+		if c["menu_hotkey"] then fact["sm.super"] = (c["menu_hotkey"] == "overview") and 1 or 0 end
 		-- Settings › Multitasking › Tiling and More
 		if tonumber(c["tile_gap"]) then fact["tl.gap"] = tonumber(c["tile_gap"]) end
 		if c["hot_edge"] then fact["he.on"] = c["hot_edge"] == "1" end
@@ -117,6 +130,11 @@ return function()
 		fact["ui.wc"] = WC[c["window_controls"] or "default"] or 0
 		local FX = { none = 0, blur = 1, glass = 2 }
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
+		fact["ui.static"] = c["static_workspace"] == "1"
+		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
+		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
+		if tonumber(c["fx_tint"]) then fact["ui.fx_tint"] = tonumber(c["fx_tint"]) end
+		fact["ui.fx_behind"] = c["fx_behind"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
 		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end

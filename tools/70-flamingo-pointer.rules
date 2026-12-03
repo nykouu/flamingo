@@ -1,0 +1,10 @@
+# Flamingo: lets the user at the seat read their pointing devices (mice,
+# touchpads, pointing sticks), so tools/buttons.py can tell when a mouse
+# button comes up during a Super + right-button resize: pleamar 0.7.31 tells
+# the window manager's scene only the left button's release. Devices that are
+# also keyboards are left out: nothing typed can be read through this.
+# Install: sudo install -m 644 70-flamingo-pointer.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload && sudo udevadm trigger -s input
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_POINTINGSTICK}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"

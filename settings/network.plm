@@ -143,6 +143,10 @@ part SettingsNetwork {
         }
     }
     on scroll nw.sz { nw.scroll = clamp(nw.scroll - wheel * 48, 0, nw.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event nw.sbset ->
+    on nw.sbset(v) { nw.scroll = v * nw.max }
+    SScroll(nw.scroll, nw.max, st.page == pg.network and nw.ok and not st.sub, nw.sbset)
     on nw.proxy { st.sub = true; st.sub_title = "Proxy"; px.scroll = 0; px.pop = false }
     on change st.page { nw.scroll = 0 }
 
@@ -308,6 +312,10 @@ part SettingsNetwork {
     on press pxp.3 { focus px.kp }
     on press pxe.1 { focus px.ign }
     on scroll px.sz { px.scroll = clamp(px.scroll - wheel * 48, 0, px.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event px.sbset ->
+    on px.sbset(v) { px.scroll = v * px.max }
+    SScroll(px.scroll, px.max, px.here, px.sbset)
 
     // ================================================================ The connection editor
     fact ed.open = false

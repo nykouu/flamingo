@@ -44,6 +44,8 @@ part SettingsMultitasking {
     fact mt.tbw_n = 2
     fact mt.gap_n = 8
     fact mt.fm = 0                        // 0 on click, 1 on hover, 2 on hover while tiling
+    event mt.imm ->
+    fact mt.imm_on = false
     fact mt.scroll = 0
     text mt.p_hot = ""
     text mt.p_edge = ""
@@ -60,8 +62,8 @@ part SettingsMultitasking {
     let mt.y0 = st.hb + 24 - mt.scroll
     let mt.ill = sx.row2 + 164 + 12       // an illustrated row
     let mt.c1 = mt.y0 + mt.th
-    let mt.ce = mt.c1 + mt.ill + 12
-    let mt.c2 = mt.ce + sx.row2 + 12
+    let mt.hc_h = sx.row + 201 + 6        // the Hot Corner / Hot Edge choice
+    let mt.c2 = mt.c1 + mt.hc_h + 12
     let mt.g2 = mt.c2 + mt.ill + 24
     let mt.c3 = mt.g2 + mt.th
     let mt.g3 = mt.c3 + 2 * sx.row2 + sx.row + 24
@@ -70,7 +72,9 @@ part SettingsMultitasking {
     let mt.c5 = mt.g5 + mt.th
     let mt.g6 = mt.c5 + sx.row2 + 2 * sx.row + 24
     let mt.c6 = mt.g6 + mt.th
-    let mt.max = max(mt.c6 + 3 * sx.row2 + 24 + mt.scroll - st.H, 0)
+    let mt.g7 = mt.c6 + 3 * sx.row2 + 24
+    let mt.c7 = mt.g7 + mt.th
+    let mt.max = max(mt.c7 + sx.row2 + 24 + mt.scroll - st.H, 0)
 
     group {
         show: mt.here
@@ -79,30 +83,56 @@ part SettingsMultitasking {
 
         // ---- Screen Edges
         SHead(st.px, mt.y0, "Screen Edges")
-        repeat r in 0..2 {
-            let ry = if(r == 0, mt.c1, mt.c2)
-            let on = if(r == 0, mt.hot_on, mt.edge_on)
-            SCard(st.px, ry, st.pw, mt.ill)
-            text pick(r, "Hot Corner", "Window Resize") { at: st.px + 12, ry + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
-            text pick(r, "Touch the top-left corner to open the Activities Overview", "Drag windows against the top, left, and right screen edges to resize them") {
-                 at: st.px + 12, ry + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            // the frame and its picture: still, or playing while the pointer is on the row
-            box { from: st.px + 12, ry + sx.row2; size: st.pw - 24, 164; corner: 6; color: adw.window_bg_color }
-            box { from: st.px + 12.5, ry + sx.row2 + 0.5; size: st.pw - 25, 163; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
-            image mt.i_hot { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 0 and mtz.$r.hover < 0.5 }
-            image mt.j_hot { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 0 and mtz.$r.hover > 0.5 }
-            image mt.i_edge { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 1 and mtz.$r.hover < 0.5 }
-            image mt.j_edge { at: st.px + st.pw / 2 - 96, ry + sx.row2 + 18; size: 192, 128; show: r == 1 and mtz.$r.hover > 0.5 }
-            zone box mtz.$r { from: st.px, ry; size: st.pw, mt.ill; active: mt.here; label: pick(r, "Hot Corner picture", "Window Resize picture"); role: region; agent: hidden }
+        // Opening the overview from a screen edge (Flamingo's own form of
+        // GNOME's Hot Corner row, with its Hot Edge): a switch, then two
+        // options as the Scroll Direction ones are drawn (CcSplitRow)
+        let mt.hon = mt.hot_on or mt.he_on
+        SCard(st.px, mt.c1, st.pw, mt.hc_h)
+        SText(st.px + 12, mt.c1, sx.row, st.pw - 24 - 46 - 12, "Open the Activities Overview from a Screen Edge", "", false)
+        SSwitch(st.px + st.pw - 12 - 46, mt.c1 + sx.row / 2 - 13, mt.hon, mt.act, mt.htog, "Open the Activities Overview from a Screen Edge")
+        repeat k in 0..2 {
+            let ow = (st.pw - 6 - 3) / 2
+            let ox = st.px + 3 + k * (ow + 3)
+            let oy = mt.c1 + sx.row
+            let chosen = mt.hsel == k
+            group {
+                opacity: if(mt.hon, 1, 0.5)
+                box { from: ox, oy; size: ow, 201; corner: 9; color: st.fg; opacity: 0.07 * mth.$k.hover + 0.06 * mth.$k.pressed }
+                box { from: ox + 9, oy + 9; size: ow - 18, 140; corner: 6; color: adw.window_bg_color }
+                box { from: ox + 9.5, oy + 9.5; size: ow - 19, 139; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
+                // Hot Corner: GNOME's own picture, playing while the pointer is on it
+                image mt.i_hot { at: ox + ow / 2 - 96, oy + 15; size: 192, 128; show: k == 0 and mth.$k.hover < 0.5 }
+                image mt.j_hot { at: ox + ow / 2 - 96, oy + 15; size: 192, 128; show: k == 0 and mth.$k.hover > 0.5 }
+                // Hot Edge (no GNOME picture): a screen, its bottom edge lit in
+                // the accent, an arrow pushing against it
+                group {
+                    show: k == 1
+                    box { from: ox + ow / 2 - 80, oy + 27; size: 160, 104; corner: 6; color: st.fg; opacity: 0.08 }
+                    box { from: ox + ow / 2 - 56, oy + 43; size: 112, 60; corner: 4; color: st.fg; opacity: 0.12 }
+                    box { from: ox + ow / 2 - 80, oy + 126; size: 160, 5; corner: 2.5; color: accent_bg_color; opacity: 0.5 + 0.5 * mth.$k.hover }
+                    image iw_pan_down { at: ox + ow / 2 - 8, oy + 104 + 6 * mth.$k.hover; size: 16, 16; tint: accent_color }
+                }
+                ellipse { at: ox + 15 + 10, oy + 175; radius: 9; stroke: 2; color: st.fg; opacity: 0.25; show: not chosen }
+                ellipse { at: ox + 15 + 10, oy + 175; radius: 10; color: accent_bg_color; show: chosen }
+                ellipse { at: ox + 15 + 10, oy + 175; radius: 3.5; color: accent_fg_color; show: chosen }
+                text pick(k, "Hot Corner", "Hot Edge") { at: ox + 15 + 20 + 6, oy + 167; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                text pick(k, "Touch the top-left corner", "Touch the bottom edge") { at: ox + 15 + 20 + 6, oy + 184; anchor: left center; width: ow - 50; lines: 1
+                     size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            }
+            zone box mth.$k { from: ox, oy; size: ow, 201; corner: 9; cursor: pointer; active: mt.act; role: toggle; checked: chosen; label: pick(k, "Hot Corner", "Hot Edge") }
+            on press mth.$k { emit mt.hpick(k) }
         }
-        SSwitch(st.px + st.pw - 12 - 46, mt.c1 + sx.row2 / 2 - 13, mt.hot_on, mt.act, mt.hot, "Hot Corner")
+        // Window Resize (GNOME's Active Screen Edges)
+        SCard(st.px, mt.c2, st.pw, mt.ill)
+        text "Window Resize" { at: st.px + 12, mt.c2 + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Drag windows against the top, left, and right screen edges to resize them" {
+             at: st.px + 12, mt.c2 + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        box { from: st.px + 12, mt.c2 + sx.row2; size: st.pw - 24, 164; corner: 6; color: adw.window_bg_color }
+        box { from: st.px + 12.5, mt.c2 + sx.row2 + 0.5; size: st.pw - 25, 163; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
+        image mt.i_edge { at: st.px + st.pw / 2 - 96, mt.c2 + sx.row2 + 18; size: 192, 128; show: mtz.hover < 0.5 }
+        image mt.j_edge { at: st.px + st.pw / 2 - 96, mt.c2 + sx.row2 + 18; size: 192, 128; show: mtz.hover > 0.5 }
+        zone box mtz { from: st.px, mt.c2; size: st.pw, mt.ill; active: mt.here; label: "Window Resize picture"; role: region; agent: hidden }
         SSwitch(st.px + st.pw - 12 - 46, mt.c2 + sx.row2 / 2 - 13, mt.edge_on, mt.act, mt.edge, "Window Resize")
-        // Hot Edge, a row of its own under Hot Corner
-        SCard(st.px, mt.ce, st.pw, sx.row2)
-        text "Hot Edge" { at: st.px + 12, mt.ce + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
-        text "Touch the bottom edge of the screen to open the Activities Overview" { at: st.px + 12, mt.ce + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1
-             size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-        SSwitch(st.px + st.pw - 12 - 46, mt.ce + sx.row2 / 2 - 13, mt.he_on, mt.act, mt.he, "Hot Edge")
 
         // ---- Workspaces
         SHead(st.px, mt.g2, "Workspaces")
@@ -194,8 +224,8 @@ part SettingsMultitasking {
         on press mtq.1.0 { mt.gap_n = clamp(mt.gap_n - 2, 0, 32); emit mt.tgap(mt.gap_n) }
         on press mtq.1.1 { mt.gap_n = clamp(mt.gap_n + 2, 0, 32); emit mt.tgap(mt.gap_n) }
 
-        // ---- More: how windows get the focus
-        SHead(st.px, mt.g6, "More")
+        // ---- Focus: how windows get the focus
+        SHead(st.px, mt.g6, "Focus")
         SCard(st.px, mt.c6, st.pw, 3 * sx.row2)
         repeat k in 0..3 {
             let ry = mt.c6 + k * sx.row2
@@ -212,12 +242,34 @@ part SettingsMultitasking {
                  size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
         }
     }
+    // ---- More: Immersive Workspace (Flamingo's: parts/wm/immersive.plm)
+    group {
+        show: mt.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        SHead(st.px, mt.g7, "More")
+        SCard(st.px, mt.c7, st.pw, sx.row2)
+        SText(st.px + 12, mt.c7, sx.row2, st.pw - 24 - 46 - 12, "Immersive Workspace", "Fullscreen games get a workspace of their own, at the end (Super+0)", true)
+        SSwitch(st.px + st.pw - 12 - 46, mt.c7 + sx.row2 / 2 - 13, mt.imm_on, mt.act, mt.imm, "Immersive Workspace")
+    }
+    on mt.imm { mt.imm_on = not mt.imm_on }
     on mt.tb { mt.tb_on = not mt.tb_on }
     on mt.focus(k) { mt.fm = k }
     on mt.sw(k) { mt.sw_here = k == 1 }
-    on mt.hot { mt.hot_on = not mt.hot_on }
     on mt.edge { mt.edge_on = not mt.edge_on }
-    on mt.he { mt.he_on = not mt.he_on }
+    // Hot Corner / Hot Edge: one of the two, or neither (the switch)
+    fact mt.hsel = 0
+    event mt.hpick
+    event mt.htog
+    on change mt.hot_on while mt.hot_on { mt.hsel = 0 }
+    on change mt.he_on while mt.he_on { mt.hsel = 1 }
+    on mt.hpick(k) while mt.hot_on or mt.he_on { mt.hsel = k; mt.hot_on = k == 0; mt.he_on = k == 1; emit mt.hot; emit mt.he }
+    on mt.hpick(k) while not (mt.hot_on or mt.he_on) { mt.hsel = k }
+    on mt.htog while mt.hot_on or mt.he_on { mt.hot_on = false; mt.he_on = false; emit mt.hot; emit mt.he }
+    on mt.htog while not (mt.hot_on or mt.he_on) { mt.hot_on = mt.hsel == 0; mt.he_on = mt.hsel == 1; emit mt.hot; emit mt.he }
     on mt.dyn(k) { mt.dynamic = k == 0 }
     on scroll mt.sz { mt.scroll = clamp(mt.scroll - wheel * 48, 0, mt.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event mt.sbset ->
+    on mt.sbset(v) { mt.scroll = v * mt.max }
+    SScroll(mt.scroll, mt.max, mt.here, mt.sbset)
 }

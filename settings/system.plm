@@ -38,6 +38,15 @@ part SettingsSystem {
     fact upd.alive = 0
     text upd.title = ""
     text upd.step = "Flamingo, the system’s packages and Flatpak apps"
+    // the two weekly switches under the button (settings.conf update_check,
+    // update_auto; the shell runs them: logic/autoupdate.luau)
+    event upd.ac ->
+    event upd.aa ->
+    event sy.open_update ->            // tools/auto-update.py: a notification's Open System Update
+    fact upd.ac_on = false
+    fact upd.aa_on = false
+    on upd.ac { upd.ac_on = not upd.ac_on }
+    on upd.aa { upd.aa_on = not upd.aa_on }
 
     let sy.here = st.page == pg.system
     let sy.act = sy.here and st.free
@@ -88,7 +97,7 @@ part SettingsSystem {
         // ---- System Update: the picture, what it is doing, Check for Updates
         group {
             show: st.sub and sy.sub == 2 and not upd.show
-            let up.cy = st.hb + (st.H - st.hb) / 2 - 40
+            let up.cy = st.hb + (st.H - st.hb) / 2 - 110
             image iw_software_update_96 { at: st.cx + st.cw / 2 - 48, up.cy - 150; size: 96, 96; tint: st.fg; opacity: st.fg_a * 0.8 }
             text pick(upd.state, "System Update", "Updating…", "Up to Date", "Some Updates Failed") { at: st.cx + st.cw / 2, up.cy - 30; anchor: center; width: st.pw; lines: 1; align: center
                  size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
@@ -105,6 +114,18 @@ part SettingsSystem {
                      size: round(font.base * 1.15); weight: 700; family: font.ui; color: accent_fg_color }
             }
             zone box upd.z { from: st.cx + st.cw / 2 - up.bw / 2, up.cy + 48; size: up.bw, up.bh; corner: up.bh / 2; cursor: pointer; active: up.on and sy.act; label: "Check for Updates"; role: button }
+            // Check for Updates Weekly, Install Updates Weekly: a boxed list
+            let up.ly = up.cy + 48 + up.bh + 36
+            SCard(st.px, up.ly, st.pw, 2 * sx.row2)
+            text "Check for Updates Weekly" { at: st.px + 12, up.ly + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Notify when updates are available" { at: st.px + 12, up.ly + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1
+                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 / 2 - 13, upd.ac_on, sy.act, upd.ac, "Check for Updates Weekly")
+            SSep(st.px, up.ly + sx.row2 - 1, st.pw)
+            text "Install Updates Weekly" { at: st.px + 12, up.ly + sx.row2 * 1.5 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Update the system’s packages, Flatpak apps and Flamingo in the background" { at: st.px + 12, up.ly + sx.row2 * 1.5 + 10; anchor: left center; width: st.pw - 90; lines: 1
+                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 * 1.5 - 13, upd.aa_on, sy.act, upd.aa, "Install Updates Weekly")
         }
         // ---- its terminal: running whether shown or not
         group {
@@ -132,4 +153,8 @@ part SettingsSystem {
     on change sy.sub { lp.custom = sy.sub >= 1 and st.sub }
     on change st.sub while not st.sub and sy.here { sy.sub = 0; lp.custom = false }
     on scroll sy.sz { sy.scroll = clamp(sy.scroll - wheel * 48, 0, sy.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event sy.sbset ->
+    on sy.sbset(v) { sy.scroll = v * sy.max }
+    SScroll(sy.scroll, sy.max, sy.here and st.sub and sy.sub == 1, sy.sbset)
 }

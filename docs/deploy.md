@@ -53,6 +53,7 @@ pleamar-wm are built by pleamar's own installer
 | video wallpapers (Appearance › Background) | `mpv` | `mpv` | `mpv` | `mpv` |
 | optional: video wallpapers decoded on the graphics card (VA-API), by the card's vendor | Intel `intel-media-driver`, AMD in `mesa`, NVIDIA `libva-nvidia-driver` | `intel-media-driver`, `mesa-va-drivers`, `libva-nvidia-driver` | `intel-media-driver`, `Mesa-libva`, `nvidia-vaapi-driver` | `intel-media-va-driver`, `mesa-va-drivers`, `nvidia-vaapi-driver` |
 | optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
+| optional: the login screen (installer question "sddm") | `sddm qt6-declarative qt6-svg` | `sddm qt6-qtdeclarative qt6-qtsvg` | `sddm-qt6` | `sddm` + `qml6-module-qtquick qt6-svg-plugins` (or Qt 5's `qml-module-qtquick2 libqt5svg5`) |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
 | Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
 | Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
@@ -309,6 +310,16 @@ up, but a fresh install could set defaults:
   then `sudo udevadm control --reload && sudo udevadm trigger -s input`.
   The helper looks for the devices again every 10 s, so no restart is needed.
   `python3 tools/hotkeys.py --fg` shows what it reads.
+- **Root, once (2026-12-03):** a Super + right-button resize ends when the
+  right button comes up, which pleamar 0.7.31 doesn't tell the window
+  manager's scene. `tools/buttons.py` (run by `logic/rightup.luau` while a
+  resize lasts) reads the pointing devices for that, so the seat's user needs
+  `tools/70-flamingo-pointer.rules` (mice, touchpads and pointing sticks that
+  are not also keyboards: their buttons and movement can be read, nothing
+  typed): `sudo install -m 644 ~/.config/pleamar/shells/flamingo/tools/70-flamingo-pointer.rules /etc/udev/rules.d/`
+  then `sudo udevadm control --reload && sudo udevadm trigger -s input`.
+  No restart needed. Without it the resize ends when Super is let go.
+  Installer: `stepHotkeys` installs both rules. **Not done on this machine yet.**
 - The ScreenCast portal is pleamar-wm's (`pleamar-portals.conf`); it asks the
   shell to choose (`win.picking`), and `parts/modals/screenshare.plm` draws
   GNOME's chooser. Nothing to install.
@@ -683,3 +694,76 @@ sections stay hidden.
   (librsvg; `rsvg-convert` is a fallback), both already there with the
   installer's packages. settings.conf `icon_tint_base`.
 - **Free Movement**: `~/.config/flamingo/desktop-positions.json`.
+
+## 35. Immersive Workspace, Game Mode (2026-12-02)
+
+- **Package `gamemode`** (Feral's GameMode: gamemoded) added to every
+  family's core list in installer/system.go. Not installed here:
+  `sudo pacman -S gamemode`.
+- keys.conf: `bind Super+0 workspace 0` under `# flamingo-immersive-keys`
+  (keys-conf.py sync, run by Settings when it is turned on and by
+  `installer.sh --update`).
+- `$XDG_RUNTIME_DIR/flamingo-gamemode.pid`.
+- settings.conf `immersive_workspace`.
+- **Window Effect** (2026-12-02): `~/.cache/flamingo/lens.png` (the
+  wallpaper the glass blurs; tools/lens-wall.py, Pillow, ffmpeg for a video
+  wallpaper's first frame). settings.conf fx_blur, fx_alpha, fx_tint,
+  fx_behind.
+
+## 36. End-session dialog: other users (2026-12-02)
+
+- tools/sessions.py runs `loginctl` (systemd-logind) to list the other
+  sessions. Nothing to install where logind runs; without it the list is
+  empty and the section stays hidden. Done here.
+
+## 37. Taskbar Super, Super+T, weekly updates, desktop grid (2026-12-03)
+
+- keys.conf: `bind Super+t tiling_toggle` under `# flamingo-tiling-toggle`;
+  the old `bind Super+t terminal` line goes (a Super+t of the user's own
+  is kept). `tools/keys-conf.py sync`, which `installer.sh --update` runs.
+  Done here.
+- **Package `pacman-contrib`** (Arch: `checkupdates`, for the weekly check;
+  without it the check counts what the last `pacman -Sy` knew). Added to
+  the arch core list in installer/system.go. `notify-send` (libnotify) was
+  already there. Both are installed here.
+- settings.conf `update_check`, `update_auto` (off by default);
+  `$XDG_STATE_HOME/flamingo/auto-update.json` (the last runs),
+  `auto-update.pid`, `auto-update.log`.
+- `~/.config/flamingo/desktop-cells.json`: the desktop icons' grid cells.
+- Advanced Layout Settings (2026-12-03): settings.conf `panel_size`,
+  `dock_icon_size`, `panel_opacity`, `dock_extend`, `show_apps_button`,
+  `running_indicator`, `menu_button_icon`, `menu_hotkey`, `menu_height`
+  (absent: the old fixed values). Nothing to install.
+
+## 38. Login screen theme, previews, video wallpaper still (2026-12-03)
+
+- Settings › Appearance › Theme › Login Screen writes
+  `/etc/sddm.conf.d/flamingo-theme.conf` (`[Theme] Current=…`) through
+  pkexec. Only SDDM reads it; nothing is installed for it. Not done here
+  (this machine runs Plasma Login Manager).
+- `~/.cache/flamingo/wall-still/` (a video wallpaper's still frames, the
+  newest eight; needs ffmpeg, already a dependency).
+- settings.conf `window_previews`.
+
+## 39. The login screen: SDDM and Flamingo's theme (2026-12-03)
+
+Installer question "Install SDDM and Flamingo's login screen?" (default no,
+yes when SDDM already runs); the stage is installer/loginscreen.go:
+
+- packages: the table above (`pkgsSDDM` in installer/loginscreen.go).
+- `sudo cp -r sddm/flamingo /usr/share/sddm/themes/flamingo` with
+  `theme/fonts/AdwaitaSans-Regular.ttf` and its LICENSE in `fonts/`, and
+  `theme.conf.user` → `/var/lib/flamingo-greeter/theme.conf` (a link).
+  `flamingo update` copies it again when it changed (stepLoginTheme).
+- `sudo install -d -m 755 -o $USER /var/lib/flamingo-greeter`: where
+  tools/greeter-sync.py writes `theme.conf` (style, accent, a palette
+  theme's colours, the clock format) and `background.jpg` (the wallpaper,
+  blurred and dimmed). The shell runs it when those change
+  (logic/greeter.luau). SDDM's user only reads it.
+- `/etc/sddm.conf.d/flamingo-theme.conf`: `[Theme] Current=flamingo`.
+- `sudo systemctl disable <current display manager>`,
+  `sudo systemctl enable sddm.service`: from the next boot.
+  Undo: `sudo systemctl enable --force <the old one>.service`.
+
+Not done here: this machine runs Plasma Login Manager, and the installer
+wasn't run.

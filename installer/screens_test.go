@@ -85,6 +85,11 @@ func TestScreens(t *testing.T) {
 	show(t, "icons (a list)", m)
 	press(m, "enter") // Adwair (recommended)
 	press(m, "enter") // Bibata (recommended)
+	if qs[m.q].Key != "sddm" {
+		t.Fatalf("expected the login screen question, got %s", qs[m.q].Key)
+	}
+	show(t, "login screen", m)
+	press(m, "enter") // its default
 	show(t, "darkly", m)
 	press(m, "enter", "y") // darkly no, walls yes
 	if m.sc != scSummary {
@@ -93,7 +98,8 @@ func TestScreens(t *testing.T) {
 	out := show(t, "summary", m)
 	c := m.choices()
 	want := Choices{"pleamar": "yes", "extras": "yes",
-		"icons": "adwair", "cursor": "bibata", "darkly": "no", "walls": "yes"}
+		"icons": "adwair", "cursor": "bibata", "darkly": "no", "walls": "yes",
+		"sddm": qs[4].Opts[qs[4].Def].Key}
 	for k, v := range want {
 		if c[k] != v {
 			t.Errorf("%s: %s, want %s", k, c[k], v)

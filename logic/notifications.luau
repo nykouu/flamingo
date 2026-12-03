@@ -127,10 +127,54 @@ return function()
 		if weeks / 52 < 1 then return n(months, "%d month ago", "%d months ago") end
 		return n(weeks / 52, "%d year ago", "%d years ago")
 	end
+	-- the lock screen's notifications (parts/lock/lock.plm, model lknt;
+	-- unlockDialog.js NotificationsBox): one row per app with notifications
+	-- since the lock (GNOME: unseen ones), newest app first, and how many
+	local lock_since = nil
+	local function lock_draw()
+		if not lock_since then model["lknt"] = {} return end
+		local rows, at = {}, {}
+		for _, n in ipairs(list) do
+			if (tonumber(n.time) or 0) >= lock_since then
+				local key = canon(n.app)
+				if at[key] then
+					rows[at[key]].many = rows[at[key]].many + 1
+				elseif #rows < 6 then
+					rows[#rows + 1] = { icon = (n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC,
+						app = (n.app or "") ~= "" and n.app or "Notification", many = 1 }
+					at[key] = #rows
+				end
+			end
+		end
+		model["lknt"] = rows
+	end
+	on("fact:lk.open", function(v)
+		lock_since = (v == true) and os.time() or nil
+		lock_draw()
+	end)
 	-- what the scene draws (model nt, parts/notifications/message.plm)
 	local function draw()
+		-- grouped by app (messageList.js NotificationMessageGroup, GNOME 48+):
+		-- the groups in the order of their newest note, each one's notes
+		-- newest first; gid is the id of a group's top note, gk a note's place
+		-- in its group, gn how many the group has
+		local groups, gof = {}, {}
+		for _, n in ipairs(list) do
+			local key = canon(n.app)
+			if key == "" then key = "#" .. tostring(n.id) end
+			if not gof[key] then gof[key] = #groups + 1; groups[#groups + 1] = {} end
+			local g = groups[gof[key]]
+			g[#g + 1] = n
+		end
+		local ordered, ginfo = {}, {}
+		for _, g in ipairs(groups) do
+			for k, n in ipairs(g) do
+				ordered[#ordered + 1] = n
+				ginfo[#ordered] = { gid = g[1].id, gk = k - 1, gn = #g }
+			end
+		end
 		local rows = {}
-		for k, n in ipairs(list) do
+		for k, n in ipairs(ordered) do
 			if k > 16 then break end
 			local a = apps[canon(n.app)]
 			rows[k] = {
@@ -139,6 +183,7 @@ return function()
 				pic = n.image or "", haspic = (n.image or "") ~= "",
 				ago = span(n.time), nobody = false, urgency = n.urgency or 1,
 				na = 0, a0 = "", a1 = "", a2 = "",
+				gid = ginfo[k].gid, gk = ginfo[k].gk, gn = ginfo[k].gn,
 			}
 			-- its buttons (messageList.js _addAction): the actions but the
 			-- default one (a click on the notification), three at most
@@ -152,7 +197,8 @@ return function()
 			rows[k].na = j
 		end
 		model["nt"] = rows
-		shown_list = list
+		shown_list = ordered
+		lock_draw()
 	end
 	every(30000, draw)
 	local function apply()
@@ -175,7 +221,7 @@ return function()
 		end
 		if a and not a.banners then fact["bn.show"] = false end
 	end
-	sys.watch("notifications", function(l)
+	local function feed(l)
 		-- (the service's value is { list = { … } }; a bare list is taken too)
 		list = (type(l) == "table" and (l.list or l)) or {}
 		model["notes"] = list
@@ -188,6 +234,14 @@ return function()
 			end
 		end
 		apply()
+	end
+	sys.watch("notifications", feed)
+	-- headless tests only: the notifications go to the running desktop's
+	-- shell, so a test hands its own list as JSON (say wm text nt.fake …)
+	on("text:nt.fake", function(v)
+		if not v or v == "" then return end
+		local ok, l = pcall(json.decode, v)
+		if ok and type(l) == "table" then feed(l) end
 	end)
 	sys.call("notifications.keep", true)
 	-- Settings changed an app's switches (say wm text nt.reload ID)

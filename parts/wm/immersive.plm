@@ -1,0 +1,102 @@
+// Immersive Workspace (Flamingo's own; Settings › Multitasking › More,
+// settings.conf immersive_workspace). A game, or anything else that goes
+// fullscreen as it starts, gets a workspace of its own, made for it at the
+// end of the list, and you go with it; Super+0 (keys.conf `workspace 0`)
+// goes back there. When the window closes, the workspace goes too. Entering
+// it turns on Feral's GameMode, leaving it turns it off (logic/immersive.luau;
+// Quick Settings › Game Mode does it by hand). It has no wallpaper or desktop
+// icons (the overview's background colour instead); in the overview its
+// windows keep their places as with Static Workspace, and its card glows
+// with the colours of what it shows (parts/background/background.plm).
+//
+// It is followed by its window (imm.w), not by its number: workspaces before
+// it can come and go. The empty workspace before it is kept (State).
+//
+// Included before State (which reads imm.ws).
+
+part Immersive {
+    fact imm.on = false
+    fact imm.w = -1                      // the window it was made for
+    fact imm.last = 0                    // where it was, to close it after its window
+    event gm.auto ->                     // (1 into it, 0 out of it): for the logic's GameMode
+    let imm.ws = if(imm.w >= 0 and win[imm.w].open and not win[imm.w].aside and win[imm.w].screen == 0, win[imm.w].workspace, 0)
+    let imm.here = imm.ws > 0 and win.shown.0 == imm.ws
+
+    // which windows count: a game (its .desktop file's Categories say Game,
+    // or a Steam game) or a program nothing is known of, going fullscreen in
+    // its first ten seconds; any other program only if it opens fullscreen
+    // (in its first two); a terminal never (fullscreening one by hand is
+    // not a game starting). logic/wm.luau says imm.kind: 0 unknown, 1 game,
+    // 2 another program, 3 a terminal.
+    // A window that counts is taken to it (to a new one at the end, or the
+    // one there is), and so are you. (60 ms after it goes fullscreen: a
+    // window can open fullscreen in the very frame it opens, before it
+    // counts as young; and 300 ms while what kind of program it is isn't
+    // known yet: logic/wm.luau matches its .desktop file a moment after it
+    // opens, and a terminal opening fullscreen was taken for a game)
+    //
+    // Nothing else is moved in, and what is there is not moved out: a window
+    // put there (from the overview, a key, a menu) goes back to the
+    // workspace before it, and the ones it holds go back to it. imm.in: the
+    // windows it holds; imm.cur and imm.pools: where it was and how many
+    // workspaces there were a moment ago (a workspace closing before it
+    // renumbers it, which is not a move)
+    fact imm.cur = 0
+    fact imm.pools = 0
+    on still imm.ws + win.pools.0 for 300ms { imm.cur = imm.ws; imm.pools = win.pools.0 }
+    repeat i in 0..16 {
+        fact imm.kind.$i = 0
+        fact imm.in.$i = false
+        prop imm.young.$i = 0 ~0ms
+        prop imm.early.$i = 0 ~0ms
+        on change win.$i.open while win.$i.open { imm.young.$i: 1 ~0ms; imm.young.$i: 0 after 10000ms; imm.early.$i: 1 ~0ms; imm.early.$i: 0 after 2000ms }
+        on change win.$i.open while not win.$i.open { imm.in.$i = false }
+        let imm.counts.$i = imm.young.$i > 0.5 and (imm.kind.$i == 0 or imm.kind.$i == 1 or (imm.kind.$i == 2 and imm.early.$i > 0.5))
+        fact imm.fsn.$i = 0
+        on change win.$i.fullscreen while win.$i.fullscreen { imm.fsn.$i = imm.fsn.$i + 1 }
+        // moved in: back to the one before it
+        on change win.$i.workspace while screen.index == 0 and imm.ws > 0 and win.$i.open and win.$i.workspace == imm.ws and imm.w != i and not imm.in.$i and imm.young.$i < 0.5 and win.pools.0 == imm.pools {
+            send win(i) to workspace max(imm.ws - 1, 1) on 0
+        }
+        // moved out: back in (its own window: where it was a moment ago)
+        on change win.$i.workspace while screen.index == 0 and imm.ws > 0 and imm.cur > 0 and win.$i.open and (imm.in.$i or imm.w == i) and win.$i.workspace != imm.cur and win.pools.0 == imm.pools {
+            send win(i) to workspace imm.cur on 0
+        }
+        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and not tv.on and imm.ws == 0 and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
+            // (the target first: the send makes the workspace, and pools counts it at once)
+            wm.goto = win.pools.0 + 1
+            send win(i) to workspace wm.goto on 0
+            imm.w = i
+            imm.in.$i = true
+            wm.carry = i
+            wm.up = true
+            ws.switching = true
+        }
+        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and not tv.on and imm.ws > 0 and imm.w != i and win.$i.workspace != imm.ws and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
+            send win(i) to workspace imm.ws on 0
+            imm.in.$i = true
+            wm.carry = i
+            wm.goto = imm.ws
+            wm.up = imm.ws > win.shown.0
+            ws.switching = true
+        }
+    }
+    // its window gone: so is the workspace (anything else left there goes to
+    // the one before it), and, if you were there, you go to the first
+    on change imm.ws while imm.ws > 0 { imm.last = imm.ws }
+    on change imm.ws while imm.ws == 0 and imm.last > 0 and screen.index == 0 and win.shown.0 == imm.last {
+        imm.cur = 0
+        close workspace imm.last on 0
+        workspace 1 on 0
+        imm.last = 0
+        imm.w = -1
+    }
+    on change imm.ws while imm.ws == 0 and imm.last > 0 and screen.index == 0 and win.shown.0 != imm.last {
+        imm.cur = 0
+        close workspace imm.last on 0
+        imm.last = 0
+        imm.w = -1
+    }
+
+    on change imm.here while screen.index == 0 { emit gm.auto(if(imm.here, 1, 0)) }
+}

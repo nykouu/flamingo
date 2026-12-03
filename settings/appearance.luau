@@ -457,6 +457,7 @@ return function()
 		if c["monochrome_icons"] then fact["ap.mono"] = c["monochrome_icons"] == "1" end
 		fact["ap.adapt"] = c["adapt_wall"] == "1"
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
+		fact["ap.static"] = c["static_workspace"] == "1"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
@@ -515,6 +516,15 @@ return function()
 			tell_shell("fact ui.legacy " .. tostring(v))
 		end)
 	end)
+	on("ap.static_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.static"] == true
+			run("python3", { CONFPY, "set", "static_workspace", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.static " .. tostring(v))
+		end)
+	end)
 	on("ap.mono_tog", function()
 		after(30, function()   -- (the scene has flipped it)
 			local v = fact["ap.mono"] == true
@@ -530,9 +540,9 @@ return function()
 	-- writes GTK's and Qt's side), and Window Controls. The shell is told at once.
 	local ASSETS = home .. "/.config/pleamar/wm/tools/theme-assets.py"
 	local EXTRAS = home .. "/.config/pleamar/wm/tools/gtk-extras.py"
-	local KINDS = { [0] = "icons", "cursors", "sounds", "plymouth", "effect" }
+	local KINDS = { [0] = "icons", "cursors", "sounds", "plymouth", "sddm", "effect" }
 	local TINT = home .. "/.config/pleamar/wm/tools/icon-tint.py"
-	local SHOWN = { icons = "ap.t_icons", cursors = "ap.t_cursors", sounds = "ap.t_sounds", plymouth = "ap.t_ply" }
+	local SHOWN = { icons = "ap.t_icons", cursors = "ap.t_cursors", sounds = "ap.t_sounds", plymouth = "ap.t_ply", sddm = "ap.t_sddm" }
 	local lists = {}
 	local function load_kind(kind, then_)
 		run("python3", { ASSETS, "list", kind }, function(out, code)
@@ -545,11 +555,16 @@ return function()
 				fact["ap.ply_ok"] = v.installed == true and #(v.items or {}) > 0
 				if not fact["ap.ply_ok"] then name = "Not Installed" end
 			end
+			if kind == "sddm" then
+				fact["ap.sddm_ok"] = v.installed == true
+				fact["ap.sddm_dm"] = v.active == true
+				if not fact["ap.sddm_ok"] then name = "Not Installed" end
+			end
 			text[SHOWN[kind]] = name ~= "" and name or "None"
 			if then_ then then_(v) end
 		end)
 	end
-	for k = 0, 3 do load_kind(KINDS[k]) end
+	for k = 0, 4 do load_kind(KINDS[k]) end
 	-- Window Effect: a drop-down of its own three
 	local EFFECTS = { "None", "Blur", "Liquid Glass" }
 	lists.effect = { items = { { id = 0, name = "None" }, { id = 1, name = "Blur" }, { id = 2, name = "Liquid Glass" } } }
@@ -565,7 +580,7 @@ return function()
 			for i, n in ipairs(EFFECTS) do rows[i] = { name = n } end
 			model["ap.tl"] = rows
 			fact["ap.tsel"] = tonumber(fact["ap.wfx"]) or 0
-			fact["ap.tk"] = 4
+			fact["ap.tk"] = 5
 			return
 		end
 		load_kind(kind, function(v)
@@ -599,6 +614,7 @@ return function()
 		if not it or it.id == v.current then return end
 		text[SHOWN[kind]] = it.name
 		if kind == "plymouth" then fact["ap.ply_busy"] = true end
+		-- (SDDM's: pkexec asks for the password, through the shell's dialog)
 		run("python3", { ASSETS, "set", kind, it.id }, function(out, code)
 			if kind == "plymouth" then fact["ap.ply_busy"] = false end
 			if code ~= 0 then log("appearance: theme-assets:", out) end
@@ -622,6 +638,21 @@ return function()
 		fact["ui.fx"] = fact["ap.wfx"]
 		text["ap.t_fx"] = EFFECTS[(tonumber(fact["ap.wfx"]) or 0) + 1]
 		fact["ap.tint"] = c["icon_tint"] == "1"
+		if tonumber(c["fx_blur"]) then fact["ap.fxb"] = tonumber(c["fx_blur"]) end
+		if tonumber(c["fx_alpha"]) then fact["ap.fxa"] = tonumber(c["fx_alpha"]); fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
+		if tonumber(c["fx_tint"]) then fact["ap.fxt"] = tonumber(c["fx_tint"]) end
+		fact["ap.fxbh"] = c["fx_behind"] == "1"
+		-- Advanced Layout Settings
+		if tonumber(c["panel_size"]) then fact["ap.tbh"] = tonumber(c["panel_size"]) end
+		if tonumber(c["dock_icon_size"]) then fact["ap.di"] = tonumber(c["dock_icon_size"]) end
+		if tonumber(c["panel_opacity"]) then fact["ap.op"] = tonumber(c["panel_opacity"]) end
+		if tonumber(c["menu_height"]) then fact["ap.mh"] = tonumber(c["menu_height"]) end
+		fact["ap.ext"] = c["dock_extend"] == "1"
+		fact["ap.sab"] = c["show_apps_button"] ~= "0"
+		fact["ap.prev"] = c["window_previews"] == "1"
+		fact["ap.ind"] = ({ default = 0, dots = 1, line = 2 })[c["running_indicator"] or "default"] or 0
+		fact["ap.mic"] = (c["menu_button_icon"] == "show-apps") and 1 or 0
+		fact["ap.msk"] = (c["menu_hotkey"] == "overview") and 1 or 0
 	end)
 	local function extras() run("python3", { EXTRAS, "apply" }, function(out, code) if code ~= 0 then log("appearance: gtk-extras:", out) end end) end
 	local function keep(key, value, then_)
@@ -645,6 +676,76 @@ return function()
 			tell_shell("fact ui.fx " .. k)
 		end)
 	end)
+	-- Window Effect's fine tuning: kept (each a moment after the slider
+	-- stops), the shell told at once; the opacity also rewrites GTK's CSS
+	local FXK2 = { ["ap.fxb"] = { "fx_blur", "ui.fx_blur" }, ["ap.fxa"] = { "fx_alpha", "ui.fx_alpha" }, ["ap.fxt"] = { "fx_tint", "ui.fx_tint" } }
+	local fx_gen = {}
+	local function fx_keep(f)
+		after(30, function()
+			local v = tonumber(fact[f]) or 0
+			local key, shell = FXK2[f][1], FXK2[f][2]
+			fact[shell] = v
+			tell_shell("fact " .. shell .. " " .. string.format("%.3f", v))
+			fx_gen[f] = (fx_gen[f] or 0) + 1
+			local mine = fx_gen[f]
+			after(400, function()
+				if fx_gen[f] ~= mine then return end
+				keep(key, string.format("%.3f", v), key == "fx_alpha" and extras or nil)
+			end)
+		end)
+	end
+	-- Advanced Layout Settings: the shell told at once, kept a moment after
+	-- a slider stops (Settings' fact → settings.conf key and the shell's fact)
+	local ADV = {
+		["ap.tbh"] = { "panel_size", "lay.tbh" }, ["ap.di"] = { "dock_icon_size", "lay.di" },
+		["ap.op"] = { "panel_opacity", "lay.op" }, ["ap.mh"] = { "menu_height", "sm.hh" },
+	}
+	local adv_gen = {}
+	local function adv_num(f)
+		after(30, function()
+			local v = tonumber(fact[f]) or 0
+			local key, shell = ADV[f][1], ADV[f][2]
+			local s = (f == "ap.op") and string.format("%.2f", v) or tostring(math.floor(v + 0.5))
+			tell_shell("fact " .. shell .. " " .. s)
+			adv_gen[f] = (adv_gen[f] or 0) + 1
+			local mine = adv_gen[f]
+			after(400, function() if adv_gen[f] == mine then keep(key, s) end end)
+		end)
+	end
+	on("ap.tbh_set", function() adv_num("ap.tbh") end)
+	on("ap.di_set", function() adv_num("ap.di") end)
+	on("ap.op_set", function() adv_num("ap.op") end)
+	on("ap.mh_set", function() adv_num("ap.mh") end)
+	local function adv_pick(f, key, shell, names)
+		after(30, function()
+			local v = fact[f]
+			if type(v) == "boolean" then
+				keep(key, v and "1" or "0")
+				tell_shell("fact " .. shell .. " " .. tostring(v))
+			else
+				v = tonumber(v) or 0
+				keep(key, names[v + 1])
+				tell_shell("fact " .. shell .. " " .. v)
+			end
+		end)
+	end
+	on("ap.ext_tog", function() adv_pick("ap.ext", "dock_extend", "lay.ext") end)
+	on("ap.sab_tog", function() adv_pick("ap.sab", "show_apps_button", "lay.sab") end)
+	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
+	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
+	on("ap.mic_set", function() adv_pick("ap.mic", "menu_button_icon", "sm.icon", { "logo", "show-apps" }) end)
+	on("ap.msk_set", function() adv_pick("ap.msk", "menu_hotkey", "sm.super", { "start-menu", "overview" }) end)
+	on("ap.fxb_set", function() fx_keep("ap.fxb") end)
+	on("ap.fxa_set", function() fx_keep("ap.fxa") end)
+	on("ap.fxt_set", function() fx_keep("ap.fxt") end)
+	on("ap.fxbh_tog", function()
+		after(30, function()
+			local v = fact["ap.fxbh"] == true
+			keep("fx_behind", v and "1" or "0")
+			tell_shell("fact ui.fx_behind " .. tostring(v))
+		end)
+	end)
+
 	-- Tint Icons: the apps' icons in the accent (tools/icon-tint.py makes an
 	-- icon theme of tinted copies: a few seconds; again when the accent changes)
 	local tinting = false

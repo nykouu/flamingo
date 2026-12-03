@@ -8,6 +8,10 @@
 #   "step:N:what"  a step began (1 packages, 2 Flatpak, 3 Flamingo)
 #   "password"     sudo is about to ask in the terminal (the page shows it)
 #   "done:0"       all went well;  "done:1"  something failed (see above)
+#
+# With FLAMINGO_UPDATE_AUTO set (tools/auto-update.py: Install Updates
+# Weekly) it runs with no terminal: sudo cannot ask, and it ends with what
+# happened instead of staying open.
 set -u
 title() { printf '\033]0;%s\007' "$*"; }
 say() { printf '\n\033[1;35m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
@@ -42,12 +46,13 @@ fi
 title "step:3:Flamingo"
 say "Flamingo"
 # installer.sh --update asks for sudo when it needs it: in this terminal
-if ! sudo -n true 2>/dev/null; then title "password"; fi
+if [ -z "${FLAMINGO_UPDATE_AUTO:-}" ] && ! sudo -n true 2>/dev/null; then title "password"; fi
 if command -v flamingo >/dev/null; then flamingo update || failed=1
 else bash "$here/tools/flamingo-cli.sh" update || failed=1
 fi
 
 title "done:$failed"
 if [ "$failed" = 0 ]; then say "Everything is up to date"; else say "Some updates did not finish (see above)"; fi
+[ -n "${FLAMINGO_UPDATE_AUTO:-}" ] && exit "$failed"
 # (kept open, so what it printed can still be read)
 exec sleep infinity

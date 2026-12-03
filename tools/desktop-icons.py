@@ -11,6 +11,8 @@ NG shows it: folders first, then files, by name.
   desktop-icons.py add ID         an app's .desktop file (by its id) copied there, trusted
   desktop-icons.py place PATH X Y where an icon was put (Free Movement): kept in
                                   ~/.config/flamingo/desktop-positions.json, by file name
+  desktop-icons.py cells JSON     the grid's places (Free Movement off), {name: [col, row]},
+                                  the given names changed (null: back to the order)
 """
 import json, os, subprocess, sys, time, configparser
 
@@ -89,6 +91,27 @@ def place(path, x, y):
         json.dump(p, f)
     os.replace(POS + ".tmp", POS)
 
+CELLS = os.path.join(os.path.expanduser("~"), ".config", "flamingo", "desktop-cells.json")
+
+def cells():
+    try:
+        v = json.load(open(CELLS))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def set_cells(js):
+    c = cells()
+    for k, v in json.loads(js).items():
+        if v is None:
+            c.pop(k, None)
+        else:
+            c[os.path.basename(k)] = [int(v[0]), int(v[1])]
+    os.makedirs(os.path.dirname(CELLS), exist_ok=True)
+    with open(CELLS + ".tmp", "w") as f:
+        json.dump(c, f)
+    os.replace(CELLS + ".tmp", CELLS)
+
 def listing():
     d = desktop_dir()
     out = []
@@ -99,10 +122,12 @@ def listing():
     full = [os.path.join(d, n) for n in names]
     full.sort(key=lambda p: (not os.path.isdir(p), os.path.basename(p).lower()))
     pos = positions()
+    cl = cells()
     for p in full[:64]:
         icon, label = icon_for(p)
         xy = pos.get(os.path.basename(p)) or [-1, -1]
-        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1]})
+        cc = cl.get(os.path.basename(p)) or [-1, -1]
+        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1], "cc": cc[0], "cr": cc[1]})
     return out
 
 def sig(d):
@@ -179,6 +204,8 @@ def main(a):
         subprocess.Popen(["gio", "open", d], start_new_session=True)
     elif a[0] == "place":
         place(a[1], a[2], a[3])
+    elif a[0] == "cells":
+        set_cells(a[1])
     elif a[0] == "add":
         add(a[1])
     elif a[0] == "list":

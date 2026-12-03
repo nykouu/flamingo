@@ -247,4 +247,8 @@ part SettingsMouse {
     on ms.speed(v) while ms.tab == 0 { ms.m_speed = v; st.relogin = true }
     on ms.speed(v) while ms.tab == 1 { ms.t_speed = v; st.relogin = true }
     on scroll ms.sz { ms.scroll = clamp(ms.scroll - wheel * 48, 0, ms.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event ms.sbset ->
+    on ms.sbset(v) { ms.scroll = v * ms.max }
+    SScroll(ms.scroll, ms.max, ms.here and not st.sub, ms.sbset)
 }

@@ -41,7 +41,7 @@ part StartMenu {
     on key Escape while sm.open { menu.open = none }
 
     let sm.w = 580
-    let sm.h = min(540, lay.bar_y - 20)
+    let sm.h = min(sm.hh, lay.bar_y - 20)
     let sm.x = 8
     let sm.y = lay.bar_y - 8 - sm.h
     let sm.pad = 12

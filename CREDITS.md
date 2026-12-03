@@ -18,11 +18,13 @@ this repository.
 | What | Where here | From | Licence |
 | --- | --- | --- | --- |
 | Adwaita symbolic icons (most of `icons/w/` and the layered copies in `icons/*.svg`, recoloured) | `icons/` | [adwaita-icon-theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme) 51 | LGPL-3.0 **or** CC BY-SA 3.0 US (`icons/COPYING`, `icons/COPYING_LGPL`, `icons/COPYING_CCBYSA3`) |
-| gnome-shell's own icons: `cog-wheel`, `dark-mode`, `no-notifications`, `screenshooter` | `icons/w/` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`data/icons`) | GPL-2.0-or-later |
+| gnome-shell's own icons: `cog-wheel`, `group-collapse`, `dark-mode`, `no-notifications`, `screenshooter` | `icons/w/` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`data/icons`) | GPL-2.0-or-later |
 | GNOME Settings' icons: `org.gnome.Settings*.svg`, `background-selected-symbolic.svg` | `icons/w/` | [gnome-control-center](https://gitlab.gnome.org/GNOME/gnome-control-center) 51 / main | GPL-2.0-or-later |
 | `cross-small-symbolic.svg`, `external-link-symbolic.svg` | `icons/w/` | GNOME (the Adwaita / libadwaita icon set) | LGPL-3.0 or CC BY-SA 3.0 US, as Adwaita's |
 | Mouse & Touchpad, Multitasking and Keyboard illustrations (SVG, and the WebP renderings made from them) | `settings/assets/mouse/`, `settings/assets/multitasking/`, `settings/assets/keyboard/` | gnome-control-center (`panels/mouse/assets`, `panels/multitasking/assets`, `panels/keyboard`) | GPL-2.0-or-later |
 | Cursor pictures (`left_ptr`, 24–96 px) | `settings/assets/cursor/` | the Adwaita cursor theme (adwaita-icon-theme) | LGPL-3.0 or CC BY-SA 3.0 US |
+| Flamingo's login screen (SDDM theme): its icons (`avatar-default`, `go-next`, `go-previous`, `system-shutdown`, `system-reboot`, `emblem-system`, `night-light`, `input-keyboard`, recoloured) and Adwaita Sans copied in at install | `sddm/flamingo/icons/`, its `fonts/` | adwaita-icon-theme 51; adwaita-fonts | LGPL-3.0 or CC BY-SA 3.0 US; SIL OFL 1.1 (its LICENSE goes with it) |
+| GDM's login screen (layout, sizes, behaviour), reimplemented in QML | `sddm/flamingo/*.qml` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`js/gdm/loginDialog.js`, `authPrompt.js`, `js/ui/userWidget.js`, `_login-lock.scss`) | GPL-2.0-or-later |
 | Adwaita Sans and Adwaita Mono fonts | `theme/fonts/` | [adwaita-fonts](https://gitlab.gnome.org/GNOME/adwaita-fonts) (based on Inter and Iosevka) | SIL Open Font License 1.1 (`theme/fonts/LICENSE`) |
 | GTK 3 colour template | `themes/gtk3-template.css` | [Rewaita](https://github.com/SwordPuffin/Rewaita) (`src/themes/gtk3-template.css`) | GPL-3.0 |
 | Theme palettes (colour values) | `themes/rewaita.json` | Rewaita (`src/themes/dark`, `light`) | GPL-3.0 |

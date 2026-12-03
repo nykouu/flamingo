@@ -12,6 +12,8 @@
 // The logic reads desktop_layout from Flamingo's settings (logic/prefs.luau).
 
 part Layout {
+    // Quick Settings › TV Mode (parts/tv/tv.plm): a 10-foot home in place of the desktop
+    fact tv.on = false
     fact lay.mode = 0
     // Settings › Appearance › More › Legacy Flyouts: GNOME 51's own Quick
     // Settings, calendar and search (true), or the redesigned ones (GNOME
@@ -23,22 +25,50 @@ part Layout {
     event icons.reload ->               // the icon theme changed (Settings): the apps' icons are found again
     fact ui.wc = 0
     fact ui.fx = 0
+    // its fine tuning (Settings › Appearance › Theme, the cog by Window
+    // Effect; settings.conf fx_blur, fx_alpha, fx_tint, fx_behind): how
+    // strong the blur is (the dual Kawase offset), how see-through the
+    // windows are (programs: tools/gtk-extras.py; Settings its own), how much
+    // of the window's colour the glass keeps, and whether the windows behind
+    // show through (the live screen, costly) or only the wallpaper (a
+    // picture: ~/.cache/flamingo/lens.png, logic/lenswall.luau)
+    fact ui.fx_blur = 2.5
+    fact ui.fx_alpha = 0.78
+    fact ui.fx_tint = 0.18
+    fact ui.fx_behind = false
+    // Appearance › More › Static Workspace: in the overview the windows stay
+    // where they are, scaled with their workspace, inside its rounded card
+    fact ui.static = false
     // what searching takes away from the overview: GNOME 51 (Legacy Flyouts)
     // replaces the workspaces with the results; the redesigned search floats
     // its panel over them, dimmed
     let ov.srh = if(ui.legacy, ov.sr, ov.sr * 0.45)
+    // Settings › Appearance › Advanced Layout Settings (Dash to Panel's,
+    // Dash to Dock's and ArcMenu's options that the layouts can use;
+    // settings.conf panel_size, dock_icon_size, panel_opacity, dock_extend,
+    // show_apps_button, running_indicator, menu_button_icon, menu_hotkey,
+    // menu_height; logic/prefs.luau):
+    fact lay.tbh = 48                   // the taskbar's thickness (Dash to Panel panel-sizes, 48)
+    fact lay.di = 48                    // a dock's icons (Dash to Dock dash-max-icon-size, 48)
+    fact lay.op = 1                     // the taskbar's and the dock's background (panel-opacity / background-opacity)
+    fact lay.ext = false                // Top Bar & Dock: the dock from edge to edge (Dash to Dock extend-height)
+    fact lay.sab = true                 // a dock's Show Apps button (show-show-apps-button)
+    fact lay.prev = false               // window previews on hover (Dash to Panel show-window-previews)
+    fact lay.ind = 0                    // running indicator: 0 the layout's own (taskbar a line, docks dots), 1 dots, 2 a line
+    fact sm.icon = 0                    // the start button: 0 the distribution's logo, 1 Show Apps' (ArcMenu menu-button-icon)
+    fact sm.super = 0                   // Super on its own: 0 the start menu, 1 the overview (ArcMenu menu-hotkey)
+    fact sm.hh = 540                    // the start menu's height (ArcMenu menu-height)
     let lay.tb = lay.mode == 1
     let lay.dock = lay.mode == 2 or lay.mode == 3
     let lay.left = lay.mode == 3
     // the bar: 48 px along the bottom as a taskbar, GNOME's along the top
-    let lay.bar_h = if(lay.tb, 48, shell.panel_h)
+    let lay.bar_h = if(lay.tb, lay.tbh, shell.panel_h)
     let lay.bar_y = if(lay.tb, screen.height - lay.bar_h, 0)
     // a dock's icons, and how much room it keeps (Dash to Dock's default
     // dash-max-icon-size 48; Ubuntu Dock's the same, its panel 8 px around)
-    let lay.di = 48
     let lay.dpad = 8
     let lay.dthick = lay.di + 2 * lay.dpad + 2 * shell.padding
-    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, lay.bar_h, if(lay.mode == 2, lay.dthick + shell.margin * 3, 0)))
+    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, lay.bar_h, if(lay.mode == 2, if(lay.ext, lay.di + 6 * shell.padding, lay.dthick + shell.margin * 3), 0)))
     let lay.reserve_left = if(screen.index == 0 and lay.left, lay.dthick, 0)
     let lay.reserve_top = if(screen.index == 0 and not lay.tb, shell.panel_h, 0)
 }

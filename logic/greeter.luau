@@ -1,0 +1,42 @@
+-- The login screen in your colours (tools/greeter-sync.py; SDDM's Flamingo
+-- theme, sddm/flamingo): told the style, the accent, a palette theme's
+-- colours and the wallpaper shown, once they have been still for 3 s. Checked
+-- every 2 s with a string compare, as logic/walladapt.luau does; the tool does
+-- nothing when the login screen isn't installed.
+return function()
+	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/greeter-sync.py"
+	local function hex(n)
+		local f = function(c) return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(fact["th." .. n .. "." .. c]) or 0)) * 255 + 0.5)) end
+		return "#" .. f("r") .. f("g") .. f("b")
+	end
+	local function args()
+		local a = { TOOL }
+		local w = text["wall.path"] or ""
+		if w ~= "" then a[#a + 1] = "--wall"; a[#a + 1] = w end
+		if fact["th.on"] == true then
+			-- base: the dark variant's own darkest (th.dk) or the background
+			local dark = fact["th.dark"] == true
+			for _, v in ipairs({ "--palette", dark and "1" or "0", dark and hex("dk") or hex("bg"), hex("bg"), hex("fg"), hex("pop"), hex("fg"), hex("acc") }) do a[#a + 1] = v end
+		end
+		return a
+	end
+	local last, pending, gen = "", nil, 0
+	local function key()
+		local f = function(n) return tostring(fact[n]) end
+		return table.concat({ text["wall.path"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"),
+			f("th.bg.r"), f("th.bg.g"), f("th.fg.r"), f("th.acc.r"), f("th.acc.g"), f("th.acc.b") }, "|")
+	end
+	local function sync()
+		run("python3", args(), function(out, code)
+			if code ~= 0 then log("greeter-sync:", out) end
+		end, { errors = true })
+	end
+	every(2000, function()
+		local k = key()
+		if k == last then return end
+		last = k
+		gen = gen + 1
+		local mine = gen
+		after(3000, function() if mine == gen then sync() end end)
+	end)
+end

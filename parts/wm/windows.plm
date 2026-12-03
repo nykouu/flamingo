@@ -27,6 +27,43 @@
 // (the workspace shown, sliding), wm.ov (the overview, 0..1).
 
 part Windows {
+    // A title-bar button (windowcontrols > button: 24 px circles, a 16 px icon,
+    // 34 apart; fg at 10 / 15 / 30 %), in the Window Controls style chosen
+    // (ui.wc: 0 Default, 1 Colored, 2 MacOS, 3 Breeze, 4 Mint, 5 Hidden).
+    // kind: 0 none, 1 minimize, 2 maximize, 3 close. Pressed, it says
+    // press(arg · 4 + kind).
+    component WinBtn(cx: number, cy: number, kind: number, bd: number, maxed: bool, on: bool, press: event, arg: number) {
+        size: 34, 34
+        let col = pick(max(kind - 1, 0), wm.wc_y, wm.wc_g, wm.wc_r)
+        let hp = max(z.hover, z.pressed)
+        group {
+            show: kind > 0 and ui.wc != 5
+            opacity: mix(1, 0.5, bd)                  // :backdrop > windowhandle: opacity(.5)
+            // Default and Colored: GNOME's round button
+            ellipse { at: cx, cy; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
+                      opacity: adw.headerbar_fg_a * (0.10 + 0.05 * z.hover + 0.15 * z.pressed) }
+            // MacOS: a coloured dot (the card's colour while the window is in the back)
+            ellipse { at: cx, cy; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, col); show: ui.wc == 2
+                      opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * z.pressed) }
+            // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
+            ellipse { at: cx, cy; radius: 11; color: if(ui.wc == 3 and kind == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and kind != 3)
+                      opacity: if(ui.wc == 3, hp, adw.headerbar_fg_a * (0.10 * z.hover + 0.15 * z.pressed)) }
+            ellipse { at: cx, cy; radius: 11; color: accent_bg_color; show: ui.wc == 4 and kind == 3; opacity: 1 - 0.1 * z.hover - 0.1 * z.pressed }
+            let ic = if(ui.wc == 1, col, if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(kind == 3, #ffffff, adw.headerbar_bg_color), hp), if(ui.wc == 4 and kind == 3, accent_fg_color, adw.headerbar_fg_color))))
+            let ia = if(ui.wc == 2, z.hover, if(ui.wc == 1 or (ui.wc == 4 and kind == 3), 1, adw.headerbar_fg_a))
+            let isz = if(ui.wc == 2, 12, 16)
+            image iw_window_minimize { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 1 and ui.wc != 3 }
+            image iw_breeze_minimize { at: cx - 8, cy - 8; size: 16, 16; tint: ic; opacity: ia; show: kind == 1 and ui.wc == 3 }
+            image iw_window_maximize { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 2 and not maxed and ui.wc != 3 }
+            image iw_breeze_maximize { at: cx - 8, cy - 8; size: 16, 16; tint: ic; opacity: ia; show: kind == 2 and not maxed and ui.wc == 3 }
+            image iw_window_restore { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 2 and maxed }
+            image iw_window_close { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 3 }
+        }
+        zone box z { at: cx, cy; size: 34, 34; corner: 17; active: on and kind > 0 and ui.wc != 5
+                     label: pick(kind, "", "Minimize", "Maximize", "Close"); role: button }
+        on press z { emit press(arg * 4 + kind) }
+    }
+
     // Stacking: the window touched last is drawn on top (`z:` below).
     fact wm.zc = 0
     on change win.focus while win.focus >= 0 and not ws.switching {
@@ -48,6 +85,14 @@ part Windows {
     // A drag: where the pointer took the window, its box then and now, and
     // the edge it is held against (tz: 1 left, 2 right, 3 top = maximize).
     fact wm.drag = -1
+    fact wm.dmv = false                 // it has moved past the threshold since it was taken
+    fact wm.gx0 = 0                     // where the pointer took it
+    fact wm.gy0 = 0
+    event wm.cp                         // (window) carried: taken, moved, let go
+    event wm.cd
+    event wm.cr
+    event wm.rp                         // (window) an edge taken to stretch it
+    event wm.btn                        // (window · 4 + 1 minimize, 2 maximize, 3 close) a title-bar button
     fact wm.grab.x = 0
     fact wm.grab.y = 0
     fact wm.g.x = 0
@@ -69,10 +114,13 @@ part Windows {
     // Super + right button: pleamar's `drag` and `release` hear only the
     // left button, so a right-button stretch follows the mouse (cursor.x,
     // cursor.y from where it was pressed, on the monitor copy that took the
-    // press). Nothing in pleamar 0.7.31 says when the right button comes up
-    // (`release`, `drag` and `.pressed` are the left button's; the logic's
-    // `mouse` is not told over windows), so it ends when Super is let go or
-    // at the next click.
+    // press). The scene hears nothing when the right button comes up
+    // (`release`, `drag` and `.pressed` are the left button's), but the
+    // logic's `mouse.right` does, since the press went to the scene's own
+    // zone over the window: logic/rightup.luau polls it while stretching and
+    // says wm.rup (a workaround: docs/pleamar-workarounds.md). Super let go
+    // and the next click still end it too.
+    event wm.rup ->
     fact wm.rz.px = 0
     fact wm.rz.py = 0
     fact wm.rz.scr = 0
@@ -118,22 +166,25 @@ part Windows {
 
     // The window on top under the mouse: when windows overlap, a press reaches
     // every one of their Super zones, and only this one may take it (or the
-    // windows under it are carried along and end up stacked).
-    let wm.ptop = -1
-    repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
-        let hy = cursor.y - wm.ry[i]
-        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
-        wm.ptop = max(wm.ptop, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
-    }
+    // windows under it are carried along and end up stacked). wm.zst: each
+    // window's place in the stack (a fullscreen one above the rest); wm.hit,
+    // wm.hit8: the pointer is on it, or within its 8 px resize borders.
+    // wm.ptop, wm.ptop8: the topmost such window's wm.zst (-1: none).
     fact wm.sw = -1                     // the window Super + the mouse is carrying or stretching
-    // the same with the 8 px resize borders around each window
+    let wm.zst[16]
+    let wm.hit[16]
+    let wm.hit8[16]
+    let wm.ptop = -1
     let wm.ptop8 = -1
     repeat i in 0..16 {
         let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
         let hy = cursor.y - wm.ry[i]
-        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= -8 and hy >= -8 and hx < wm.rw[i] + 8 and hy < wm.rh[i] + 8
-        wm.ptop8 = max(wm.ptop8, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
+        let live = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside
+        wm.zst[i] = wm.stamp.$i + if(win.$i.fullscreen, 100000, 0)
+        wm.hit[i] = live and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        wm.hit8[i] = live and hx >= -8 and hy >= -8 and hx < wm.rw[i] + 8 and hy < wm.rh[i] + 8
+        wm.ptop = max(wm.ptop, if(wm.hit[i], wm.zst[i], -1))
+        wm.ptop8 = max(wm.ptop8, if(wm.hit8[i], wm.zst[i], -1))
     }
     fact wm.rsw = -1                    // the window being stretched by an edge
 
@@ -167,12 +218,41 @@ part Windows {
         let sx = if(dlg, 1, mix(0.01, 1, wm.map.$i)) * mix(1, 0.8, wm.gone.$i * (1 - dlg))
         let sy = if(dlg, wm.map.$i, mix(0.05, 1, wm.map.$i)) * mix(1, 0.8, wm.gone.$i * (1 - dlg)) * if(dlg, 1 - wm.gone.$i, 1)
         let py = if(dlg or wm.gone.$i > 0.001, y + h / 2, y + h)
-        let alpha = wm.map.$i * (1 - wm.gone.$i)
+        // Minimize / unminimize (windowManager.js _minimizeWindow,
+        // _unminimizeWindow: MINIMIZE_WINDOW_ANIMATION_TIME 400 ms,
+        // EASE_OUT_EXPO): with no icon geometry (GNOME's dash sets none) the
+        // window shrinks to nothing at the monitor's top-left corner as it
+        // fades, and grows back from there; a monitor-sized one (maximized,
+        // fullscreen) only fades. wm.mz runs 1 → 0 (and back); wm.mzon keeps
+        // a window drawn while it goes.
+        pose wm.mz.$i = 1
+        gesture wm.min.$i reflex {
+            0ms { wm.mz.$i: 1 }
+            400ms bezier(0.19, 1, 0.22, 1) { wm.mz.$i: 0 }
+        }
+        gesture wm.unmin.$i reflex {
+            0ms { wm.mz.$i: 0 }
+            400ms bezier(0.19, 1, 0.22, 1) { wm.mz.$i: 1 }
+        }
+        prop wm.mzon.$i = 0 ~0ms
+        on change win.$i.minimized while win.$i.minimized and win.$i.open { wm.mzon.$i: 1 ~0ms; wm.mzon.$i: 0 after 400ms; play wm.min.$i }
+        on change win.$i.minimized while not win.$i.minimized and win.$i.open { play wm.unmin.$i }
+        let mmv = if(wm.mzon.$i > 0.5 or not win.$i.minimized, wm.mz.$i, 1)
+        let mms = if(edge or full, 1, mmv)
+        let alpha = wm.map.$i * (1 - wm.gone.$i) * mmv
         // square only maximized or fullscreen: tiled windows (the layout, or a
         // half of the screen) keep their corners
         let sq = edge and not (wm.rtiled[i] or wm.tile.$i > 0)
         let r = if(sq, 0, adw.window_radius)
         let bd = wm.bd.$i
+        // Static Workspace in the overview: what is outside its workspace's
+        // rounded card is cut away (the group's own coordinates are the
+        // monitor's there; elsewhere the clip is far bigger than anything)
+        let stc = (ui.static or (imm.ws > 0 and win.$i.workspace == imm.ws)) and ovp > 0.001
+        let cx0 = if(stc, 0, -100000)
+        let cw0 = if(stc, ov.W, 300000)
+        let ch0 = if(stc, ov.H, 300000)
+        let cr0 = if(stc, 30 * ov.t, 0)
 
         // Each window is one group: in the overview it is moved and scaled
         // into its slot as a whole (title bar too); inside, the map / destroy
@@ -187,13 +267,13 @@ part Windows {
         let odr = odw and (wm.od.moved and wm.odrag == i or wm.odk > 0.001)
         let osd = if(odw, mix(1, min(1, 256 / max(max(ov.ow[i], ov.oh[i]), 1)), wm.odk), 1)
         group {
-          z: wm.stamp.$i + if(full, 100000, 0) + if(odr, 200000, 0)
+          z: wm.zst[i] + if(odr, 200000, 0)
           pivot: wm.od.x0, wm.od.y0
           scale: osd
           move: if(odw, wm.odx, 0), if(odw, wm.ody, 0)
           opacity: if(odw, mix(1, 100 / 255, wm.oda), 1)
         group {
-            show: (here or ovp > 0.001) and (win.$i.open or wm.gone.$i < 0.999) and (full or not wm.fs_cover)
+            show: (here or ovp > 0.001 or (wm.mzon.$i > 0.5 and win.$i.screen == screen.index)) and (win.$i.open or wm.gone.$i < 0.999) and (full or not wm.fs_cover)
             pivot: x, y
             scale: ovk
             move: dx * (1 - ovp) + (ov.ox[i] - x) * ovp, (ov.oy[i] - y) * ovp
@@ -207,12 +287,15 @@ part Windows {
             scale: 1 + ovhov.$i * ovp * 10 / max(max(w, h) * ovk, 1)
           group {
             pivot: x + w / 2, py
-            scale: if(wm.map.$i > 0.999 and wm.gone.$i < 0.001, 1, sx), if(wm.map.$i > 0.999 and wm.gone.$i < 0.001, 1, sy)
+            scale: if(wm.map.$i > 0.999 and wm.gone.$i < 0.001 and mms > 0.999, 1, sx * mms), if(wm.map.$i > 0.999 and wm.gone.$i < 0.001 and mms > 0.999, 1, sy * mms)
+            // (towards the monitor's corner: the pivot's own shift undone)
+            move: -(x + w / 2) * (1 - mms), -py * (1 - mms)
             opacity: alpha
 
             // ---- Our frame, for programs that let us draw it
             group {
                 show: tbh > 0
+                clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
                 // the window's shadow, under all of it (the program's surface covers
                 // all but the title bar)
                 body {
@@ -225,6 +308,7 @@ part Windows {
                     refraction: wm.fx_refr
                     dispersion: wm.fx_disp
                     highlight: wm.fx_hi
+                    ripple: 0%
                     box { from: x, y; size: w, h; corner: r }
                 }
                 box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
@@ -232,146 +316,14 @@ part Windows {
                     opacity: mix(1, 0.5, bd)              // :backdrop > windowhandle: opacity(.5)
                     text win.$i.title { at: x + w / 2, y + 23; anchor: center; width: max(w - 2 * (14 + max(max(wl.n, wr.n), 1) * 34), 40); lines: 1; align: center
                                        size: font.base; weight: 700; family: font.ui; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a }
-                    // windowcontrols > button: 24 px circles (16 px icon + 4 px), 34 apart,
-                    // fg at 10 / 15 / 30 %; where button-layout puts them (State: wl / wr)
-                    group {
-                        show: wl.0 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb0.$i.hover + 0.15 * wb0.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb0.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.0 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.0 != 3)
-                                  opacity: if(ui.wc == 3, max(wb0.$i.hover, wb0.$i.pressed), adw.headerbar_fg_a * (0.10 * wb0.$i.hover + 0.15 * wb0.$i.pressed)) }
-                        ellipse { at: x + 7 + 17 + 0 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.0 == 3; opacity: 1 - 0.1 * wb0.$i.hover - 0.1 * wb0.$i.pressed }
-                        let ic0 = if(ui.wc == 1, pick(wl.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.0 == 3, #ffffff, adw.headerbar_bg_color), max(wb0.$i.hover, wb0.$i.pressed)), if(ui.wc == 4 and wl.0 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia0 = if(ui.wc == 2, wb0.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.0 == 3), 1, adw.headerbar_fg_a))
-                        let isz0 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: ic0; opacity: ia0; show: wl.0 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + 7 + 17 + 0 * 34 - 8, y + 15; size: 16, 16; tint: ic0; opacity: ia0; show: wl.0 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 0 * 34 - isz0 / 2, y + 23 - isz0 / 2; size: isz0, isz0; tint: ic0; opacity: ia0; show: wl.0 == 3 }
-                    }
-                    group {
-                        show: wl.1 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb1.$i.hover + 0.15 * wb1.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb1.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.1 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.1 != 3)
-                                  opacity: if(ui.wc == 3, max(wb1.$i.hover, wb1.$i.pressed), adw.headerbar_fg_a * (0.10 * wb1.$i.hover + 0.15 * wb1.$i.pressed)) }
-                        ellipse { at: x + 7 + 17 + 1 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.1 == 3; opacity: 1 - 0.1 * wb1.$i.hover - 0.1 * wb1.$i.pressed }
-                        let ic1 = if(ui.wc == 1, pick(wl.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.1 == 3, #ffffff, adw.headerbar_bg_color), max(wb1.$i.hover, wb1.$i.pressed)), if(ui.wc == 4 and wl.1 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia1 = if(ui.wc == 2, wb1.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.1 == 3), 1, adw.headerbar_fg_a))
-                        let isz1 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: ic1; opacity: ia1; show: wl.1 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + 7 + 17 + 1 * 34 - 8, y + 15; size: 16, 16; tint: ic1; opacity: ia1; show: wl.1 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 1 * 34 - isz1 / 2, y + 23 - isz1 / 2; size: isz1, isz1; tint: ic1; opacity: ia1; show: wl.1 == 3 }
-                    }
-                    group {
-                        show: wl.2 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb2.$i.hover + 0.15 * wb2.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wl.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb2.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wl.2 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wl.2 != 3)
-                                  opacity: if(ui.wc == 3, max(wb2.$i.hover, wb2.$i.pressed), adw.headerbar_fg_a * (0.10 * wb2.$i.hover + 0.15 * wb2.$i.pressed)) }
-                        ellipse { at: x + 7 + 17 + 2 * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wl.2 == 3; opacity: 1 - 0.1 * wb2.$i.hover - 0.1 * wb2.$i.pressed }
-                        let ic2 = if(ui.wc == 1, pick(wl.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wl.2 == 3, #ffffff, adw.headerbar_bg_color), max(wb2.$i.hover, wb2.$i.pressed)), if(ui.wc == 4 and wl.2 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia2 = if(ui.wc == 2, wb2.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wl.2 == 3), 1, adw.headerbar_fg_a))
-                        let isz2 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: ic2; opacity: ia2; show: wl.2 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + 7 + 17 + 2 * 34 - 8, y + 15; size: 16, 16; tint: ic2; opacity: ia2; show: wl.2 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + 7 + 17 + 2 * 34 - isz2 / 2, y + 23 - isz2 / 2; size: isz2, isz2; tint: ic2; opacity: ia2; show: wl.2 == 3 }
-                    }
-                    group {
-                        show: wr.0 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb3.$i.hover + 0.15 * wb3.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb3.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.0 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.0 != 3)
-                                  opacity: if(ui.wc == 3, max(wb3.$i.hover, wb3.$i.pressed), adw.headerbar_fg_a * (0.10 * wb3.$i.hover + 0.15 * wb3.$i.pressed)) }
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.0 == 3; opacity: 1 - 0.1 * wb3.$i.hover - 0.1 * wb3.$i.pressed }
-                        let ic3 = if(ui.wc == 1, pick(wr.0 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.0 == 3, #ffffff, adw.headerbar_bg_color), max(wb3.$i.hover, wb3.$i.pressed)), if(ui.wc == 4 and wr.0 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia3 = if(ui.wc == 2, wb3.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.0 == 3), 1, adw.headerbar_fg_a))
-                        let isz3 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: ic3; opacity: ia3; show: wr.0 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - 8, y + 15; size: 16, 16; tint: ic3; opacity: ia3; show: wr.0 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34 - isz3 / 2, y + 23 - isz3 / 2; size: isz3, isz3; tint: ic3; opacity: ia3; show: wr.0 == 3 }
-                    }
-                    group {
-                        show: wr.1 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb4.$i.hover + 0.15 * wb4.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb4.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.1 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.1 != 3)
-                                  opacity: if(ui.wc == 3, max(wb4.$i.hover, wb4.$i.pressed), adw.headerbar_fg_a * (0.10 * wb4.$i.hover + 0.15 * wb4.$i.pressed)) }
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.1 == 3; opacity: 1 - 0.1 * wb4.$i.hover - 0.1 * wb4.$i.pressed }
-                        let ic4 = if(ui.wc == 1, pick(wr.1 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.1 == 3, #ffffff, adw.headerbar_bg_color), max(wb4.$i.hover, wb4.$i.pressed)), if(ui.wc == 4 and wr.1 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia4 = if(ui.wc == 2, wb4.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.1 == 3), 1, adw.headerbar_fg_a))
-                        let isz4 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: ic4; opacity: ia4; show: wr.1 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - 8, y + 15; size: 16, 16; tint: ic4; opacity: ia4; show: wr.1 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34 - isz4 / 2, y + 23 - isz4 / 2; size: isz4, isz4; tint: ic4; opacity: ia4; show: wr.1 == 3 }
-                    }
-                    group {
-                        show: wr.2 > 0 and ui.wc != 5
-                        // Default and Colored: GNOME's round button
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
-                                  opacity: adw.headerbar_fg_a * (0.10 + 0.05 * wb5.$i.hover + 0.15 * wb5.$i.pressed) }
-                        // MacOS: a coloured dot (the card's colour while the window is in the back)
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, pick(wr.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r)); show: ui.wc == 2
-                                  opacity: if(bd > 0.5, 0.2, 1) * (1 - 0.2 * wb5.$i.pressed) }
-                        // Breeze: a circle only while hovered (red behind close); Mint: close in the accent
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 11; color: if(ui.wc == 3 and wr.2 == 3, wm.wc_r, adw.headerbar_fg_color); show: ui.wc == 3 or (ui.wc == 4 and wr.2 != 3)
-                                  opacity: if(ui.wc == 3, max(wb5.$i.hover, wb5.$i.pressed), adw.headerbar_fg_a * (0.10 * wb5.$i.hover + 0.15 * wb5.$i.pressed)) }
-                        ellipse { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; radius: 11; color: accent_bg_color; show: ui.wc == 4 and wr.2 == 3; opacity: 1 - 0.1 * wb5.$i.hover - 0.1 * wb5.$i.pressed }
-                        let ic5 = if(ui.wc == 1, pick(wr.2 - 1, wm.wc_y, wm.wc_g, wm.wc_r), if(ui.wc == 2, adw.headerbar_bg_color, if(ui.wc == 3, mix(adw.headerbar_fg_color, if(wr.2 == 3, #ffffff, adw.headerbar_bg_color), max(wb5.$i.hover, wb5.$i.pressed)), if(ui.wc == 4 and wr.2 == 3, accent_fg_color, adw.headerbar_fg_color))))
-                        let ia5 = if(ui.wc == 2, wb5.$i.hover, if(ui.wc == 1 or (ui.wc == 4 and wr.2 == 3), 1, adw.headerbar_fg_a))
-                        let isz5 = if(ui.wc == 2, 12, 16)
-                        image iw_window_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 1 and ui.wc != 3 }
-                        image iw_breeze_minimize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: ic5; opacity: ia5; show: wr.2 == 1 and ui.wc == 3 }
-                        image iw_window_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 2 and not wm.maxed.$i and ui.wc != 3 }
-                        image iw_breeze_maximize { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - 8, y + 15; size: 16, 16; tint: ic5; opacity: ia5; show: wr.2 == 2 and not wm.maxed.$i and ui.wc == 3 }
-                        image iw_window_restore { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 2 and wm.maxed.$i }
-                        image iw_window_close { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34 - isz5 / 2, y + 23 - isz5 / 2; size: isz5, isz5; tint: ic5; opacity: ia5; show: wr.2 == 3 }
-                    }
                 }
             }
 
             // ---- Flamingo Settings draws its own header bars (libadwaita,
             // client-side): rounded corners (15 px) and the window's shadow here
             let own = wm.own.$i
+            group {
+            clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
             body {
                 show: own
                 color: adw.window_bg_color
@@ -382,6 +334,7 @@ part Windows {
                 refraction: wm.fx_refr
                 dispersion: wm.fx_disp
                 highlight: wm.fx_hi
+                ripple: 0%
                 box { from: x, y; size: w, h; corner: r }
             }
             // a program that draws its own frame (libadwaita, GTK 3 with a
@@ -395,16 +348,24 @@ part Windows {
                 refraction: wm.fx_refr
                 dispersion: wm.fx_disp
                 highlight: wm.fx_hi
+                ripple: 0%
                 box { from: x, y; size: w, h; corner: r }
+            }
             }
             // Every window has Adwaita's corners ($window_radius, 15 px), whatever
             // draws it: clipped while it floats. Maximized, tiled and fullscreen
             // windows are square (libadwaita's .maximized / .tiled / .fullscreen)
             // and not clipped, so a fullscreen game still goes straight to the
             // screen (a clip in front of it would stop that).
-            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: sq }
+            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: sq and not stc }
+            group {
+                show: sq and stc
+                clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
+                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
+            }
             group {
                 show: not sq
+                clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
                 clip box { from: x, y; size: w, h; corner: r }
                 window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
             }
@@ -422,36 +383,17 @@ part Windows {
             // this zone is pressed for it) or from ours.
             zone box move.$i { from: x, y; size: w, h; cursor: grabbing; active: win.$i.held > 0.5 and win.$i.held < 1.5 and not ov.open and not wm.rtiled[i]; label: "Move {win.$i.title}"; role: region; handle: i }
             zone box tbar.$i { from: x + 7 + wl.n * 34, y; size: max(w - 14 - (wl.n + wr.n) * 34, 0), tbh; active: tbh > 0 and not ov.open; label: "{win.$i.title}"; role: region }
-            zone box wb0.$i { at: x + 7 + 17 + 0 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.0 > 0 and ui.wc != 5
-                                label: pick(wl.0, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb0.$i while wl.0 == 1 { minimize win.$i }
-            on press wb0.$i while wl.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb0.$i while wl.0 == 3 { close win.$i }
-            zone box wb1.$i { at: x + 7 + 17 + 1 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.1 > 0 and ui.wc != 5
-                                label: pick(wl.1, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb1.$i while wl.1 == 1 { minimize win.$i }
-            on press wb1.$i while wl.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb1.$i while wl.1 == 3 { close win.$i }
-            zone box wb2.$i { at: x + 7 + 17 + 2 * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wl.2 > 0 and ui.wc != 5
-                                label: pick(wl.2, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb2.$i while wl.2 == 1 { minimize win.$i }
-            on press wb2.$i while wl.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb2.$i while wl.2 == 3 { close win.$i }
-            zone box wb3.$i { at: x + w - 7 - 17 - (wr.n - 1 - 0) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.0 > 0 and ui.wc != 5
-                                label: pick(wr.0, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb3.$i while wr.0 == 1 { minimize win.$i }
-            on press wb3.$i while wr.0 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb3.$i while wr.0 == 3 { close win.$i }
-            zone box wb4.$i { at: x + w - 7 - 17 - (wr.n - 1 - 1) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.1 > 0 and ui.wc != 5
-                                label: pick(wr.1, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb4.$i while wr.1 == 1 { minimize win.$i }
-            on press wb4.$i while wr.1 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb4.$i while wr.1 == 3 { close win.$i }
-            zone box wb5.$i { at: x + w - 7 - 17 - (wr.n - 1 - 2) * 34, y + 23; size: 34, 34; corner: 17; active: tbh > 0 and not ov.open and wr.2 > 0 and ui.wc != 5
-                                label: pick(wr.2, "", "Minimize", "Maximize", "Close"); role: button }
-            on press wb5.$i while wr.2 == 1 { minimize win.$i }
-            on press wb5.$i while wr.2 == 2 { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
-            on press wb5.$i while wr.2 == 3 { close win.$i }
+            // the title bar's buttons (WinBtn): where button-layout puts them
+            group {
+                show: tbh > 0
+                clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
+                WinBtn(x + 7 + 17, y + 23, wl.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + 7 + 17 + 34, y + 23, wl.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + 7 + 17 + 2 * 34, y + 23, wl.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - 7 - 17 - (wr.n - 1) * 34, y + 23, wr.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - 7 - 17 - (wr.n - 2) * 34, y + 23, wr.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - 7 - 17 - (wr.n - 3) * 34, y + 23, wr.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+            }
             // Stretched from its edges: mutter's invisible borders, 8 px just
             // outside every window (and 16 px corners), with the resize
             // cursors; or the program's own edges (held 2).
@@ -494,7 +436,7 @@ part Windows {
         let iby = ay + ah
         group {
             // just above its own window (a fullscreen one is drawn 100000 up)
-            z: wm.stamp.$i + if(full, 100000, 0) + 0.5
+            z: wm.zst[i] + 0.5
             show: ov.v[i] and ov.t > 0.01 and not odr
             opacity: ov.t * (1 - ov.sr) * (1 - ov.at)
             image wicon.$i { at: ix - 32, iby - 64 * 0.7; size: 64, 64 }
@@ -544,24 +486,16 @@ part Windows {
         on press ovx.$i { close win.$i }
 
 
-        // ---- Super + mouse
-        on press smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and wm.smode < 2 {
+        // ---- Super + mouse: the left button carries it (as a title bar does)
+        on press smz.$i while wm.zst[i] >= wm.ptop and wm.smode < 2 {
             wm.sw = i
             sup.used = true
-            focus win.$i
             wm.smode = 1
-            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
-            wm.grab.y = pointer.y - y
-            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
-            wm.fy.$i = y
-            wm.placed.$i = true
-            wm.maxed.$i = false
-            wm.tile.$i = 0
-            wm.drag = i
+            emit wm.cp(i)
         }
         // in the tiling layout: the right button drags the layout's split
         // (tl.ratio) instead, its size being the layout's
-        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and wm.rtiled[i] and wm.smode < 2 {
+        on press right smz.$i while wm.zst[i] >= wm.ptop and wm.rtiled[i] and wm.smode < 2 {
             wm.sw = i
             sup.used = true
             focus win.$i
@@ -573,7 +507,7 @@ part Windows {
             wm.rq.x = if(pointer.x > x + w / 2, 1, -1)
         }
         on change cursor.x while wm.smode == 3 and wm.sw == i and screen.index == wm.rz.scr { tl.ratio = clamp(wm.g.w + if(tl.mode == 1, wm.rq.x, 1) * (cursor.x - wm.rz.px) / max(tl.tw, 1), 0.2, 0.8) }
-        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and not wm.rtiled[i] and wm.smode < 2 {
+        on press right smz.$i while wm.zst[i] >= wm.ptop and not wm.rtiled[i] and wm.smode < 2 {
             wm.sw = i
             wm.saved.$i = false
             sup.used = true
@@ -596,165 +530,106 @@ part Windows {
             wm.fw.$i = w
             wm.fh.$i = h
         }
-        on drag smz.$i while wm.smode == 1 and wm.sw == i {
-            wm.fx.$i = pointer.x - wm.grab.x
-            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
-            wm.dr.x = x
-            wm.dr.y = y
-            wm.dr.w = w
-            wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
-        }
+        on drag smz.$i while wm.smode == 1 and wm.sw == i { emit wm.cd(i) }
         on change cursor.x + 65536 * cursor.y while wm.smode == 2 and wm.sw == i and screen.index == wm.rz.scr {
             wm.fw.$i = max(wm.g.w + wm.rq.x * (cursor.x - wm.rz.px), 120)
             wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + cursor.x - wm.rz.px, wm.g.x + wm.g.w - 120), wm.g.x)
             wm.fh.$i = max(wm.g.h + wm.rq.y * (cursor.y - wm.rz.py), 60)
             wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + cursor.y - wm.rz.py, wm.y0, wm.g.y + wm.g.h - 60), wm.g.y)
         }
-        on release smz.$i while wm.smode == 1 and wm.sw == i {
-            wm.maxed.$i = wm.tz == 3
-            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
-            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
-            wm.tz = 0
-            wm.drag = -1
-            wm.smode = 0
-            wm.sw = -1
-        }
+        on release smz.$i while wm.smode == 1 and wm.sw == i { emit wm.cr(i); wm.smode = 0; wm.sw = -1 }
         on change keys.super while not keys.super and wm.smode >= 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
+        on wm.rup while wm.smode >= 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
         on press smz.$i while wm.smode >= 2 { wm.smode = 0; wm.sw = -1 }
         on press right smz.$i while wm.smode >= 2 { wm.smode = 0; wm.sw = -1 }
 
         // A click focuses and raises it (GNOME: click to focus).
         on press win.$i { focus win.$i }
 
-        on press move.$i {
+        // Carried: pressed (wm.cp), moved (wm.cd), let go (wm.cr), from any of
+        // its handles. A maximized or tiled window leaves the edge only once
+        // it is really moved (4 px; mutter's drag threshold), under the
+        // pointer at the same share of its width: a click on its title bar
+        // leaves it as it is. Let go against an edge, it is tiled or
+        // maximized there (Window Resize).
+        on press move.$i { emit wm.cp(i) }
+        on drag move.$i while wm.drag == i { emit wm.cd(i) }
+        on release move.$i while wm.drag == i { emit wm.cr(i) }
+        on press tbar.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
+        on drag tbar.$i while wm.drag == i { emit wm.cd(i) }
+        on release tbar.$i while wm.drag == i { emit wm.cr(i) }
+        on press oh1.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
+        on drag oh1.$i while wm.drag == i { emit wm.cd(i) }
+        on release oh1.$i while wm.drag == i { emit wm.cr(i) }
+        on press oh2.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
+        on drag oh2.$i while wm.drag == i { emit wm.cd(i) }
+        on release oh2.$i while wm.drag == i { emit wm.cr(i) }
+        // (an event reaches every monitor's copy of the scene: only the copy
+        // of the window's monitor acts, with its own boxes. cursor: the
+        // pointer on the monitor, as the hit tests read it; a rule run by an
+        // event has no zone's pointer of its own)
+        on wm.cp(v) while v == i and win.$i.screen == screen.index {
             focus win.$i
-            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
-            wm.grab.y = pointer.y - y
-            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
+            wm.drag = i
+            wm.dmv = false
+            wm.gx0 = cursor.x
+            wm.gy0 = cursor.y
+        }
+        on wm.cd(v) while v == i and win.$i.screen == screen.index and wm.drag == i and not wm.dmv and abs(cursor.x - wm.gx0) + abs(cursor.y - wm.gy0) > 4 {
+            wm.dmv = true
+            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (wm.gx0 - x) / max(w, 1), wm.gx0 - x)
+            wm.grab.y = wm.gy0 - y
+            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, wm.gx0 - nw * (wm.gx0 - x) / max(w, 1), x)
             wm.fy.$i = y
             wm.placed.$i = true
             wm.maxed.$i = false
             wm.tile.$i = 0
-            wm.drag = i
         }
-        on drag move.$i {
-            wm.fx.$i = pointer.x - wm.grab.x
-            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
+        on wm.cd(v) while v == i and win.$i.screen == screen.index and wm.drag == i and wm.dmv {
+            wm.fx.$i = cursor.x - wm.grab.x
+            wm.fy.$i = max(cursor.y - wm.grab.y, wm.y0)
             wm.dr.x = x
             wm.dr.y = y
             wm.dr.w = w
             wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
+            wm.tz = if(not wm.edge_tile, 0, if(cursor.y <= wm.y0, 3, if(cursor.x <= wm.x0 + 1, 1, if(cursor.x >= wm.x0 + wm.aw - 2, 2, 0))))
         }
-        on release move.$i {
+        on wm.cr(v) while v == i and win.$i.screen == screen.index and wm.drag == i and wm.dmv and wm.tz > 0 {
             wm.maxed.$i = wm.tz == 3
-            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
-            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
-            wm.tz = 0
-            wm.drag = -1
+            wm.tile.$i = if(wm.tz == 3, 0, wm.tz)
+            wm.side.$i = if(wm.tz == 3, wm.side.$i, wm.tz)
         }
-        on press tbar.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
-            focus win.$i
-            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
-            wm.grab.y = pointer.y - y
-            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
-            wm.fy.$i = y
-            wm.placed.$i = true
-            wm.maxed.$i = false
-            wm.tile.$i = 0
-            wm.drag = i
-        }
-        on drag tbar.$i while wm.drag == i {
-            wm.fx.$i = pointer.x - wm.grab.x
-            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
-            wm.dr.x = x
-            wm.dr.y = y
-            wm.dr.w = w
-            wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
-        }
-        on release tbar.$i while wm.drag == i {
-            wm.maxed.$i = wm.tz == 3
-            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
-            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
-            wm.tz = 0
-            wm.drag = -1
-        }
-        on press oh1.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
-            focus win.$i
-            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
-            wm.grab.y = pointer.y - y
-            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
-            wm.fy.$i = y
-            wm.placed.$i = true
-            wm.maxed.$i = false
-            wm.tile.$i = 0
-            wm.drag = i
-        }
-        on drag oh1.$i while wm.drag == i {
-            wm.fx.$i = pointer.x - wm.grab.x
-            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
-            wm.dr.x = x
-            wm.dr.y = y
-            wm.dr.w = w
-            wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
-        }
-        on release oh1.$i while wm.drag == i {
-            wm.maxed.$i = wm.tz == 3
-            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
-            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
-            wm.tz = 0
-            wm.drag = -1
-        }
-        on press oh2.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
-            focus win.$i
-            wm.grab.x = if(wm.maxed.$i or wm.tile.$i > 0, nw * (pointer.x - x) / max(w, 1), pointer.x - x)
-            wm.grab.y = pointer.y - y
-            wm.fx.$i = if(wm.maxed.$i or wm.tile.$i > 0, pointer.x - nw * (pointer.x - x) / max(w, 1), x)
-            wm.fy.$i = y
-            wm.placed.$i = true
-            wm.maxed.$i = false
-            wm.tile.$i = 0
-            wm.drag = i
-        }
-        on drag oh2.$i while wm.drag == i {
-            wm.fx.$i = pointer.x - wm.grab.x
-            wm.fy.$i = max(pointer.y - wm.grab.y, wm.y0)
-            wm.dr.x = x
-            wm.dr.y = y
-            wm.dr.w = w
-            wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
-        }
-        on release oh2.$i while wm.drag == i {
-            wm.maxed.$i = wm.tz == 3
-            wm.tile.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, 0)
-            wm.side.$i = if(wm.tz == 1 or wm.tz == 2, wm.tz, wm.side.$i)
-            wm.tz = 0
-            wm.drag = -1
-        }
-        // Double click on our title bar: toggle maximized.
-        on press tbar.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
-            wm.maxed.$i = not wm.maxed.$i
-            wm.dcl.t: 0 ~0ms
-        }
-        on release tbar.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
-            wm.dcl.w = i
-            wm.dcl.t: 1 ~0ms
-            wm.dcl.t: 0 after 400ms
-        }
+        on wm.cr(v) while v == i and win.$i.screen == screen.index and wm.drag == i { wm.tz = 0; wm.drag = -1; wm.dmv = false }
+        // Double click on a title bar (ours, or Settings' header bars):
+        // GNOME's action-double-click-titlebar, toggle-maximize
+        on press tbar.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
+        on press oh1.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
+        on press oh2.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
+        on wm.cr(v) while v == i and win.$i.screen == screen.index and not wm.dmv and smz.$i.hover < 0.5 { wm.dcl.w = i; wm.dcl.t: 1 ~0ms; wm.dcl.t: 0 after 400ms }
+
+        // its title bar's buttons
+        on wm.btn(v) while v == i * 4 + 1 and win.$i.screen == screen.index { minimize win.$i }
+        on wm.btn(v) while v == i * 4 + 2 and win.$i.screen == screen.index { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+        on wm.btn(v) while v == i * 4 + 3 and win.$i.screen == screen.index { close win.$i }
 
         // Resizing: from the box it had when the edge was taken.
-        on press rs_l.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_r.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_t.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_b.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_tl.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_tr.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_bl.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on press rs_br.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop8 { wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
+        on press rs_l.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_l.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_r.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_r.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_t.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_t.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_b.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_b.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_tl.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_tl.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_tr.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_tr.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_bl.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_bl.$i while wm.rsw == i { wm.rsw = -1 }
+        on press rs_br.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
+        on release rs_br.$i while wm.rsw == i { wm.rsw = -1 }
+        on wm.rp(v) while v == i and win.$i.screen == screen.index { focus win.$i; wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
         on drag rs_l.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120) }
         on drag rs_r.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120) }
         on drag rs_t.$i while wm.rsw == i { wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
@@ -765,7 +640,7 @@ part Windows {
         on drag rs_br.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120); wm.fh.$i = max(wm.g.h + drag.dy, 60) }
 
         // The program's own maximize / restore button, and the keys.
-        on window_maximize(v) while v == i { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
+        on window_maximize(v) while v == i and win.$i.screen == screen.index { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
         on maximize while win.focus == i and not win.$i.dialog { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
         on unmaximize while win.focus == i { wm.maxed.$i = false; wm.tile.$i = 0 }
         // Super+Left / Right (mutter's toggle-tiled-left/right): to that
@@ -810,7 +685,7 @@ part Windows {
     event own_minimize
     event own_maximize
     on own_minimize while win.focus >= 0 { minimize win(win.focus) }
-    on own_maximize while win.focus >= 0 { emit window_maximize(win.focus) }
+    on own_maximize while win.focus >= 0 and win[win.focus].screen == screen.index { emit window_maximize(win.focus) }
     on fullscreen while win.focus >= 0 { fullscreen win(win.focus) }
 
 }

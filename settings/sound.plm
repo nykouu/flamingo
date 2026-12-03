@@ -244,4 +244,8 @@ part SettingsSound {
     on key Escape while sn.pop > 0 { sn.pop = 0 }
     on scroll sn.asz { sn.ascroll = clamp(sn.ascroll - wheel * 48, 0, sn.amax) }
     on scroll sn.sz { sn.scroll = clamp(sn.scroll - wheel * 48, 0, sn.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event sn.sbset ->
+    on sn.sbset(v) { sn.scroll = v * sn.max }
+    SScroll(sn.scroll, sn.max, st.page == pg.sound and not st.sub, sn.sbset)
 }

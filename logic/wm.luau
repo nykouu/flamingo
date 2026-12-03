@@ -86,10 +86,17 @@ return function()
 			show_icons()
 		end)
 	end
-	-- an icon as a file: a path as it is; a name once found ("" if nowhere)
+	-- an icon as a file: a path as it is (one inside an icon theme: by its
+	-- name again, so a new theme or Tint Icons is followed); a name once
+	-- found ("" if nowhere)
 	local function file(icon)
 		icon = icon or ""
-		if icon == "" or icon:sub(1, 1) == "/" then return icon end
+		if icon:sub(1, 1) == "/" then
+			local n = (icon:find("/share/icons/", 1, true) or icon:find("/.icons/", 1, true)) and icon:match("/icons/[^/]+/.-([^/]+)%.%w+$")
+			if not n then return icon end
+			icon = n
+		end
+		if icon == "" then return icon end
 		local f = file_of[icon]
 		if f == nil then want_files({ icon }) return icon end
 		return f
@@ -155,11 +162,33 @@ return function()
 		if d and d.icon and d.icon ~= "" and file(d.icon) ~= "" then return file(d.icon) end
 		return better[a] or file(raw) or ""
 	end
+	-- Settings › Appearance changed the icon theme (or tinted it): found again
+	on("icons.reload", function()
+		file_of, asked = {}, {}
+		show_icons()
+	end)
+	-- what kind of program a window is, for the Immersive Workspace
+	-- (parts/wm/immersive.plm, imm.kind): its .desktop file's Categories
+	-- say it. 1 a game (Game, or a Steam game), 2 another program, 3 a
+	-- terminal (TerminalEmulator, or Terminal=true), 0 unknown (no .desktop
+	-- file matched: games started by launchers often have none)
+	local function kind_of(i, d)
+		local a = (apps[i] or ""):lower()
+		if a:match("^steam_app_%d+$") then return 1 end
+		if not d then return 0 end
+		local c = d.categories
+		if type(c) == "table" then c = table.concat(c, ";") end
+		c = ";" .. (c or "") .. ";"
+		if c:find(";TerminalEmulator;", 1, true) or d.terminal == true then return 3 end
+		if c:find(";Game;", 1, true) then return 1 end
+		return 2
+	end
 	show_icons = function()
 		local slot_of = {}             -- dock item -> one of its windows
 		for i = 0, 15 do
 			app_of[i] = match_app(i)
 			local d = app_of[i]
+			set("imm.kind." .. i, kind_of(i, d))
 			settext("wm.ic." .. i, icon_for(i, raw_icon[i]))
 			settext("wm.nm." .. i, d and (d.local_name or d.name) or "")
 			if is_open[i] then

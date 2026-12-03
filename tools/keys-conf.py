@@ -36,7 +36,7 @@ HOLD = CONF + ".flamingo-hold"
 # (id, section, GNOME's description, keys.conf action, defaults, flags, reverse)
 SECTIONS = ["Launchers", "Navigation", "Screenshots", "Sound and Media", "System", "Windows", "Tiling"]
 CAT = [
-    ("terminal", "Launchers", "Launch terminal", "terminal", ["Super+Return", "Super+t"], "", None),
+    ("terminal", "Launchers", "Launch terminal", "terminal", ["Super+Return"], "", None),
 
     ("switch-applications", "Navigation", "Switch applications", "switch_apps", ["Super+Tab", "Alt+Tab"], "", "switch-applications-backward"),
     ("switch-applications-backward", "Navigation", "Switch to previous application", "switch_apps_back", ["Super+Shift+Tab", "Alt+Shift+Tab"], "", "hidden"),
@@ -50,6 +50,7 @@ CAT = [
     ("switch-to-workspace-2", "Navigation", "Switch to workspace 2", "workspace 2", [], "", None),
     ("switch-to-workspace-3", "Navigation", "Switch to workspace 3", "workspace 3", [], "", None),
     ("switch-to-workspace-4", "Navigation", "Switch to workspace 4", "workspace 4", [], "", None),
+    ("switch-to-workspace-immersive", "Navigation", "Switch to the Immersive Workspace", "workspace 0", ["Super+0"], "", None),
     ("switch-to-workspace-left", "Navigation", "Switch to workspace on the left", "workspace_previous", ["Super+Page_Up"], "", None),
     ("switch-to-workspace-right", "Navigation", "Switch to workspace on the right", "workspace_next", ["Super+Page_Down"], "", None),
 
@@ -76,6 +77,8 @@ CAT = [
     ("minimize", "Windows", "Hide window", "minimize", ["Super+h"], "", None),
     ("toggle-tiled-left", "Windows", "View split on left", "tile_left", ["Super+Left"], "", None),
     ("toggle-tiled-right", "Windows", "View split on right", "tile_right", ["Super+Right"], "", None),
+    # Flamingo's: Quick Settings › Tiling on and off (live in both sets)
+    ("tiling-toggle", "Tiling", "Turn tiling on or off", "tiling_toggle", ["Super+t"], "", None),
     # Flamingo's (GNOME has no tiling): the window keys while Quick Settings ›
     # Tiling is on. A set of their own: they may use the same keys as the ones
     # above, which come back when tiling is turned off (see apply_mode)
@@ -106,6 +109,8 @@ TL_OFF = "#~tiling "
 FL_OFF = "#~floating "
 MODE = "# flamingo-tiling-keys "
 SHOT = "# flamingo-screenshot-keys "
+IMM = "# flamingo-immersive-keys "
+TTOG = "# flamingo-tiling-toggle "
 
 
 def is_tl(action):
@@ -219,6 +224,22 @@ def normalize(lines):
     out = [l.replace("swipe_left", "ws_swipe_left") if l.split()[:2] == ["gesture", "swipe4_left"] and l.split()[-1] == "swipe_left" else
            l.replace("swipe_right", "ws_swipe_right") if l.split()[:2] == ["gesture", "swipe4_right"] and l.split()[-1] == "swipe_right" else l
            for l in out]
+    # the Immersive Workspace's key (Settings › Multitasking › More), once
+    if not any(l.startswith(IMM) for l in out):
+        at = insert_at(out)
+        out = out[:at] + [IMM + "(Settings › Multitasking › More › Immersive Workspace)",
+                          " ".join(["bind", fmt_file(parse_combo("Super+0")).ljust(20), "workspace 0"])] + out[at:]
+    # Super+t turns tiling on and off (2026-12-03), once: it was a second
+    # terminal key, which goes; a Super+t of the user's own stays theirs
+    if not any(l.startswith(TTOG) for l in out):
+        t = [i for i, l in enumerate(out) if split_line(l) and split_line(l)[0] == parse_combo("Super+t")]
+        own = [i for i in t if split_line(out[i])[2] != "terminal"]
+        out = [l for i, l in enumerate(out) if i not in t or i in own]
+        at = insert_at(out)
+        add = [TTOG + "(Settings › Keyboard › Keyboard Shortcuts › Tiling)"]
+        if not own:
+            add.append(" ".join(["bind", fmt_file(parse_combo("Super+t")).ljust(20), "tiling_toggle"]))
+        out = out[:at] + add + out[at:]
     # the screenshot keys (Flamingo's screenshot tool), once
     if not any(l.startswith(SHOT) for l in out):
         at = insert_at(out)

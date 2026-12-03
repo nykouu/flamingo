@@ -153,4 +153,8 @@ part SettingsBluetooth {
     on key Escape while bt.pk > 0 { emit bt.no }
     on press bt.fz { st.sub = false; emit bt.forget }
     on scroll bt.sz { bt.scroll = clamp(bt.scroll - wheel * 48, 0, bt.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event bt.sbset ->
+    on bt.sbset(v) { bt.scroll = v * bt.max }
+    SScroll(bt.scroll, bt.max, st.page == pg.bt and not st.sub, bt.sbset)
 }

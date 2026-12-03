@@ -98,4 +98,8 @@ part SettingsNotifications {
     on nt.banners { nt.a_banners = not nt.a_banners }
     on nt.content { nt.a_content = not nt.a_content }
     on scroll nt.sz { nt.scroll = clamp(nt.scroll - wheel * 48, 0, nt.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event nt.sbset ->
+    on nt.sbset(v) { nt.scroll = v * nt.max }
+    SScroll(nt.scroll, nt.max, st.page == pg.notifications and not st.sub, nt.sbset)
 }

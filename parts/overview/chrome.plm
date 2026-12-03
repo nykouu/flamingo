@@ -61,16 +61,16 @@ part OverviewChrome {
                     group {
                         clip box { from: tx, th.y; size: th.w, th.h; corner: shell.radius / 2 }
                         box { from: tx, th.y; size: th.w, th.h; color: shell.thumbnail_bg }
-                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: wm.wp < 0 }
+                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: wm.wp < 0 and not (imm.ws == k + 1) }
                         repeat vi in 0..16 {
-                            window win.$vi { at: tx, th.y; size: th.w, th.h; ask: ov.W, ov.H; show: wm.wp == vi }
+                            window win.$vi { at: tx, th.y; size: th.w, th.h; ask: ov.W, ov.H; show: wm.wp == vi and not (imm.ws == k + 1) }
                         }
                         repeat i in 0..16 {
                             window win.$i { at: tx + wm.rx[i] * ov.thumb_s, th.y + wm.ry[i] * ov.thumb_s; size: wm.rw[i] * ov.thumb_s, wm.rh[i] * ov.thumb_s; ask: -1, -1
                                             show: win.$i.open and win.$i.screen == 0 and win.$i.workspace == k + 1 and not win.$i.minimized }
                         }
                     }
-                    zone box thz.$k { from: tx, th.y; size: th.w, th.h; cursor: pointer; active: ov.open and not ov.app and k < th.n; label: "Workspace {k + 1}"; role: button }
+                    zone box thz.$k { from: tx, th.y; size: th.w, th.h; cursor: pointer; active: ov.open and not ov.app and k < th.n; label: if(imm.ws == k + 1, "Immersive Workspace", "Workspace {k + 1}"); role: button }
                 }
             }
             prop th.sel = 0 ~200ms
@@ -94,12 +94,15 @@ part OverviewChrome {
         dk.pinned += (k < dk.n) * win.dock.0.$k.pinned
     }
     let dk.sep = if(dk.pinned > 0 and dk.n > dk.pinned, 1 + 2 * shell.margin, 0)
-    let dk.content = dk.n * dk.item + dk.sep + dk.item
-    let dk.bw = if(dk.vert, lay.dthick, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5))
+    let dk.sa = not lay.dock or lay.sab                                   // Show Apps (the overview's dash always has it)
+    let dk.ext = lay.ext and lay.mode == 2
+    let dk.line = lay.dock and lay.ind == 2                               // a line under (beside) a running one, not a dot
+    let dk.content = dk.n * dk.item + dk.sep + if(dk.sa, dk.item, 0)
+    let dk.bw = if(dk.vert, lay.dthick, if(dk.ext, ov.W, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5)))
     let dk.bh = if(dk.vert, ov.H - lay.reserve_top, 2 * shell.padding * 2 + dk.isz + 2 * shell.padding)
     let dk.bx = if(dk.vert, 0, round(ov.W / 2 - dk.bw / 2))
-    let dk.by = if(dk.vert, lay.reserve_top, ov.H - shell.margin * 3 - dk.bh)
-    let dk.x0 = dk.bx + shell.padding * 2 - shell.margin * 0.5
+    let dk.by = if(dk.vert, lay.reserve_top, ov.H - if(dk.ext, 0, shell.margin * 3) - dk.bh)
+    let dk.x0 = round(ov.W / 2 - dk.content / 2)
     let dk.y0 = dk.by + lay.dpad
     let dk.ty = dk.by + shell.padding * 2
     let dk.tile = dk.isz + 2 * shell.padding
@@ -109,7 +112,8 @@ part OverviewChrome {
         show: oc.primary and (ov.t > 0.01 or dk.pers)
         opacity: if(dk.pers, 1, ov.t)
         group {
-            box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color }
+            box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
+                  opacity: if(dk.pers, lay.op, 1) }
             repeat k in 0..12 {
                 // the program's icon, or a better one the logic found (logic/wm.luau)
                 text dk.ic.$k = ""
@@ -127,12 +131,14 @@ part OverviewChrome {
                     image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
                     // .app-grid-running-dot: 5 px, below the icon (at its left on a left dock)
                     ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
-                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 }
+                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 and not dk.line }
+                    box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
+                          color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 and dk.line }
                     zone box dkz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (ov.open or dk.pers) and k < dk.n
                                       label: "{dk.nm.$k}"; role: button }
                     // the name, as a tooltip above it (.dash-label, 8 px from the dash), or beside a left dock
                     group {
-                        opacity: dkz.$k.hover * (apm.open < 0)
+                        opacity: dkz.$k.hover * (apm.open < 0) * (hp.k != k)
                         measure dkl.$k
                         let lw = dkl.$k.width + 2 * shell.padding * 2
                         let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
@@ -142,7 +148,22 @@ part OverviewChrome {
                                                   family: font.ui; color: #ffffff; measure: dkl.$k }
                     }
                 }
-                on press dkz.$k { dock k on 0; ov.open = false }
+                on press dkz.$k { dock k on 0; ov.open = false; hp.k = -1 }
+                // window previews (parts/taskbar/previews.plm): a dock's, not the overview's dash
+                on hover dkz.$k for 500ms while hp.on and dk.pers and win.dock.0.$k.windows > 0 {
+                    hp.k = k
+                    hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
+                    hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    hp.side = if(dk.vert, 1, 0)
+                }
+                on enter dkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows == 0 { hp.k = -1 }
+                on enter dkz.$k while hp.on and dk.pers and hp.k >= 0 and win.dock.0.$k.windows > 0 {
+                    hp.k = k
+                    hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
+                    hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    hp.side = if(dk.vert, 1, 0)
+                }
+
                 on press right dkz.$k while screen.index == 0 {
                     apm.ax = ix + dk.tile / 2
                     apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
@@ -156,9 +177,12 @@ part OverviewChrome {
             // Show Apps (at the far end of a left dock)
             let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.n * dk.item + dk.sep + shell.margin * 0.5)
             let sa.y = if(dk.vert, dk.by + dk.bh - lay.dpad - dk.tile, dk.ty)
+            group {
+            show: dk.sa
             box { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; color: if(ov.app and ov.open, shell.dash_active, shell.dash_hover); opacity: max(saz.hover, if(ov.app and ov.open, 1, 0)) }
             image iw_view_app_grid_64 { at: sa.x + shell.padding, sa.y + shell.padding; size: dk.isz, dk.isz; tint: shell.system_fg_color }
             zone box saz { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: ov.open or dk.pers; label: "Show Apps"; role: toggle; checked: ov.app and ov.open }
+            }
         }
     }
 
@@ -295,7 +319,8 @@ part OverviewChrome {
     let od.in_band = wm.od.y >= ov.cy and wm.od.y <= ov.cy + ov.ch
     let od.side = if(od.in_band and wm.od.x < ov.cx and ws.active >= 1, ws.active, if(od.in_band and wm.od.x > ov.cx + ov.cw and ws.active + 2 <= ws.n, ws.active + 2, 0))
     let od.raw = if(od.in_th, od.th, od.side)
-    let od.tgt = if(od.on and od.raw != ws.active + 1, od.raw, 0)
+    // (the Immersive Workspace takes nothing in and lets nothing out: parts/wm/immersive.plm)
+    let od.tgt = if(od.on and od.raw != ws.active + 1 and od.raw != imm.ws and win[max(wm.odrag, 0)].workspace != imm.ws, od.raw, 0)
     // (no highlight: GNOME only changes the cursor, MOVE over a place that
     // takes it, NO_DROP elsewhere)
     on change od.tgt { wm.od.ok = od.tgt > 0 }

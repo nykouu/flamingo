@@ -157,6 +157,9 @@ part Palette {
     let adw.active_a = 0.16
     let adw.selected_a = 0.10
     let adw.selected_hover_a = 0.13
+    // %button: the foreground at 10 %, 15 % hovered (libadwaita _buttons.scss)
+    let adw.button_a = 0.10
+    let adw.button_hover_a = 0.15
     // %card: 1 px ring and soft shadow (light / dark)
     let adw.card_ring_a = mix(0.03, 0.09, dk)
     let adw.card_shadow_a = mix(0.07, 0.18, dk)
@@ -211,6 +214,8 @@ part Palette {
     let shell.flat_hover = if(th.on, mix(th.pop, th.fg, 0.07), mix(#e6e6eb, #47474c, sdk))       // button(hover, flat): $bg_color +7 %
     let shell.flat_active = if(th.on, mix(th.pop, th.fg, 0.09), mix(#e1e1e7, #4c4c52, sdk))      // +9 %
     let shell.message_bg = if(th.on, th.card, mix(#ffffff, #535359, sdk))       // .message
+    let shell.message_stack2 = if(th.on, mix(th.card, #000000, 0.04), mix(#f5f5f5, #444449, sdk))  // .message:second-in-stack: darken($card_bg_color, 4 % light, 1 % dark)
+    let shell.message_stack3 = if(th.on, mix(th.card, #000000, 0.08), mix(#ededed, #3d3d41, sdk))  // .message:lower-in-stack: darken($card_bg_color, 7 % light, 4 % dark)
     let shell.slider_color = if(th.on, th.fg, mix(#222226, #e8e8e8, sdk))     // .slider color
     // default button hover (accent +4 %)
     let shell.accent_hover = if(th.on, mix(th.acc, th.accfg, 0.1), mix(pick(accent, #2379e2, #1e8193, #348543, #b47a00, #d95300, #e41b32, #d1518f, #853b9d, #65798b), pick(accent, #478fe6, #249fb5, #40a351, #dc9600, #ff6302, #e83f52, #d971a3, #9d48ba, #7b8d9f), sdk))

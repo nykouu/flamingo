@@ -18,6 +18,7 @@ part Banner {
 
     fact bn.show = false
     fact bn.nobody = false              // the newest one's app hides its content (Settings: Show Content)
+    text nt.fake = ""                   // headless tests: a list of notifications as JSON (logic/notifications.luau)
     text nt.reload = ""                 // Settings › Notifications changed an app (logic/notifications.luau)
     prop bn.t = 0 ~200ms
     follow bn.t = if(bn.show, 1, 0)

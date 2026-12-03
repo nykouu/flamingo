@@ -284,10 +284,13 @@ part OverviewLayout {
         let kcx = ov.ccx + d * ov.step
         let kw = ov.cw * k
         let kh = ov.ch * k
-        let ks = kw / max(wm.aw, 1)
-        // as on the desktop, in its card
-        let tx = kcx - kw / 2 + (wm.rx[i] - wm.x0) * ks
-        let ty = ov.ccy - kh / 2 + (wm.ry[i] - wm.y0) * ks
+        // as on the desktop, in its card (Static Workspace: the whole monitor
+        // is the card, so nothing moves but the scale)
+        // (the Immersive Workspace's windows always: parts/wm/immersive.plm)
+        let stat = ui.static or (imm.ws > 0 and win.$i.workspace == imm.ws)
+        let ks = if(stat, kw / max(ov.W, 1), kw / max(wm.aw, 1))
+        let tx = kcx - kw / 2 + (wm.rx[i] - if(stat, 0, wm.x0)) * ks
+        let ty = ov.ccy - kh / 2 + (wm.ry[i] - if(stat, 0, wm.y0)) * ks
         // its slot (or the kept one)
         let sx0 = if(ov.c[i], ov.sx[i] - ov.ccx, ov.kx.$i * ov.cw)
         let sy0 = if(ov.c[i], ov.sy[i] - ov.ccy, ov.ky.$i * ov.cw)
@@ -314,7 +317,7 @@ part OverviewLayout {
         let sy = if(glide, ov.ay.$i * ov.cw, sy0)
         let sw = if(glide, ov.aw.$i * ov.cw, sw0)
         let sh = if(glide, ov.ah.$i * ov.cw, sh0)
-        let l = ov.lay.$i
+        let l = if(stat, 0, ov.lay.$i)
         ov.ox[i] = if(ov.live, mix(tx, kcx + sx * k, l), 0)
         ov.oy[i] = if(ov.live, mix(ty, ov.ccy + sy * k, l), 0)
         ov.ow[i] = if(ov.live, max(mix(wm.rw[i] * ks, sw * k, l), 1), 1)

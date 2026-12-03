@@ -18,6 +18,9 @@
 // It needs the live text tb.clock (logic/clock.luau writes it).
 
 part TopBar {
+    // the taskbar (lay.tb) fades out with the overview, which has its dock
+    // where the taskbar sits (Flamingo's own taskbar layout)
+    let tb.fade = if(lay.tb, 1 - ov.t, 1)
     event tb.activities
     event tb.datemenu
     event tb.quicksettings
@@ -105,8 +108,9 @@ part TopBar {
         z: tb.z
         show: tb.show
         move: 0, tb.dy
+        opacity: tb.fade
         // ---- The bar itself: opaque, transparent in the overview (250 ms)
-        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: 1 - tb.ov }
+        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(lay.tb, lay.op, 1) }
         // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
         box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) }
 

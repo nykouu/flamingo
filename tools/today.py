@@ -3,7 +3,11 @@
 
 Only real sources, each left out when it is not set up:
   weather   the location GNOME Weather gave gnome-shell (org.gnome.shell.weather
-            locations), its conditions from Open-Meteo (cached 15 minutes)
+            locations), its conditions from Open-Meteo (cached 15 minutes).
+            Without GNOME Weather the card asks for it (wx.state=install, and
+            wx.store=1 when an app store can show it: tools/store.py); with it
+            but no place chosen, it offers to choose one (wx.state=setup,
+            weather.js "Select weather location…")
   clocks    GNOME Clocks' world clocks (org.gnome.shell.world-clocks
             locations); each place's time zone from Open-Meteo, cached
   events    today's events from Evolution Data Server (GObject introspection
@@ -96,9 +100,53 @@ def fahrenheit():
     return any(r in loc for r in ("_US", "_LR", "_MM"))
 
 
+WEATHER = "org.gnome.Weather.desktop"
+
+
+def desktop_file(name):
+    """The first .desktop file of that name in every XDG data folder (Flatpak's too)."""
+    home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    dirs = [home] + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    dirs += [os.path.join(home, "flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+    for d in dirs:
+        p = os.path.join(d, "applications", name)
+        if d and os.path.isfile(p):
+            return p
+    return None
+
+
+def weather_exec(path):
+    """Its Exec line, without the field codes (%U…)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            main = False
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    main = line == "[Desktop Entry]"
+                elif main and line.startswith("Exec="):
+                    return re.sub(r"\s*%[a-zA-Z]", "", line[5:]).strip()
+    except OSError:
+        pass
+    return "gapplication launch org.gnome.Weather"
+
+
 def weather():
+    app = desktop_file(WEATHER)
+    if app is None:
+        store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "store.py")
+        try:
+            r = subprocess.run(["python3", store, "current"], capture_output=True, text=True, timeout=10)
+            has = r.returncode == 0 and bool(json.loads(r.stdout or "{}").get("id"))
+        except Exception:
+            has = False
+        print("wx.state=install")
+        print("wx.store=%d" % (1 if has else 0))
+        return
+    print("wx.exec=" + weather_exec(app))
     loc = places(gs("org.gnome.shell.weather", "locations"))
     if not loc:
+        print("wx.state=setup")
         return
     name, lat, lon = loc[0]
     f = fahrenheit()
@@ -113,6 +161,7 @@ def weather():
     if icon in (0, 2) and not c.get("is_day", 1):
         icon += 1
     print("wx=1")
+    print("wx.state=data")
     print("wx.place=" + name)
     print("wx.temp=%d°" % round(c["temperature_2m"]))
     print("wx.cond=" + text)

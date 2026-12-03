@@ -335,4 +335,8 @@ part SettingsShortcuts {
     on ks.capture { blur }
     on change ks.ed { st.modal = ks.ed > 0 }
     on scroll ks.sz { ks.scroll = clamp(ks.scroll - wheel * 48, 0, ks.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event ks.sbset ->
+    on ks.sbset(v) { ks.scroll = v * ks.max }
+    SScroll(ks.scroll, ks.max, ks.here, ks.sbset)
 }

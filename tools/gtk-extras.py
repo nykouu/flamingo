@@ -115,12 +115,12 @@ def controls(version, style):
     return "/* Window Controls: %s (Rewaita's, GPL-3.0) */\n%s\n" % (style, read("themes", "window-controls", version, style + ".css"))
 
 
-def transparent(version, c):
-    w = rgba(c["window-bg-color"], ALPHA)
-    v = rgba(c["view-bg-color"], ALPHA)
-    hb = rgba(c["headerbar-bg-color"], ALPHA)
-    sb = rgba(c["sidebar-bg-color"], ALPHA)
-    ssb = rgba(c["secondary-sidebar-bg-color"], ALPHA)
+def transparent(version, c, alpha=ALPHA):
+    w = rgba(c["window-bg-color"], alpha)
+    v = rgba(c["view-bg-color"], alpha)
+    hb = rgba(c["headerbar-bg-color"], alpha)
+    sb = rgba(c["sidebar-bg-color"], alpha)
+    ssb = rgba(c["secondary-sidebar-bg-color"], alpha)
     if version == "gtk4":
         # libadwaita's colours with their alpha: every surface that paints
         # them lets the blur behind the window through
@@ -246,13 +246,13 @@ def ini_get(path, section, key):
     return None
 
 
-def darkly(on):
+def darkly(on, alpha=ALPHA):
     if on:
         if not os.path.exists(DARKLY_BACKUP):
             old = {k: ini_get(DARKLY, "Style", k) for k in DARKLY_KEYS}
             os.makedirs(FLAMINGO, exist_ok=True)
             json.dump(old, open(DARKLY_BACKUP, "w"))
-        ini_set(DARKLY, "Style", {k: str(int(ALPHA * 100)) for k in DARKLY_KEYS})
+        ini_set(DARKLY, "Style", {k: str(int(alpha * 100)) for k in DARKLY_KEYS})
     elif os.path.exists(DARKLY_BACKUP):
         try:
             old = json.load(open(DARKLY_BACKUP))
@@ -266,18 +266,23 @@ def apply(everything=True):
     s = settings() if everything else {}
     style = s.get("window_controls", "default")
     effect = s.get("window_effect", "none")
+    # (Window Effect's fine tuning: how much of a window's background is left)
+    try:
+        alpha = min(max(float(s.get("fx_alpha", ALPHA)), 0.3), 1.0)
+    except ValueError:
+        alpha = ALPHA
     c, themed = colours()
     css4 = controls("gtk4", style)
     css3 = controls("gtk3", style)
     if css3 and not themed:
         css3 = gtk3_names(c) + css3
     if effect in ("blur", "glass"):
-        css4 += transparent("gtk4", c)
-        css3 += transparent("gtk3", c)
+        css4 += transparent("gtk4", c, alpha)
+        css3 += transparent("gtk3", c, alpha)
     changed = write("gtk-4.0", css4)
     changed = write("gtk-3.0", css3) or changed
     arrows(style == "breeze")
-    darkly(effect in ("blur", "glass"))
+    darkly(effect in ("blur", "glass"), alpha)
     if changed:
         # what Rewaita does: GTK programs read their style again when high
         # contrast flips (open windows take the new CSS at once)

@@ -64,13 +64,17 @@ part State {
     // transitioning to a higher state)
     let ov.opening = ov.open and not ov.app and ov.t < 0.999
     // (once, not once a monitor: toggled on two monitors' copies it would not move)
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and lay.mode != 1 and screen.index == 0 { toggle ov.open }
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and lay.mode != 1 and screen.index == 0 { ov.app = true }
-    // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts)
-    // (pressed again while the start menu is open: the overview instead)
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start }
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and menu.open == start { menu.open = none; ov.open = true }
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and ov.open { ov.open = false }
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and not ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
+    // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts);
+    // pressed again it closes it, and a quick second tap (a double tap, within
+    // sup.dbl) goes on to the overview instead
+    fact sup.quick = false
+    on still sup.quick for 400ms while sup.quick { sup.quick = false }     // sup.dbl: 400 ms, GTK's gtk-double-click-time
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start; sup.quick = true }
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and sup.quick { menu.open = none; sup.quick = false; ov.open = true }
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and not sup.quick { menu.open = none }
+    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and ov.open { ov.open = false }
     on change keys.super { sup.used = false }
     on app_grid { sup.used = true }
     on overview { sup.used = true }
@@ -150,7 +154,8 @@ part State {
     fact ws.count = 4
     // (windowManager.js WorkspaceTracker: MIN_NUM_WORKSPACES 2, so there are
     // two even with no windows)
-    let ws.n = if(ws.dynamic, max(max(win.pools.0, win.used.0 + 1), 2), max(ws.count, 1))
+    // (with an Immersive Workspace, the last: no empty one shown after it)
+    let ws.n = if(imm.ws > 0, max(win.pools.0, 2), if(ws.dynamic, max(max(win.pools.0, win.used.0 + 1), 2), max(ws.count, 1)))
     let ws.active = win.shown.0 - 1
     prop ws.pos = 0 ~250ms
     follow ws.pos = ws.active
@@ -174,72 +179,25 @@ part State {
     // _checkWorkspaces): an empty workspace that is neither shown nor the last
     // goes, once nothing is sliding or being carried; the ones after it move
     // up a number, and the view's position with them at once (no slide)
-    // (how many windows each workspace of the primary monitor holds)
-    let ws.wc1 = 0
+    // The first workspace that should go (0: none): the smallest number in
+    // 1 … pools − 1 that holds no window and isn't shown. The primary
+    // monitor's windows' workspaces, sorted (the others last), are walked once
+    // from 1: the number advances past each one held and past the one shown,
+    // and stops at the first gap. (Was a count of every workspace's windows,
+    // 15 × 16 terms a frame; this sort is redone only when a window moves.)
+    let ws.wk[16]
     repeat i in 0..16 {
-        ws.wc1 += if(win.$i.workspace == 1 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+        ws.wk[i] = if(win.$i.open and win.$i.screen == 0 and not win.$i.aside and win.$i.workspace >= 1, win.$i.workspace, 99)
     }
-    let ws.wc2 = 0
-    repeat i in 0..16 {
-        ws.wc2 += if(win.$i.workspace == 2 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
+    let ws.wo[16] = sort(i in 0..16 by ws.wk[i])
+    let ws.gap = if(win.shown.0 == 1, 2, 1)
+    repeat p in 0..16 {
+        ws.gap = if(ws.wk[ws.wo[p]] == ws.gap, ws.gap + 1, ws.gap)
+        ws.gap = if(ws.gap == win.shown.0, ws.gap + 1, ws.gap)
     }
-    let ws.wc3 = 0
-    repeat i in 0..16 {
-        ws.wc3 += if(win.$i.workspace == 3 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc4 = 0
-    repeat i in 0..16 {
-        ws.wc4 += if(win.$i.workspace == 4 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc5 = 0
-    repeat i in 0..16 {
-        ws.wc5 += if(win.$i.workspace == 5 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc6 = 0
-    repeat i in 0..16 {
-        ws.wc6 += if(win.$i.workspace == 6 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc7 = 0
-    repeat i in 0..16 {
-        ws.wc7 += if(win.$i.workspace == 7 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc8 = 0
-    repeat i in 0..16 {
-        ws.wc8 += if(win.$i.workspace == 8 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc9 = 0
-    repeat i in 0..16 {
-        ws.wc9 += if(win.$i.workspace == 9 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc10 = 0
-    repeat i in 0..16 {
-        ws.wc10 += if(win.$i.workspace == 10 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc11 = 0
-    repeat i in 0..16 {
-        ws.wc11 += if(win.$i.workspace == 11 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc12 = 0
-    repeat i in 0..16 {
-        ws.wc12 += if(win.$i.workspace == 12 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc13 = 0
-    repeat i in 0..16 {
-        ws.wc13 += if(win.$i.workspace == 13 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc14 = 0
-    repeat i in 0..16 {
-        ws.wc14 += if(win.$i.workspace == 14 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-    let ws.wc15 = 0
-    repeat i in 0..16 {
-        ws.wc15 += if(win.$i.workspace == 15 and win.$i.open and win.$i.screen == 0 and not win.$i.aside, 1, 0)
-    }
-
     let ws.settled = not ws.switching and wm.ct < 0.5 and wm.goto == 0 and abs(ws.pos - ws.active) < 0.01 and not wm.od.moved
-    // the first that should go (0: none)
-    let ws.fe = if(win.shown.0 != 1 and win.pools.0 > 1 and ws.wc1 == 0, 1, if(win.shown.0 != 2 and win.pools.0 > 2 and ws.wc2 == 0, 2, if(win.shown.0 != 3 and win.pools.0 > 3 and ws.wc3 == 0, 3, if(win.shown.0 != 4 and win.pools.0 > 4 and ws.wc4 == 0, 4, if(win.shown.0 != 5 and win.pools.0 > 5 and ws.wc5 == 0, 5, if(win.shown.0 != 6 and win.pools.0 > 6 and ws.wc6 == 0, 6, if(win.shown.0 != 7 and win.pools.0 > 7 and ws.wc7 == 0, 7, if(win.shown.0 != 8 and win.pools.0 > 8 and ws.wc8 == 0, 8, if(win.shown.0 != 9 and win.pools.0 > 9 and ws.wc9 == 0, 9, if(win.shown.0 != 10 and win.pools.0 > 10 and ws.wc10 == 0, 10, if(win.shown.0 != 11 and win.pools.0 > 11 and ws.wc11 == 0, 11, if(win.shown.0 != 12 and win.pools.0 > 12 and ws.wc12 == 0, 12, if(win.shown.0 != 13 and win.pools.0 > 13 and ws.wc13 == 0, 13, if(win.shown.0 != 14 and win.pools.0 > 14 and ws.wc14 == 0, 14, if(win.shown.0 != 15 and win.pools.0 > 15 and ws.wc15 == 0, 15, 0)))))))))))))))
-    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 {
+    let ws.fe = if(ws.gap < win.pools.0, ws.gap, 0)
+    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 and not (imm.ws > 0 and ws.fe == imm.ws - 1) {
         ws.pos: ws.pos - if(win.shown.0 > ws.fe, 1, 0) ~0ms
         close workspace ws.fe on 0
     }
@@ -249,7 +207,9 @@ part State {
     event move_to_workspace
     event workspace_next
     event workspace_previous
-    on workspace(v) { workspace v on 0 }
+    on workspace(v) while v >= 1 { workspace v on 0 }
+    // `workspace 0` (Super+0): the Immersive Workspace, while there is one
+    on workspace(v) while v == 0 and imm.ws > 0 { workspace imm.ws on 0 }
     // Switched from the keys (or a swipe): the window used last on the
     // workspace arrived at gets the focus and stays on top (mutter's
     // workspace.activate_with_focus with the default focus window: the MRU
@@ -257,7 +217,7 @@ part State {
     // switches; meanwhile the stacking does not follow the focus (Windows)
     // and, once there, the right one is focused.
     fact ws.switching = false
-    on workspace(v) while v != win.shown.0 { ws.switching = true }
+    on workspace(v) while v != win.shown.0 and v >= 1 { ws.switching = true }
     // Moving the focused window to a workspace takes you there with it
     // (windowManager.js actionMoveWindow: workspace.activate_with_focus): the
     // workspaces slide, the window stays where it is on the screen (wm.carry,
@@ -301,7 +261,8 @@ part State {
     prop wm.ct = 0 ~0ms
     event move_to_workspace_next
     event move_to_workspace_previous
-    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 {
+    // (never into the Immersive Workspace, nor out of it: parts/wm/immersive.plm)
+    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 and v >= 1 and v != imm.ws and win.shown.0 != imm.ws {
         send win(win.focus) to workspace v on 0
         wm.carry = win.focus
         wm.goto = v
@@ -309,7 +270,7 @@ part State {
         ws.switching = true
         wm.ct: 1 ~0ms
     }
-    on move_to_workspace_next while win.focus >= 0 and screen.index == 0 and win.shown.0 < ws.n {
+    on move_to_workspace_next while win.focus >= 0 and screen.index == 0 and win.shown.0 < ws.n and win.shown.0 != imm.ws and win.shown.0 + 1 != imm.ws {
         send win(win.focus) to workspace (win.shown.0 + 1) on 0
         wm.carry = win.focus
         wm.goto = win.shown.0 + 1
@@ -317,7 +278,7 @@ part State {
         ws.switching = true
         wm.ct: 1 ~0ms
     }
-    on move_to_workspace_previous while win.focus >= 0 and screen.index == 0 and win.shown.0 > 1 {
+    on move_to_workspace_previous while win.focus >= 0 and screen.index == 0 and win.shown.0 > 1 and win.shown.0 != imm.ws and win.shown.0 - 1 != imm.ws {
         send win(win.focus) to workspace (win.shown.0 - 1) on 0
         wm.carry = win.focus
         wm.goto = win.shown.0 - 1

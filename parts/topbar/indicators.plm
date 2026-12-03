@@ -61,6 +61,7 @@ part Indicators {
         z: tb.z
         show: tb.show
         move: 0, tb.dy
+        opacity: tb.fade
         group {
             show: rc.vis > 0.5
             box { from: rc.x + 3, 4; size: rc.w - 6, tb.h - 8; corner: (tb.h - 8) / 2; color: adw.destructive_bg_color; opacity: 0.85 + 0.15 * rcb.hover }

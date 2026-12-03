@@ -95,6 +95,8 @@ return function()
 			find_icons(32, an, function() show_cats(); if #list > 0 then show_apps(list) end end)
 		end)
 	end
+	-- a new icon theme (or Tint Icons): found again
+	on("icons.reload", function() icon_file = {}; refresh() end)
 	sys.watch("apps", function(l)
 		apps = l or {}
 		-- Software: the chosen app store (Settings › Apps › Default Apps › Store)

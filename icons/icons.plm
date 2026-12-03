@@ -145,6 +145,7 @@ part Icons {
     image iw_document_save = file "w/document-save-symbolic.svg", 16, 16
     image iw_media_record = file "w/media-record-symbolic.svg", 16, 16
     image iw_edit_paste = file "w/edit-paste-symbolic.svg", 16, 16
+    image iw_input_gaming = file "w/input-gaming-symbolic.svg", 16, 16
     image iw_folder_open = file "w/folder-open-symbolic.svg", 16, 16
     image iw_breeze_minimize = file "w/breeze-minimize-symbolic.svg", 16, 16
     image iw_breeze_maximize = file "w/breeze-maximize-symbolic.svg", 16, 16
@@ -159,6 +160,7 @@ part Icons {
     image iw_avatar_default_100 = file "w/avatar-default-symbolic.svg", 100, 100
     // the polkit dialog's avatar (96 px circle, padding 12)
     image iw_avatar_default_72 = file "w/avatar-default-symbolic.svg", 72, 72
+    image iw_avatar_default_64 = file "w/avatar-default-symbolic.svg", 64, 64
     // Flamingo Settings (gnome-control-center's panel icons, its header buttons)
     image iw_settings_appearance = file "w/org.gnome.Settings-appearance-symbolic.svg", 16, 16
     image iw_open_menu = file "w/open-menu-symbolic.svg", 16, 16
@@ -169,7 +171,18 @@ part Icons {
     // Settings' panels: the controls, and the status pages' 128 px icons
     image iw_pan_down = file "w/pan-down-symbolic.svg", 16, 16
     image iw_pan_up = file "w/pan-up-symbolic.svg", 16, 16
+    image iw_group_collapse = file "w/group-collapse-symbolic.svg", 16, 16
     image iw_emblem_system = file "w/emblem-system-symbolic.svg", 16, 16
+    // TV Mode (parts/tv/tv.plm): the toggle's, and the side menu's at 32 px
+    image iw_tv = file "w/tv-symbolic.svg", 16, 16
+    image iw_tv_32 = file "w/tv-symbolic.svg", 32, 32
+    image iw_go_home_32 = file "w/go-home-symbolic.svg", 32, 32
+    image iw_emblem_system_32 = file "w/emblem-system-symbolic.svg", 32, 32
+    image iw_application_exit_32 = file "w/application-exit-symbolic.svg", 32, 32
+    image iw_night_light_32 = file "w/night-light-symbolic.svg", 32, 32
+    image iw_system_reboot_32 = file "w/system-reboot-symbolic.svg", 32, 32
+    image iw_system_shutdown_32 = file "w/system-shutdown-symbolic.svg", 32, 32
+    image iw_system_lock_screen_32 = file "w/system-lock-screen-symbolic.svg", 32, 32
     image iw_user_trash = file "w/user-trash-symbolic.svg", 16, 16
     image iw_power_profile_performance = file "w/power-profile-performance-symbolic.svg", 16, 16
     image iw_power_profile_power_saver = file "w/power-profile-power-saver-symbolic.svg", 16, 16

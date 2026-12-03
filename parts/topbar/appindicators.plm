@@ -59,6 +59,7 @@ part AppIndicators {
         z: tb.z
         show: tb.show
         move: 0, tb.dy
+        opacity: tb.fade
         group {
             show: tr.mode == 1
             for t in trl {

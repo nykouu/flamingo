@@ -179,11 +179,11 @@ return function()
 
 	---------------------------------------------------------------- Edit mode (redesigned flyouts)
 	-- which toggles are hidden: settings.conf qs_hidden, a comma list of names
-	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot", "rec", "clip" }
+	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot", "rec", "clip", "gm", "tv" }
 	local hidden = {}
 	-- and their order (edit mode's drag): settings.conf qs_order
 	local order = {}
-	for k = 0, 11 do order[k + 1] = HID[k] end
+	for k = 0, 13 do order[k + 1] = HID[k] end
 	local function rank(n) for i, m in ipairs(order) do if m == n then return i end end end
 	local function hid_show()
 		for _, n in pairs(HID) do fact["qh." .. n] = hidden[n] == true end
@@ -191,7 +191,7 @@ return function()
 	end
 	local function save()
 		local l = {}
-		for k = 0, 11 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, 13 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
 		run("python3", { CONF, "set", "qs_hidden", table.concat(l, ",") }, function() end)
 		run("python3", { CONF, "set", "qs_order", table.concat(order, ",") }, function() end)
 	end
@@ -203,9 +203,9 @@ return function()
 		local o = (out or ""):match("qs_order=([^\n]*)") or ""
 		local seen, l = {}, {}
 		for n in o:gmatch("[%w_]+") do
-			for k = 0, 11 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
+			for k = 0, 13 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
 		end
-		for k = 0, 11 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, 13 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
 		order = l
 		hid_show()
 	end)

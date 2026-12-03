@@ -281,5 +281,9 @@ part SettingsWifi {
     on change st.page { wf.menu = false }
     on press wf.fz { st.sub = false; emit wf.forget }
     on scroll wf.sz { wf.scroll = clamp(wf.scroll - wheel * 48, 0, wf.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event wf.sbset ->
+    on wf.sbset(v) { wf.scroll = v * wf.max }
+    SScroll(wf.scroll, wf.max, st.page == pg.wifi and not st.sub, wf.sbset)
     on change wf.n { wf.scroll = clamp(wf.scroll, 0, wf.max) }
 }

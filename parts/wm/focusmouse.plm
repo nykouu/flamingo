@@ -9,13 +9,10 @@
 part FocusMouse {
     fact wm.ffm = 0
     let wm.ffm_on = (wm.ffm == 1 or (wm.ffm == 2 and tl.on)) and not ov.open and menu.open == none and wm.sw < 0 and wm.rsw < 0
-    // the window on top under the pointer (wm.ptop is its stamp): its index
+    // the window on top under the pointer: its index (Windows' hit test)
     let wm.phw = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
-        let hy = cursor.y - wm.ry[i]
-        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
-        wm.phw = max(wm.phw, if(hit and wm.ptop >= 0 and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == wm.ptop, i, -1))
+        wm.phw = max(wm.phw, if(wm.hit[i] and wm.ptop >= 0 and wm.zst[i] == wm.ptop, i, -1))
     }
     on still wm.phw for 80ms while wm.ffm_on and wm.phw >= 0 and wm.phw != win.focus { focus win(wm.phw) }
 }

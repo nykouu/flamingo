@@ -62,6 +62,16 @@ func questions(s *System) []Question {
 		darklyBody += "\n\nBuilt from source (several minutes)."
 	}
 
+	dm := strings.TrimSuffix(currentDM(), ".service")
+	loginBody := "SDDM, with Flamingo's login screen: GNOME's (GDM) look in your style, accent color and wallpaper, which follow your Settings."
+	switch dm {
+	case "sddm":
+		loginBody += "\n\nSDDM is already your login manager: only its theme changes."
+	case "":
+		loginBody += "\n\nIt becomes the login manager from the next boot."
+	default:
+		loginBody += "\n\nIt replaces " + dm + " as the login manager from the next boot (" + dm + " stays installed: `sudo systemctl enable --force " + dm + "` brings it back)."
+	}
 	return []Question{
 		{Key: "pleamar", Title: "Build pleamar and pleamar-wm?", Body: pleamarBody, Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
@@ -79,6 +89,7 @@ func questions(s *System) []Question {
 				{"bibata", "Bibata Modern Classic (Recommended)", "from github.com/ful1e5/Bibata_Cursor"},
 				{"keep", "Keep the current one", ""},
 			}, Def: 1},
+		{Key: "sddm", Title: "Install SDDM and Flamingo's login screen?", Body: loginBody, Opts: yesNo, Def: yes(dm == "sddm")},
 		{Key: "darkly", Title: "Install the Darkly Qt style?", Body: darklyBody, Opts: yesNo, Def: 1},
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",

@@ -30,6 +30,7 @@ return function()
 	-- (gpu-next's --lut); the video itself is not touched, and its decoding
 	-- stays on the card. Off, or no theme: none, and mpv plays as before.
 	local ADAPT = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-adapt.py"
+	local STILL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-still.py"
 	local lut = ""          -- the table the running mpv uses ("" none)
 	local function start(path, table_)
 		local args = {
@@ -121,6 +122,13 @@ return function()
 		local ext = (p:match("%.(%w+)$") or ""):lower()
 		if p:sub(1, 1) == "/" and VIDEO[ext] then
 			play(p)
+			-- its still frame becomes the picture under it (tools/wall-still.py,
+			-- kept in the cache): shown until mpv's window is there, and if it
+			-- never comes
+			run("python3", { STILL, p }, function(out, code)
+				local s = (out or ""):gsub("%s+$", "")
+				if code == 0 and s ~= "" and playing == p then text["wall.path"] = s end
+			end)
 		else
 			stop()
 			fact["wm.wp"] = -1

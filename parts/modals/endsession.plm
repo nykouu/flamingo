@@ -9,6 +9,14 @@
 // width. It fades in over 100 ms (OPEN_AND_CLOSE_TIME). After 60 seconds it
 // does what it says, as GNOME's does. Escape cancels.
 //
+// Other users are logged in: a section between the description and the
+// buttons (_sessionSection, Dialog.ListSection: the title as %heading in the
+// warning colour on it at 10 %, padding 9, radius 8; then each user: a 64 px
+// avatar and the name in bold, 1em apart; five at most). logic/endsession.luau
+// fills es.users when the dialog opens (tools/sessions.py: logind). The
+// battery warning and the updates check box need PackageKit's offline
+// updates, which Flamingo has not, and stay hidden as GNOME keeps them.
+//
 // Fires to the logic: es.confirm(kind): 0 restart, 1 power off, 2 log out.
 
 part EndSession {
@@ -16,6 +24,7 @@ part EndSession {
     fact es.kind: restart | poweroff | logout = poweroff
     fact es.left = 60
     event es.confirm ->
+    model es.users max 5 { label: text }
     prop es.t = 0 ~100ms
     follow es.t = if(es.open, 1, 0)
 
@@ -27,7 +36,11 @@ part EndSession {
     let es.w = round(24 * font.base)
     let es.pad = shell.padding * 4
     let es.btn_h = font.base + 4 + 2 * shell.padding * 2
-    let es.h = es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 42 + shell.padding * 3 + shell.padding + es.btn_h + es.pad
+    let es.nu = es.users.count
+    let es.th = font.base + 4 + shell.padding * 3          // the section's title: padding 9
+    let es.sh = if(es.nu > 0, shell.padding * 3 + shell.margin + es.th + shell.margin + shell.padding * 3 + es.nu * 64 + (es.nu - 1) * font.base, 0)
+    let es.warn = mix(#e5a50a, #f8e45c, sdk)                // $warning_color ($yellow_5 light, $yellow_2 dark)
+    let es.h = es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 42 + es.sh + shell.padding * 3 + shell.padding + es.btn_h + es.pad
     let es.x = round(screen.width / 2 - es.w / 2)
     let es.y = round(screen.height / 2 - es.h / 2)
     let es.bw = (es.w - 2 * es.pad - shell.padding) / 2
@@ -50,6 +63,20 @@ part EndSession {
             text pick(es.kind, "The system will restart automatically in {es.left} seconds", "The system will power off automatically in {es.left} seconds", "You will be logged out automatically in {es.left} seconds") {
                  at: es.x + es.w / 2, es.y + es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 21; anchor: center; width: es.w - 2 * es.pad; lines: 2; align: center
                  size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+            // Other users are logged in
+            let sy0 = es.y + es.pad + shell.padding * 2 + 25 + shell.padding * 3 + 42 + shell.padding * 3 + shell.margin
+            group {
+                show: es.nu > 0
+                box { from: es.x + es.pad, sy0; size: es.w - 2 * es.pad, es.th; corner: shell.radius; color: es.warn; opacity: 0.1 }
+                text "Other users are logged in" { at: es.x + es.w / 2, sy0 + es.th / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: es.warn }
+                for u in es.users {
+                    let uy = sy0 + es.th + shell.margin + shell.padding * 3 + u.index * (64 + font.base)
+                    ellipse { at: es.x + es.pad + 32, uy + 32; radius: 32; color: shell.fg_color; opacity: 0.13 }
+                    image iw_avatar_default_64 { at: es.x + es.pad, uy; size: 64, 64; tint: shell.fg_color; opacity: 0.8 }
+                    text u.label { at: es.x + es.pad + 64 + font.base, uy + 32; anchor: left center; width: es.w - 2 * es.pad - 64 - font.base; lines: 1
+                                   size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                }
+            }
             let by = es.y + es.h - es.pad - es.btn_h
             repeat b in 0..2 {
                 let bx = es.x + es.pad + b * (es.bw + shell.padding)

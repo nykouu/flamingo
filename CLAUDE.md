@@ -333,6 +333,9 @@ numbers) out of the files that are published.
 
 ## pleamar gotchas found while building
 
+What Flamingo works around and could drop once pleamar has it is kept in
+`docs/pleamar-workarounds.md`: add to it whenever a new workaround goes in.
+
 - A service bound in the scene (`service notifications { list: notes }`) and
   also watched by the logic (`sys.watch`): the logic hears it once, empty, and
   never again, and reading the model back gives nil. Let the logic be the
@@ -356,6 +359,11 @@ numbers) out of the files that are published.
   action, `say wm emit`) reaches every copy. Setting a value is harmless;
   stepping one (`x = x + 1`, launching, toggling) happens four times. Guard
   such rules with `screen.index == 0`.
+- An event the scene emits itself (`emit wm.cd(i)` from a zone's rule) is
+  heard by every monitor copy's rules, and each copy has its own boxes
+  (wm.rx, wm.aw…): a handler that reads them must act only in its window's
+  copy (`while v == i and win.$i.screen == screen.index`). Unguarded, the
+  title-bar drag of a maximized window read another copy's work area.
 - `pleamar --say NAME` from the shell's logic looks only in the shell's own
   socket folder; a program the window manager launched (Flamingo Settings)
   registers in another. tools/say-settings.py looks in every
@@ -438,3 +446,15 @@ numbers) out of the files that are published.
   right-button press is heard, its release never is. Super + right-drag
   follows `cursor.x/y` and ends on Super's release or the next click
   (parts/wm/windows.plm).
+- A `measure` and the text that fills it must come before a `let` that reads
+  its width (like any `let` before use): read earlier, it is 0, and the check
+  does not say so.
+- session.plm is near pleamar's 65536-property ceiling (65407 on
+  2026-12-03): every hovered zone in a copied part costs a spring per row
+  and per monitor copy. In a `for`, track the hover with `on enter`/`on leave`
+  setting one fact instead of reading `zone.hover`
+  (parts/datemenu/datemenu.plm dm.ckh).
+- Super + right-button resize ends through tools/buttons.py, which reads the
+  real mice (tools/70-flamingo-pointer.rules). In a headless run the buttons
+  are virtual, so with the rule installed a headless right-resize ends at
+  once (the real mice hold nothing); test the resize itself in the session.

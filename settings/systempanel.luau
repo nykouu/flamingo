@@ -396,6 +396,29 @@ return function()
 		end)
 	end)
 
+	-- System Update's weekly switches (settings.conf update_check,
+	-- update_auto; the shell runs them: logic/autoupdate.luau)
+	run("python3", { TOOLS .. "flamingo-conf.py", "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		fact["upd.ac_on"] = (out or ""):match("update_check=1") ~= nil
+		fact["upd.aa_on"] = (out or ""):match("update_auto=1") ~= nil
+	end)
+	local function upd_conf(key, f)
+		after(30, function()
+			run("python3", { TOOLS .. "flamingo-conf.py", "set", key, fact[f] == true and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("system update:", key, out) end
+			end)
+		end)
+	end
+	on("upd.ac", function() upd_conf("update_check", "upd.ac_on") end)
+	on("upd.aa", function() upd_conf("update_auto", "upd.aa_on") end)
+	-- a notification's Open System Update (tools/auto-update.py): told while
+	-- running, or started with FLAMINGO_SETTINGS_SUB=update
+	on("sy.open_update", function() go(8, "System Update") end)
+	if (sys.ask("env", "FLAMINGO_SETTINGS_SUB") or "") == "update" then
+		after(600, function() go(8, "System Update") end)
+	end
+
 	-- System Update (settings/system.plm): Check for Updates (re)starts the
 	-- page's terminal on tools/system-update.sh; its title says how it goes
 	local STEPS = { "Updating the system’s packages…", "Updating Flatpak apps…", "Updating Flamingo…" }

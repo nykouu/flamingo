@@ -19,8 +19,11 @@ part NoteCard {
     // the notifications as the logic lays them out for drawing
     // (logic/notifications.luau: the service's list plus when, a picture or
     // not, and whether its app hides the content)
+    // gid, gk, gn: its app's group (messageList.js NotificationMessageGroup,
+    // GNOME 48+): the id of the group's top note, its place in it (0 the top)
+    // and how many the group has; the logic orders the groups newest first
     model nt max 16 { id: number; app: text; title: text; body: text; icon: image 16, 16; pic: image 48, 48; haspic: bool; ago: text; nobody: bool; urgency: number
-                      na: number; a0: text; a1: text; a2: text }
+                      na: number; a0: text; a1: text; a2: text; gid: number; gk: number; gn: number }
     event nt.act ->
     let nc.lh = round(font.base * 1.36)                 // a line of the title or the body
     let nc.cap = round(font.base * 9 / 11)              // %caption: 9 pt where the base is 11 pt

@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Flamingo
+Description=GNOME's login screen (GDM), remade for SDDM, in Flamingo's colours and wallpaper
+Author=Flamingo
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/nykouu/flamingo
+Screenshot=preview.png
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=flamingo
+Theme-API=2.0
+QtVersion=6

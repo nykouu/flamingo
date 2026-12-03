@@ -19,12 +19,45 @@
 
 part Background {
     // desktop icons (logic/desktop.luau fills desk)
-    model desk max 64 { name: text; icon: image 48, 48; px: number; py: number }
+    // the Immersive Workspace's ambilight: its window's small picture (the logic)
+    // its picture in two slots: a new one comes in the hidden slot and fades
+    // over the old in 1.2 s (as YouTube's ambient mode moves between frames),
+    // at most one every 1.5 s (logic/immersive.luau)
+    text amb.p0 = ""
+    text amb.p1 = ""
+    image amb.i0 = from amb.p0, 0, 0
+    image amb.i1 = from amb.p1, 0, 0
+    fact amb.slot = 0
+    prop amb.x = 0 ~1200ms
+    follow amb.x = amb.slot
+    // and while it shows, its glow drifts and breathes slowly on its own
+    // (a 24 s loop; it rests whenever the overview doesn't show it)
+    pose amb.dx = 0
+    pose amb.dy = 0
+    pose amb.ds = 0
+    posture amb.drift while ov.open and imm.ws > 0 and amb.a > 0.01 {
+        6000ms in_out_sine { amb.dx: 1; amb.dy: 0.5; amb.ds: 1 }
+        6000ms in_out_sine { amb.dx: 0.3; amb.dy: -1; amb.ds: 0 }
+        6000ms in_out_sine { amb.dx: -1; amb.dy: -0.4; amb.ds: -1 }
+        6000ms in_out_sine { amb.dx: 0; amb.dy: 0; amb.ds: 0 }
+    }
+    fact amb.has = false
+    prop amb.a = 0 ~400ms
+    follow amb.a = if(amb.has, 1, 0)
+    event amb.want ->                    // (1: the overview shows it with a window in it)
+    on change ov.open + imm.ws while screen.index == 0 { emit amb.want(if(ov.open and imm.ws > 0, 1, 0)) }
+    model desk max 64 { name: text; icon: image 48, 48; px: number; py: number; gc: number }
     // the desktop's menu: Hide Desktop Icons, and Free Movement (icons dragged
     // anywhere and kept there; off, they stay in the grid). logic/desktop.luau
     fact dsk.show = true
     fact dsk.free = false
     event dsk.place ->                   // (index · 10⁸ + x · 10⁴ + y): where an icon was let go
+    // Free Movement off: dragged onto the grid, it takes the cell it is let
+    // go over (index · 10⁵ + column · 100 + row; one there swaps with it), as
+    // Desktop Icons NG does. The logic lays the cells out (desk.gc), told how
+    // many rows fit (dsk.grid)
+    event dsk.cell ->
+    event dsk.grid ->
     fact dsk.dg = -1                     // the icon being dragged
     fact dsk.ddx = 0
     fact dsk.ddy = 0
@@ -39,6 +72,8 @@ part Background {
     let dsk.ch = 104
     let dsk.pad = 12
     let dsk.rows = max(floor((wm.ah - 2 * dsk.pad) / dsk.ch), 1)
+    let dsk.cols = max(floor((wm.aw - 2 * dsk.pad) / dsk.cw), 1)
+    on change dsk.rows + desk.count while screen.index == 0 { emit dsk.grid(dsk.rows) }
     image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)
 
     let bg.shown = win.shown[screen.index]
@@ -69,6 +104,58 @@ part Background {
                 let h = mix(ov.H, ch, ov.t)
                 let r = 30 * ov.t * w / ov.W
                 let seen = k < bg.n and abs(d) < if(ov.t > 0.001, 1.6, 1)
+                // the Immersive Workspace (parts/wm/immersive.plm): no wallpaper,
+                // and in the overview the colours of what it shows glow round
+                // its card (an ambilight). The window's small picture (the
+                // thumbnails service: 400 px, copied a few times a second at
+                // most; logic/immersive.luau) is stretched a little past the
+                // card, and a sheet of frosted glass over it all (the scene's
+                // dual Kawase chain, session.plm: smooth, no blotches) leaves
+                // only its broad colours, fading into the background round it.
+                // Until the picture comes, the windows themselves stand in.
+                let imm0 = imm.ws == k + 1 and screen.index == 0
+                group {
+                    show: seen and imm0 and ov.t > 0.01
+                    // screened over the background: its dark parts add nothing
+                    // (a black frame glows with nothing, not a dark smudge)
+                    // four copies, each larger, fainter and drifting its own way,
+                    // so the glow has no edge of its own: it thins out
+                    group {
+                        mode: screen
+                        repeat L in 0..4 {
+                            let sgn = 1 - 2 * mod(L, 2)
+                            let sc = 1.05 + L * 0.1 + 0.015 * amb.ds * (L + 1)
+                            let ox = w * 0.02 * amb.dx * sgn * (0.6 + 0.3 * L)
+                            let oy = h * 0.02 * amb.dy * (0 - sgn) * (0.6 + 0.3 * L)
+                            let op = ov.t * amb.a * 0.8 * pow(0.6, L)
+                            image amb.i0 { at: x + w / 2 - w * sc / 2 + ox, y + h / 2 - h * sc / 2 + oy; size: w * sc, h * sc; fit: fill; opacity: op * (1 - amb.x) }
+                            image amb.i1 { at: x + w / 2 - w * sc / 2 + ox, y + h / 2 - h * sc / 2 + oy; size: w * sc, h * sc; fit: fill; opacity: op * amb.x }
+                        }
+                    }
+                    group {
+                        mode: screen
+                        opacity: ov.t * (1 - amb.a)
+                        pivot: x + w / 2, y + h / 2
+                        scale: 1.08
+                        repeat vi in 0..16 {
+                            window win.$vi { at: x + wm.rx[vi] * w / ov.W, y + wm.ry[vi] * h / ov.H; size: wm.rw[vi] * w / ov.W, wm.rh[vi] * h / ov.H; ask: -1, -1
+                                             show: win.$vi.open and win.$vi.screen == 0 and win.$vi.workspace == imm.ws and not win.$vi.minimized and amb.a < 0.99 }
+                        }
+                    }
+                    body {
+                        color: shell.system_base_color
+                        glass: 100%
+                        tint: 0%
+                        frost: 100%
+                        refraction: 0%
+                        dispersion: 0%
+                        highlight: 0%
+                        mirror: 0%
+                        ripple: 0%
+                        vivid: 135%
+                        box { from: x - w * 0.35, y - h * 0.35; size: w * 1.7, h * 1.7; corner: h * 0.6 }
+                    }
+                }
                 group {
                     show: seen
                     body {
@@ -78,15 +165,15 @@ part Background {
                     }
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 }
-                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 }
-                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 }
+                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 and not imm0 }
                         repeat vi in 0..16 {
-                            window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
+                            window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi and not imm0 }
                         }
                     }
                     zone box ov.ws.$k { from: x, y; size: w, h; corner: r; cursor: pointer; active: ov.open and seen and k != bg.shown - 1
-                                        label: "Workspace {k + 1}"; role: button }
+                                        label: if(imm0, "Immersive Workspace", "Workspace {k + 1}"); role: button }
                 }
                 on press ov.ws.$k { workspace k + 1 on screen.index }
             }
@@ -119,12 +206,13 @@ part Background {
         // top left of the work area; a click selects, a second one opens; the
         // right button opens a menu
         group {
-            show: screen.index == 0 and ov.t < 0.999 and dsk.show
+            // (none on the Immersive Workspace)
+            show: screen.index == 0 and ov.t < 0.999 and dsk.show and not (imm.ws > 0 and win.shown.0 == imm.ws)
             opacity: 1 - ov.t
             for d in desk {
                 let i = d.index
-                let col = floor(i / dsk.rows)
-                let row = i - col * dsk.rows
+                let col = floor(d.gc / dsk.rows)
+                let row = d.gc - col * dsk.rows
                 let free = dsk.free and d.px >= 0
                 let x = if(free, d.px, wm.x0 + dsk.pad + col * dsk.cw) + if(dsk.dg == i, dsk.ddx, 0)
                 let y = if(free, d.py, wm.y0 + dsk.pad + row * dsk.ch) + if(dsk.dg == i, dsk.ddy, 0)
@@ -138,10 +226,15 @@ part Background {
                 on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
                 on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
                 on press right dsz { dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
-                // Free Movement: carried by the left button, kept where it is let go
-                on drag dsz while dsk.free { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy }
+                // carried by the left button: kept where it is let go (Free
+                // Movement), or in the grid's cell under it
+                on drag dsz { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy }
                 on release dsz while dsk.free and dsk.dg == i and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
                     emit dsk.place(i * 100000000 + clamp(round(x), 0, ov.W - dsk.cw) * 10000 + clamp(round(y), wm.y0, ov.H - dsk.ch))
+                    dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+                }
+                on release dsz while not dsk.free and dsk.dg == i and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
+                    emit dsk.cell(i * 100000 + clamp(round((x - wm.x0 - dsk.pad) / dsk.cw), 0, dsk.cols - 1) * 100 + clamp(round((y - wm.y0 - dsk.pad) / dsk.ch), 0, dsk.rows - 1))
                     dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
                 }
                 on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
@@ -149,7 +242,7 @@ part Background {
         }
     }
     on press bg.desk { dsk.sel = -1; dsk.menu = -3 }
-    on press right bg.desk while screen.index == 0 { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
+    on press right bg.desk while screen.index == 0 and not (imm.ws > 0 and win.shown.0 == imm.ws) { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
     on press ov.bgz { ov.open = false }
 
     // the wheel over the overview: down (or two fingers up) to the next

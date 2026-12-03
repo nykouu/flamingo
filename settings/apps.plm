@@ -89,6 +89,10 @@ part SettingsApps {
     }
     on press apg.sz { focus apg.q }
     on scroll apg.sz { apg.scroll = clamp(apg.scroll - wheel * 48, 0, apg.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event apg.sbset ->
+    on apg.sbset(v) { apg.scroll = v * apg.max }
+    SScroll(apg.scroll, apg.max, apg.here and not st.sub, apg.sbset)
     on submit apg.q while apg.act { emit apg.search_go }
     on change st.page while st.page == pg.apps { apg.scroll = 0; focus apg.q }
     on apg.open { apg.sub = 2; apg.sub2 = 0; st.sub = true; st.sub_title = "App Settings"; aa.scroll = 0 }
@@ -285,6 +289,10 @@ part SettingsApps {
     on press aa.openz { emit aa.launch }
     on press aa.detz { emit aa.details_ev }
     on scroll aa.sz { aa.scroll = clamp(aa.scroll - wheel * 48, 0, aa.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event aa.sbset ->
+    on aa.sbset(v) { aa.scroll = v * aa.max }
+    SScroll(aa.scroll, aa.max, aa.main, aa.sbset)
     on aa.go(k) { apg.sub2 = k; st.sub2 = true; ab.scroll = 0 }
     on aa.go(k) while k == 1 { st.sub_title = "Required Permissions" }
     on aa.go(k) while k == 2 { st.sub_title = "Files & Links" }
@@ -387,4 +395,8 @@ part SettingsApps {
     }
     on press ab.rz { emit aa.reset }
     on scroll ab.sz { ab.scroll = clamp(ab.scroll - wheel * 48, 0, ab.max) }
+    // its overlay scroll bar (widgets.plm SScroll)
+    event ab.sbset ->
+    on ab.sbset(v) { ab.scroll = v * ab.max }
+    SScroll(ab.scroll, ab.max, ab.here, ab.sbset)
 }

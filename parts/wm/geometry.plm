@@ -28,7 +28,8 @@ part WmGeometry {
     // bends what is behind at its edges, less frosted, with a rim of light.
     // Both are pleamar's bending glass: its flat kind (`lens: false`) leaves
     // the blur to the compositor, which pleamar-wm does not do.
-    let wm.fx_tint = if(ui.fx == 2, 12%, 18%)
+    // (Appearance › Theme › Window Effect's settings: ui.fx_*)
+    let wm.fx_tint = if(ui.fx == 2, ui.fx_tint * 0.66, ui.fx_tint)
     let wm.fx_frost = if(ui.fx == 2, 45%, 100%)
     let wm.fx_refr = if(ui.fx == 2, 100%, 0%)
     let wm.fx_disp = if(ui.fx == 2, 60%, 0%)
@@ -168,6 +169,7 @@ part WmGeometry {
             wm.gone.$i: 1
             wm.sized.$i = false
             wm.saved.$i = false
+            wm.ksaved.$i = false
         }
         // A window that opens at a tiny size of its own (Firefox with no
         // size saved, asked for none: it takes its minimum) is given 60 x 70 %
@@ -219,7 +221,6 @@ part WmGeometry {
             wm.fh.$i = wm.kph.$i
             wm.ksaved.$i = false
         }
-        on change win.$i.open while not win.$i.open { wm.ksaved.$i = false }
         // Tiled or maximized: keep the size it had (the program has not been
         // asked for the new one yet when this runs). Back off the edge: ask
         // for that size again. (A resize from the edge forgets it first.)
