@@ -66,6 +66,16 @@ part Windows {
     fact wm.smode = 0
     fact wm.rq.x = 1
     fact wm.rq.y = 1
+    // Super + right button: pleamar's `drag` and `release` hear only the
+    // left button, so a right-button stretch follows the mouse (cursor.x,
+    // cursor.y from where it was pressed, on the monitor copy that took the
+    // press). Nothing in pleamar 0.7.31 says when the right button comes up
+    // (`release`, `drag` and `.pressed` are the left button's; the logic's
+    // `mouse` is not told over windows), so it ends when Super is let go or
+    // at the next click.
+    fact wm.rz.px = 0
+    fact wm.rz.py = 0
+    fact wm.rz.scr = 0
     // Double click on a title bar: GNOME's action-double-click-titlebar
     // is toggle-maximize.
     fact wm.dcl.w = -1
@@ -158,7 +168,10 @@ part Windows {
         let sy = if(dlg, wm.map.$i, mix(0.05, 1, wm.map.$i)) * mix(1, 0.8, wm.gone.$i * (1 - dlg)) * if(dlg, 1 - wm.gone.$i, 1)
         let py = if(dlg or wm.gone.$i > 0.001, y + h / 2, y + h)
         let alpha = wm.map.$i * (1 - wm.gone.$i)
-        let r = if(edge, 0, adw.window_radius)
+        // square only maximized or fullscreen: tiled windows (the layout, or a
+        // half of the screen) keep their corners
+        let sq = edge and not (wm.rtiled[i] or wm.tile.$i > 0)
+        let r = if(sq, 0, adw.window_radius)
         let bd = wm.bd.$i
 
         // Each window is one group: in the overview it is moved and scaled
@@ -184,7 +197,7 @@ part Windows {
             pivot: x, y
             scale: ovk
             move: dx * (1 - ovp) + (ov.ox[i] - x) * ovp, (ov.oy[i] - y) * ovp
-            opacity: (1 - ov.t * (1 - ov.v[i])) * (1 - ov.sr * ov.v[i])
+            opacity: (1 - ov.t * (1 - ov.v[i])) * (1 - ov.srh * ov.v[i])
           // hovered in the overview it grows by 5 px each way about its middle
           // (windowPreview.js showOverlay: WINDOW_ACTIVE_SIZE_INC 5, scale
           // (size + 10) / size of its longer side, WINDOW_SCALE_TIME 200 ms,
@@ -285,12 +298,16 @@ part Windows {
             // windows are square (libadwaita's .maximized / .tiled / .fullscreen)
             // and not clipped, so a fullscreen game still goes straight to the
             // screen (a clip in front of it would stop that).
-            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: edge }
+            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: sq }
             group {
-                show: not edge
+                show: not sq
                 clip box { from: x, y; size: w, h; corner: r }
                 window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
             }
+            // Settings › Multitasking › Tiling › Focused Window Border: the
+            // accent, outside the focused window, in the gap
+            box { from: x - tl.bw, y - tl.bw; size: w + 2 * tl.bw, h + 2 * tl.bw; corner: r + tl.bw; stroke: tl.bw; color: accent_bg_color
+                  show: tl.bon and wm.rtiled[i] and win.focus == i and ov.t < 0.01 }
             // carried by its header bars: the sidebar's between its two
             // buttons, the content's up to the close button (cc-window.blp)
             let osb = clamp(round(w * 0.25), 180, 280)
@@ -350,7 +367,7 @@ part Windows {
             // (resize-with-right-button). Declared last, so the program does
             // not get the press.
             zone box smz.$i { from: x, y; size: w, h; cursor: if(wm.smode == 2, nwse_resize, if(wm.smode == 1, grabbing, default))
-                              active: keys.super and not ov.open and not full and win.$i.open; label: "Move or resize {win.$i.title}"; role: region }
+                              active: (keys.super or wm.sw == i) and not ov.open and not full and win.$i.open; label: "Move or resize {win.$i.title}"; role: region }
             // in the overview the window is a button: the preview, not the program
             zone box ovz.$i { from: x, y; size: w, h; cursor: if(odr and wm.odrag == i, if(wm.od.ok, move, no_drop), pointer); active: ov.open and ov.v[i] and not ov.searching; label: "{win.$i.title}"; role: button }
           }
@@ -424,7 +441,7 @@ part Windows {
 
 
         // ---- Super + mouse
-        on press smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+        on press smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and wm.smode < 2 {
             wm.sw = i
             sup.used = true
             focus win.$i
@@ -438,12 +455,29 @@ part Windows {
             wm.tile.$i = 0
             wm.drag = i
         }
-        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop {
+        // in the tiling layout: the right button drags the layout's split
+        // (tl.ratio) instead, its size being the layout's
+        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and wm.rtiled[i] and wm.smode < 2 {
+            wm.sw = i
+            sup.used = true
+            focus win.$i
+            wm.smode = 3
+            wm.rz.px = cursor.x
+            wm.rz.py = cursor.y
+            wm.rz.scr = screen.index
+            wm.g.w = tl.ratio
+            wm.rq.x = if(pointer.x > x + w / 2, 1, -1)
+        }
+        on change cursor.x while wm.smode == 3 and wm.sw == i and screen.index == wm.rz.scr { tl.ratio = clamp(wm.g.w + if(tl.mode == 1, wm.rq.x, 1) * (cursor.x - wm.rz.px) / max(tl.tw, 1), 0.2, 0.8) }
+        on press right smz.$i while wm.stamp.$i + if(full, 100000, 0) >= wm.ptop and not wm.rtiled[i] and wm.smode < 2 {
             wm.sw = i
             wm.saved.$i = false
             sup.used = true
             focus win.$i
             wm.smode = 2
+            wm.rz.px = cursor.x
+            wm.rz.py = cursor.y
+            wm.rz.scr = screen.index
             wm.g.x = x
             wm.g.y = y
             wm.g.w = w
@@ -467,11 +501,11 @@ part Windows {
             wm.dr.h = h
             wm.tz = if(not wm.edge_tile, 0, if(pointer.y <= wm.y0, 3, if(pointer.x <= wm.x0 + 1, 1, if(pointer.x >= wm.x0 + wm.aw - 2, 2, 0))))
         }
-        on drag smz.$i while wm.smode == 2 and wm.sw == i {
-            wm.fw.$i = max(wm.g.w + wm.rq.x * drag.dx, 120)
-            wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120), wm.g.x)
-            wm.fh.$i = max(wm.g.h + wm.rq.y * drag.dy, 60)
-            wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60), wm.g.y)
+        on change cursor.x + 65536 * cursor.y while wm.smode == 2 and wm.sw == i and screen.index == wm.rz.scr {
+            wm.fw.$i = max(wm.g.w + wm.rq.x * (cursor.x - wm.rz.px), 120)
+            wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + cursor.x - wm.rz.px, wm.g.x + wm.g.w - 120), wm.g.x)
+            wm.fh.$i = max(wm.g.h + wm.rq.y * (cursor.y - wm.rz.py), 60)
+            wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + cursor.y - wm.rz.py, wm.y0, wm.g.y + wm.g.h - 60), wm.g.y)
         }
         on release smz.$i while wm.smode == 1 and wm.sw == i {
             wm.maxed.$i = wm.tz == 3
@@ -482,7 +516,9 @@ part Windows {
             wm.smode = 0
             wm.sw = -1
         }
-        on release smz.$i while wm.smode == 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
+        on change keys.super while not keys.super and wm.smode >= 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
+        on press smz.$i while wm.smode >= 2 { wm.smode = 0; wm.sw = -1 }
+        on press right smz.$i while wm.smode >= 2 { wm.smode = 0; wm.sw = -1 }
 
         // A click focuses and raises it (GNOME: click to focus).
         on press win.$i { focus win.$i }

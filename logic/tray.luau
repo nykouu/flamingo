@@ -20,21 +20,52 @@ return function()
 		return ok
 	end
 
-	-- Passive items are hidden (the SNI spec; the extension does the same)
-	sys.watch("tray", function(list)
+	-- Tray Menu: icons dragged onto the bar stay there (pinned, by the
+	-- item's id: settings.conf tray_pinned, split by |); dragged off, back
+	local pinned = {}
+	local ids = {}        -- the shown items' ids, as trl has them
+	local last = {}
+	local function show(list)
+		last = list or {}
 		local rows = {}
-		keys = {}
-		for _, it in ipairs(list or {}) do
+		keys, ids = {}, {}
+		local np, nu = 0, 0
+		-- Passive items are hidden (the SNI spec; the extension does the same)
+		for _, it in ipairs(last) do
 			if it.status ~= "Passive" and #rows < 16 then
 				local title = it.title
 				if title == nil or title == "" then title = it.tooltip end
 				if title == nil or title == "" then title = it.id or "" end
-				rows[#rows + 1] = { title = title, icon = it.icon or "", menu = it.menu ~= nil and it.menu ~= "" and it.menu ~= false }
+				local pin = it.id ~= nil and pinned[it.id] == true
+				rows[#rows + 1] = { title = title, icon = it.icon or "", menu = it.menu ~= nil and it.menu ~= "" and it.menu ~= false,
+					pin = pin, pi = pin and np or -1, gi = pin and -1 or nu }
+				if pin then np = np + 1 else nu = nu + 1 end
 				keys[#rows] = it.key
+				ids[#rows] = it.id
 			end
 		end
 		model["trl"] = rows
 		fact["tr.n"] = #rows
+		fact["tr.np"] = np
+	end
+	sys.watch("tray", show)
+	local function save_pins()
+		local l = {}
+		for id, v in pairs(pinned) do if v then l[#l + 1] = id end end
+		table.sort(l)
+		run("python3", { CONF, "set", "tray_pinned", table.concat(l, "|") }, function() end)
+	end
+	on("tr.pin", function(i)
+		local id = ids[(tonumber(i) or -1) + 1]
+		if not id then return end
+		pinned[id] = true
+		save_pins(); show(last)
+	end)
+	on("tr.unpin", function(i)
+		local id = ids[(tonumber(i) or -1) + 1]
+		if not id then return end
+		pinned[id] = nil
+		save_pins(); show(last)
 	end)
 
 	local function clean(label)
@@ -110,5 +141,8 @@ return function()
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["app_indicators"] and MODE[c["app_indicators"]] then fact["tr.mode"] = MODE[c["app_indicators"]] end
 		if c["monochrome_icons"] then fact["tr.mono"] = c["monochrome_icons"] == "1" end
+		pinned = {}
+		for id in (c["tray_pinned"] or ""):gmatch("[^|]+") do pinned[id] = true end
+		show(last)
 	end)
 end

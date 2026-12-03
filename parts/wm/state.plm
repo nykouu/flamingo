@@ -63,10 +63,14 @@ part State {
     // grid (overviewControls.js, the overlay-key handler: shiftState UP when
     // transitioning to a higher state)
     let ov.opening = ov.open and not ov.app and ov.t < 0.999
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and lay.mode != 1 { toggle ov.open }
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and lay.mode != 1 { ov.app = true }
+    // (once, not once a monitor: toggled on two monitors' copies it would not move)
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and lay.mode != 1 and screen.index == 0 { toggle ov.open }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and lay.mode != 1 and screen.index == 0 { ov.app = true }
     // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts)
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 { menu.open = if(menu.open == start, none, start) }
+    // (pressed again while the start menu is open: the overview instead)
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and menu.open == start { menu.open = none; ov.open = true }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and screen.index == 0 and ov.open { ov.open = false }
     on change keys.super { sup.used = false }
     on app_grid { sup.used = true }
     on overview { sup.used = true }
@@ -335,4 +339,10 @@ part State {
     // are in AppGrid, beside the zone they ask). Four fingers are always the workspaces (keys.conf)
     event swipe_left
     event swipe_right
+    // four fingers: always the workspaces (keys.conf gesture swipe4_*); three
+    // fingers in the scrolling layout move along its columns (tilekeys.plm)
+    event ws_swipe_left
+    event ws_swipe_right
+    on ws_swipe_left while screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
+    on ws_swipe_right while screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
 }

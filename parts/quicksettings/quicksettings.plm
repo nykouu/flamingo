@@ -71,15 +71,15 @@ part QuickSettings {
     let qs.cx = qs.x + 1 + qs.pad
     let qs.cy = qs.y + 1 + qs.pad
     let qs.ib = shell.icon + 2 * shell.padding * 1.75     // .quick-settings .icon-button: 37
-    let qs.sb = shell.icon + 2 * shell.padding            // .quick-slider .icon-button: 28
+    let qs.sb = shell.icon + 2 * shell.padding + if(ui.legacy, 0, shell.padding)   // .quick-slider .icon-button: 28 (redesigned: the bar, 34)
 
     // ---- A toggle's or the power button's menu (QuickToggleMenu): it opens
     // as a card below its row, the rows under it move down, and the rest of
     // the menu dims (brightness -0.4). Height grows in POPUP_ANIMATION_TIME / 2
     // (75 ms), then the card fades in over another 75 ms.
-    fact qs.sub: none | power | wifi | bt | bg | tile | pm | kbl | vout | vin = none
+    fact qs.sub: none | power | wifi | bt | bg | tile | pm | kbl | vout | vin | rec = none
     // the last one opened: its card stays where it was while it closes
-    fact qs.mk: power | wifi | bt | bg | tile | pm | kbl | vout | vin = power
+    fact qs.mk: power | wifi | bt | bg | tile | pm | kbl | vout | vin | rec = power
     on change qs.open while not qs.open { qs.sub = none }
     on change qs.sub while qs.sub == power { qs.mk = power }
     on change qs.sub while qs.sub == wifi { qs.mk = wifi }
@@ -87,6 +87,19 @@ part QuickSettings {
     on change qs.sub while qs.sub == bg { qs.mk = bg }
     on change qs.sub while qs.sub == tile { qs.mk = tile }
     on change qs.sub while qs.sub == pm { qs.mk = pm }
+    on change qs.sub while qs.sub == rec { qs.mk = rec }
+    // (redesigned) Screen Record: on or off, and what it hears (its menu):
+    // 0 no sound, 1 the system's, 2 the system's and the microphone
+    // (logic/screenrec.luau, tools/screenrec.py)
+    fact rec.on = false
+    fact rec.audio = 1
+    text rec.time = "0:00"
+    text rec.sub = "System Audio"       // the toggle's subtitle: what it hears, or how long it has been recording (the logic)
+    event qs.rec_toggle ->
+    event qs.rec_menu
+    event qs.rec_pick ->
+    event rec.stop ->                   // the top bar's indicator (parts/topbar/indicators.plm)
+    on qs.rec_menu { qs.sub = if(qs.sub == rec, qs.sub.none, qs.sub.rec) }
     on change qs.sub while qs.sub == kbl { qs.mk = kbl }
     on change qs.sub while qs.sub == vout { qs.mk = vout }
     on change qs.sub while qs.sub == vin { qs.mk = vin }
@@ -120,12 +133,23 @@ part QuickSettings {
     fact qh.air = false
     fact qh.tile = false
     fact qh.shot = false
-    event qs.hide_t ->                  // 0 net, 1 bt, 2 pp, 3 nl, 4 dark, 5 dnd, 6 kb, 7 air, 8 tile, 9 shot
+    fact qh.rec = false
+    event qs.hide_t ->                  // 0 net, 1 bt, 2 pp, 3 nl, 4 dark, 5 dnd, 6 kb, 7 air, 8 tile, 9 shot, 10 rec
     event qs.shot_tog
     event qs.move ->                    // dragged toggle * 1000 + area (0 grid, 1 Inactive) * 100 + the toggle dropped on + 1
     on change qs.ed while not qs.ed { qs.dg = -1 }
     on qs.shot_tog { menu.open = none; emit qs.screenshot }
     on change qs.open { qs.edit = false }
+    // edit mode's wiggle (an iPhone's home screen): a clock that runs only
+    // while editing; each toggle rocks on it, a little out of step
+    prop qs.wt = 0
+    spin qs.wt by if(qs.edit and menu.open == quick and not ui.legacy, 400, 0)
+    // compact (redesigned, the concept's): with three notifications or more
+    // the sliders go, the toggles become a row of circles, the player a strip,
+    // and "Expand Settings" brings the rest back until the menu closes
+    fact qs.xp = false
+    on change qs.open { qs.xp = false }
+    let qs.cmp = not ui.legacy and not qs.edit and not qs.xp and nt.count > 2
     let qs.ed = qs.edit and not ui.legacy
     // the sound devices (volume.js: a menu on the slider with two or more)
     model qsouts max 10 { name: text; cur: bool }
@@ -176,6 +200,7 @@ part QuickSettings {
     // Tiling: its two layouts (as Power Mode's menu lists its profiles)
     let qs.card_tl = 2 * shell.padding * 2 + qs.head_h + 2 * qs.item_h
     // Power Mode: its profiles, a separator, Power Settings
+    let qs.card_rc = 2 * shell.padding * 2 + qs.head_h + 3 * qs.item_h
     let qs.card_pp = 2 * shell.padding * 2 + qs.head_h + if(pp.perf, 3, 2) * qs.item_h + qs.sep_h + qs.item_h
     // Keyboard: the slider alone (no header)
     let qs.card_kb = 2 * shell.padding * 2 + qs.sb
@@ -186,7 +211,7 @@ part QuickSettings {
     let qs.card_vo = 2 * shell.padding * 2 + qs.head_h + qs.n_out * qs.item_h + qs.mix_h + qs.sep_h + qs.item_h
     let qs.card_vi = 2 * shell.padding * 2 + qs.head_h + qs.n_in * qs.item_h + qs.sep_h + qs.item_h
     let qs.sub_card = if(qs.mk == power, qs.card_pw, if(qs.mk == wifi, qs.card_wf, if(qs.mk == bt, qs.card_bt, if(qs.mk == tile, qs.card_tl,
-                      if(qs.mk == pm, qs.card_pp, if(qs.mk == kbl, qs.card_kb, if(qs.mk == vout, qs.card_vo, if(qs.mk == vin, qs.card_vi, qs.card_bg))))))))
+                      if(qs.mk == rec, qs.card_rc, if(qs.mk == pm, qs.card_pp, if(qs.mk == kbl, qs.card_kb, if(qs.mk == vout, qs.card_vo, if(qs.mk == vin, qs.card_vi, qs.card_bg)))))))))
     let qs.sub_full = shell.padding * 2 + qs.sub_card + qs.gap
     prop qs.sub_dy = 0 ~75ms
     prop qs.sub_o = 0 ~75ms
@@ -209,7 +234,7 @@ part QuickSettings {
     let qs.has_mic = if(mic.rec, 1, 0)
     let qs.rm = qs.r2 + qs.sb + qs.gap + qs.dy_sv
     let qs.r3 = qs.rm + qs.has_mic * (qs.sb + qs.gap) + qs.dy_sm      // brightness (when there is a backlight)
-    let qs.r4 = qs.r3 + qs.has_bri * (qs.sb + qs.gap)     // the toggles (qs.r3 already carries the submenu)
+    let qs.r4 = if(qs.cmp, qs.r1 + qs.ib + qs.gap + qs.dy_top, qs.r3 + qs.has_bri * (qs.sb + qs.gap))     // the toggles (qs.r3 already carries the submenu)
     // Toggles in GNOME's order (panel.js: network, bluetooth, power mode, night
     // light, dark style, do not disturb, keyboard, airplane mode; auto rotate:
     // no sensor here), then Tiling (Flamingo's) and, redesigned, Screenshot.
@@ -233,6 +258,7 @@ part QuickSettings {
     fact qo.air = 7
     fact qo.tile = 8
     fact qo.shot = 9
+    fact qo.rec = 10
     let qs.p_net = if(sys.net_kind == 2 or sys.wifi, 1, if(sys.net_kind == 1, 1, 0))
     let qs.h_net = if(qh.net and not ui.legacy, 1, 0)
     let qs.v_net = qs.p_net * (1 - qs.h_net)
@@ -283,39 +309,52 @@ part QuickSettings {
     let qs.v_shot = qs.p_shot * (1 - qs.h_shot)
     let qs.i_shot = qs.p_shot * qs.h_shot
     let qs.o_shot = if(ui.legacy, 9, qo.shot)
-    let qs.k_net = if(qs.o_bt < qs.o_net, qs.v_bt, 0) + if(qs.o_pp < qs.o_net, qs.v_pp, 0) + if(qs.o_nl < qs.o_net, qs.v_nl, 0) + if(qs.o_dark < qs.o_net, qs.v_dark, 0) + if(qs.o_dnd < qs.o_net, qs.v_dnd, 0) + if(qs.o_kb < qs.o_net, qs.v_kb, 0) + if(qs.o_air < qs.o_net, qs.v_air, 0) + if(qs.o_tile < qs.o_net, qs.v_tile, 0) + if(qs.o_shot < qs.o_net, qs.v_shot, 0)
-    let qs.j_net = if(qs.o_bt < qs.o_net, qs.i_bt, 0) + if(qs.o_pp < qs.o_net, qs.i_pp, 0) + if(qs.o_nl < qs.o_net, qs.i_nl, 0) + if(qs.o_dark < qs.o_net, qs.i_dark, 0) + if(qs.o_dnd < qs.o_net, qs.i_dnd, 0) + if(qs.o_kb < qs.o_net, qs.i_kb, 0) + if(qs.o_air < qs.o_net, qs.i_air, 0) + if(qs.o_tile < qs.o_net, qs.i_tile, 0) + if(qs.o_shot < qs.o_net, qs.i_shot, 0)
+    let qs.p_rec = if(ui.legacy, 0, 1)
+    let qs.h_rec = if(qh.rec and not ui.legacy, 1, 0)
+    let qs.v_rec = qs.p_rec * (1 - qs.h_rec)
+    let qs.i_rec = qs.p_rec * qs.h_rec
+    let qs.o_rec = if(ui.legacy, 10, qo.rec)
+    let qs.k_net = if(qs.o_bt < qs.o_net, qs.v_bt, 0) + if(qs.o_pp < qs.o_net, qs.v_pp, 0) + if(qs.o_nl < qs.o_net, qs.v_nl, 0) + if(qs.o_dark < qs.o_net, qs.v_dark, 0) + if(qs.o_dnd < qs.o_net, qs.v_dnd, 0) + if(qs.o_kb < qs.o_net, qs.v_kb, 0) + if(qs.o_air < qs.o_net, qs.v_air, 0) + if(qs.o_tile < qs.o_net, qs.v_tile, 0) + if(qs.o_shot < qs.o_net, qs.v_shot, 0) + if(qs.o_rec < qs.o_net, qs.v_rec, 0)
+    let qs.j_net = if(qs.o_bt < qs.o_net, qs.i_bt, 0) + if(qs.o_pp < qs.o_net, qs.i_pp, 0) + if(qs.o_nl < qs.o_net, qs.i_nl, 0) + if(qs.o_dark < qs.o_net, qs.i_dark, 0) + if(qs.o_dnd < qs.o_net, qs.i_dnd, 0) + if(qs.o_kb < qs.o_net, qs.i_kb, 0) + if(qs.o_air < qs.o_net, qs.i_air, 0) + if(qs.o_tile < qs.o_net, qs.i_tile, 0) + if(qs.o_shot < qs.o_net, qs.i_shot, 0) + if(qs.o_rec < qs.o_net, qs.i_rec, 0)
     let qs.n_net = qs.v_net + if(qs.ed, qs.i_net, 0)
-    let qs.k_bt = if(qs.o_net < qs.o_bt, qs.v_net, 0) + if(qs.o_pp < qs.o_bt, qs.v_pp, 0) + if(qs.o_nl < qs.o_bt, qs.v_nl, 0) + if(qs.o_dark < qs.o_bt, qs.v_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.v_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.v_kb, 0) + if(qs.o_air < qs.o_bt, qs.v_air, 0) + if(qs.o_tile < qs.o_bt, qs.v_tile, 0) + if(qs.o_shot < qs.o_bt, qs.v_shot, 0)
-    let qs.j_bt = if(qs.o_net < qs.o_bt, qs.i_net, 0) + if(qs.o_pp < qs.o_bt, qs.i_pp, 0) + if(qs.o_nl < qs.o_bt, qs.i_nl, 0) + if(qs.o_dark < qs.o_bt, qs.i_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.i_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.i_kb, 0) + if(qs.o_air < qs.o_bt, qs.i_air, 0) + if(qs.o_tile < qs.o_bt, qs.i_tile, 0) + if(qs.o_shot < qs.o_bt, qs.i_shot, 0)
+    let qs.k_bt = if(qs.o_net < qs.o_bt, qs.v_net, 0) + if(qs.o_pp < qs.o_bt, qs.v_pp, 0) + if(qs.o_nl < qs.o_bt, qs.v_nl, 0) + if(qs.o_dark < qs.o_bt, qs.v_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.v_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.v_kb, 0) + if(qs.o_air < qs.o_bt, qs.v_air, 0) + if(qs.o_tile < qs.o_bt, qs.v_tile, 0) + if(qs.o_shot < qs.o_bt, qs.v_shot, 0) + if(qs.o_rec < qs.o_bt, qs.v_rec, 0)
+    let qs.j_bt = if(qs.o_net < qs.o_bt, qs.i_net, 0) + if(qs.o_pp < qs.o_bt, qs.i_pp, 0) + if(qs.o_nl < qs.o_bt, qs.i_nl, 0) + if(qs.o_dark < qs.o_bt, qs.i_dark, 0) + if(qs.o_dnd < qs.o_bt, qs.i_dnd, 0) + if(qs.o_kb < qs.o_bt, qs.i_kb, 0) + if(qs.o_air < qs.o_bt, qs.i_air, 0) + if(qs.o_tile < qs.o_bt, qs.i_tile, 0) + if(qs.o_shot < qs.o_bt, qs.i_shot, 0) + if(qs.o_rec < qs.o_bt, qs.i_rec, 0)
     let qs.n_bt = qs.v_bt + if(qs.ed, qs.i_bt, 0)
-    let qs.k_pp = if(qs.o_net < qs.o_pp, qs.v_net, 0) + if(qs.o_bt < qs.o_pp, qs.v_bt, 0) + if(qs.o_nl < qs.o_pp, qs.v_nl, 0) + if(qs.o_dark < qs.o_pp, qs.v_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.v_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.v_kb, 0) + if(qs.o_air < qs.o_pp, qs.v_air, 0) + if(qs.o_tile < qs.o_pp, qs.v_tile, 0) + if(qs.o_shot < qs.o_pp, qs.v_shot, 0)
-    let qs.j_pp = if(qs.o_net < qs.o_pp, qs.i_net, 0) + if(qs.o_bt < qs.o_pp, qs.i_bt, 0) + if(qs.o_nl < qs.o_pp, qs.i_nl, 0) + if(qs.o_dark < qs.o_pp, qs.i_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.i_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.i_kb, 0) + if(qs.o_air < qs.o_pp, qs.i_air, 0) + if(qs.o_tile < qs.o_pp, qs.i_tile, 0) + if(qs.o_shot < qs.o_pp, qs.i_shot, 0)
+    let qs.k_pp = if(qs.o_net < qs.o_pp, qs.v_net, 0) + if(qs.o_bt < qs.o_pp, qs.v_bt, 0) + if(qs.o_nl < qs.o_pp, qs.v_nl, 0) + if(qs.o_dark < qs.o_pp, qs.v_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.v_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.v_kb, 0) + if(qs.o_air < qs.o_pp, qs.v_air, 0) + if(qs.o_tile < qs.o_pp, qs.v_tile, 0) + if(qs.o_shot < qs.o_pp, qs.v_shot, 0) + if(qs.o_rec < qs.o_pp, qs.v_rec, 0)
+    let qs.j_pp = if(qs.o_net < qs.o_pp, qs.i_net, 0) + if(qs.o_bt < qs.o_pp, qs.i_bt, 0) + if(qs.o_nl < qs.o_pp, qs.i_nl, 0) + if(qs.o_dark < qs.o_pp, qs.i_dark, 0) + if(qs.o_dnd < qs.o_pp, qs.i_dnd, 0) + if(qs.o_kb < qs.o_pp, qs.i_kb, 0) + if(qs.o_air < qs.o_pp, qs.i_air, 0) + if(qs.o_tile < qs.o_pp, qs.i_tile, 0) + if(qs.o_shot < qs.o_pp, qs.i_shot, 0) + if(qs.o_rec < qs.o_pp, qs.i_rec, 0)
     let qs.n_pp = qs.v_pp + if(qs.ed, qs.i_pp, 0)
-    let qs.k_nl = if(qs.o_net < qs.o_nl, qs.v_net, 0) + if(qs.o_bt < qs.o_nl, qs.v_bt, 0) + if(qs.o_pp < qs.o_nl, qs.v_pp, 0) + if(qs.o_dark < qs.o_nl, qs.v_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.v_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.v_kb, 0) + if(qs.o_air < qs.o_nl, qs.v_air, 0) + if(qs.o_tile < qs.o_nl, qs.v_tile, 0) + if(qs.o_shot < qs.o_nl, qs.v_shot, 0)
-    let qs.j_nl = if(qs.o_net < qs.o_nl, qs.i_net, 0) + if(qs.o_bt < qs.o_nl, qs.i_bt, 0) + if(qs.o_pp < qs.o_nl, qs.i_pp, 0) + if(qs.o_dark < qs.o_nl, qs.i_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.i_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.i_kb, 0) + if(qs.o_air < qs.o_nl, qs.i_air, 0) + if(qs.o_tile < qs.o_nl, qs.i_tile, 0) + if(qs.o_shot < qs.o_nl, qs.i_shot, 0)
+    let qs.k_nl = if(qs.o_net < qs.o_nl, qs.v_net, 0) + if(qs.o_bt < qs.o_nl, qs.v_bt, 0) + if(qs.o_pp < qs.o_nl, qs.v_pp, 0) + if(qs.o_dark < qs.o_nl, qs.v_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.v_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.v_kb, 0) + if(qs.o_air < qs.o_nl, qs.v_air, 0) + if(qs.o_tile < qs.o_nl, qs.v_tile, 0) + if(qs.o_shot < qs.o_nl, qs.v_shot, 0) + if(qs.o_rec < qs.o_nl, qs.v_rec, 0)
+    let qs.j_nl = if(qs.o_net < qs.o_nl, qs.i_net, 0) + if(qs.o_bt < qs.o_nl, qs.i_bt, 0) + if(qs.o_pp < qs.o_nl, qs.i_pp, 0) + if(qs.o_dark < qs.o_nl, qs.i_dark, 0) + if(qs.o_dnd < qs.o_nl, qs.i_dnd, 0) + if(qs.o_kb < qs.o_nl, qs.i_kb, 0) + if(qs.o_air < qs.o_nl, qs.i_air, 0) + if(qs.o_tile < qs.o_nl, qs.i_tile, 0) + if(qs.o_shot < qs.o_nl, qs.i_shot, 0) + if(qs.o_rec < qs.o_nl, qs.i_rec, 0)
     let qs.n_nl = qs.v_nl + if(qs.ed, qs.i_nl, 0)
-    let qs.k_dark = if(qs.o_net < qs.o_dark, qs.v_net, 0) + if(qs.o_bt < qs.o_dark, qs.v_bt, 0) + if(qs.o_pp < qs.o_dark, qs.v_pp, 0) + if(qs.o_nl < qs.o_dark, qs.v_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.v_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.v_kb, 0) + if(qs.o_air < qs.o_dark, qs.v_air, 0) + if(qs.o_tile < qs.o_dark, qs.v_tile, 0) + if(qs.o_shot < qs.o_dark, qs.v_shot, 0)
-    let qs.j_dark = if(qs.o_net < qs.o_dark, qs.i_net, 0) + if(qs.o_bt < qs.o_dark, qs.i_bt, 0) + if(qs.o_pp < qs.o_dark, qs.i_pp, 0) + if(qs.o_nl < qs.o_dark, qs.i_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.i_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.i_kb, 0) + if(qs.o_air < qs.o_dark, qs.i_air, 0) + if(qs.o_tile < qs.o_dark, qs.i_tile, 0) + if(qs.o_shot < qs.o_dark, qs.i_shot, 0)
+    let qs.k_dark = if(qs.o_net < qs.o_dark, qs.v_net, 0) + if(qs.o_bt < qs.o_dark, qs.v_bt, 0) + if(qs.o_pp < qs.o_dark, qs.v_pp, 0) + if(qs.o_nl < qs.o_dark, qs.v_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.v_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.v_kb, 0) + if(qs.o_air < qs.o_dark, qs.v_air, 0) + if(qs.o_tile < qs.o_dark, qs.v_tile, 0) + if(qs.o_shot < qs.o_dark, qs.v_shot, 0) + if(qs.o_rec < qs.o_dark, qs.v_rec, 0)
+    let qs.j_dark = if(qs.o_net < qs.o_dark, qs.i_net, 0) + if(qs.o_bt < qs.o_dark, qs.i_bt, 0) + if(qs.o_pp < qs.o_dark, qs.i_pp, 0) + if(qs.o_nl < qs.o_dark, qs.i_nl, 0) + if(qs.o_dnd < qs.o_dark, qs.i_dnd, 0) + if(qs.o_kb < qs.o_dark, qs.i_kb, 0) + if(qs.o_air < qs.o_dark, qs.i_air, 0) + if(qs.o_tile < qs.o_dark, qs.i_tile, 0) + if(qs.o_shot < qs.o_dark, qs.i_shot, 0) + if(qs.o_rec < qs.o_dark, qs.i_rec, 0)
     let qs.n_dark = qs.v_dark + if(qs.ed, qs.i_dark, 0)
-    let qs.k_dnd = if(qs.o_net < qs.o_dnd, qs.v_net, 0) + if(qs.o_bt < qs.o_dnd, qs.v_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.v_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.v_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.v_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.v_kb, 0) + if(qs.o_air < qs.o_dnd, qs.v_air, 0) + if(qs.o_tile < qs.o_dnd, qs.v_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.v_shot, 0)
-    let qs.j_dnd = if(qs.o_net < qs.o_dnd, qs.i_net, 0) + if(qs.o_bt < qs.o_dnd, qs.i_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.i_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.i_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.i_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.i_kb, 0) + if(qs.o_air < qs.o_dnd, qs.i_air, 0) + if(qs.o_tile < qs.o_dnd, qs.i_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.i_shot, 0)
+    let qs.k_dnd = if(qs.o_net < qs.o_dnd, qs.v_net, 0) + if(qs.o_bt < qs.o_dnd, qs.v_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.v_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.v_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.v_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.v_kb, 0) + if(qs.o_air < qs.o_dnd, qs.v_air, 0) + if(qs.o_tile < qs.o_dnd, qs.v_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.v_shot, 0) + if(qs.o_rec < qs.o_dnd, qs.v_rec, 0)
+    let qs.j_dnd = if(qs.o_net < qs.o_dnd, qs.i_net, 0) + if(qs.o_bt < qs.o_dnd, qs.i_bt, 0) + if(qs.o_pp < qs.o_dnd, qs.i_pp, 0) + if(qs.o_nl < qs.o_dnd, qs.i_nl, 0) + if(qs.o_dark < qs.o_dnd, qs.i_dark, 0) + if(qs.o_kb < qs.o_dnd, qs.i_kb, 0) + if(qs.o_air < qs.o_dnd, qs.i_air, 0) + if(qs.o_tile < qs.o_dnd, qs.i_tile, 0) + if(qs.o_shot < qs.o_dnd, qs.i_shot, 0) + if(qs.o_rec < qs.o_dnd, qs.i_rec, 0)
     let qs.n_dnd = qs.v_dnd + if(qs.ed, qs.i_dnd, 0)
-    let qs.k_kb = if(qs.o_net < qs.o_kb, qs.v_net, 0) + if(qs.o_bt < qs.o_kb, qs.v_bt, 0) + if(qs.o_pp < qs.o_kb, qs.v_pp, 0) + if(qs.o_nl < qs.o_kb, qs.v_nl, 0) + if(qs.o_dark < qs.o_kb, qs.v_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.v_dnd, 0) + if(qs.o_air < qs.o_kb, qs.v_air, 0) + if(qs.o_tile < qs.o_kb, qs.v_tile, 0) + if(qs.o_shot < qs.o_kb, qs.v_shot, 0)
-    let qs.j_kb = if(qs.o_net < qs.o_kb, qs.i_net, 0) + if(qs.o_bt < qs.o_kb, qs.i_bt, 0) + if(qs.o_pp < qs.o_kb, qs.i_pp, 0) + if(qs.o_nl < qs.o_kb, qs.i_nl, 0) + if(qs.o_dark < qs.o_kb, qs.i_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.i_dnd, 0) + if(qs.o_air < qs.o_kb, qs.i_air, 0) + if(qs.o_tile < qs.o_kb, qs.i_tile, 0) + if(qs.o_shot < qs.o_kb, qs.i_shot, 0)
+    let qs.k_kb = if(qs.o_net < qs.o_kb, qs.v_net, 0) + if(qs.o_bt < qs.o_kb, qs.v_bt, 0) + if(qs.o_pp < qs.o_kb, qs.v_pp, 0) + if(qs.o_nl < qs.o_kb, qs.v_nl, 0) + if(qs.o_dark < qs.o_kb, qs.v_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.v_dnd, 0) + if(qs.o_air < qs.o_kb, qs.v_air, 0) + if(qs.o_tile < qs.o_kb, qs.v_tile, 0) + if(qs.o_shot < qs.o_kb, qs.v_shot, 0) + if(qs.o_rec < qs.o_kb, qs.v_rec, 0)
+    let qs.j_kb = if(qs.o_net < qs.o_kb, qs.i_net, 0) + if(qs.o_bt < qs.o_kb, qs.i_bt, 0) + if(qs.o_pp < qs.o_kb, qs.i_pp, 0) + if(qs.o_nl < qs.o_kb, qs.i_nl, 0) + if(qs.o_dark < qs.o_kb, qs.i_dark, 0) + if(qs.o_dnd < qs.o_kb, qs.i_dnd, 0) + if(qs.o_air < qs.o_kb, qs.i_air, 0) + if(qs.o_tile < qs.o_kb, qs.i_tile, 0) + if(qs.o_shot < qs.o_kb, qs.i_shot, 0) + if(qs.o_rec < qs.o_kb, qs.i_rec, 0)
     let qs.n_kb = qs.v_kb + if(qs.ed, qs.i_kb, 0)
-    let qs.k_air = if(qs.o_net < qs.o_air, qs.v_net, 0) + if(qs.o_bt < qs.o_air, qs.v_bt, 0) + if(qs.o_pp < qs.o_air, qs.v_pp, 0) + if(qs.o_nl < qs.o_air, qs.v_nl, 0) + if(qs.o_dark < qs.o_air, qs.v_dark, 0) + if(qs.o_dnd < qs.o_air, qs.v_dnd, 0) + if(qs.o_kb < qs.o_air, qs.v_kb, 0) + if(qs.o_tile < qs.o_air, qs.v_tile, 0) + if(qs.o_shot < qs.o_air, qs.v_shot, 0)
-    let qs.j_air = if(qs.o_net < qs.o_air, qs.i_net, 0) + if(qs.o_bt < qs.o_air, qs.i_bt, 0) + if(qs.o_pp < qs.o_air, qs.i_pp, 0) + if(qs.o_nl < qs.o_air, qs.i_nl, 0) + if(qs.o_dark < qs.o_air, qs.i_dark, 0) + if(qs.o_dnd < qs.o_air, qs.i_dnd, 0) + if(qs.o_kb < qs.o_air, qs.i_kb, 0) + if(qs.o_tile < qs.o_air, qs.i_tile, 0) + if(qs.o_shot < qs.o_air, qs.i_shot, 0)
+    let qs.k_air = if(qs.o_net < qs.o_air, qs.v_net, 0) + if(qs.o_bt < qs.o_air, qs.v_bt, 0) + if(qs.o_pp < qs.o_air, qs.v_pp, 0) + if(qs.o_nl < qs.o_air, qs.v_nl, 0) + if(qs.o_dark < qs.o_air, qs.v_dark, 0) + if(qs.o_dnd < qs.o_air, qs.v_dnd, 0) + if(qs.o_kb < qs.o_air, qs.v_kb, 0) + if(qs.o_tile < qs.o_air, qs.v_tile, 0) + if(qs.o_shot < qs.o_air, qs.v_shot, 0) + if(qs.o_rec < qs.o_air, qs.v_rec, 0)
+    let qs.j_air = if(qs.o_net < qs.o_air, qs.i_net, 0) + if(qs.o_bt < qs.o_air, qs.i_bt, 0) + if(qs.o_pp < qs.o_air, qs.i_pp, 0) + if(qs.o_nl < qs.o_air, qs.i_nl, 0) + if(qs.o_dark < qs.o_air, qs.i_dark, 0) + if(qs.o_dnd < qs.o_air, qs.i_dnd, 0) + if(qs.o_kb < qs.o_air, qs.i_kb, 0) + if(qs.o_tile < qs.o_air, qs.i_tile, 0) + if(qs.o_shot < qs.o_air, qs.i_shot, 0) + if(qs.o_rec < qs.o_air, qs.i_rec, 0)
     let qs.n_air = qs.v_air + if(qs.ed, qs.i_air, 0)
-    let qs.k_tile = if(qs.o_net < qs.o_tile, qs.v_net, 0) + if(qs.o_bt < qs.o_tile, qs.v_bt, 0) + if(qs.o_pp < qs.o_tile, qs.v_pp, 0) + if(qs.o_nl < qs.o_tile, qs.v_nl, 0) + if(qs.o_dark < qs.o_tile, qs.v_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.v_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.v_kb, 0) + if(qs.o_air < qs.o_tile, qs.v_air, 0) + if(qs.o_shot < qs.o_tile, qs.v_shot, 0)
-    let qs.j_tile = if(qs.o_net < qs.o_tile, qs.i_net, 0) + if(qs.o_bt < qs.o_tile, qs.i_bt, 0) + if(qs.o_pp < qs.o_tile, qs.i_pp, 0) + if(qs.o_nl < qs.o_tile, qs.i_nl, 0) + if(qs.o_dark < qs.o_tile, qs.i_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.i_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.i_kb, 0) + if(qs.o_air < qs.o_tile, qs.i_air, 0) + if(qs.o_shot < qs.o_tile, qs.i_shot, 0)
+    let qs.k_tile = if(qs.o_net < qs.o_tile, qs.v_net, 0) + if(qs.o_bt < qs.o_tile, qs.v_bt, 0) + if(qs.o_pp < qs.o_tile, qs.v_pp, 0) + if(qs.o_nl < qs.o_tile, qs.v_nl, 0) + if(qs.o_dark < qs.o_tile, qs.v_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.v_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.v_kb, 0) + if(qs.o_air < qs.o_tile, qs.v_air, 0) + if(qs.o_shot < qs.o_tile, qs.v_shot, 0) + if(qs.o_rec < qs.o_tile, qs.v_rec, 0)
+    let qs.j_tile = if(qs.o_net < qs.o_tile, qs.i_net, 0) + if(qs.o_bt < qs.o_tile, qs.i_bt, 0) + if(qs.o_pp < qs.o_tile, qs.i_pp, 0) + if(qs.o_nl < qs.o_tile, qs.i_nl, 0) + if(qs.o_dark < qs.o_tile, qs.i_dark, 0) + if(qs.o_dnd < qs.o_tile, qs.i_dnd, 0) + if(qs.o_kb < qs.o_tile, qs.i_kb, 0) + if(qs.o_air < qs.o_tile, qs.i_air, 0) + if(qs.o_shot < qs.o_tile, qs.i_shot, 0) + if(qs.o_rec < qs.o_tile, qs.i_rec, 0)
     let qs.n_tile = qs.v_tile + if(qs.ed, qs.i_tile, 0)
-    let qs.k_shot = if(qs.o_net < qs.o_shot, qs.v_net, 0) + if(qs.o_bt < qs.o_shot, qs.v_bt, 0) + if(qs.o_pp < qs.o_shot, qs.v_pp, 0) + if(qs.o_nl < qs.o_shot, qs.v_nl, 0) + if(qs.o_dark < qs.o_shot, qs.v_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.v_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.v_kb, 0) + if(qs.o_air < qs.o_shot, qs.v_air, 0) + if(qs.o_tile < qs.o_shot, qs.v_tile, 0)
-    let qs.j_shot = if(qs.o_net < qs.o_shot, qs.i_net, 0) + if(qs.o_bt < qs.o_shot, qs.i_bt, 0) + if(qs.o_pp < qs.o_shot, qs.i_pp, 0) + if(qs.o_nl < qs.o_shot, qs.i_nl, 0) + if(qs.o_dark < qs.o_shot, qs.i_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.i_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.i_kb, 0) + if(qs.o_air < qs.o_shot, qs.i_air, 0) + if(qs.o_tile < qs.o_shot, qs.i_tile, 0)
+    let qs.k_shot = if(qs.o_net < qs.o_shot, qs.v_net, 0) + if(qs.o_bt < qs.o_shot, qs.v_bt, 0) + if(qs.o_pp < qs.o_shot, qs.v_pp, 0) + if(qs.o_nl < qs.o_shot, qs.v_nl, 0) + if(qs.o_dark < qs.o_shot, qs.v_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.v_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.v_kb, 0) + if(qs.o_air < qs.o_shot, qs.v_air, 0) + if(qs.o_tile < qs.o_shot, qs.v_tile, 0) + if(qs.o_rec < qs.o_shot, qs.v_rec, 0)
+    let qs.j_shot = if(qs.o_net < qs.o_shot, qs.i_net, 0) + if(qs.o_bt < qs.o_shot, qs.i_bt, 0) + if(qs.o_pp < qs.o_shot, qs.i_pp, 0) + if(qs.o_nl < qs.o_shot, qs.i_nl, 0) + if(qs.o_dark < qs.o_shot, qs.i_dark, 0) + if(qs.o_dnd < qs.o_shot, qs.i_dnd, 0) + if(qs.o_kb < qs.o_shot, qs.i_kb, 0) + if(qs.o_air < qs.o_shot, qs.i_air, 0) + if(qs.o_tile < qs.o_shot, qs.i_tile, 0) + if(qs.o_rec < qs.o_shot, qs.i_rec, 0)
     let qs.n_shot = qs.v_shot + if(qs.ed, qs.i_shot, 0)
-    let qs.n_tog = qs.v_net + qs.v_bt + qs.v_pp + qs.v_nl + qs.v_dark + qs.v_dnd + qs.v_kb + qs.v_air + qs.v_tile + qs.v_shot
-    let qs.ni = qs.i_net + qs.i_bt + qs.i_pp + qs.i_nl + qs.i_dark + qs.i_dnd + qs.i_kb + qs.i_air + qs.i_tile + qs.i_shot
+    let qs.k_rec = if(qs.o_net < qs.o_rec, qs.v_net, 0) + if(qs.o_bt < qs.o_rec, qs.v_bt, 0) + if(qs.o_pp < qs.o_rec, qs.v_pp, 0) + if(qs.o_nl < qs.o_rec, qs.v_nl, 0) + if(qs.o_dark < qs.o_rec, qs.v_dark, 0) + if(qs.o_dnd < qs.o_rec, qs.v_dnd, 0) + if(qs.o_kb < qs.o_rec, qs.v_kb, 0) + if(qs.o_air < qs.o_rec, qs.v_air, 0) + if(qs.o_tile < qs.o_rec, qs.v_tile, 0) + if(qs.o_shot < qs.o_rec, qs.v_shot, 0)
+    let qs.j_rec = if(qs.o_net < qs.o_rec, qs.i_net, 0) + if(qs.o_bt < qs.o_rec, qs.i_bt, 0) + if(qs.o_pp < qs.o_rec, qs.i_pp, 0) + if(qs.o_nl < qs.o_rec, qs.i_nl, 0) + if(qs.o_dark < qs.o_rec, qs.i_dark, 0) + if(qs.o_dnd < qs.o_rec, qs.i_dnd, 0) + if(qs.o_kb < qs.o_rec, qs.i_kb, 0) + if(qs.o_air < qs.o_rec, qs.i_air, 0) + if(qs.o_tile < qs.o_rec, qs.i_tile, 0) + if(qs.o_shot < qs.o_rec, qs.i_shot, 0)
+    let qs.n_rec = qs.v_rec + if(qs.ed, qs.i_rec, 0)
+    let qs.n_tog = qs.v_net + qs.v_bt + qs.v_pp + qs.v_nl + qs.v_dark + qs.v_dnd + qs.v_kb + qs.v_air + qs.v_tile + qs.v_shot + qs.v_rec
+    let qs.ni = qs.i_net + qs.i_bt + qs.i_pp + qs.i_nl + qs.i_dark + qs.i_dnd + qs.i_kb + qs.i_air + qs.i_tile + qs.i_shot + qs.i_rec
     let qs.rows = ceil(qs.n_tog / 2)
+    // compact: circles, six to a row
+    let qs.cd = qs.th
+    let qs.csp = (qs.cw - 6 * qs.cd) / 5
+    let qs.crows = ceil(qs.n_tog / 6)
+    let qs.gr_h = if(qs.cmp, qs.crows * qs.cd + (qs.crows - 1) * qs.gap, qs.rows * qs.th + (qs.rows - 1) * qs.gap)
     // the Inactive section (edit mode only): a heading, then the hidden
     // toggles two by two, or a row saying where to drag them
     let qs.in_head = 30
@@ -326,9 +365,9 @@ part QuickSettings {
     // the row whose toggle's menu is (or was last) open, and the card's top
     // (.quick-toggle-menu margin-top 12, below the grid's 12 px row spacing)
     let qs.mrow = if(qs.mk == wifi, floor(qs.k_net / 2), if(qs.mk == bt, floor(qs.k_bt / 2), if(qs.mk == tile, floor(qs.k_tile / 2),
-                  if(qs.mk == pm, floor(qs.k_pp / 2), if(qs.mk == kbl, floor(qs.k_kb / 2), 99)))))
+                  if(qs.mk == pm, floor(qs.k_pp / 2), if(qs.mk == kbl, floor(qs.k_kb / 2), if(qs.mk == rec, floor(qs.k_rec / 2), 99))))))
     // the Background Apps row, after the toggles (moved down by a toggle's open menu)
-    let qs.bg_y = qs.r4 + qs.rows * (qs.th + qs.gap) + qs.inact_h + if(qs.mk == bg, 0, qs.dy_tog)
+    let qs.bg_y = qs.r4 + qs.gr_h + qs.gap + qs.inact_h + if(qs.mk == bg, 0, qs.dy_tog)
     let qs.sub_y = if(qs.mk == power, qs.r1 + qs.ib + qs.gap + shell.padding * 2,
                       if(qs.mk == vout, qs.r2 + qs.sb + qs.gap + shell.padding * 2,
                       if(qs.mk == vin, qs.rm + qs.sb + qs.gap + shell.padding * 2,
@@ -337,26 +376,38 @@ part QuickSettings {
     // ---- (redesigned) under the rest: what plays (the media card), then the
     // notifications (they leave the date menu); drawn by parts/quicksettings/qsnotes.plm
     model mplayers max 8 { name: text }
-    service media as mp { playing: bool; title: text; artist: text; art: image 64, 64; players: mplayers }
+    service media as mp { playing: bool; title: text; artist: text; art: image 64, 64; position: number; length: number; rate: number; players: mplayers }
+    // how far into the song (recipes: "How far into the song"), on a clock
+    // that runs only while the player is seen playing (not `time`: the shell
+    // would never rest)
+    prop qs.mclk = 0
+    spin qs.mclk by if(menu.open == quick and mp.playing and mplayers.count > 0 and not ui.legacy, 1, 0)
+    fact qs.mheard = 0
+    on change mp.position { qs.mheard = qs.mclk }
+    let qs.mel = min(mp.position + if(mp.playing, (qs.mclk - qs.mheard) * mp.rate, 0), mp.length)
+    prop qs.mdone = 0 ~120ms
+    follow qs.mdone = qs.mel / max(mp.length, 1)
     event qs.mp_btn ->                      // 0 previous, 1 play/pause, 2 next
     fact qs.nall = false                    // "N More Notifications": all of them
     on change qs.open { qs.nall = false }
     let qs.redo = not ui.legacy
     let qs.art = 64
     let qs.has_mp = if(qs.redo and mplayers.count > 0, 1, 0)
-    let qs.mp_h = 2 * shell.padding * 2 + qs.art
+    let qs.mp_h = if(qs.cmp, 2 * shell.padding * 1.5 + 40, 2 * shell.padding * 2 + qs.art + shell.padding * 2 + 4)
+    let qs.xb_h = 34
+    let qs.has_xb = if(qs.cmp or (qs.xp and nt.count > 2 and not ui.legacy), 1, 0)
     let qs.nlh = round(font.base * 1.36)                 // = nc.lh (parts/notifications/message.plm)
-    let qs.ncard = 58 + max(48, qs.nlh * 2 + 4)
+    let qs.ncard = 58 + qs.nlh * 2 + 4                  // a card without a picture, collapsed
     let qs.n_nt = nt.count
     let qs.has_nt = if(qs.redo and qs.n_nt > 0, 1, 0)
-    let qs.nshow = min(qs.n_nt, if(qs.nall, 5, 2))
+    let qs.nshow = min(qs.n_nt, if(qs.nall, 5, if(qs.cmp, 4, 2)))
     let qs.nview = qs.nshow * (qs.ncard + shell.padding * 2) - shell.padding * 2
     let qs.nhead = 34
-    let qs.nmore = if(qs.n_nt > 2, 1, 0)
+    let qs.nmore = if(qs.n_nt > if(qs.cmp, 4, 2), 1, 0)
     let qs.nt_h = qs.nhead + qs.gap + qs.nview + qs.nmore * (qs.gap + qs.bg_h)
     let qs.ext_y = qs.bg_y + qs.bgv * (qs.bg_h + qs.gap) + if(qs.mk == bg, qs.dy_tog, 0) - qs.bgv * qs.gap
-    let qs.ext_h = qs.has_mp * (qs.gap + qs.mp_h) + qs.has_nt * (qs.gap + qs.nt_h)
-    let qs.ch = qs.r4 + qs.rows * qs.th + (qs.rows - 1) * qs.gap + qs.dy_tog + qs.inact_h - qs.cy + qs.bgv * (qs.gap + qs.bg_h) + qs.ext_h
+    let qs.ext_h = qs.has_mp * (qs.gap + qs.mp_h) + qs.has_xb * (qs.gap + qs.xb_h) + qs.has_nt * (qs.gap + qs.nt_h)
+    let qs.ch = qs.r4 + qs.gr_h + qs.dy_tog + qs.inact_h - qs.cy + qs.bgv * (qs.gap + qs.bg_h) + qs.ext_h
     let qs.h = qs.ch + 2 * qs.pad + 2
 
     // A toggle's place in the grid, by its turn.
@@ -396,6 +447,17 @@ part QuickSettings {
         on press arrow { emit more }
     }
 
+    // Compact: a toggle as a circle (the concept's); a click does what the
+    // toggle's own does; its menu is not offered (Expand Settings brings it)
+    component QsCircle(x: number, y: number, checked: bool, press: event, label: text) {
+        size: qs.cd, qs.cd
+        ellipse { at: x + qs.cd / 2, y + qs.cd / 2; radius: qs.cd / 2
+                  color: if(checked, mix(accent_bg_color, shell.accent_hover, cz.hover), mix(shell.button, shell.button_hover, cz.hover)) }
+        children
+        zone ellipse cz { at: x + qs.cd / 2, y + qs.cd / 2; radius: qs.cd / 2; cursor: pointer; label: label; role: toggle; checked: checked }
+        on press cz { emit press }
+    }
+
     // Edit mode's badge on a toggle's corner: − hides it, + brings it back
     component QsBadge(x: number, y: number, hid: bool, idx: number, code: number) {
         size: 24, 24
@@ -405,9 +467,12 @@ part QuickSettings {
         on press dz { qs.px = pointer.x; qs.py = pointer.y; qs.dgx = pointer.x - x; qs.dgy = pointer.y - y; qs.dg = idx }
         on drag dz { qs.px = pointer.x; qs.py = pointer.y }
         on release dz { emit qs.move(code); qs.dg = -1 }
+        group {
+        show: qs.dg != idx
         ellipse { at: x + qs.tw - 4, y + 4; radius: 11; color: if(hid, accent_bg_color, shell.fg_color); opacity: 0.92 + 0.08 * bz.hover }
         box { from: x + qs.tw - 10, y + 3; size: 12, 2; corner: 1; color: if(hid, accent_fg_color, shell.bg_color) }
         box { from: x + qs.tw - 5, y - 2; size: 2, 12; corner: 1; color: accent_fg_color; show: hid }
+        }
         zone ellipse bz { at: x + qs.tw - 4, y + 4; radius: 12; cursor: pointer; label: if(hid, "Add", "Remove"); role: button }
         on press bz { emit qs.hide_t(idx) }
     }
@@ -442,7 +507,8 @@ part QuickSettings {
             // power off. Round .icon-buttons, 12 px apart.
             let qs.bat = sys.bat_present
             measure qs.batm
-            let qs.bat_w = shell.padding * 2.5 + shell.icon + shell.padding * 1.5 + qs.batm.width + shell.padding * 2
+            let qs.bx = if(ui.legacy, 0, 8)                       // (redesigned) the 24 px battery
+            let qs.bat_w = shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5 + qs.batm.width + shell.padding * 2
             let qs.sx_shot = if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx)
             let qs.sx_set = qs.sx_shot + qs.ib + qs.gap
             let qs.sx_lock = qs.cx + qs.cw - 2 * qs.ib - qs.gap
@@ -451,30 +517,34 @@ part QuickSettings {
             group {
                 show: qs.bat > 0.5 and not qs.ed
                 box { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; color: mix(shell.button, shell.button_hover, qs.batz.hover) }
-                text number(sys.bat_percent, 0, " %") { at: qs.cx + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, qs.r1 + qs.ib / 2; anchor: left center
+                group {
+                    show: not ui.legacy
+                    BatteryGlyph(qs.cx + shell.padding * 2.5, round(qs.r1 + qs.ib / 2 - 6), sys.bat_percent, sys.bat_charging, shell.fg_color)
+                }
+                text number(sys.bat_percent, 0, " %") { at: qs.cx + shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5, qs.r1 + qs.ib / 2; anchor: left center
                      size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qs.batm }
-                image iw_battery_level_0 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 0 }
-                image iw_battery_level_0_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 0 }
-                image iw_battery_level_10 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 10 }
-                image iw_battery_level_10_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 10 }
-                image iw_battery_level_20 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 20 }
-                image iw_battery_level_20_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 20 }
-                image iw_battery_level_30 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 30 }
-                image iw_battery_level_30_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 30 }
-                image iw_battery_level_40 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 40 }
-                image iw_battery_level_40_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 40 }
-                image iw_battery_level_50 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 50 }
-                image iw_battery_level_50_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 50 }
-                image iw_battery_level_60 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 60 }
-                image iw_battery_level_60_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 60 }
-                image iw_battery_level_70 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 70 }
-                image iw_battery_level_70_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 70 }
-                image iw_battery_level_80 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 80 }
-                image iw_battery_level_80_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 80 }
-                image iw_battery_level_90 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 90 }
-                image iw_battery_level_90_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 1 and tb.bat_level == 90 }
-                image iw_battery_level_100 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 0 and tb.bat_level == 100 }
-                image iw_battery_level_100_charged { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100) }
+                image iw_battery_level_0 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 0) }
+                image iw_battery_level_0_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 0) }
+                image iw_battery_level_10 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 10) }
+                image iw_battery_level_10_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 10) }
+                image iw_battery_level_20 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 20) }
+                image iw_battery_level_20_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 20) }
+                image iw_battery_level_30 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 30) }
+                image iw_battery_level_30_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 30) }
+                image iw_battery_level_40 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 40) }
+                image iw_battery_level_40_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 40) }
+                image iw_battery_level_50 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 50) }
+                image iw_battery_level_50_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 50) }
+                image iw_battery_level_60 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 60) }
+                image iw_battery_level_60_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 60) }
+                image iw_battery_level_70 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 70) }
+                image iw_battery_level_70_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 70) }
+                image iw_battery_level_80 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 80) }
+                image iw_battery_level_80_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 80) }
+                image iw_battery_level_90 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 90) }
+                image iw_battery_level_90_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 90) }
+                image iw_battery_level_100 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 100) }
+                image iw_battery_level_100_charged { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
             }
             zone box qs.batz { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; active: qs.bat > 0.5 and not qs.ed; label: "Power"; role: button }
             group {
@@ -511,18 +581,23 @@ part QuickSettings {
             fact qs.vol_drag = -1
             fact qs.bri_drag = -1
             fact qs.mic_drag = -1
-            let qs.s_x0 = qs.cx + qs.sb + shell.padding + shell.padding + shell.icon / 2
-            let qs.s_x1 = qs.cx + qs.cw - shell.padding - shell.icon / 2
+            // (redesigned, the concept's: the whole row is the bar, filled with
+            // the accent from the left, its icon inside the fill, the menu's
+            // arrow at its right end; the value runs between the two half-ends)
+            let qs.s_x0 = if(ui.legacy, qs.cx + qs.sb + shell.padding + shell.padding + shell.icon / 2, qs.cx + qs.sb / 2)
+            let qs.s_x1 = if(ui.legacy, qs.cx + qs.cw - shell.padding - shell.icon / 2, qs.cx + qs.cw - qs.sb / 2)
             // with a menu (two or more devices), the slider ends before its button
             // (redesigned: always, for the mixer, as the concept draws it)
             let qs.vmenu = qs.n_out > 1 or (not ui.legacy and qs.n_out > 0)
             let qs.mmenu = qs.n_in > 1
-            let qs.s_x1v = qs.s_x1 - if(qs.vmenu, qs.sb + shell.padding, 0)
-            let qs.s_x1m = qs.s_x1 - if(qs.mmenu, qs.sb + shell.padding, 0)
+            let qs.s_x1v = qs.s_x1 - if(qs.vmenu and ui.legacy, qs.sb + shell.padding, 0)
+            let qs.s_x1m = qs.s_x1 - if(qs.mmenu and ui.legacy, qs.sb + shell.padding, 0)
             let qs.vol = if(qs.vol_drag >= 0, qs.vol_drag, if(sys.muted, 0, clamp(sys.vol / au.vmax, 0, 1)))
             let qs.bri = if(qs.bri_drag >= 0, qs.bri_drag, clamp(sys.bri, 0, 1))
             let qs.micv = if(qs.mic_drag >= 0, qs.mic_drag, if(sys.mic_muted, 0, clamp(sys.mic, 0, 1)))
 
+            group {
+            show: not qs.cmp
             repeat s in 0..3 {
                 let ry = if(s == 0, qs.r2, if(s == 1, qs.r3, qs.rm)) + qs.sb / 2
                 let v = if(s == 0, qs.vol, if(s == 1, qs.bri, qs.micv))
@@ -530,74 +605,99 @@ part QuickSettings {
                 let hx = mix(qs.s_x0, x1, v)
                 let hasm = (s == 0 and qs.vmenu) or (s == 2 and qs.mmenu)
                 group {
-                    show: s == 0 or (s == 1 and qs.has_bri > 0.5) or (s == 2 and qs.has_mic > 0.5)
+                    show: ui.legacy and (s == 0 or (s == 1 and qs.has_bri > 0.5) or (s == 2 and qs.has_mic > 0.5))
                     ellipse { at: qs.cx + qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.07 * sico.$s.hover + 0.09 * sico.$s.pressed }
                     box { from: qs.s_x0, ry - 2; size: x1 - qs.s_x0, 4; corner: 2; color: shell.fg_color; opacity: 0.1 }
                     box { from: qs.s_x0, ry - 2; size: hx - qs.s_x0, 4; corner: 2; color: accent_bg_color }
                     ellipse { at: hx, ry; radius: shell.icon / 2; color: shell.slider_color }
                     zone ellipse sico.$s { at: qs.cx + qs.sb / 2, ry; radius: qs.sb / 2; label: pick(s, "Mute", "Brightness", "Mute Microphone"); role: button }
+                }
+                group {
+                    show: s == 0 or (s == 1 and qs.has_bri > 0.5) or (s == 2 and qs.has_mic > 0.5)
+                    // (redesigned) the bar: the trough, the fill (never narrower than
+                    // the icon's circle), the arrow over the right end
+                    group {
+                        show: not ui.legacy
+                        box { from: qs.cx, ry - qs.sb / 2; size: qs.cw, qs.sb; corner: qs.sb / 2; color: shell.fg_color; opacity: 0.1 + 0.04 * sbar.$s.hover }
+                        box { from: qs.cx, ry - qs.sb / 2; size: qs.sb + v * (qs.cw - qs.sb), qs.sb; corner: qs.sb / 2; color: accent_bg_color }
+                        group {
+                            show: hasm
+                            ellipse { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.08 * smen.$s.hover + 0.1 * smen.$s.pressed }
+                            image iw_go_next { at: qs.cx + qs.cw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon
+                                               tint: if(v > 0.97, accent_fg_color, shell.fg_color) }
+                        }
+                    }
                     // the menu button (.icon-button, round, go-next)
                     group {
-                        show: hasm
+                        show: hasm and ui.legacy
                         ellipse { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.07 + 0.07 * smen.$s.hover + 0.09 * smen.$s.pressed }
                         image iw_go_next { at: qs.cx + qs.cw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
                     }
                     zone ellipse smen.$s { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; active: hasm; label: pick(s, "Open sound output menu", "", "Open sound input menu"); role: button }
-                    zone box sbar.$s { from: qs.s_x0 - shell.padding - shell.icon / 2, ry - qs.sb / 2; size: x1 - qs.s_x0 + 2 * shell.padding + shell.icon, qs.sb; cursor: pointer
+                    zone box sbar.$s { from: if(ui.legacy, qs.s_x0 - shell.padding - shell.icon / 2, qs.cx), ry - qs.sb / 2
+                                       size: if(ui.legacy, x1 - qs.s_x0 + 2 * shell.padding + shell.icon, qs.cw - if(hasm, qs.sb, 0)), qs.sb; corner: if(ui.legacy, 0, qs.sb / 2); cursor: pointer
                                        label: pick(s, "Volume", "Brightness", "Microphone"); role: slider; value: v }
                 }
             }
-            image iw_audio_volume_muted { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.vol_n == 0 }
-            image iw_audio_volume_low { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.vol_n == 1 }
-            image iw_audio_volume_medium { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.vol_n == 2 }
-            image iw_audio_volume_high { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.vol_n == 3 }
-            image iw_audio_volume_overamplified { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tb.vol_n == 4 }
+            }
+            group {
+            show: not qs.cmp
+            image iw_audio_volume_muted { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: tb.vol_n == 0 }
+            image iw_audio_volume_low { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: tb.vol_n == 1 }
+            image iw_audio_volume_medium { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: tb.vol_n == 2 }
+            image iw_audio_volume_high { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: tb.vol_n == 3 }
+            image iw_audio_volume_overamplified { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r2 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: tb.vol_n == 4 }
             group {
                 show: qs.has_mic > 0.5
-                image iw_microphone_muted { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: sys.mic_n == 0 }
-                image iw_microphone_low { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: sys.mic_n == 1 }
-                image iw_microphone_medium { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: sys.mic_n == 2 }
-                image iw_microphone_high { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: sys.mic_n == 3 }
+                image iw_microphone_muted { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: sys.mic_n == 0 }
+                image iw_microphone_low { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: sys.mic_n == 1 }
+                image iw_microphone_medium { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: sys.mic_n == 2 }
+                image iw_microphone_high { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.rm + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: sys.mic_n == 3 }
             }
-            image iw_display_brightness { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r3 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: qs.has_bri > 0.5 }
+            image iw_display_brightness { at: qs.cx + qs.sb / 2 - shell.icon / 2, qs.r3 + qs.sb / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(ui.legacy, shell.fg_color, accent_fg_color); show: qs.has_bri > 0.5 }
+            }
 
             // ---- Toggles
             // where each toggle is: dragged, under the pointer; inactive, in
             // the Inactive section; else its turn in the grid
-            let qs.tx_net = if(qs.dg == 0, qs.px - qs.dgx, if(qs.h_net > 0.5, if(mod(qs.j_net, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_net, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_net = if(qs.dg == 0, qs.py - qs.dgy, if(qs.h_net > 0.5, qs.in_g + floor(qs.j_net / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_net / 2) * (qs.th + qs.gap) + if(floor(qs.k_net / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_bt = if(qs.dg == 1, qs.px - qs.dgx, if(qs.h_bt > 0.5, if(mod(qs.j_bt, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_bt, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_bt = if(qs.dg == 1, qs.py - qs.dgy, if(qs.h_bt > 0.5, qs.in_g + floor(qs.j_bt / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_bt / 2) * (qs.th + qs.gap) + if(floor(qs.k_bt / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_pp = if(qs.dg == 2, qs.px - qs.dgx, if(qs.h_pp > 0.5, if(mod(qs.j_pp, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_pp, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_pp = if(qs.dg == 2, qs.py - qs.dgy, if(qs.h_pp > 0.5, qs.in_g + floor(qs.j_pp / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_pp / 2) * (qs.th + qs.gap) + if(floor(qs.k_pp / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_nl = if(qs.dg == 3, qs.px - qs.dgx, if(qs.h_nl > 0.5, if(mod(qs.j_nl, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_nl, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_nl = if(qs.dg == 3, qs.py - qs.dgy, if(qs.h_nl > 0.5, qs.in_g + floor(qs.j_nl / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_nl / 2) * (qs.th + qs.gap) + if(floor(qs.k_nl / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_dark = if(qs.dg == 4, qs.px - qs.dgx, if(qs.h_dark > 0.5, if(mod(qs.j_dark, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dark, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_dark = if(qs.dg == 4, qs.py - qs.dgy, if(qs.h_dark > 0.5, qs.in_g + floor(qs.j_dark / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dark / 2) * (qs.th + qs.gap) + if(floor(qs.k_dark / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_dnd = if(qs.dg == 5, qs.px - qs.dgx, if(qs.h_dnd > 0.5, if(mod(qs.j_dnd, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dnd, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_dnd = if(qs.dg == 5, qs.py - qs.dgy, if(qs.h_dnd > 0.5, qs.in_g + floor(qs.j_dnd / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dnd / 2) * (qs.th + qs.gap) + if(floor(qs.k_dnd / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_kb = if(qs.dg == 6, qs.px - qs.dgx, if(qs.h_kb > 0.5, if(mod(qs.j_kb, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_kb, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_kb = if(qs.dg == 6, qs.py - qs.dgy, if(qs.h_kb > 0.5, qs.in_g + floor(qs.j_kb / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_kb / 2) * (qs.th + qs.gap) + if(floor(qs.k_kb / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_air = if(qs.dg == 7, qs.px - qs.dgx, if(qs.h_air > 0.5, if(mod(qs.j_air, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_air, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_air = if(qs.dg == 7, qs.py - qs.dgy, if(qs.h_air > 0.5, qs.in_g + floor(qs.j_air / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_air / 2) * (qs.th + qs.gap) + if(floor(qs.k_air / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_tile = if(qs.dg == 8, qs.px - qs.dgx, if(qs.h_tile > 0.5, if(mod(qs.j_tile, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_tile, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_tile = if(qs.dg == 8, qs.py - qs.dgy, if(qs.h_tile > 0.5, qs.in_g + floor(qs.j_tile / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_tile / 2) * (qs.th + qs.gap) + if(floor(qs.k_tile / 2) > qs.mrow, qs.dy_tog, 0)))
-            let qs.tx_shot = if(qs.dg == 9, qs.px - qs.dgx, if(qs.h_shot > 0.5, if(mod(qs.j_shot, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_shot, 2) == 0, qs.tx0, qs.tx1)))
-            let qs.ty_shot = if(qs.dg == 9, qs.py - qs.dgy, if(qs.h_shot > 0.5, qs.in_g + floor(qs.j_shot / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_shot / 2) * (qs.th + qs.gap) + if(floor(qs.k_shot / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_net = (if(qs.h_net > 0.5, if(mod(qs.j_net, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_net, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_net = (if(qs.h_net > 0.5, qs.in_g + floor(qs.j_net / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_net / 2) * (qs.th + qs.gap) + if(floor(qs.k_net / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_bt = (if(qs.h_bt > 0.5, if(mod(qs.j_bt, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_bt, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_bt = (if(qs.h_bt > 0.5, qs.in_g + floor(qs.j_bt / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_bt / 2) * (qs.th + qs.gap) + if(floor(qs.k_bt / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_pp = (if(qs.h_pp > 0.5, if(mod(qs.j_pp, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_pp, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_pp = (if(qs.h_pp > 0.5, qs.in_g + floor(qs.j_pp / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_pp / 2) * (qs.th + qs.gap) + if(floor(qs.k_pp / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_nl = (if(qs.h_nl > 0.5, if(mod(qs.j_nl, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_nl, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_nl = (if(qs.h_nl > 0.5, qs.in_g + floor(qs.j_nl / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_nl / 2) * (qs.th + qs.gap) + if(floor(qs.k_nl / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_dark = (if(qs.h_dark > 0.5, if(mod(qs.j_dark, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dark, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_dark = (if(qs.h_dark > 0.5, qs.in_g + floor(qs.j_dark / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dark / 2) * (qs.th + qs.gap) + if(floor(qs.k_dark / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_dnd = (if(qs.h_dnd > 0.5, if(mod(qs.j_dnd, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_dnd, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_dnd = (if(qs.h_dnd > 0.5, qs.in_g + floor(qs.j_dnd / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_dnd / 2) * (qs.th + qs.gap) + if(floor(qs.k_dnd / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_kb = (if(qs.h_kb > 0.5, if(mod(qs.j_kb, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_kb, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_kb = (if(qs.h_kb > 0.5, qs.in_g + floor(qs.j_kb / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_kb / 2) * (qs.th + qs.gap) + if(floor(qs.k_kb / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_air = (if(qs.h_air > 0.5, if(mod(qs.j_air, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_air, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_air = (if(qs.h_air > 0.5, qs.in_g + floor(qs.j_air / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_air / 2) * (qs.th + qs.gap) + if(floor(qs.k_air / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_tile = (if(qs.h_tile > 0.5, if(mod(qs.j_tile, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_tile, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_tile = (if(qs.h_tile > 0.5, qs.in_g + floor(qs.j_tile / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_tile / 2) * (qs.th + qs.gap) + if(floor(qs.k_tile / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_shot = (if(qs.h_shot > 0.5, if(mod(qs.j_shot, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_shot, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_shot = (if(qs.h_shot > 0.5, qs.in_g + floor(qs.j_shot / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_shot / 2) * (qs.th + qs.gap) + if(floor(qs.k_shot / 2) > qs.mrow, qs.dy_tog, 0)))
+            let qs.tx_rec = (if(qs.h_rec > 0.5, if(mod(qs.j_rec, 2) == 0, qs.tx0, qs.tx1), if(mod(qs.k_rec, 2) == 0, qs.tx0, qs.tx1)))
+            let qs.ty_rec = (if(qs.h_rec > 0.5, qs.in_g + floor(qs.j_rec / 2) * (qs.th + qs.gap), qs.r4 + floor(qs.k_rec / 2) * (qs.th + qs.gap) + if(floor(qs.k_rec / 2) > qs.mrow, qs.dy_tog, 0)))
             // the drop: the grid or Inactive, the turn under the pointer, and
             // the toggle there (+1; 0: none, the end)
             let qs.d_area = if(qs.py >= qs.in_y - qs.gap / 2, 1, 0)
             let qs.d_col = if(qs.px >= qs.tx1 - qs.gap / 2, 1, 0)
             let qs.d_slot = clamp(floor((qs.py - if(qs.d_area == 1, qs.in_g, qs.r4) + qs.gap / 2) / (qs.th + qs.gap)), 0, 9) * 2 + qs.d_col
-            let qs.d_tid = if(qs.d_area == 1, if(qs.i_net > 0.5 and qs.j_net == qs.d_slot, 1, 0) + if(qs.i_bt > 0.5 and qs.j_bt == qs.d_slot, 2, 0) + if(qs.i_pp > 0.5 and qs.j_pp == qs.d_slot, 3, 0) + if(qs.i_nl > 0.5 and qs.j_nl == qs.d_slot, 4, 0) + if(qs.i_dark > 0.5 and qs.j_dark == qs.d_slot, 5, 0) + if(qs.i_dnd > 0.5 and qs.j_dnd == qs.d_slot, 6, 0) + if(qs.i_kb > 0.5 and qs.j_kb == qs.d_slot, 7, 0) + if(qs.i_air > 0.5 and qs.j_air == qs.d_slot, 8, 0) + if(qs.i_tile > 0.5 and qs.j_tile == qs.d_slot, 9, 0) + if(qs.i_shot > 0.5 and qs.j_shot == qs.d_slot, 10, 0),
-                              if(qs.v_net > 0.5 and qs.k_net == qs.d_slot, 1, 0) + if(qs.v_bt > 0.5 and qs.k_bt == qs.d_slot, 2, 0) + if(qs.v_pp > 0.5 and qs.k_pp == qs.d_slot, 3, 0) + if(qs.v_nl > 0.5 and qs.k_nl == qs.d_slot, 4, 0) + if(qs.v_dark > 0.5 and qs.k_dark == qs.d_slot, 5, 0) + if(qs.v_dnd > 0.5 and qs.k_dnd == qs.d_slot, 6, 0) + if(qs.v_kb > 0.5 and qs.k_kb == qs.d_slot, 7, 0) + if(qs.v_air > 0.5 and qs.k_air == qs.d_slot, 8, 0) + if(qs.v_tile > 0.5 and qs.k_tile == qs.d_slot, 9, 0) + if(qs.v_shot > 0.5 and qs.k_shot == qs.d_slot, 10, 0))
+            let qs.d_tid = if(qs.d_area == 1, if(qs.i_net > 0.5 and qs.j_net == qs.d_slot, 1, 0) + if(qs.i_bt > 0.5 and qs.j_bt == qs.d_slot, 2, 0) + if(qs.i_pp > 0.5 and qs.j_pp == qs.d_slot, 3, 0) + if(qs.i_nl > 0.5 and qs.j_nl == qs.d_slot, 4, 0) + if(qs.i_dark > 0.5 and qs.j_dark == qs.d_slot, 5, 0) + if(qs.i_dnd > 0.5 and qs.j_dnd == qs.d_slot, 6, 0) + if(qs.i_kb > 0.5 and qs.j_kb == qs.d_slot, 7, 0) + if(qs.i_air > 0.5 and qs.j_air == qs.d_slot, 8, 0) + if(qs.i_tile > 0.5 and qs.j_tile == qs.d_slot, 9, 0) + if(qs.i_shot > 0.5 and qs.j_shot == qs.d_slot, 10, 0) + if(qs.i_rec > 0.5 and qs.j_rec == qs.d_slot, 11, 0),
+                              if(qs.v_net > 0.5 and qs.k_net == qs.d_slot, 1, 0) + if(qs.v_bt > 0.5 and qs.k_bt == qs.d_slot, 2, 0) + if(qs.v_pp > 0.5 and qs.k_pp == qs.d_slot, 3, 0) + if(qs.v_nl > 0.5 and qs.k_nl == qs.d_slot, 4, 0) + if(qs.v_dark > 0.5 and qs.k_dark == qs.d_slot, 5, 0) + if(qs.v_dnd > 0.5 and qs.k_dnd == qs.d_slot, 6, 0) + if(qs.v_kb > 0.5 and qs.k_kb == qs.d_slot, 7, 0) + if(qs.v_air > 0.5 and qs.k_air == qs.d_slot, 8, 0) + if(qs.v_tile > 0.5 and qs.k_tile == qs.d_slot, 9, 0) + if(qs.v_shot > 0.5 and qs.k_shot == qs.d_slot, 10, 0) + if(qs.v_rec > 0.5 and qs.k_rec == qs.d_slot, 11, 0))
             let qs.d_code = qs.dg * 1000 + qs.d_area * 100 + qs.d_tid
             let qs.icx = shell.padding * 2.5 + shell.icon / 2
 
             let qs.wifi_on = sys.wifi
             group {
-                show: qs.n_net > 0.5
-                opacity: if(qs.dg == 0, 0.85, 1)
+                show: qs.n_net > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 0, 0.25, 1)
+                pivot: qs.tx_net + qs.tw / 2, qs.ty_net + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 0, sin(qs.wt + 0) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_net, qs.ty_net, if(sys.net_kind == 1, "Wired", "Wi-Fi"), net.name, sys.net_kind > 0.5, sys.net_kind == 1 or qs.wifi_on, qs.wifi, sys.net_kind != 1, "Wi-Fi", qs.wifi_menu) {
                     image iw_network_wired { at: qs.tx_net + qs.icx - shell.icon / 2, qs.ty_net + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.net_kind == 1 or qs.wifi_on, accent_fg_color, shell.fg_color); show: sys.net_kind == 1 }
                     // the signal, as the top bar shows it (network.js signalToIcon)
@@ -609,8 +709,10 @@ part QuickSettings {
                 }
             }
             group {
-                show: qs.n_bt > 0.5
-                opacity: if(qs.dg == 1, 0.85, 1)
+                show: qs.n_bt > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 1, 0.25, 1)
+                pivot: qs.tx_bt + qs.tw / 2, qs.ty_bt + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 1, sin(qs.wt + 67) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_bt, qs.ty_bt, "Bluetooth", qs.bt_sub, sys.bt_powered and qs.bt_n_on > 0.5, sys.bt_powered, qs.bluetooth, true, "Bluetooth", qs.bt_menu) {
                     image iw_bluetooth_active { at: qs.tx_bt + qs.icx - shell.icon / 2, qs.ty_bt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.bt_powered, accent_fg_color, shell.fg_color); show: sys.bt_powered }
                     image iw_bluetooth_disabled { at: qs.tx_bt + qs.icx - shell.icon / 2, qs.ty_bt + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not sys.bt_powered }
@@ -618,8 +720,10 @@ part QuickSettings {
             }
             // Power Mode: the active profile's name and icon; Night Light
             group {
-                show: qs.n_pp > 0.5
-                opacity: if(qs.dg == 2, 0.85, 1)
+                show: qs.n_pp > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 2, 0.25, 1)
+                pivot: qs.tx_pp + qs.tw / 2, qs.ty_pp + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 2, sin(qs.wt + 134) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_pp, qs.ty_pp, "Power Mode", pick(pp.cur, "Performance", "Balanced", "Power Saver"), true, pp.cur != 1, qs.pp_toggle, true, "Power Mode", qs.pp_menu) {
                     image iw_power_profile_performance { at: qs.tx_pp + qs.icx - shell.icon / 2, qs.ty_pp + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(pp.cur != 1, accent_fg_color, shell.fg_color); show: pp.cur == 0 }
                     image iw_power_profile_balanced { at: qs.tx_pp + qs.icx - shell.icon / 2, qs.ty_pp + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: pp.cur == 1 }
@@ -627,55 +731,172 @@ part QuickSettings {
                 }
             }
             group {
-                show: qs.n_nl > 0.5
-                opacity: if(qs.dg == 3, 0.85, 1)
+                show: qs.n_nl > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 3, 0.25, 1)
+                pivot: qs.tx_nl + qs.tw / 2, qs.ty_nl + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 3, sin(qs.wt + 201) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_nl, qs.ty_nl, "Night Light", "", false, nl.on, qs.nl_toggle, false, "Night Light", qs.no_menu) {
                     image iw_night_light { at: qs.tx_nl + qs.icx - shell.icon / 2, qs.ty_nl + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(nl.on, accent_fg_color, shell.fg_color) }
                 }
             }
             group {
-                show: qs.n_dark > 0.5
-                opacity: if(qs.dg == 4, 0.85, 1)
+                show: qs.n_dark > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 4, 0.25, 1)
+                pivot: qs.tx_dark + qs.tw / 2, qs.ty_dark + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 4, sin(qs.wt + 268) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_dark, qs.ty_dark, "Dark Style", "", false, dk > 0.5, qs.dark, false, "Dark Style", qs.no_menu) {
                     image iw_dark_mode { at: qs.tx_dark + qs.icx - shell.icon / 2, qs.ty_dark + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dk > 0.5, accent_fg_color, shell.fg_color) }
                 }
             }
             group {
-                show: qs.n_dnd > 0.5
-                opacity: if(qs.dg == 5, 0.85, 1)
+                show: qs.n_dnd > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 5, 0.25, 1)
+                pivot: qs.tx_dnd + qs.tw / 2, qs.ty_dnd + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 5, sin(qs.wt + 335) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_dnd, qs.ty_dnd, "Do Not Disturb", "", false, dnd, qs.dnd_toggle, false, "Do Not Disturb", qs.no_menu) {
                     image iw_notifications_disabled { at: qs.tx_dnd + qs.icx - shell.icon / 2, qs.ty_dnd + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dnd, accent_fg_color, shell.fg_color) }
                 }
             }
             // Keyboard (its backlight), Airplane Mode
             group {
-                show: qs.n_kb > 0.5
-                opacity: if(qs.dg == 6, 0.85, 1)
+                show: qs.n_kb > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 6, 0.25, 1)
+                pivot: qs.tx_kb + qs.tw / 2, qs.ty_kb + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 6, sin(qs.wt + 402) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_kb, qs.ty_kb, "Keyboard", "", false, kbl.v > 0, qs.kb_toggle, true, "Keyboard", qs.kb_menu) {
                     image iw_display_brightness { at: qs.tx_kb + qs.icx - shell.icon / 2, qs.ty_kb + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(kbl.v > 0, accent_fg_color, shell.fg_color) }
                 }
             }
             group {
-                show: qs.n_air > 0.5
-                opacity: if(qs.dg == 7, 0.85, 1)
+                show: qs.n_air > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 7, 0.25, 1)
+                pivot: qs.tx_air + qs.tw / 2, qs.ty_air + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 7, sin(qs.wt + 469) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_air, qs.ty_air, "Airplane Mode", "", false, air.on, qs.air_toggle, false, "Airplane Mode", qs.no_menu) {
                     image iw_airplane_mode { at: qs.tx_air + qs.icx - shell.icon / 2, qs.ty_air + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(air.on, accent_fg_color, shell.fg_color) }
                 }
             }
             // Tiling: on / off, its subtitle the layout while on; the arrow opens its layouts
             group {
-                show: qs.n_tile > 0.5
-                opacity: if(qs.dg == 8, 0.85, 1)
+                show: qs.n_tile > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 8, 0.25, 1)
+                pivot: qs.tx_tile + qs.tw / 2, qs.ty_tile + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 8, sin(qs.wt + 536) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_tile, qs.ty_tile, "Tiling", pick(tl.mode, "Tiling", "Scrolling"), tl.on, tl.on, qs.tile_toggle, true, "Tiling", qs.tile_menu) {
                     image iw_view_grid { at: qs.tx_tile + qs.icx - shell.icon / 2, qs.ty_tile + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(tl.on, accent_fg_color, shell.fg_color) }
                 }
             }
             // (redesigned) Screenshot: closes the menu and takes one
             group {
-                show: qs.n_shot > 0.5
-                opacity: if(qs.dg == 9, 0.85, 1)
+                show: qs.n_shot > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 9, 0.25, 1)
+                pivot: qs.tx_shot + qs.tw / 2, qs.ty_shot + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 9, sin(qs.wt + 603) * 1.4, 0) * 1deg
                 QsToggle(qs.tx_shot, qs.ty_shot, "Screenshot", "", false, false, qs.shot_tog, false, "Take Screenshot", qs.no_menu) {
                     image iw_screenshooter { at: qs.tx_shot + qs.icx - shell.icon / 2, qs.ty_shot + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                }
+            }
+            // (redesigned) Screen Record: the subtitle says what it hears, or how
+            // long it has been recording; its menu chooses the sound
+            group {
+                show: qs.n_rec > 0.5 and not qs.cmp
+                opacity: if(qs.dg == 10, 0.25, 1)
+                pivot: qs.tx_rec + qs.tw / 2, qs.ty_rec + qs.th / 2
+                rotate: if(qs.ed and qs.dg != 10, sin(qs.wt + 670) * 1.4, 0) * 1deg
+                QsToggle(qs.tx_rec, qs.ty_rec, "Screen Record", rec.sub, true, rec.on, qs.rec_toggle, true, "Screen Record", qs.rec_menu) {
+                    image iw_media_record { at: qs.tx_rec + qs.icx - shell.icon / 2, qs.ty_rec + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(rec.on, accent_fg_color, shell.fg_color) }
+                }
+            }
+            // ---- (redesigned, compact) the toggles as circles, in the same order
+            group {
+                show: qs.cmp
+                let qs.cx_net = qs.cx + mod(qs.k_net, 6) * (qs.cd + qs.csp)
+                let qs.cy_net = qs.r4 + floor(qs.k_net / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_net > 0.5
+                    QsCircle(qs.cx_net, qs.cy_net, sys.net_kind == 1 or qs.wifi_on, qs.wifi, "Wi-Fi") {
+                        image iw_network_wireless_signal_excellent { at: qs.cx_net + qs.cd / 2 - shell.icon / 2, qs.cy_net + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.net_kind == 1 or qs.wifi_on, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_bt = qs.cx + mod(qs.k_bt, 6) * (qs.cd + qs.csp)
+                let qs.cy_bt = qs.r4 + floor(qs.k_bt / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_bt > 0.5
+                    QsCircle(qs.cx_bt, qs.cy_bt, sys.bt_powered, qs.bluetooth, "Bluetooth") {
+                        image iw_bluetooth_active { at: qs.cx_bt + qs.cd / 2 - shell.icon / 2, qs.cy_bt + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(sys.bt_powered, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_pp = qs.cx + mod(qs.k_pp, 6) * (qs.cd + qs.csp)
+                let qs.cy_pp = qs.r4 + floor(qs.k_pp / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_pp > 0.5
+                    QsCircle(qs.cx_pp, qs.cy_pp, pp.cur != 1, qs.pp_toggle, "Power Mode") {
+                        image iw_power_profile_balanced { at: qs.cx_pp + qs.cd / 2 - shell.icon / 2, qs.cy_pp + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(pp.cur != 1, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_nl = qs.cx + mod(qs.k_nl, 6) * (qs.cd + qs.csp)
+                let qs.cy_nl = qs.r4 + floor(qs.k_nl / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_nl > 0.5
+                    QsCircle(qs.cx_nl, qs.cy_nl, nl.on, qs.nl_toggle, "Night Light") {
+                        image iw_night_light { at: qs.cx_nl + qs.cd / 2 - shell.icon / 2, qs.cy_nl + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(nl.on, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_dark = qs.cx + mod(qs.k_dark, 6) * (qs.cd + qs.csp)
+                let qs.cy_dark = qs.r4 + floor(qs.k_dark / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_dark > 0.5
+                    QsCircle(qs.cx_dark, qs.cy_dark, dk > 0.5, qs.dark, "Dark Style") {
+                        image iw_dark_mode { at: qs.cx_dark + qs.cd / 2 - shell.icon / 2, qs.cy_dark + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dk > 0.5, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_dnd = qs.cx + mod(qs.k_dnd, 6) * (qs.cd + qs.csp)
+                let qs.cy_dnd = qs.r4 + floor(qs.k_dnd / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_dnd > 0.5
+                    QsCircle(qs.cx_dnd, qs.cy_dnd, dnd, qs.dnd_toggle, "Do Not Disturb") {
+                        image iw_notifications_disabled { at: qs.cx_dnd + qs.cd / 2 - shell.icon / 2, qs.cy_dnd + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(dnd, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_kb = qs.cx + mod(qs.k_kb, 6) * (qs.cd + qs.csp)
+                let qs.cy_kb = qs.r4 + floor(qs.k_kb / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_kb > 0.5
+                    QsCircle(qs.cx_kb, qs.cy_kb, kbl.v > 0, qs.kb_toggle, "Keyboard") {
+                        image iw_display_brightness { at: qs.cx_kb + qs.cd / 2 - shell.icon / 2, qs.cy_kb + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(kbl.v > 0, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_air = qs.cx + mod(qs.k_air, 6) * (qs.cd + qs.csp)
+                let qs.cy_air = qs.r4 + floor(qs.k_air / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_air > 0.5
+                    QsCircle(qs.cx_air, qs.cy_air, air.on, qs.air_toggle, "Airplane Mode") {
+                        image iw_airplane_mode { at: qs.cx_air + qs.cd / 2 - shell.icon / 2, qs.cy_air + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(air.on, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_tile = qs.cx + mod(qs.k_tile, 6) * (qs.cd + qs.csp)
+                let qs.cy_tile = qs.r4 + floor(qs.k_tile / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_tile > 0.5
+                    QsCircle(qs.cx_tile, qs.cy_tile, tl.on, qs.tile_toggle, "Tiling") {
+                        image iw_view_grid { at: qs.cx_tile + qs.cd / 2 - shell.icon / 2, qs.cy_tile + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(tl.on, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_shot = qs.cx + mod(qs.k_shot, 6) * (qs.cd + qs.csp)
+                let qs.cy_shot = qs.r4 + floor(qs.k_shot / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_shot > 0.5
+                    QsCircle(qs.cx_shot, qs.cy_shot, false, qs.shot_tog, "Screenshot") {
+                        image iw_screenshooter { at: qs.cx_shot + qs.cd / 2 - shell.icon / 2, qs.cy_shot + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(false, accent_fg_color, shell.fg_color) }
+                    }
+                }
+                let qs.cx_rec = qs.cx + mod(qs.k_rec, 6) * (qs.cd + qs.csp)
+                let qs.cy_rec = qs.r4 + floor(qs.k_rec / 6) * (qs.cd + qs.gap)
+                group {
+                    show: qs.v_rec > 0.5
+                    QsCircle(qs.cx_rec, qs.cy_rec, rec.on, qs.rec_toggle, "Screen Record") {
+                        image iw_media_record { at: qs.cx_rec + qs.cd / 2 - shell.icon / 2, qs.cy_rec + qs.cd / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(rec.on, accent_fg_color, shell.fg_color) }
+                    }
                 }
             }
             // edit mode: the Inactive heading (and where to drop when it is
@@ -694,25 +915,76 @@ part QuickSettings {
                 box { from: if(qs.d_col == 1, qs.tx1, qs.tx0), if(qs.d_area == 1, qs.in_g, qs.r4) + floor(qs.d_slot / 2) * (qs.th + qs.gap); size: qs.tw, qs.th
                       corner: qs.th / 2; stroke: 2; color: accent_bg_color; opacity: 0.8; show: qs.dg >= 0 }
                 group { show: qs.n_net > 0.5
+                        pivot: qs.tx_net + qs.tw / 2, qs.ty_net + qs.th / 2
+                        rotate: if(qs.dg != 0, sin(qs.wt + 0) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_net, qs.ty_net, qh.net, 0, qs.d_code) }
                 group { show: qs.n_bt > 0.5
+                        pivot: qs.tx_bt + qs.tw / 2, qs.ty_bt + qs.th / 2
+                        rotate: if(qs.dg != 1, sin(qs.wt + 67) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_bt, qs.ty_bt, qh.bt, 1, qs.d_code) }
                 group { show: qs.n_pp > 0.5
+                        pivot: qs.tx_pp + qs.tw / 2, qs.ty_pp + qs.th / 2
+                        rotate: if(qs.dg != 2, sin(qs.wt + 134) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_pp, qs.ty_pp, qh.pp, 2, qs.d_code) }
                 group { show: qs.n_nl > 0.5
+                        pivot: qs.tx_nl + qs.tw / 2, qs.ty_nl + qs.th / 2
+                        rotate: if(qs.dg != 3, sin(qs.wt + 201) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_nl, qs.ty_nl, qh.nl, 3, qs.d_code) }
                 group { show: qs.n_dark > 0.5
+                        pivot: qs.tx_dark + qs.tw / 2, qs.ty_dark + qs.th / 2
+                        rotate: if(qs.dg != 4, sin(qs.wt + 268) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_dark, qs.ty_dark, qh.dark, 4, qs.d_code) }
                 group { show: qs.n_dnd > 0.5
+                        pivot: qs.tx_dnd + qs.tw / 2, qs.ty_dnd + qs.th / 2
+                        rotate: if(qs.dg != 5, sin(qs.wt + 335) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_dnd, qs.ty_dnd, qh.dnd, 5, qs.d_code) }
                 group { show: qs.n_kb > 0.5
+                        pivot: qs.tx_kb + qs.tw / 2, qs.ty_kb + qs.th / 2
+                        rotate: if(qs.dg != 6, sin(qs.wt + 402) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_kb, qs.ty_kb, qh.kb, 6, qs.d_code) }
                 group { show: qs.n_air > 0.5
+                        pivot: qs.tx_air + qs.tw / 2, qs.ty_air + qs.th / 2
+                        rotate: if(qs.dg != 7, sin(qs.wt + 469) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_air, qs.ty_air, qh.air, 7, qs.d_code) }
                 group { show: qs.n_tile > 0.5
+                        pivot: qs.tx_tile + qs.tw / 2, qs.ty_tile + qs.th / 2
+                        rotate: if(qs.dg != 8, sin(qs.wt + 536) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_tile, qs.ty_tile, qh.tile, 8, qs.d_code) }
                 group { show: qs.n_shot > 0.5
+                        pivot: qs.tx_shot + qs.tw / 2, qs.ty_shot + qs.th / 2
+                        rotate: if(qs.dg != 9, sin(qs.wt + 603) * 1.4, 0) * 1deg
                         QsBadge(qs.tx_shot, qs.ty_shot, qh.shot, 9, qs.d_code) }
+                group { show: qs.n_rec > 0.5
+                        pivot: qs.tx_rec + qs.tw / 2, qs.ty_rec + qs.th / 2
+                        rotate: if(qs.dg != 10, sin(qs.wt + 670) * 1.4, 0) * 1deg
+                        QsBadge(qs.tx_rec, qs.ty_rec, qh.rec, 10, qs.d_code) }
+                // the toggle being dragged: a copy that follows the pointer, over everything
+                let qs.gx = qs.px - qs.dgx
+                let qs.gy = qs.py - qs.dgy
+                let qs.gon = (qs.dg == 0 and (sys.net_kind == 1 or qs.wifi_on)) or (qs.dg == 1 and sys.bt_powered) or (qs.dg == 2 and pp.cur != 1) or (qs.dg == 3 and nl.on) or (qs.dg == 4 and dk > 0.5) or (qs.dg == 5 and dnd) or (qs.dg == 6 and kbl.v > 0) or (qs.dg == 7 and air.on) or (qs.dg == 8 and tl.on) or (qs.dg == 10 and rec.on)
+                group {
+                    show: qs.dg >= 0
+                    pivot: qs.gx + qs.tw / 2, qs.gy + qs.th / 2
+                    scale: 1.04
+                    body {
+                        color: if(qs.gon, accent_bg_color, shell.button)
+                        shadow: 0, 6, 16, shell.shadow_a
+                        box { from: qs.gx, qs.gy; size: qs.tw, qs.th; corner: qs.th / 2 }
+                    }
+                image iw_network_wireless_signal_excellent { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 0 }
+                image iw_bluetooth_active { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 1 }
+                image iw_power_profile_balanced { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 2 }
+                image iw_night_light { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 3 }
+                image iw_dark_mode { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 4 }
+                image iw_notifications_disabled { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 5 }
+                image iw_display_brightness { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 6 }
+                image iw_airplane_mode { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 7 }
+                image iw_view_grid { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 8 }
+                image iw_screenshooter { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 9 }
+                image iw_media_record { at: qs.gx + qs.icx - shell.icon / 2, qs.gy + qs.th / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(qs.gon, accent_fg_color, shell.fg_color); show: qs.dg == 10 }
+                    text pick(max(qs.dg, 0), "Wi-Fi", "Bluetooth", "Power Mode", "Night Light", "Dark Style", "Do Not Disturb", "Keyboard", "Airplane Mode", "Tiling", "Screenshot", "Screen Record") { at: qs.gx + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, qs.gy + qs.th / 2; anchor: left center
+                         width: qs.tw - shell.padding * 7 - shell.icon; lines: 1; size: font.base; weight: 700; family: font.ui; color: if(qs.gon, accent_fg_color, shell.fg_color) }
+                }
             }
 
             // ---- Background Apps: "N Background Apps", flat, and its menu's arrow
@@ -727,31 +999,68 @@ part QuickSettings {
             }
             zone box qs.bgz { from: qs.cx, qs.bg_y; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.bgv > 0.5; label: "Background Apps"; role: button }
 
-            // ---- (redesigned) the media card: the cover, title and artist,
-            // previous / play-pause / next (mpris.js MediaSection's controls)
+            // ---- (redesigned) the media player (the concept's): the cover; the
+            // title and artist; previous, play/pause (wider), next under them;
+            // how far into the song along the bottom. Compact: a strip, with
+            // play/pause and next at its end. Then, when there are many
+            // notifications, Expand Settings (or Collapse, once expanded).
+            let qm.y = qs.ext_y + qs.gap
+            let qm.p = if(qs.cmp, shell.padding * 1.5, shell.padding * 2)
+            let qm.a = if(qs.cmp, 40, qs.art)
+            let qm.tx = qs.cx + qm.p * 2 + qm.a
+            let qm.bw = round(qs.ib * 1.6)              // the play button, wider
+            // full: the buttons' row under the texts; compact: at the right, centred
+            let qm.by = if(qs.cmp, qm.y + qs.mp_h / 2, qm.y + qm.p + qm.a - qs.ib / 2)
+            let qm.bx = if(qs.cmp, qs.cx + qs.cw - qm.p - qs.ib - shell.padding - qm.bw, qm.tx + qs.ib + shell.padding)
+            let qm.nx = qm.bx + qm.bw + shell.padding
+            let qm.tw = if(qs.cmp, qm.bx - qm.tx - shell.padding * 2, qs.cx + qs.cw - qm.p - qm.tx)
             group {
                 show: qs.has_mp > 0.5
-                let my = qs.ext_y + qs.gap
-                let bx = qs.cx + qs.cw - shell.padding * 2 - 3 * qs.ib
-                box { from: qs.cx, my; size: qs.cw, qs.mp_h; corner: shell.radius * 3; color: shell.card_bg_color }
-                box { from: qs.cx + shell.padding * 2, my + shell.padding * 2; size: qs.art, qs.art; corner: shell.radius; color: shell.fg_color; opacity: 0.1 }
-                image iw_audio_x_generic { at: qs.cx + shell.padding * 2 + qs.art / 2 - shell.icon, my + shell.padding * 2 + qs.art / 2 - shell.icon; size: shell.icon * 2, shell.icon * 2; tint: shell.fg_color; opacity: 0.5 }
-                image mp.art { at: qs.cx + shell.padding * 2, my + shell.padding * 2; size: qs.art, qs.art }
-                let tx = qs.cx + shell.padding * 4 + qs.art
-                let tw = bx - tx - shell.padding
-                text mp.title { at: tx, my + qs.mp_h / 2 - 2; anchor: left bottom; width: tw; lines: 1; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
-                text mp.artist { at: tx, my + qs.mp_h / 2 + 2; anchor: left top; width: tw; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
-                repeat k in 0..3 {
-                    let cx = bx + k * qs.ib + qs.ib / 2
-                    ellipse { at: cx, my + qs.mp_h / 2; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.08 * mpb.$k.hover + 0.08 * mpb.$k.pressed }
-                    zone ellipse mpb.$k { at: cx, my + qs.mp_h / 2; radius: qs.ib / 2; cursor: pointer; active: qs.open and qs.sub == none
-                                          label: pick(k, "Previous Track", "Play or Pause", "Next Track"); role: button }
-                    on press mpb.$k { emit qs.mp_btn(k) }
+                box { from: qs.cx, qm.y; size: qs.cw, qs.mp_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                box { from: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; corner: shell.radius; color: shell.fg_color; opacity: 0.1 }
+                image iw_audio_x_generic { at: qs.cx + qm.p + qm.a / 2 - shell.icon, qm.y + qm.p + qm.a / 2 - shell.icon; size: shell.icon * 2, shell.icon * 2; tint: shell.fg_color; opacity: 0.5 }
+                image mp.art { at: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a }
+                text mp.title { at: qm.tx, if(qs.cmp, qm.y + qs.mp_h / 2 - 9, qm.y + qm.p + 10); anchor: left center; width: qm.tw; lines: 1
+                                size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                text mp.artist { at: qm.tx, if(qs.cmp, qm.y + qs.mp_h / 2 + 9, qm.y + qm.p + 30); anchor: left center; width: qm.tw; lines: 1
+                                 size: 12; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
+                // previous (full only)
+                group {
+                    show: not qs.cmp
+                    ellipse { at: qm.tx + qs.ib / 2, qm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * qm.prev.hover + 0.08 * qm.prev.pressed }
+                    image iw_media_skip_backward { at: qm.tx + qs.ib / 2 - shell.icon / 2, qm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                    zone ellipse qm.prev { at: qm.tx + qs.ib / 2, qm.by; radius: qs.ib / 2; cursor: pointer; active: qs.open and qs.sub == none; label: "Previous Track"; role: button }
+                    on press qm.prev { emit qs.mp_btn(0) }
                 }
-                image iw_media_skip_backward { at: bx + qs.ib / 2 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
-                image iw_media_playback_pause { at: bx + qs.ib * 1.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: mp.playing }
-                image iw_media_playback_start { at: bx + qs.ib * 1.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not mp.playing }
-                image iw_media_skip_forward { at: bx + qs.ib * 2.5 - shell.icon / 2, my + qs.mp_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                box { from: qm.bx, qm.by - qs.ib / 2; size: qm.bw, qs.ib; corner: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * qm.play.hover + 0.08 * qm.play.pressed }
+                image iw_media_playback_pause { at: qm.bx + qm.bw / 2 - shell.icon / 2, qm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: mp.playing }
+                image iw_media_playback_start { at: qm.bx + qm.bw / 2 - shell.icon / 2, qm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not mp.playing }
+                zone box qm.play { from: qm.bx, qm.by - qs.ib / 2; size: qm.bw, qs.ib; corner: qs.ib / 2; cursor: pointer; active: qs.open and qs.sub == none; label: "Play or Pause"; role: button }
+                on press qm.play { emit qs.mp_btn(1) }
+                ellipse { at: qm.nx + qs.ib / 2, qm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * qm.next.hover + 0.08 * qm.next.pressed }
+                image iw_media_skip_forward { at: qm.nx + qs.ib / 2 - shell.icon / 2, qm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                zone ellipse qm.next { at: qm.nx + qs.ib / 2, qm.by; radius: qs.ib / 2; cursor: pointer; active: qs.open and qs.sub == none; label: "Next Track"; role: button }
+                on press qm.next { emit qs.mp_btn(2) }
+                // how far into the song (full only; not for a stream with no length)
+                group {
+                    show: not qs.cmp and mp.length > 0
+                    box { from: qs.cx + qm.p, qm.y + qs.mp_h - qm.p - 4; size: qs.cw - qm.p * 2, 4; corner: 2; color: shell.fg_color; opacity: 0.15 }
+                    box { from: qs.cx + qm.p, qm.y + qs.mp_h - qm.p - 4; size: (qs.cw - qm.p * 2) * clamp(qs.mdone, 0, 1), 4; corner: 2; color: accent_bg_color }
+                }
+            }
+            // Expand Settings / Collapse Settings: a pill, centred, its arrow after the words
+            group {
+                show: qs.has_xb > 0.5
+                let qm.xy = qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.gap
+                measure qm.xm
+                let qm.xw = qm.xm.width + shell.padding * 4 + shell.icon + shell.padding
+                box { from: qs.cx + qs.cw / 2 - qm.xw / 2, qm.xy; size: qm.xw, qs.xb_h; corner: qs.xb_h / 2; color: mix(shell.button, shell.button_hover, qm.xz.hover) }
+                text if(qs.cmp, "Expand Settings", "Collapse Settings") { at: qs.cx + qs.cw / 2 - qm.xw / 2 + shell.padding * 2, qm.xy + qs.xb_h / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qm.xm }
+                image iw_go_next { at: qs.cx + qs.cw / 2 + qm.xw / 2 - shell.padding * 2 - shell.icon, qm.xy + qs.xb_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                zone box qm.xz { from: qs.cx + qs.cw / 2 - qm.xw / 2, qm.xy; size: qm.xw, qs.xb_h; corner: qs.xb_h / 2; cursor: pointer; active: qs.open and qs.sub == none
+                                 label: if(qs.cmp, "Expand Settings", "Collapse Settings"); role: button }
+                on press qm.xz { toggle qs.xp }
             }
 
             // ---- The open menu: the rest dims, the card on top
@@ -767,7 +1076,7 @@ part QuickSettings {
                 let hd = qs.hd
                 // .header: a round icon (fg at 20 %; the accent while its
                 // toggle is on), the title (title_3)
-                let hon = (qs.mk == wifi and qs.wifi_on) or (qs.mk == bt and sys.bt_powered) or (qs.mk == tile and tl.on) or (qs.mk == pm and pp.cur != 1)
+                let hon = (qs.mk == rec and rec.on) or (qs.mk == wifi and qs.wifi_on) or (qs.mk == bt and sys.bt_powered) or (qs.mk == tile and tl.on) or (qs.mk == pm and pp.cur != 1)
                 ellipse { at: hx + hd / 2, hy + hd / 2; radius: hd / 2; color: if(hon, accent_bg_color, shell.fg_color); opacity: if(hon, 1, 0.2); show: qs.mk != bg and qs.mk != kbl }
                 image iw_system_shutdown_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == power }
                 image iw_network_wireless_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: if(hon, accent_fg_color, shell.fg_color); show: qs.mk == wifi }
@@ -776,7 +1085,8 @@ part QuickSettings {
                 image iw_power_profile_balanced_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: if(hon, accent_fg_color, shell.fg_color); show: qs.mk == pm }
                 image iw_audio_headphones_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == vout }
                 image iw_audio_input_microphone_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == vin }
-                text pick(if(qs.mk == power, 0, if(qs.mk == wifi, 1, if(qs.mk == bt, 2, if(qs.mk == tile, 4, if(qs.mk == pm, 5, if(qs.mk == vout, 6, if(qs.mk == vin, 7, 3))))))), "Power Off", "Wi–Fi", "Bluetooth", "Background Apps", "Tiling", "Power Mode", "Sound Output", "Sound Input") { at: hx + if(qs.mk == bg, 0, hd + shell.padding * 2), hy + hd / 2; anchor: left center
+                image iw_media_record { at: hx + hd / 2 - 8, hy + hd / 2 - 8; size: 16, 16; tint: if(rec.on, accent_fg_color, shell.fg_color); show: qs.mk == rec }
+                text pick(if(qs.mk == power, 0, if(qs.mk == wifi, 1, if(qs.mk == bt, 2, if(qs.mk == tile, 4, if(qs.mk == pm, 5, if(qs.mk == vout, 6, if(qs.mk == vin, 7, if(qs.mk == rec, 8, 3)))))))), "Power Off", "Wi–Fi", "Bluetooth", "Background Apps", "Tiling", "Power Mode", "Sound Output", "Sound Input", "Screen Record") { at: hx + if(qs.mk == bg, 0, hd + shell.padding * 2), hy + hd / 2; anchor: left center
                      size: 20; weight: 700; family: font.ui; color: shell.fg_color; show: qs.mk != kbl }
                 let iy = hy + qs.head_h
                 let ix = qs.cx + shell.padding * 2
@@ -824,6 +1134,21 @@ part QuickSettings {
                     text "Power Settings" { at: ix + shell.padding * 2, ppsy + qs.sep_h + qs.item_h / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                     zone box ppset { from: ix, ppsy + qs.sep_h; size: iw, qs.item_h; corner: shell.radius * 1.5; active: qs.sub == pm; label: "Power Settings"; role: item }
                     on press ppset { menu.open = none; emit st.open(3) }
+                }
+
+                // -- Screen Record: what it hears, a check on the chosen one
+                group {
+                    show: qs.mk == rec
+                    repeat k in 0..3 {
+                        let y = iy + k * qs.item_h
+                        box { from: ix, y; size: iw, qs.item_h; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: rcz.$k.hover }
+                        text pick(k, "None", "System Audio", "System Audio & Microphone") { at: ix + shell.padding * 2, y + qs.item_h / 2; anchor: left center
+                             size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                        image iw_object_select { at: ix + iw - shell.padding * 2 - shell.icon, y + qs.item_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: rec.audio == k }
+                        zone box rcz.$k { from: ix, y; size: iw, qs.item_h; corner: shell.radius * 1.5; active: qs.sub == rec
+                                          label: pick(k, "None", "System Audio", "System Audio & Microphone"); role: item; selected: rec.audio == k }
+                        on press rcz.$k { rec.audio = k; emit qs.rec_pick(k) }
+                    }
                 }
 
                 // -- Keyboard: its brightness, a slider (UPower's levels)

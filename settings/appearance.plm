@@ -108,6 +108,9 @@ part SettingsAppearance {
     fact ap.mono = false
     // Background › Adapt to theme colors (tools/wall-adapt.py, with lutgen)
     fact ap.adapt = false
+    fact ap.fit = 0                     // 0 Fill (zoom), 1 Fit (scaled), 2 Stretch (stretched)
+    event ap.fit_set ->
+    fact ap.adapt_ok = true             // not with GNOME's own styles or Adaptive (they are the wallpaper's already)
     fact ap.lutgen = true                 // lutgen is installed (the logic looks)
     event ap.adapt_tog ->
     on ap.adapt_tog { ap.adapt = not ap.adapt }
@@ -182,7 +185,9 @@ part SettingsAppearance {
     let ap.rows = if(ap.wmore, max(ceil(ap.nw / ap.cols), 1), 1)
     let ap.c3h = 12 + ap.rows * 108 + (ap.rows - 1) * 12 + 12 + if(ap.wcan, ap.mbh + 12, 0)
     // under it, a boxed list of one row: Adapt to theme colors
-    let ap.c6y = ap.c3y + ap.c3h + 12
+    // the wallpaper's fit, then Adapt to Theme Colors
+    let ap.c8y = ap.c3y + ap.c3h + 12
+    let ap.c6y = ap.c8y + sx.row2 + 12
     // -- More: one row, Legacy Flyouts
     let ap.g7y = ap.c6y + sx.row2 + 24
     let ap.c7y = ap.g7y + ap.title_h
@@ -194,7 +199,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 24 + ap.title_h + sx.row2
+    let ap.total = 24 + ap.title_h + ap.lch + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -342,10 +347,16 @@ part SettingsAppearance {
             }
         }
         MoreButton(ap.px, ap.c3y + ap.c3h - 12 - ap.mbh, ap.pw, ap.wmore, ap.on and ap.wcan, ap.wmore_ev)
+        // Fill / Fit / Stretch (GNOME's picture-options: zoom, scaled, stretched)
+        SCard(ap.px, ap.c8y, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.c8y, sx.row2, ap.pw - 24 - 3 * 84 - 12, "Wallpaper Fit", "How the picture fills the screen", true)
+        SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fill", false, ap.fit == 0, ap.on, ap.fit_set, 0)
+        SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fit", false, ap.fit == 1, ap.on, ap.fit_set, 1)
+        SButton(ap.px + ap.pw - 12 - 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Stretch", false, ap.fit == 2, ap.on, ap.fit_set, 2)
         SCard(ap.px, ap.c6y, ap.pw, sx.row2)
         SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Theme Colors",
-              if(ap.lutgen, "Recolor the wallpaper with the style's palette, keeping the original", "Needs lutgen (cargo install lutgen-cli)"), true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt, ap.on and ap.lutgen, ap.adapt_tog, "Adapt to Theme Colors")
+              pick(if(not ap.lutgen, 0, if(ap.adapt_ok, 1, 2)), "Needs lutgen (cargo install lutgen-cli)", "Recolor the wallpaper with the style's palette, keeping the original", "Not available with this style"), true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Theme Colors")
 
         // ---- More
         text "More" { at: ap.px, ap.g7y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }

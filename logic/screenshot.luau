@@ -1,0 +1,171 @@
+-- Flamingo's screenshot tool (parts/screenshot/screenshot.plm; the pictures
+-- themselves: tools/screenshot.py, with grim, wl-copy and Pillow).
+--
+-- Opened (shot.open: Print, Quick Settings' Screenshot): the screen is taken
+-- first and shown frozen, so what is chosen is what was there. The scene
+-- reports the choice (shot.rx … shot.rh, the kind in shot.take); the picture is cut,
+-- put on the clipboard (and saved, with Save to File) at once, and the editor
+-- opens on it. Annotations come as points (shot.p0 / shot.pt / shot.p1, each x and y
+-- 0 … 1 of the picture, packed as x·10⁵ + y in ten-thousandths); Done draws
+-- them on the picture and copies (and saves) it again.
+return function()
+	local home = sys.ask("env", "HOME") or ""
+	local TOOL = home .. "/.config/pleamar/wm/tools/screenshot.py"
+	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	local busy, gen = false, 0
+	local ann, strokes = {}, {}          -- the annotations; where each stroke starts in them
+	local last = nil                     -- the pen's last point
+	local saved = ""
+
+	local function show_ann() model["shotann"] = ann end
+	local function unpack_pt(v)
+		v = tonumber(v) or 0
+		local x = math.floor(v / 100000)
+		return x / 10000, (v - x * 100000) / 10000
+	end
+
+	-- the switches, kept in settings.conf
+	run("python3", { CONF, "get-all" }, function(out, code)
+		if code ~= 0 then return end
+		local c = {}
+		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
+		if c["shot_pointer"] then fact["shot.ptr"] = c["shot_pointer"] == "1" end
+		if c["shot_save"] then fact["shot.save"] = c["shot_save"] == "1" end
+		if c["shot_alpha"] then fact["shot.alpha"] = c["shot_alpha"] == "1" end
+		if c["shot_annotate"] then fact["shot.ann"] = c["shot_annotate"] == "1" end
+	end)
+	on("shot.opt", function(k)
+		local name = ({ [0] = "ptr", "save", "alpha", "ann" })[tonumber(k) or -1]
+		if not name then return end
+		local v = not (fact["shot." .. name] == true)
+		fact["shot." .. name] = v
+		local key = ({ ptr = "shot_pointer", save = "shot_save", alpha = "shot_alpha", ann = "shot_annotate" })[name]
+		run("python3", { CONF, "set", key, v and "1" or "0" }, function() end)
+	end)
+
+	local function close()
+		fact["shot.on"] = false
+		fact["shot.ed"] = false
+		fact["shot.busy"] = false
+		ann, strokes, last = {}, {}, nil
+		show_ann()
+	end
+	local function notify()
+		run("python3", { TOOL, "notify", saved }, function() end)
+	end
+
+	-- open: the screen first, then the overlay over it
+	on("shot.open", function()
+		if busy or fact["shot.on"] == true then return end
+		busy = true
+		gen = gen + 1
+		local mine = gen
+		-- (from a menu: let it fade out of the picture first)
+		after(260, function()
+			run("python3", { TOOL, "grab" }, function(out, code)
+				busy = false
+				if mine ~= gen then return end
+				if code ~= 0 then
+					log("screenshot: " .. tostring(out))
+					text["shot.err"] = (out or ""):find("missing", 1, true) and "Screenshots need grim and wl-clipboard" or "The screen could not be taken"
+					fact["shot.has_err"] = true
+					after(4000, function() fact["shot.has_err"] = false end)
+					return
+				end
+				text["shot.img"] = home .. "/.cache/flamingo/screenshot/full.png?" .. mine
+				text["shot.imgc"] = home .. "/.cache/flamingo/screenshot/full-c.png?" .. mine
+				fact["shot.ed"] = false
+				fact["shot.on"] = true
+			end)
+		end)
+	end)
+	on("shot.cancel", function() gen = gen + 1; close() end)
+
+	-- a choice: cut it, copy (and save) it, and open the editor on it
+	on("shot.take", function(kind)
+		local K = ({ [0] = "region", "window", "screen" })[tonumber(kind) or -1]
+		if not K or fact["shot.busy"] == true then return end
+		fact["shot.busy"] = true
+		local f = function(n) return tostring(math.floor((tonumber(fact[n]) or 0) + 0.5)) end
+		run("python3", { TOOL, "take", K, f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"), f("shot.scw"), f("shot.sch"),
+			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr") }, function(out, code)
+			fact["shot.busy"] = false
+			if code ~= 0 then log("screenshot: " .. tostring(out)); close(); return end
+			local w, h = (out or ""):match("(%d+)%s+(%d+)")
+			fact["shot.pw"] = tonumber(w) or 1
+			fact["shot.ph"] = tonumber(h) or 1
+			gen = gen + 1
+			text["shot.shot"] = home .. "/.cache/flamingo/screenshot/shot.png?" .. gen
+			ann, strokes, last = {}, {}, nil
+			show_ann()
+			-- Annotate off: copied (and saved), told, and done
+			if fact["shot.ann"] == false then
+				run("python3", { TOOL, "finish", fact["shot.save"] == true and "1" or "0" }, function(p)
+					saved = (p or ""):match("[^\n]*") or ""
+					notify()
+				end)
+				close()
+				return
+			end
+			fact["shot.ed"] = true
+			run("python3", { TOOL, "finish", fact["shot.save"] == true and "1" or "0" }, function(p) saved = (p or ""):match("[^\n]*") or "" end)
+		end)
+	end)
+
+	-- annotations
+	local function tool() return tonumber(fact["shot.tool"]) or 0 end
+	local function col() return tonumber(fact["shot.col"]) or 0 end
+	local start = nil
+	on("shot.p0", function(v)
+		local x, y = unpack_pt(v)
+		start = { x, y }
+		last = { x, y }
+		strokes[#strokes + 1] = #ann + 1
+		-- a click with the pen leaves a dot
+		if tool() <= 1 then
+			ann[#ann + 1] = { k = tool(), x0 = x, y0 = y, x1 = x, y1 = y, c = col() }
+			show_ann()
+		end
+	end)
+	on("shot.pt", function(v)
+		if not last or tool() > 1 or #ann >= 500 then return end
+		local x, y = unpack_pt(v)
+		if math.abs(x - last[1]) + math.abs(y - last[2]) < 0.003 then return end
+		ann[#ann + 1] = { k = tool(), x0 = last[1], y0 = last[2], x1 = x, y1 = y, c = col() }
+		last = { x, y }
+		show_ann()
+	end)
+	on("shot.p1", function(v)
+		local x, y = unpack_pt(v)
+		if start and tool() >= 2 then
+			if math.abs(x - start[1]) + math.abs(y - start[2]) > 0.004 then
+				ann[#ann + 1] = { k = tool(), x0 = start[1], y0 = start[2], x1 = x, y1 = y, c = col() }
+			else
+				strokes[#strokes] = nil
+			end
+		elseif last and tool() <= 1 then
+			ann[#ann + 1] = { k = tool(), x0 = last[1], y0 = last[2], x1 = x, y1 = y, c = col() }
+		end
+		start, last = nil, nil
+		show_ann()
+	end)
+	on("shot.undo", function()
+		local s = strokes[#strokes]
+		if not s then return end
+		strokes[#strokes] = nil
+		for i = #ann, s, -1 do ann[i] = nil end
+		show_ann()
+	end)
+	-- done: the annotations drawn on it, copied (and saved) again
+	on("shot.done", function()
+		if #ann == 0 then notify(); close(); return end
+		fact["shot.busy"] = true
+		run("python3", { TOOL, "finish", fact["shot.save"] == true and "1" or "0", "-", saved }, function(p)
+			-- the first copy, without them, is replaced by this one
+			saved = (p or ""):match("[^\n]*") or ""
+			notify()
+			close()
+		end, { input = json.encode(ann) })
+	end)
+	on("shot.close", function() notify(); close() end)
+end

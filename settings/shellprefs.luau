@@ -35,6 +35,11 @@ return function()
 		if c["edge_tiling"] then fact["mt.edge_on"] = c["edge_tiling"] == "1" end
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
+		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
+		if tonumber(c["tile_border_width"]) then fact["mt.tbw_n"] = tonumber(c["tile_border_width"]) end
+		if tonumber(c["tile_gap"]) then fact["mt.gap_n"] = tonumber(c["tile_gap"]) end
+		local FM = { click = 0, hover = 1, tiling = 2 }
+		if c["focus_mode"] and FM[c["focus_mode"]] then fact["mt.fm"] = FM[c["focus_mode"]] end
 	end)
 	-- the scene has flipped its fact: write what it says now
 	local function later(fn) after(30, fn) end
@@ -61,6 +66,31 @@ return function()
 		local v = (tonumber(k) or 0) == 1
 		conf("app_switch_current_workspace", v and "1" or "0")
 		call("say", "wm", "text sw.reload 1")
+	end)
+	-- Tiling and More (Flamingo's own)
+	on("mt.tb", function()
+		later(function()
+			local v = fact["mt.tb_on"] == true
+			conf("tile_border", v and "1" or "0")
+			call("say", "wm", "fact tl.bon " .. tostring(v))
+		end)
+	end)
+	on("mt.tbw", function(n)
+		n = math.floor(tonumber(n) or 2)
+		conf("tile_border_width", tostring(n))
+		call("say", "wm", "fact tl.bw " .. n)
+	end)
+	on("mt.tgap", function(n)
+		n = math.floor(tonumber(n) or 8)
+		conf("tile_gap", tostring(n))
+		call("say", "wm", "fact tl.gap " .. n)
+	end)
+	on("mt.focus", function(k)
+		k = math.floor(tonumber(k) or 0)
+		local names = { [0] = "click", "hover", "tiling" }
+		if not names[k] then return end
+		conf("focus_mode", names[k])
+		call("say", "wm", "fact wm.ffm " .. k)
 	end)
 	local count_n = 0
 	on("mt.count", function(n)

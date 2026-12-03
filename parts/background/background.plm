@@ -18,6 +18,19 @@
 // Needs before it: ov.* (parts/overview/layout.plm), wm.ws_pos, wall.path.
 
 part Background {
+    // desktop icons (logic/desktop.luau fills desk)
+    model desk max 64 { name: text; icon: image 48, 48 }
+    event dsk.open ->
+    event dsk.act ->
+    fact dsk.sel = -1
+    fact dsk.menu = -3                   // an icon's menu (its index), the desktop's (-2), none (-3)
+    fact dsk.mx = 0
+    fact dsk.my = 0
+    prop dsk.clk = 0 ~0ms                // 1 for a moment after a click: a second click opens
+    let dsk.cw = 96
+    let dsk.ch = 104
+    let dsk.pad = 12
+    let dsk.rows = max(floor((wm.ah - 2 * dsk.pad) / dsk.ch), 1)
     image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)
 
     let bg.shown = win.shown[screen.index]
@@ -34,7 +47,7 @@ part Background {
 
         // the workspaces leave while searching (search.js: the results replace them)
         group {
-            opacity: 1 - ov.sr
+            opacity: 1 - ov.srh
             repeat k in 0..8 {
                 let d = k - wm.ws_pos
                 let s = mix(1, 0.94, min(abs(d), 1))
@@ -57,7 +70,9 @@ part Background {
                     }
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 }
+                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 }
+                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 }
+                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 }
                         repeat vi in 0..16 {
                             window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
                         }
@@ -79,13 +94,46 @@ part Background {
                 let r = 30 * ov.t * w / ov.W
                 show: screen.index == 0 and wm.ws_pos < -0.001
                 clip box { from: x, y; size: w, h; corner: r }
-                image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 }
+                image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 }
+                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 }
+                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 }
                 repeat vi in 0..16 {
                     window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
                 }
             }
         }
+        // the desktop itself takes the pointer (not a video wallpaper's player
+        // under it, which would set its own cursor; desktop icons are drawn here)
+        zone box bg.desk { from: 0, 0; size: ov.W, ov.H; active: not ov.open; label: "Desktop"; role: region; agent: hidden }
+
+        // ---- Desktop icons (Flamingo's; GNOME's Desktop Icons NG extension's
+        // look): the Desktop folder (logic/desktop.luau), in columns from the
+        // top left of the work area; a click selects, a second one opens; the
+        // right button opens a menu
+        group {
+            show: screen.index == 0 and ov.t < 0.999
+            opacity: 1 - ov.t
+            for d in desk {
+                let i = d.index
+                let col = floor(i / dsk.rows)
+                let row = i - col * dsk.rows
+                let x = wm.x0 + dsk.pad + col * dsk.cw
+                let y = wm.y0 + dsk.pad + row * dsk.ch
+                let sel = dsk.sel == i
+                box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel, accent_bg_color, shell.system_fg_color)
+                      opacity: if(sel, 0.45, 0.12 * dsz.hover) }
+                image d.icon { at: x + dsk.cw / 2 - 24, y + 8; size: 48, 48 }
+                text d.name { at: x + dsk.cw / 2, y + 8 + 48 + 6; anchor: center top; width: dsk.cw - 12; lines: 2; align: center
+                              size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; shadow: 0, 1, 3, 0.8 }
+                zone box dsz { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; active: not ov.open; label: "{d.name}"; role: item; selected: sel }
+                on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
+                on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
+                on press right dsz { dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
+            }
+        }
     }
+    on press bg.desk { dsk.sel = -1; dsk.menu = -3 }
+    on press right bg.desk while screen.index == 0 { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
     on press ov.bgz { ov.open = false }
 
     // the wheel over the overview: down (or two fingers up) to the next
@@ -103,4 +151,42 @@ part Background {
         ov.wcd: 1 ~0ms
         ov.wcd: 0 after 300ms
     }
+
+    // ---- the desktop's menus: an icon's (Open, Move to Trash), the
+    // desktop's (New Folder, Open Desktop in Files, Change Background…)
+    on change ov.open while ov.open { dsk.menu = -3 }
+    on key Escape while dsk.menu > -3 { dsk.menu = -3 }
+    let dsk.n = if(dsk.menu >= 0, 2, 3)
+    let dsk.ih = 36
+    let dsk.w = round(17 * font.base)
+    let dsk.h = dsk.n * dsk.ih + 14
+    let dsk.px = clamp(dsk.mx, 6, ov.W - 6 - dsk.w)
+    let dsk.py = clamp(dsk.my, 6, ov.H - 6 - dsk.h)
+    group {
+        z: 1000001
+        show: dsk.menu > -3 and screen.index == 0
+        zone box dsk.catch { from: 0, 0; size: ov.W, ov.H; label: "Close menu"; role: region }
+        body {
+            color: shell.bg_color
+            shadow: 0, 2, 4, shell.shadow_a
+            box { from: dsk.px, dsk.py; size: dsk.w, dsk.h; corner: shell.modal_radius * 1.25 }
+        }
+        box { from: dsk.px + 0.5, dsk.py + 0.5; size: dsk.w - 1, dsk.h - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
+        zone box dsk.body { from: dsk.px, dsk.py; size: dsk.w, dsk.h; corner: shell.modal_radius * 1.25; label: "Desktop menu"; role: region }
+        repeat j in 0..3 {
+            let ry = dsk.py + 7 + j * dsk.ih
+            group {
+                show: j < dsk.n
+                box { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: dsm.$j.hover }
+                text pick(if(dsk.menu >= 0, j, 3 + j), "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…") {
+                     at: dsk.px + 7 + 12, ry + dsk.ih / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                zone box dsm.$j { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; active: j < dsk.n
+                                  label: pick(if(dsk.menu >= 0, j, 3 + j), "Open", "Move to Trash", "", "New Folder", "Open Desktop in Files", "Change Background…"); role: button }
+            }
+            on press dsm.$j while dsk.menu == -2 and j == 2 { dsk.menu = -3; emit st.open(5) }
+            on press dsm.$j while not (dsk.menu == -2 and j == 2) { emit dsk.act(if(dsk.menu >= 0, j, 10 + j)) }
+        }
+    }
+    on press dsk.catch { dsk.menu = -3 }
+    on press right dsk.catch { dsk.menu = -3 }
 }

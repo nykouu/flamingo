@@ -56,6 +56,10 @@ part TileKeys {
         on tl_focus_right while nb and win.$i.place == tk.right { focus win.$i }
         on tl_focus_up while nb and win.$i.place == tk.up { focus win.$i }
         on tl_focus_down while nb and win.$i.place == tk.down { focus win.$i }
+        // the scrolling layout under three fingers: the content follows them
+        // (left shows the column on the right), one column a swipe
+        on swipe_left while nb and tl.mode == 1 and win.$i.place == tk.right { focus win.$i }
+        on swipe_right while nb and tl.mode == 1 and win.$i.place == tk.left { focus win.$i }
         on tl_move_left while nb and win.$i.place == tk.left { swap win.$i with win(win.focus) }
         on tl_move_right while nb and win.$i.place == tk.right { swap win.$i with win(win.focus) }
         on tl_move_up while nb and win.$i.place == tk.up { swap win.$i with win(win.focus) }

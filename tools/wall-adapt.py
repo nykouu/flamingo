@@ -55,6 +55,13 @@ def lutgen():
                                       if os.access(os.path.join(HOME, ".cargo", "bin", "lutgen"), os.X_OK) else None)
 
 
+# Ubuntu's wallpaper palette (design.ubuntu.com brand colours: aubergine
+# #2c001e, mid #5e2750, canonical #772953, light aubergine #77216f, orange
+# #e95420, warm grey #aea79f), with the deep and pale ends their wallpapers use
+UBUNTU = ["1a0014", "2c001e", "3d0a30", "5e2750", "772953", "77216f", "9c3d8c",
+          "c34a7a", "e95420", "f29b79", "aea79f", "f2e9f0"]
+
+
 def palette():
     """The theme's colours, or None when GNOME's own style is on."""
     try:
@@ -62,8 +69,14 @@ def palette():
             t = json.load(f)
     except (OSError, ValueError):
         return None
-    if not t.get("id") or t.get("id") == "default":
+    tid = str(t.get("id") or "")
+    # GNOME's own styles, and Adaptive (its colours are the wallpaper's): none
+    if not tid or tid in ("default", "light", "dark") or tid.startswith("adaptive"):
         return None
+    # Yaru: Ubuntu's own wallpapers' purples (aubergine to orange), not the
+    # style's greys
+    if tid.startswith("yaru"):
+        return list(UBUNTU)
     cols = []
     for v in list((t.get("roles") or {}).values()) + list(t.get("accents") or []):
         if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):

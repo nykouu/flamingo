@@ -104,6 +104,12 @@ return function()
 		-- Settings › Appearance › Layout (parts/layout.plm)
 		local LAYOUTS = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
+		-- Settings › Multitasking › Tiling and More
+		if tonumber(c["tile_gap"]) then fact["tl.gap"] = tonumber(c["tile_gap"]) end
+		if c["tile_border"] then fact["tl.bon"] = c["tile_border"] == "1" end
+		if tonumber(c["tile_border_width"]) then fact["tl.bw"] = tonumber(c["tile_border_width"]) end
+		local FM = { click = 0, hover = 1, tiling = 2 }
+		if c["focus_mode"] and FM[c["focus_mode"]] then fact["wm.ffm"] = FM[c["focus_mode"]] end
 		-- Settings › Appearance › More › Legacy Flyouts
 		fact["ui.legacy"] = c["legacy_flyouts"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
@@ -122,6 +128,12 @@ return function()
 	on("fact:dnd", function(v)
 		if not dnd_known then return end
 		run("gsettings", { "set", "org.gnome.desktop.notifications", "show-banners", tostring(v ~= true) }, function() end)
+	end)
+	-- Settings › Appearance › Background's Fill / Fit / Stretch: GNOME's picture-options
+	run("gsettings", { "get", "org.gnome.desktop.background", "picture-options" }, function(out, code)
+		if code ~= 0 then return end
+		local o = unquote(out)
+		fact["wall.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or 0)
 	end)
 	run("gsettings", { "get", "org.gnome.desktop.background", "picture-uri" }, function(out, code)
 		local p = unquote(out):gsub("^file://", "")

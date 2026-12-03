@@ -21,7 +21,7 @@ return function()
 	-- the right column's icons and the power buttons' (sm.ic.$k)
 	local PLACE_ICONS = { "user-home-symbolic", "user-desktop-symbolic", "folder-documents-symbolic", "folder-download-symbolic",
 		"folder-music-symbolic", "folder-pictures-symbolic", "folder-videos-symbolic", "system-software-install-symbolic",
-		"preferences-system-symbolic", { "preferences-desktop-theme-symbolic", "preferences-desktop-color-symbolic", "color-select-symbolic", "applications-graphics-symbolic" },
+		"preferences-system-symbolic", { "focus-windows-symbolic", "view-app-grid-symbolic", "view-grid-symbolic" },
 		"system-log-out-symbolic", { "system-reboot-symbolic", "view-refresh-symbolic" } }
 	-- (an entry that is a list: the first of its names the theme has)
 	local XDG = { "DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS" }

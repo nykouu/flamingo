@@ -1,0 +1,21 @@
+// Focus follows the mouse (Flamingo's: Settings › Multitasking › More).
+// wm.ffm: 0 on click (GNOME's), 1 on hover, 2 on hover while tiling is on.
+// On hover the window under the pointer gets the keyboard once the pointer
+// has rested on it for a moment; it is not raised (sloppy focus: the pointer
+// leaving every window keeps the last one).
+//
+// Needs before it: the windows' boxes (wm.rx … wm.stamp, wm.ptop), tl.on.
+
+part FocusMouse {
+    fact wm.ffm = 0
+    let wm.ffm_on = (wm.ffm == 1 or (wm.ffm == 2 and tl.on)) and not ov.open and menu.open == none and wm.sw < 0 and wm.rsw < 0
+    // the window on top under the pointer (wm.ptop is its stamp): its index
+    let wm.phw = -1
+    repeat i in 0..16 {
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hy = cursor.y - wm.ry[i]
+        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        wm.phw = max(wm.phw, if(hit and wm.ptop >= 0 and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == wm.ptop, i, -1))
+    }
+    on still wm.phw for 80ms while wm.ffm_on and wm.phw >= 0 and wm.phw != win.focus { focus win(wm.phw) }
+}

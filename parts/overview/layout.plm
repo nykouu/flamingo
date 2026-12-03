@@ -63,7 +63,9 @@ part OverviewLayout {
     let ov.n = 0
     let ov.total = 0
     repeat i in 0..16 {
-        ov.cur[i] = win.$i.open and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index] and not win.$i.dialog and not win.$i.aside
+        // (a minimized window is not drawn here: it gives up its slot, and the
+        // others glide to fill it)
+        ov.cur[i] = win.$i.open and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index] and not win.$i.dialog and not win.$i.aside and not win.$i.minimized
         ov.c[i] = ov.live and ov.cur[i]
         ov.ycen[i] = if(ov.live, wm.ry[i] + wm.rh[i] / 2, 0)
         ov.xcen[i] = if(ov.live, wm.rx[i] + wm.rw[i] / 2, 0)

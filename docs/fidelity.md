@@ -574,11 +574,97 @@ colours, icons and type from GNOME 51's tokens.
 
 | Piece | Matches the concept | Approximate / missing |
 |---|---|---|
+| Battery icon | the owner's design (not GNOME's): a grey outline and nub (icons/w/flamingo-battery*.svg, drawn for Flamingo), the level filled inside: red up to 10 % with an alert mark, yellow up to 20 %, green with a bolt while charging, else the foreground; in the top bar and Quick Settings | the lock screen keeps GNOME's battery icons (its changes are tested apart, CLAUDE.md) |
 | Quick Settings header | battery pill, then edit (pencil), Settings, Lock, Power | — |
 | Edit mode | "Quick Settings" title and a close button; the toggles stop working as toggles and can be dragged: onto another to take its place, to an empty place for the end, or into the Inactive section under the grid (hidden outside edit mode); − and + move one between the grid and Inactive. Saved in settings.conf `qs_order` and `qs_hidden` | the concept splits the inactive toggles into sections (Connectivity, Device); here they are one Inactive section. The others do not slide out of the way during a drag: an accent outline shows where it will land |
 | Screenshot toggle | in the grid, closes the menu and takes one | — |
+| Sliders | the concept's bars: the whole row is the slider, filled with the accent from the left, the icon inside the fill, the menu arrow at the right end | no mute button: drag to the left end (GNOME 51's icon button stays with Legacy Flyouts) |
 | Volume panel | the arrow is always there; output devices with the check, then Applications: each stream's icon (click: mute), name and slider; Sound Settings | input devices stay on the microphone's own arrow (as GNOME) |
-| Media card | cover, title, artist, previous / play-pause / next | no position bar; one player (pleamar's `media`: the playing one) |
+| Media player | the concept's: cover, title, artist, previous / play-pause (wider) / next under them, how far into the song along the bottom (carried on a clock that runs only while it plays and is seen) | one player (pleamar's `media`) |
+| Compact | with three notifications or more: no sliders, the toggles as a row of circles (a click does the toggle; no menus), the player as a strip with play-pause and next, "Expand Settings" (back to the full menu until it closes; "Collapse Settings" then), up to four notifications | — |
+| Edit mode wiggle and drag | every toggle and badge rocks while editing (on a clock that stops when not editing); the dragged toggle is a copy drawn over everything, its place left faint, an accent outline where it lands | — |
 | Notifications | in Quick Settings: a heading with Clear, the newest two, "N More Notifications" (up to five, scrolling) | the concept's grouped stack is not drawn; an expanded body is measured at the date menu's width |
 | Calendar | the weekday (accent) and the date, the weather card, today's events, the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; events and clocks are untested against EDS / GNOME Clocks |
-| Search | one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |
+| Search | floating over the overview (the workspaces stay, dimmed to 55 %), one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |
+
+## The screenshot tool (2026-12-02)
+
+Not GNOME 51's screenshot UI (its Selection / Screen / Window buttons): the
+owner's design, in GNOME's look (parts/screenshot/screenshot.plm,
+logic/screenshot.luau, tools/screenshot.py). GNOME 51 had no replica here
+before; it is the same with Legacy Flyouts on.
+
+| Piece | Done | Approximate / missing |
+|---|---|---|
+| Opening | Print (and Quick Settings' Screenshot): the screen is taken first and shown frozen; Shift+Print takes the screen at once, Alt+Print the focused window | — |
+| Choosing | the window under the pointer gets an accent border (its corners): a click takes it; a drag draws a box (its size beside it): letting go takes it; a click on no window, or Enter, takes the screen; the rest is dimmed | the frozen picture and the window boxes are the first monitor's only (screen.index 0): on several monitors grim's picture is of them all, and the tool assumes the first is at the top left |
+| The bar | Show Pointer, Save to File (off: the clipboard only), Transparent Window (a window cut out with its own corners on nothing, with a soft shadow), Cancel; the switches are remembered | the shadow is drawn by Pillow like Adwaita's (0 2 14 at 32 %), not the window's own; a window partly covered is taken as it shows in the frozen picture |
+| After | copied (and saved) at once; the editor opens: Pen, Highlighter, Arrow, Box, Redact (pixelated), six colours, Undo (Ctrl+Z), Close, Done (copies and saves again, with what was drawn); GNOME's notification "Screenshot captured" when it closes | no text tool, no crop in the editor. Checked headless with a saved picture instead of grim (an experiment copy): choosing, the window's border, taking a window, the editor and the pen; the Pillow side (corners, shadow, every annotation) checked on its own. grim and wl-clipboard are not installed here, so a real capture and the clipboard are untested |
+
+## Options and fixes (2026-12-02, evening)
+
+Flamingo's own additions (GNOME 51 has none of them), in GNOME's look:
+- App grid: a right-click menu (Add to New Folder, Add to a folder, Rename
+  Folder, Delete Folder; on the grid itself New Folder, an empty folder kept
+  until used). The arrows, Tab and Enter now work inside an open folder (the
+  grid's own keys no longer move behind it). Keys untested headless (the
+  harness routes no plain keys).
+- Settings › Appearance › Background: Wallpaper Fit (Fill, Fit, Stretch; the
+  lock screen still fills). Adapt to Theme Colors is off and greyed with
+  GNOME's own styles and Adaptive; Yaru recolours with Ubuntu's wallpaper
+  purples (the brand palette) instead of its greys.
+- Settings › Multitasking: Tiling (Focused Window Border in the accent, Border
+  Size 1–8, Gap Size 0–32) and More (Focus on Click, on Hover, on Hover While
+  Tiling: the window under the pointer gets the keyboard after 80 ms, not
+  raised). Tiled windows (the layout and the screen halves) keep their
+  rounded corners; maximized and fullscreen ones are square, as before.
+- Super + right-drag on a window in the tiling layout moves the layout's
+  split; a Super + mouse drag keeps going if Super is let go first (it used to
+  be left half-done). Super on its own toggles the overview once, not once per
+  monitor. Super+Left / Super+Right from one half to the other slides across.
+- Three-finger swipes in the scrolling layout move one column; four fingers
+  are always the workspaces.
+- Tray Menu: icons dragged from the flyout onto the bar stay there; dragged
+  off the bar they go back.
+- Sleep and blanking: the monitors' power tool is started again if it ends;
+  the curtain is lifted when the monitors wake on input; the shell and the
+  monitors are compared every 3 s and put back in agreement.
+Not reproduced here, so fixed from reading the code: the Super key that stops
+answering (the per-monitor toggle and a drag left half-done were the two ways
+found) and the sleep/wake failures; whether these were the causes on this
+machine is not confirmed.
+
+## Round of 2026-12-02 (night)
+
+- **Desktop icons** (parts/background/background.plm, logic/desktop.luau):
+  GNOME 51 has none; this follows the Desktop Icons NG extension's look
+  (48 px icon, two-line label with a text shadow, columns from the top left),
+  in Adwaita colours. Click selects, double click opens, right click gives
+  Open / Move to Trash, or New Folder / Open Desktop in Files / Change
+  Background…. Approximate: no drag to move icons, no rubber-band selection,
+  no rename. A video wallpaper sits under a zone now, so its player never
+  shows or hides the pointer (and mpv runs with `--cursor-autohide=no`).
+- **Screenshot › Annotate:** a fourth toggle (owner's design). Off, a capture
+  is saved/copied straight away. Ctrl+C in the editor finishes (copies, and
+  saves if Save to File is on).
+- **Taskbar layout:** notification banners come from the bottom right above
+  the taskbar; Super opens the start menu, Super again goes to the overview;
+  the start menu's Appearance item is now Overview.
+- **Overview:** minimised windows leave the layout, so the rest fill the gap
+  (GNOME 51 does the same).
+- **Night Light:** moving Color Temperature in Settings shows the tint for
+  2.5 s even outside the schedule, as gnome-control-center 51 does.
+- **Quick Settings:** the edit-mode wiggle runs at about a third of its old
+  speed. New toggle **Screen Record** (GNOME 51 has a screencast button in the
+  screenshot UI instead, not a quick setting): menu None / System Audio /
+  System Audio & Microphone, subtitle the choice or the elapsed time; while
+  recording, a red pill with the time sits in the top bar and stops it on
+  click, like gnome-shell's screencast indicator. Measured: not yet (needs
+  wf-recorder installed to run live).
+- **Super + right-drag (resize, or the tiling split):** fixed. pleamar
+  0.7.31 gives a scene no right-button `drag` or `release`, so the stretch
+  had started and never moved or ended. It now follows the mouse and ends
+  when Super is let go (or at the next click). Known gap against mutter:
+  mutter ends it when the right button comes up; here, letting go of the
+  button while still holding Super keeps stretching until Super goes up.
+  Tested headless (rdown/rup): floating 800 → 460 px, tiling split 0.50 → 0.66.

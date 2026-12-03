@@ -8,7 +8,7 @@ language 0.9
 scene Flamingo {
     // the keyboard while the overview is open (typing searches: GNOME starts
     // a search from any key in the overview) or a dialog asks for a password
-    surface { size: full, full; screens: each max 4; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open }
+    surface { size: full, full; screens: each max 4; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or shot.on }
     // workspaces kept: pleamar-wm makes one when it is gone to and closes one
     // only when told (State closes the empty ones, as mutter's dynamic
     // workspaces do), so an empty second workspace can be gone to with no
@@ -30,6 +30,8 @@ scene Flamingo {
     let wm.ov = ov.t
 
     // the wallpaper (Flamingo Settings › Appearance will choose it)
+    // GNOME's picture-options: 0 zoom (Fill), 1 scaled (Fit), 2 stretched (Stretch)
+    fact wall.fit = 0
     text wall.path = ""                 // logic/prefs.luau: GNOME's picture-uri, or tools/default-wallpaper.py
     // what is drawn: wall.path, or its copy in the theme's colours (logic/walladapt.luau)
     text wall.shown = ""
@@ -71,6 +73,7 @@ scene Flamingo {
     include "parts/overview/layout.plm"
     include "parts/background/background.plm"
     include "parts/wm/windows.plm"
+    include "parts/wm/focusmouse.plm"
 
     // ---- The top bar
     text tb.clock = ""
@@ -126,6 +129,7 @@ scene Flamingo {
     include "parts/overview/chrome.plm"
     include "parts/taskbar/taskbar.plm"
     include "parts/taskbar/startmenu.plm"
+    include "parts/screenshot/screenshot.plm"
     include "parts/lock/lock.plm"
     include "parts/lock/curtain.plm"
     include "parts/wm/hotcorner.plm"

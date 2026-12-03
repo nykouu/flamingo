@@ -31,7 +31,12 @@ part WmGeometry {
     // the work area if it never had one).
     fact tl.on = false
     fact tl.mode = 0                    // 0 tiling, 1 scrolling
-    let tl.g = 8
+    // Settings › Multitasking › Tiling: the gaps, the focused window's accent
+    // border and its size (settings.conf tile_gap, tile_border, tile_border_width)
+    fact tl.gap = 8
+    fact tl.bon = false
+    fact tl.bw = 2
+    let tl.g = tl.gap
     let tl.tx = wm.x0 + tl.g
     let tl.ty = wm.y0 + tl.g
     let tl.tw = wm.aw - 2 * tl.g
@@ -92,6 +97,7 @@ part WmGeometry {
         // one, WINDOW_ANIMATION_TIME 250 ms)
         prop wm.fs.$i = 0 ~250ms
         prop wm.tl.$i = 0 ~250ms       // tile: 0 -> 1
+        prop wm.hs.$i = 0 ~250ms       // which half: 0 left -> 1 right (Super+Right from the left half slides across)
         prop wm.map.$i = 1 ~150ms      // map: 0 -> 1
         prop wm.gone.$i = 0 ~150ms     // destroy: 0 -> 1
         prop wm.bd.$i = 0 ~200ms       // backdrop (unfocused): $backdrop_transition
@@ -105,6 +111,7 @@ part WmGeometry {
         follow wm.mx.$i = if(wm.maxed.$i, 1, 0)
         follow wm.fs.$i = if(win.$i.fullscreen, 1, 0)
         follow wm.tl.$i = if(wm.tile.$i > 0, 1, 0)
+        follow wm.hs.$i = if(wm.side.$i == 2, 1, 0)
         follow wm.bd.$i = if(win.focus == i, 0, 1)
 
         // A window that opens is placed and focused (mutter centres it:
@@ -222,7 +229,7 @@ part WmGeometry {
         let nx = if(wm.placed.$i, wm.fx.$i, wm.x0 + max(round((wm.aw - nw) / 2), 0))
         let ny = if(wm.placed.$i, wm.fy.$i, wm.y0 + max(round((wm.ah - nh) / 2), 0))
         // Tiled: its half of the work area; maximized: all of it.
-        let hx = if(wm.side.$i == 2, wm.x0 + round(wm.aw / 2), wm.x0)
+        let hx = wm.x0 + round(wm.aw / 2) * wm.hs.$i
         let hw = round(wm.aw / 2)
         let t = wm.tl.$i
         let m = wm.mx.$i

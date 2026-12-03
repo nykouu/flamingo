@@ -127,6 +127,15 @@ part Palette {
     let adw.headerbar_fg_a = if(th.on, 1, adw.window_fg_a)
     let adw.headerbar_backdrop_color = if(th.on, th.hb, adw.window_bg_color)
     let adw.window_radius = 15                                 // $button_radius + 6
+    // GNOME's palette (libadwaita _palette.scss): the screenshot editor's pens,
+    // the same in every scheme (they mark a picture, not the desktop); kept
+    // equal to tools/screenshot.py's COLORS
+    let adw.red_3 = #e01b24
+    let adw.yellow_3 = #f6d32d
+    let adw.green_4 = #2ec27e
+    let adw.blue_3 = #3584e4
+    let adw.light_1 = #ffffff
+    let adw.dark_5 = #000000
     let adw.sidebar_bg_color = if(th.on, th.side, mix(#ebebed, #2e2e32, dk))
     let adw.card_bg_color = if(th.on, th.card, #ffffff)                          // dark: white at 8 %
     let adw.card_bg_a = if(th.on, 1, mix(1, 0.08, dk))

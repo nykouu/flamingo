@@ -29,6 +29,18 @@ part SettingsMultitasking {
     fact mt.dynamic = true
     fact mt.n = 4
     fact mt.sw_here = false               // App Switching: the current workspace only
+    // Flamingo's own (GNOME has neither): Tiling — the focused window's
+    // accent border, its size, the gaps; More — focus on click or on hover
+    // (always, or only while tiling). settings.conf tile_border,
+    // tile_border_width, tile_gap, focus_mode; the shell told at once.
+    event mt.tb ->
+    event mt.tbw ->
+    event mt.tgap ->
+    event mt.focus ->
+    fact mt.tb_on = false
+    fact mt.tbw_n = 2
+    fact mt.gap_n = 8
+    fact mt.fm = 0                        // 0 on click, 1 on hover, 2 on hover while tiling
     fact mt.scroll = 0
     text mt.p_hot = ""
     text mt.p_edge = ""
@@ -50,7 +62,11 @@ part SettingsMultitasking {
     let mt.c3 = mt.g2 + mt.th
     let mt.g3 = mt.c3 + 2 * sx.row2 + sx.row + 24
     let mt.c4 = mt.g3 + mt.th
-    let mt.max = max(mt.c4 + 2 * sx.row + 24 + mt.scroll - st.H, 0)
+    let mt.g5 = mt.c4 + 2 * sx.row + 24
+    let mt.c5 = mt.g5 + mt.th
+    let mt.g6 = mt.c5 + sx.row2 + 2 * sx.row + 24
+    let mt.c6 = mt.g6 + mt.th
+    let mt.max = max(mt.c6 + 3 * sx.row2 + 24 + mt.scroll - st.H, 0)
 
     group {
         show: mt.here
@@ -130,6 +146,64 @@ part SettingsMultitasking {
                  size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         }
     }
+    // ---- Tiling (Flamingo's): the focused window's border, its size, the gaps
+    group {
+        show: mt.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        SHead(st.px, mt.g5, "Tiling")
+        SCard(st.px, mt.c5, st.pw, sx.row2 + 2 * sx.row)
+        SText(st.px + 12, mt.c5, sx.row2, st.pw - 24 - 46 - 12, "Focused Window Border", "Outline the focused window in the accent color while tiling", true)
+        SSwitch(st.px + st.pw - 12 - 46, mt.c5 + sx.row2 / 2 - 13, mt.tb_on, mt.act, mt.tb, "Focused Window Border")
+        SSep(st.px, mt.c5 + sx.row2 - 1, st.pw)
+        SSep(st.px, mt.c5 + sx.row2 + sx.row - 1, st.pw)
+        // two spin rows: Border Size (1 to 8, insensitive without the border), Gap Size (0 to 32)
+        repeat q in 0..2 {
+            let sy = mt.c5 + sx.row2 + q * sx.row
+            let val = if(q == 0, mt.tbw_n, mt.gap_n)
+            let lo = if(q == 0, 1, 0)
+            let hi = if(q == 0, 8, 32)
+            let live = if(q == 0, mt.tb_on, true)
+            group {
+                opacity: if(live, 1, 0.5)
+                text pick(q, "Border Size", "Gap Size") { at: st.px + 12, sy + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                let bx0 = st.px + st.pw - 12 - 34 - 4 - 34
+                text number(val, 0, " px") { at: bx0 - 16, sy + sx.row / 2; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                repeat b in 0..2 {
+                    let bx = bx0 + b * 38
+                    let ok = live and if(b == 0, val > lo, val < hi)
+                    box { from: bx, sy + 8; size: 34, 34; corner: 17; color: st.fg; opacity: (0.10 + 0.05 * mtq.$q.$b.hover + 0.2 * mtq.$q.$b.pressed) * if(ok, 1, 0.5) }
+                    box { from: bx + 11, sy + 8 + 16; size: 12, 2; corner: 1; color: st.fg; opacity: st.fg_a }
+                    box { from: bx + 16, sy + 8 + 11; size: 2, 12; corner: 1; color: st.fg; opacity: st.fg_a; show: b == 1 }
+                    zone box mtq.$q.$b { from: bx, sy + 8; size: 34, 34; corner: 17; cursor: pointer; active: mt.act and ok
+                                         label: pick(q * 2 + b, "Thinner Border", "Thicker Border", "Smaller Gaps", "Larger Gaps"); role: button }
+                }
+            }
+        }
+        on press mtq.0.0 { mt.tbw_n = clamp(mt.tbw_n - 1, 1, 8); emit mt.tbw(mt.tbw_n) }
+        on press mtq.0.1 { mt.tbw_n = clamp(mt.tbw_n + 1, 1, 8); emit mt.tbw(mt.tbw_n) }
+        on press mtq.1.0 { mt.gap_n = clamp(mt.gap_n - 2, 0, 32); emit mt.tgap(mt.gap_n) }
+        on press mtq.1.1 { mt.gap_n = clamp(mt.gap_n + 2, 0, 32); emit mt.tgap(mt.gap_n) }
+
+        // ---- More: how windows get the focus
+        SHead(st.px, mt.g6, "More")
+        SCard(st.px, mt.c6, st.pw, 3 * sx.row2)
+        repeat k in 0..3 {
+            let ry = mt.c6 + k * sx.row2
+            let chosen = mt.fm == k
+            SPress(st.px, ry, st.pw, sx.row2, k == 0, k == 2, mt.act, mt.focus, k, "Window Focus")
+            SSep(st.px, ry + sx.row2 - 1, st.pw)
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 9; stroke: 2; color: st.fg; opacity: 0.25; show: not chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 10; color: accent_bg_color; show: chosen }
+            ellipse { at: st.px + 12 + 10, ry + sx.row2 / 2; radius: 3.5; color: accent_fg_color; show: chosen }
+            text pick(k, "Focus on Click", "Focus on Hover", "Focus on Hover While Tiling") { at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 - 9; anchor: left center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text pick(k, "Windows are focused when clicked", "Windows are focused when the pointer moves over them", "Windows follow the pointer only while tiling is on") {
+                 at: st.px + 12 + 20 + 12, ry + sx.row2 / 2 + 10; anchor: left center
+                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        }
+    }
+    on mt.tb { mt.tb_on = not mt.tb_on }
+    on mt.focus(k) { mt.fm = k }
     on mt.sw(k) { mt.sw_here = k == 1 }
     on mt.hot { mt.hot_on = not mt.hot_on }
     on mt.edge { mt.edge_on = not mt.edge_on }

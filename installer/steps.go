@@ -70,43 +70,67 @@ func (x *Install) Steps() []Step {
 	add := func(t string, f func(context.Context, *Install, Reporter) error) { st = append(st, Step{t, f}) }
 	update := x.Mode == "update"
 
-	add("Flamingo's packages", stepPackages)
 	if !update && x.C.Yes("pleamar") {
 		add("pleamar and pleamar-wm", stepPleamar)
 	}
 	add("Flamingo", stepFlamingo)
-	if x.C.Yes("command") || update {
-		add("The flamingo command", stepCommand)
-	}
+	// everything Flamingo needs to work, in one stage: the packages, the theme
+	// tools, the brightness keys, pkexec, the login screen, the flamingo
+	// command. Each part that fails is a warning; the install goes on.
+	add("Dependencies", stepDeps)
 	if update {
 		return st
-	}
-	if x.C.Yes("session") {
-		add("pleamar-wm on the login screen", stepSession)
-	}
-	if x.C.Yes("shells") {
-		add("pkexec: pleamar's shell in /etc/shells", stepShells)
-	}
-	if x.C.Yes("hotkeys") {
-		add("Laptop brightness keys", stepHotkeys)
 	}
 	if x.C["icons"] != "keep" {
 		add("Icons: "+map[string]string{"adwaita": "Adwaita", "adwair": "Adwair"}[x.C["icons"]], stepIcons)
 	}
 	if x.C["cursor"] != "keep" {
-		add("Cursor: "+map[string]string{"adwaita": "Adwaita", "bibata": "Bibata Modern Classic", "bibata-ice": "Bibata Modern Ice"}[x.C["cursor"]], stepCursor)
+		add("Cursor: "+map[string]string{"adwaita": "Adwaita", "bibata": "Bibata Modern Classic"}[x.C["cursor"]], stepCursor)
 	}
 	if x.C.Yes("darkly") {
 		add("Darkly (Qt style)", stepDarkly)
 	}
-	// the theme tools are not a choice: Settings needs them. Each one that
-	// cannot be installed is a warning, and the install goes on.
-	add("matugen (Appearance › Adaptive)", stepMatugen)
-	add("lutgen (Background › Adapt to Theme Colors)", stepLutgen)
 	if x.C.Yes("walls") {
 		add("GNOME's wallpapers", stepWalls)
 	}
 	return st
+}
+
+// ── Dependencies: one stage, each part a share of its bar ──────────
+
+func stepDeps(ctx context.Context, x *Install, r Reporter) error {
+	parts := []struct {
+		share  float64
+		detail string
+		run    func(context.Context, *Install, Reporter) error
+		always bool // also on `flamingo update`
+	}{
+		{0.40, "Flamingo's packages", stepPackages, true},
+		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
+		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
+		{0.05, "the laptop brightness keys", stepHotkeys, false},
+		{0.05, "pkexec inside pleamar-wm", stepShells, false},
+		{0.12, "pleamar-wm on the login screen", stepSession, false},
+		{0.04, "the flamingo command", stepCommand, true},
+	}
+	at := 0.0
+	for _, p := range parts {
+		if x.Mode == "update" && !p.always {
+			continue
+		}
+		r.Detail(p.detail)
+		s := sub{r, at, at + p.share}
+		if err := p.run(ctx, x, s); err != nil {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return ctx.Err()
+			}
+			r.Warn(p.detail + ": " + err.Error())
+		}
+		at += p.share
+		r.Progress(at)
+	}
+	r.Progress(1)
+	return nil
 }
 
 // ── 1. packages ─────────────────────────────────────────────────────
@@ -350,7 +374,16 @@ func stepFlamingo(ctx context.Context, x *Install, r Reporter) error {
 		r.Ok("the old ~/.config/pleamar/wm is now wm.before-flamingo")
 	}
 	os.Remove(wm)
-	if err := os.Symlink("shells/flamingo", wm); err != nil {
+	// only a scene this pleamar can read becomes the window manager: one it
+	// cannot would end the session at once, back to the login screen
+	pl := "pleamar"
+	if !have(pl) && fileExec(filepath.Join(x.Bin, "pleamar")) {
+		pl = filepath.Join(x.Bin, "pleamar")
+	}
+	checkErr := x.Sys.Run(ctx, r, nil, pl, "--check", filepath.Join(x.Src, "session.plm"))
+	if checkErr != nil {
+		r.Warn("Flamingo's scene does not pass `pleamar --check` with this pleamar (see the log): pleamar-wm keeps its own scene. Run `flamingo update` (or update pleamar) and install again")
+	} else if err := os.Symlink("shells/flamingo", wm); err != nil {
 		r.Warn("could not link ~/.config/pleamar/wm: " + err.Error())
 	} else {
 		r.Ok("~/.config/pleamar/wm → shells/flamingo")
@@ -377,6 +410,12 @@ func stepFlamingo(ctx context.Context, x *Install, r Reporter) error {
 			f.Close()
 			r.Ok("keys.conf: Flamingo's block added (backup: keys.conf.before-flamingo)")
 		}
+	}
+	// new default bindings (the screenshot keys, the tiling set), each added
+	// once; the user's own lines are kept (tools/keys-conf.py sync)
+	if x.Sys.RunIn(ctx, r, nil, "", []string{"PLEAMAR_CONFIG=" + x.Conf}, "python3",
+		filepath.Join(x.Src, "tools", "keys-conf.py"), "sync") != nil {
+		r.Warn("keys.conf: the new default bindings were not added (see the log)")
 	}
 	// a key binding hold left by Settings (docs/deploy.md §9)
 	if st, err := os.Stat(keys); err == nil && st.Size() == 0 {
@@ -439,12 +478,15 @@ func stepCommand(ctx context.Context, x *Install, r Reporter) error {
 // ── 5. system files (sudo) ─────────────────────────────────────────
 
 func stepSession(ctx context.Context, x *Install, r Reporter) error {
-	if !have("pleamar-update") {
+	pu := "pleamar-update"
+	if !have(pu) && fileExec(filepath.Join(x.Bin, "pleamar-update")) {
+		pu = filepath.Join(x.Bin, "pleamar-update") // ~/.local/bin, not in this PATH yet
+	} else if !have(pu) {
 		r.Warn("pleamar-update is not installed: no login-screen session")
 		return nil
 	}
 	r.Progress(-1)
-	if err := x.Sys.Run(ctx, r, nil, "pleamar-update", "--session"); err != nil {
+	if err := x.Sys.Run(ctx, r, nil, pu, "--session"); err != nil {
 		r.Warn("pleamar-update --session did not finish (see the log)")
 	} else {
 		r.Ok("«pleamar-wm» is on the login screen")
@@ -567,9 +609,8 @@ func stepCursor(ctx context.Context, x *Install, r Reporter) error {
 }
 
 func stepDarkly(ctx context.Context, x *Install, r Reporter) error {
-	if err := x.Sys.Install(ctx, sub{r, 0, 0.1}, x.Sys.pkgsQt()); err != nil {
-		r.Warn("KDE's platform integration did not install: Qt programs keep their own colours")
-	}
+	// (not plasma-integration: on Arch it brings xdg-desktop-portal-kde and
+	// pieces of Plasma with it; the style is set by QT_STYLE_OVERRIDE instead)
 	installed := "no"
 	switch x.Sys.Family {
 	case "arch":
@@ -611,15 +652,16 @@ func stepDarkly(ctx context.Context, x *Install, r Reporter) error {
 		return nil
 	}
 	IniSet(filepath.Join(x.XConf, "kdeglobals"), "KDE", "widgetStyle", "Darkly")
-	// Qt reads kdeglobals through KDE's platform theme (pleamar-session loads env-pleamar)
+	// Qt programs take the style from the environment (pleamar-session loads
+	// env-pleamar); an older install's KDE platform theme line is replaced
 	envf := filepath.Join(x.XConf, "uwsm", "env-pleamar")
 	os.MkdirAll(filepath.Dir(envf), 0o755)
 	b, _ := os.ReadFile(envf)
-	if !regexp.MustCompile(`(?m)^export QT_QPA_PLATFORMTHEME=`).Match(b) {
-		f, _ := os.OpenFile(envf, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-		fmt.Fprintln(f, "export QT_QPA_PLATFORMTHEME=kde  # Flamingo: Qt programs take kdeglobals' style and colours")
-		f.Close()
+	b = regexp.MustCompile(`(?m)^export QT_QPA_PLATFORMTHEME=kde  # Flamingo.*\n?`).ReplaceAll(b, nil)
+	if !regexp.MustCompile(`(?m)^export QT_STYLE_OVERRIDE=`).Match(b) {
+		b = append(b, []byte("export QT_STYLE_OVERRIDE=Darkly  # Flamingo: the Qt style\n")...)
 	}
+	os.WriteFile(envf, b, 0o644)
 	r.Ok("Darkly is the Qt style (Qt programs started after the next login)")
 	r.Progress(1)
 	return nil

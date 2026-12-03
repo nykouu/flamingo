@@ -34,7 +34,7 @@ CONF = os.path.join(PDIR, "keys.conf")
 HOLD = CONF + ".flamingo-hold"
 
 # (id, section, GNOME's description, keys.conf action, defaults, flags, reverse)
-SECTIONS = ["Launchers", "Navigation", "Sound and Media", "System", "Windows", "Tiling"]
+SECTIONS = ["Launchers", "Navigation", "Screenshots", "Sound and Media", "System", "Windows", "Tiling"]
 CAT = [
     ("terminal", "Launchers", "Launch terminal", "terminal", ["Super+Return", "Super+t"], "", None),
 
@@ -60,6 +60,10 @@ CAT = [
     ("play", "Sound and Media", "Play (or play/pause)", "play_pause", ["XF86AudioPlay", "XF86AudioPause"], "locked", None),
     ("next", "Sound and Media", "Next track", "media_next", ["XF86AudioNext"], "locked", None),
     ("previous", "Sound and Media", "Previous track", "media_prev", ["XF86AudioPrev"], "locked", None),
+
+    ("show-screenshot-ui", "Screenshots", "Take a screenshot interactively", "screenshot_ui", ["Print"], "", None),
+    ("screenshot", "Screenshots", "Take a screenshot", "screenshot_full", ["Shift+Print"], "", None),
+    ("screenshot-window", "Screenshots", "Take a screenshot of a window", "screenshot_window", ["Alt+Print"], "", None),
 
     ("screensaver", "System", "Lock screen", "lock", ["Super+l"], "", None),
     ("toggle-overview", "System", "Show the overview", "overview", [], "", None),
@@ -101,6 +105,7 @@ CUSTOM = "# flamingo custom: "
 TL_OFF = "#~tiling "
 FL_OFF = "#~floating "
 MODE = "# flamingo-tiling-keys "
+SHOT = "# flamingo-screenshot-keys "
 
 
 def is_tl(action):
@@ -206,6 +211,20 @@ def normalize(lines):
                MODE + "off"]
         for c in CAT:
             if is_tl(c[3]):
+                for x in c[4]:
+                    add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
+        out = out[:at] + add + out[at:]
+    # four fingers: the workspaces' own events (three fingers scroll the
+    # scrolling layout's columns since 2026-12-02)
+    out = [l.replace("swipe_left", "ws_swipe_left") if l.split()[:2] == ["gesture", "swipe4_left"] and l.split()[-1] == "swipe_left" else
+           l.replace("swipe_right", "ws_swipe_right") if l.split()[:2] == ["gesture", "swipe4_right"] and l.split()[-1] == "swipe_right" else l
+           for l in out]
+    # the screenshot keys (Flamingo's screenshot tool), once
+    if not any(l.startswith(SHOT) for l in out):
+        at = insert_at(out)
+        add = [SHOT + "(Settings › Keyboard › Keyboard Shortcuts › Screenshots)"]
+        for c in CAT:
+            if c[3].startswith("screenshot_"):
                 for x in c[4]:
                     add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
         out = out[:at] + add + out[at:]
@@ -561,6 +580,8 @@ def main(a):
         cmd_hold()
     elif a[0] == "release":
         cmd_release()
+    elif a[0] == "sync":
+        write_lines(read_lines())       # what normalize adds (new defaults), written once
     elif a[0] == "mode":
         cmd_mode(len(a) > 1 and a[1] == "on")
     else:

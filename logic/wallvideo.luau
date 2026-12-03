@@ -37,7 +37,7 @@ return function()
 			"--loop-file=inf", "--no-audio", "--mute=yes",
 			"--panscan=1.0", "--keepaspect=yes",           -- fill the screen, cropped
 			"--no-border", "--no-osc", "--no-osd-bar", "--osd-level=0", "--no-input-default-bindings",
-			"--input-vo-keyboard=no", "--cursor-autohide=always", "--force-window=immediate",
+			"--input-vo-keyboard=no", "--cursor-autohide=no", "--force-window=immediate",
 			-- light on the machine: decoded on the graphics card when it can,
 			-- frames dropped rather than queued, a small read-ahead
 			"--hwdec=auto-safe", "--profile=fast", "--framedrop=vo",

@@ -249,6 +249,9 @@ return function()
 		end
 		model["ap.themes"] = rows
 		fact["ap.single"] = single
+		-- Adapt to Theme Colors: not for GNOME's own styles, nor Adaptive
+		-- (made from the wallpaper itself); tools/wall-adapt.py agrees
+		fact["ap.adapt_ok"] = not (want == "default" or want == "light" or want == "dark" or tostring(want):sub(1, 8) == "adaptive")
 		-- the row Style shows while it is not expanded: the chosen one's
 		-- (none chosen: the first section's first row)
 		if csec < 0 and themes[1] then csec, cpos = themes[1].sec, 0 end
@@ -456,6 +459,20 @@ return function()
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
+	end)
+	-- Fill / Fit / Stretch: GNOME's picture-options, and the shell told at once
+	local FIT = { [0] = "zoom", "scaled", "stretched" }
+	run("gsettings", { "get", "org.gnome.desktop.background", "picture-options" }, function(out, code)
+		if code ~= 0 then return end
+		local o = (out or ""):gsub("[%s']", "")
+		fact["ap.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or 0)
+	end)
+	on("ap.fit_set", function(k)
+		k = tonumber(k) or 0
+		if not FIT[k] then return end
+		fact["ap.fit"] = k
+		run("gsettings", { "set", "org.gnome.desktop.background", "picture-options", FIT[k] }, function() end)
+		tell_shell("fact wall.fit " .. k)
 	end)
 	on("ap.ind_set", function(k)
 		k = tonumber(k) or 0

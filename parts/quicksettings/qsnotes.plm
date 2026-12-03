@@ -19,7 +19,7 @@ part QsNotes {
             scale: mix(0.96, 1, qs.t)
             move: 0, qn.shift + if(lay.tb, 6, -6) * (1 - qs.t)
             opacity: qs.t
-            let ny = qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.gap
+            let ny = qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.has_xb * (qs.gap + qs.xb_h) + qs.gap
             // the heading, and Clear at its end
             text "Notifications" { at: qs.cx + shell.padding * 2, ny + qs.nhead / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
             measure qn.clearm
@@ -43,12 +43,12 @@ part QsNotes {
             // "N More Notifications" / "Show Fewer"
             group {
                 show: qs.nmore > 0.5
-                let my = ny + qs.nhead + qs.gap + qs.nview + qs.gap
-                box { from: qs.cx, my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; color: mix(shell.button, shell.button_hover, qn.more.hover); opacity: 0.6 + 0.4 * qn.more.hover }
-                text number(qs.n_nt - 2, 0, " More Notifications") { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt > 3 }
-                text "1 More Notification" { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt == 3 }
-                text "Show Fewer" { at: qs.cx + qs.cw / 2, my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: qs.nall }
-                zone box qn.more { from: qs.cx, my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.sub == none; label: if(qs.nall, "Show Fewer", "More Notifications"); role: button }
+                let qn_my = ny + qs.nhead + qs.gap + qs.nview + qs.gap
+                box { from: qs.cx, qn_my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; color: mix(shell.button, shell.button_hover, qn.more.hover); opacity: 0.6 + 0.4 * qn.more.hover }
+                text number(qs.n_nt - if(qs.cmp, 4, 2), 0, " More Notifications") { at: qs.cx + qs.cw / 2, qn_my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt - if(qs.cmp, 4, 2) > 1 }
+                text "1 More Notification" { at: qs.cx + qs.cw / 2, qn_my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: not qs.nall and qs.n_nt - if(qs.cmp, 4, 2) == 1 }
+                text "Show Fewer" { at: qs.cx + qs.cw / 2, qn_my + qs.bg_h / 2; anchor: center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: qs.nall }
+                zone box qn.more { from: qs.cx, qn_my; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.sub == none; label: if(qs.nall, "Show Fewer", "More Notifications"); role: button }
                 on press qn.more { toggle qs.nall }
             }
             // a toggle's open menu dims the rest (quicksettings.plm draws its

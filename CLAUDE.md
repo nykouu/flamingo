@@ -53,7 +53,8 @@ Where they live: parts/quicksettings/quicksettings.plm (edit mode, the
 Screenshot toggle, the mixer, the media card), parts/quicksettings/qsnotes.plm
 (the notifications), parts/datemenu/datemenu.plm with logic/today.luau and
 tools/today.py, and parts/overview/appgrid.plm (the search panel); each piece
-is gated by `ui.legacy`.
+is gated by `ui.legacy`. The screenshot tool (parts/screenshot/) is the owner's design too,
+not GNOME's screenshot UI, in both modes.
 
 ## 2. Scope
 
@@ -431,3 +432,9 @@ numbers) out of the files that are published.
   show small (wallpapers: tools/thumbs.py makes 288 x 216 ones), and give a
   page's animations (WebP, a hundred frames each) only once its page opens.
 
+- Headless input has a right button: `rdown@t` / `rup@t` (next to `down`/`up`).
+  But in a scene, `release`, `drag` and `zone.pressed` hear only the left
+  button, and the logic's `mouse.right` is not told over windows: a
+  right-button press is heard, its release never is. Super + right-drag
+  follows `cursor.x/y` and ends on Super's release or the next click
+  (parts/wm/windows.plm).

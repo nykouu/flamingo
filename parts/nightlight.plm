@@ -18,6 +18,7 @@ part NightLight {
     fact nl.act = false
     fact nl.k = 1
     event nl.reload ->
+    event nl.preview ->                 // Settings dragging the temperature: shown for a moment (logic/qsmore.luau)
     prop nl.t = 0 ~2000ms
     follow nl.t = if(nl.act, nl.k, 0)
     group {

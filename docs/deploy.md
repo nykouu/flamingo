@@ -601,3 +601,54 @@ An install script need not add GNOME Weather, GNOME Clocks or Evolution Data
 Server: they are offered, not required. On a distribution that packages the
 schemas without gnome-shell (`org.gnome.shell.weather` is gnome-shell's), the
 sections stay hidden.
+
+## 30. The screenshot tool (2026-12-02)
+
+| What | Command an install script runs | Why | Done here |
+|---|---|---|---|
+| grim, wl-clipboard, notify-send | `pacman -S grim wl-clipboard libnotify` (dnf: `grim wl-clipboard libnotify`; zypper: `grim wl-clipboard libnotify-tools`; apt: `grim wl-clipboard libnotify-bin`); in installer/system.go's core lists | grim takes the screen (wlr-screencopy, which pleamar-wm has), wl-copy puts the picture on the clipboard, notify-send says "Screenshot captured" | **no**: grim and wl-clipboard are not installed on this machine |
+| The screenshot keys | `PLEAMAR_CONFIG=~/.config/pleamar python3 tools/keys-conf.py sync` (installer: after Flamingo's keys.conf block, every run) | adds `bind Print screenshot_ui`, `Shift+Print screenshot_full`, `Alt+Print screenshot_window` once, after a `# flamingo-screenshot-keys` line; the user's own lines stay | yes |
+| Where pictures go | `~/Pictures/Screenshots` (xdg-user-dir PICTURES), made when the first one is saved; named as GNOME does, "Screenshot From YYYY-MM-DD HH-MM-SS.png" | Save to File | made on first use |
+| The switches | `shot_pointer`, `shot_save`, `shot_alpha` in ~/.config/flamingo/settings.conf | Show Pointer, Save to File, Transparent Window | made on first change |
+| Its working files | ~/.cache/flamingo/screenshot (the frozen screen, the picture) | | made on first use |
+
+## 31. A round of options and fixes (2026-12-02)
+
+| What | Where | Done here |
+|---|---|---|
+| Wallpaper Fit (Fill / Fit / Stretch) | GNOME's own `org.gnome.desktop.background picture-options` (zoom, scaled, stretched) | yes |
+| Multitasking › Tiling and More | settings.conf `tile_border`, `tile_border_width`, `tile_gap`, `focus_mode` (click, hover, tiling) | made on first change |
+| Tray Menu pins | settings.conf `tray_pinned` (the items' ids, split by `\|`) | made on first pin |
+| Four-finger swipes | keys.conf `gesture swipe4_left ws_swipe_left` / `swipe4_right ws_swipe_right` (three fingers scroll the scrolling layout's columns); `tools/keys-conf.py sync` rewrites the old lines once (the installer runs it) | yes |
+| App grid folders made from the menu | `~/.config/flamingo` folders file, as before (an empty folder is kept until an app goes in) | — |
+
+## 32. Installer, desktop icons, screen recording (2026-12-02)
+
+- **Installer:** matugen, lutgen, the brightness-key fix (hotkeys), the
+  polkit agent (shells), the login screen session and the `flamingo`
+  command all run in one "Dependencies" stage; each failure is a warning and
+  the install goes on. Adwair icons and Bibata Modern Classic are marked
+  recommended; Bibata Ice is gone. Darkly no longer installs
+  `plasma-integration` (it pulled in KDE Plasma pieces); it sets
+  `QT_STYLE_OVERRIDE=Darkly` and removes the old `QT_QPA_PLATFORMTHEME=kde`
+  line. Before linking `~/.config/pleamar/wm`, the installer runs
+  `pleamar --check session.plm`; if the scene does not load with the
+  pleamar it built, it warns and leaves the link out (a scene that fails is
+  the likely reason a session goes straight back to the login screen).
+  Done here: n/a (installer only).
+- **Packages:** `grim wl-clipboard libnotify wf-recorder` (suse:
+  `libnotify-tools`, debian: `libnotify-bin`) in every family's core list.
+  `wf-recorder` is for Screen Record. Not installed on this machine yet:
+  `sudo pacman -S wf-recorder`.
+- **Screen Record** (`tools/screenrec.py`): records with wf-recorder into
+  `~/.cache/flamingo/screenrec/`, then writes
+  `~/Videos/Screencasts/Screencast From %Y-%m-%d %H-%M-%S.mp4` (the folder is
+  created). System audio is the default output's monitor (pactl or wpctl
+  names it, else `@DEFAULT_MONITOR@`); the microphone is recorded beside it
+  by ffmpeg and mixed in with `amix` when it stops. Setting
+  `screenrec_audio` (0 none, 1 system, 2 system and microphone) in
+  `~/.config/flamingo/settings.conf`.
+- **Desktop icons** (`tools/desktop-icons.py`): reads the XDG Desktop folder
+  (`xdg-user-dir DESKTOP`); "New Folder" creates folders there, "Move to
+  Trash" uses `gio trash`. Needs python3-gobject (already a dependency).
+- **Screenshot:** new setting `shot_annotate` (true by default).

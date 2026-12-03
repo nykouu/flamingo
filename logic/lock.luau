@@ -132,19 +132,55 @@ return function(opt)
 	-- input turns them on again (tools/idle-power.py hears it from the
 	-- compositor, even while nothing is drawn)
 	local power
-	local pok, perr = pcall(function()
-		power = spawn("python3", { home .. "/.config/pleamar/wm/tools/idle-power.py" }, function(line)
-			line = (line or ""):gsub("%s+$", "")
-			if line == "on" then log("idle: monitors on") elseif line == "off" then log("idle: monitors off") end
-		end, function(_, code) log("idle-power ended", tostring(code)); power = nil end, { stdin = "open" })
-	end)
-	if not pok then log("lock: no idle power:", perr) end
-	local function dark()
+	local pstate = "on"          -- what the tool last said it did
+	local dark, sync
+	local starting = false
+	local function start_power()
+		if power or starting then return end
+		starting = true
+		local pok, perr = pcall(function()
+			power = spawn("python3", { home .. "/.config/pleamar/wm/tools/idle-power.py" }, function(line)
+				line = (line or ""):gsub("%s+$", "")
+				if line == "on" then
+					log("idle: monitors on")
+					pstate = "on"
+					-- woken by the compositor (the first input): the curtain goes too,
+					-- so what is shown and what the monitors do never disagree
+					if fact["idle.black"] == true or fact["idle.fading"] == true then
+						fact["idle.black"] = false
+						fact["idle.fading"] = false
+					end
+					if fact["lk.black"] == true then fact["lk.black"] = false end
+				elseif line == "off" then
+					log("idle: monitors off")
+					pstate = "off"
+				end
+			end, function(_, code)
+				-- it ended (a crash, the compositor gone a moment): start it again,
+				-- and the monitors are on meanwhile as far as we know
+				log("idle-power ended", tostring(code))
+				power = nil
+				pstate = "on"
+				after(3000, function() start_power(); sync() end)
+			end, { stdin = "open" })
+		end)
+		starting = false
+		if not pok then log("lock: no idle power:", perr) end
+	end
+	dark = function()
 		return fact["idle.black"] == true or fact["lk.black"] == true
 	end
-	local function sync()
+	sync = function()
 		if power then pcall(write, power, dark() and "off\n" or "on\n") end
 	end
+	start_power()
 	on("fact:idle.black", sync)
 	on("fact:lk.black", sync)
+	-- a key, or the curtain lifted by the pointer: on again, whatever was said
+	on("key_down", function() if pstate == "off" and not dark() then sync() end end)
+	-- and every few seconds, the two agree (the curtain may be lifted while a
+	-- message to the tool was lost, or the monitors woken with nobody told)
+	every(3000, function()
+		if (pstate == "off") ~= dark() then sync() end
+	end)
 end

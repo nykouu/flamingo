@@ -86,7 +86,8 @@ return function()
 				end
 			end
 			table.sort(members, function(x, y) return lname(x) < lname(y) end)
-			if #members > 0 then fitems[#fitems + 1] = { kind = "folder", f = f, members = members } end
+			if #members > 0 then f.new = nil end
+			if #members > 0 or f.new then fitems[#fitems + 1] = { kind = "folder", f = f, members = members } end
 		end
 		for _, a in ipairs(apps) do
 			if not (a.id and claimed[a.id]) then items[#items + 1] = { kind = "app", app = a } end
@@ -201,6 +202,7 @@ return function()
 		for _, f in ipairs(folders or {}) do
 			local any = false
 			for _, it in ipairs(items) do if it.kind == "folder" and it.f == f then any = true end end
+			if f.new then any = true end    -- made empty from the grid's menu: kept until it is used
 			if any then keep[#keep + 1] = f end
 		end
 		folders = keep
@@ -293,6 +295,77 @@ return function()
 		f.name = name
 		save()
 		show_list()
+	end)
+	-- The grid's context menu (parts/overview/appgrid.plm): on an app, Add to
+	-- New Folder and Add to each folder; on a folder, Rename Folder and Delete
+	-- Folder; on the grid itself, New Folder (empty, opened to be named)
+	local agm = {}
+	local function new_folder(apps_in)
+		local f = { id = "folder-" .. tostring(math.random(100000, 999999)) .. "-" .. #(folders or {}),
+			name = "Unnamed Folder", categories = {}, apps = apps_in, excluded = {} }
+		if #apps_in == 0 then f.new = true end
+		folders[#folders + 1] = f
+		return f
+	end
+	local function open_named(f)
+		show_list()
+		save()
+		show_folder(f)
+		fact["fd.pg"] = 0
+		fact["fd.open"] = true
+		fact["fd.edit"] = true
+		text["fd.name"] = f.name or ""
+	end
+	on("agm.build", function(i)
+		i = tonumber(i) or -2
+		if type(folders) ~= "table" then return end
+		agm = {}
+		local it = items[i + 1]
+		if i < 0 then
+			agm[#agm + 1] = { label = "New Folder", act = "new" }
+		elseif it and it.kind == "app" and it.app.id then
+			agm[#agm + 1] = { label = "Add to New Folder", act = "newwith", app = it.app }
+			local n = 0
+			for _, x in ipairs(items) do
+				if x.kind == "folder" and n < 6 then
+					n = n + 1
+					agm[#agm + 1] = { label = "Add to “" .. (x.f.name or "Folder") .. "”", act = "addto", app = it.app, f = x.f }
+				end
+			end
+		elseif it and it.kind == "folder" then
+			agm[#agm + 1] = { label = "Rename Folder", act = "rename", f = it.f }
+			agm[#agm + 1] = { label = "Delete Folder", act = "delete", f = it.f }
+		else
+			return
+		end
+		for j = 0, 7 do text["agm.l." .. j] = (agm[j + 1] and agm[j + 1].label) or "" end
+		fact["agm.n"] = math.min(#agm, 8)
+		fact["agm.open"] = i
+	end)
+	on("agm.pick", function(j)
+		local r = agm[(tonumber(j) or -1) + 1]
+		fact["agm.open"] = -3
+		if not r or type(folders) ~= "table" then return end
+		if r.act == "new" then
+			open_named(new_folder({}))
+		elseif r.act == "newwith" then
+			take_out(r.app, nil)
+			open_named(new_folder({ r.app.id }))
+		elseif r.act == "addto" then
+			take_out(r.app, r.f)
+			remove(r.f.excluded, r.app.id)
+			r.f.apps = r.f.apps or {}
+			if not contains(r.f.apps, r.app.id) then r.f.apps[#r.f.apps + 1] = r.app.id end
+			show_list(); prune(); save(); show_list()
+		elseif r.act == "rename" then
+			open_named(r.f)
+		elseif r.act == "delete" then
+			local keep = {}
+			for _, x in ipairs(folders) do if x ~= r.f then keep[#keep + 1] = x end end
+			folders = keep
+			if shown_folder == r.f then shown_folder = nil; fact["fd.open"] = false end
+			save(); show_list()
+		end
 	end)
 	on("fd.delete", function()
 		local f = shown_folder

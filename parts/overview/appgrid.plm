@@ -95,7 +95,7 @@ part AppGrid {
     let ag.kk = max(ag.kf, 0) - ag.kpg * ag.per
     let ag.kcol = mod(ag.kk, ag.cols)
     let ag.krow = floor(ag.kk / ag.cols)
-    let ag.knav = ov.open and ov.app and not ov.searching and ov.at > 0.5
+    let ag.knav = ov.open and ov.app and not ov.searching and ov.at > 0.5 and not fd.open and agm.open < -2
     // where each arrow goes from there
     let ag.kright = if(ag.kcol < ag.cols - 1, if(ag.kf + 1 < ag.n, ag.kf + 1, ag.kf),
                        if((ag.kpg + 1) * ag.per + ag.krow * ag.cols < ag.n, (ag.kpg + 1) * ag.per + ag.krow * ag.cols,
@@ -195,6 +195,8 @@ part AppGrid {
                                label: if(a.kind == 1, "Folder {a.local_name}", "{a.local_name}"); role: button }
                 // a click opens it (on release, as St's buttons); a drag carries it
                 on press agz { ag.dsrc = i; ag.dmv = false; ag.dx0 = pointer.x; ag.dy0 = pointer.y }
+                // a right click: the grid's menu for it (Flamingo's: folders made from a menu)
+                on press right agz while screen.index == 0 { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(i) }
                 on drag agz while ag.dsrc == i and not ag.dmv and a.kind == 0 and abs(pointer.x - ag.dx0) + abs(pointer.y - ag.dy0) > 8 { ag.dmv = true }
                 on release agz while ag.dsrc == i and not ag.dmv { ag.dsrc = -1; emit ag.launch(i) }
                 on release agz while ag.dsrc == i and ag.dmv { ag.dsrc = -1; ag.dmv = false; emit ag.drop(i * 1024 + if(ag.tgt >= 0 and ag.tgt != i, ag.tgt, 1023)) }
@@ -227,8 +229,8 @@ part AppGrid {
     // them it moves the workspaces (State)
     on swipe_left while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = min(ag.pg + 1, ag.pages - 1) }
     on swipe_right while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = max(ag.pg - 1, 0) }
-    on swipe_left while not (ov.open and ov.app and ag.scroll.hover > 0.5) and screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
-    on swipe_right while not (ov.open and ov.app and ag.scroll.hover > 0.5) and screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
+    on swipe_left while not (ov.open and ov.app and ag.scroll.hover > 0.5) and not (tl.on and tl.mode == 1 and not ov.open) and screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
+    on swipe_right while not (ov.open and ov.app and ag.scroll.hover > 0.5) and not (tl.on and tl.mode == 1 and not ov.open) and screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
     on key Page_Down while ov.app { ag.pg = min(ag.pg + 1, ag.pages - 1) }
     on key Page_Up while ov.app { ag.pg = max(ag.pg - 1, 0) }
 
@@ -261,6 +263,30 @@ part AppGrid {
     let fd.y = round(ag.y + ag.ph / 2 - fd.h / 2)
     prop fd.page = 0 ~300ms
     follow fd.page = fd.pg
+    // the keyboard in an open folder, as in the grid: the arrows move between
+    // its apps (and across its pages), Tab goes on, Enter opens one; Up from
+    // its top row stays. fd.kf: the app with the focus (-1 none yet)
+    fact fd.kf = -1
+    let fd.knav = fd.open and not fd.edit and fd.t > 0.5 and fd.n > 0
+    let fd.kpg = floor(max(fd.kf, 0) / fd.per)
+    let fd.kk = max(fd.kf, 0) - fd.kpg * fd.per
+    let fd.kcol = mod(fd.kk, fd.cols)
+    let fd.krow = floor(fd.kk / fd.cols)
+    let fd.kstart = min(fd.pg * fd.per, fd.n - 1)
+    on key Right while fd.knav and fd.kf < 0 { fd.kf = fd.kstart }
+    on key Left while fd.knav and fd.kf < 0 { fd.kf = fd.kstart }
+    on key Down while fd.knav and fd.kf < 0 { fd.kf = fd.kstart }
+    on key Up while fd.knav and fd.kf < 0 { fd.kf = fd.kstart }
+    on key Tab while fd.knav and fd.kf < 0 { fd.kf = fd.kstart }
+    on key Right while fd.knav and fd.kf >= 0 { fd.kf = if(fd.kcol < fd.cols - 1, min(fd.kf + 1, fd.n - 1), if((fd.kpg + 1) * fd.per < fd.n, min((fd.kpg + 1) * fd.per + fd.krow * fd.cols, fd.n - 1), fd.kf)) }
+    on key Left while fd.knav and fd.kf >= 0 { fd.kf = if(fd.kcol > 0, fd.kf - 1, if(fd.kpg > 0, (fd.kpg - 1) * fd.per + fd.krow * fd.cols + fd.cols - 1, fd.kf)) }
+    on key Down while fd.knav and fd.kf >= 0 { fd.kf = if(fd.krow < fd.rows - 1 and fd.kpg * fd.per + (fd.krow + 1) * fd.cols < fd.n, min(fd.kf + fd.cols, fd.n - 1), fd.kf) }
+    on key Up while fd.knav and fd.kf >= 0 { fd.kf = if(fd.krow > 0, fd.kf - fd.cols, fd.kf) }
+    on key Tab while fd.knav and fd.kf >= 0 { fd.kf = if(fd.kf + 1 < fd.n, fd.kf + 1, 0) }
+    on key Return while fd.knav and fd.kf >= 0 and screen.index == 0 { emit fd.launch(fd.kf) }
+    on key KP_Enter while fd.knav and fd.kf >= 0 and screen.index == 0 { emit fd.launch(fd.kf) }
+    on change fd.kf while fd.kf >= 0 { fd.pg = floor(fd.kf / fd.per); blur }
+    on change fd.open { fd.kf = -1 }
     // dragging one of its apps: out of the card takes it out of the folder
     fact fd.dsrc = -1
     fact fd.dmv = false
@@ -316,6 +342,12 @@ part AppGrid {
                     group {
                         show: abs(pg - fd.page) < 1.2
                         box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: mix(shell.system_overlay_bg_color, shell.system_fg_color, if(fdz.pressed > 0.5, 0.08, 0.04)); opacity: fdz.hover * (1 - fd.dmv) }
+                        // focused from the keyboard: the ring, as in the grid
+                        group {
+                            show: fd.kf == j and fd.knav
+                            box { from: tx, ty; size: ag.item, ag.item; corner: shell.radius * 3; color: accent_bg_color; opacity: 0.05 }
+                            box { from: tx + 1, ty + 1; size: ag.item - 2, ag.item - 2; corner: shell.radius * 3 - 1; stroke: 2; color: accent_bg_color; opacity: 0.8 }
+                        }
                         image a.icon { at: tx + (ag.item - ag.icon) / 2, ty + shell.padding * 2; size: ag.icon, ag.icon; opacity: if(fd.dmv and fd.dsrc == j, 0.3, 1) }
                         text a.local_name { at: tx + ag.item / 2, ty + shell.padding * 2 + ag.icon + shell.padding + ag.line / 2; anchor: center
                                             width: ag.item - 2 * shell.padding; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: shell.system_fg_color }
@@ -349,6 +381,67 @@ part AppGrid {
         }
     }
     on press fd.catch { fd.open = false }
+    // ---- The grid's context menu (Flamingo's; GNOME makes folders only by
+    // dragging): on an app, Add to New Folder and Add to each folder; on a
+    // folder, Rename Folder and Delete Folder; on the grid, New Folder. The
+    // logic (logic/apps.luau) fills the rows (agm.l.$j) and opens it (agm.open:
+    // the item, -2 the grid, -3 shut).
+    event agm.build ->
+    event agm.pick ->
+    fact agm.open = -3
+    fact agm.n = 0
+    fact agm.x = 0
+    fact agm.y = 0
+    text agm.l.0 = ""
+    text agm.l.1 = ""
+    text agm.l.2 = ""
+    text agm.l.3 = ""
+    text agm.l.4 = ""
+    text agm.l.5 = ""
+    text agm.l.6 = ""
+    text agm.l.7 = ""
+    on press right ag.scroll while screen.index == 0 and not fd.open { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(-2) }
+    on change ov.app { agm.open = -3 }
+    on change ov.open { agm.open = -3 }
+    on key Escape while agm.open > -3 { agm.open = -3 }
+    // named as soon as it opens (New Folder, Rename Folder)
+    on change fd.open while fd.open and fd.edit { focus fd.name }
+    prop agm.t = 0 ~150ms
+    follow agm.t = if(agm.open > -3, 1, 0)
+    let agm.ih = 36
+    let agm.w = round(17 * font.base)
+    let agm.h = agm.n * agm.ih + 12 + 2
+    let agm.px = clamp(agm.x, 12, ov.W - 12 - agm.w)
+    let agm.py = clamp(agm.y, lay.reserve_top + 6, ov.H - 6 - agm.h)
+    group {
+        z: 999989
+        show: agm.t > 0.01 and screen.index == 0
+        zone box agm.catch { from: 0, 0; size: ov.W, ov.H; active: agm.open > -3; label: "Close menu"; role: region }
+        group {
+            opacity: agm.t
+            move: 0, -4 * (1 - agm.t)
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: agm.px, agm.py; size: agm.w, agm.h; corner: shell.modal_radius * 1.25 }
+            }
+            box { from: agm.px + 0.5, agm.py + 0.5; size: agm.w - 1, agm.h - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
+            zone box agm.body { from: agm.px, agm.py; size: agm.w, agm.h; corner: shell.modal_radius * 1.25; active: agm.open > -3; label: "App grid menu"; role: region }
+            repeat j in 0..8 {
+                let ry = agm.py + 1 + 6 + j * agm.ih
+                group {
+                    show: j < agm.n
+                    box { from: agm.px + 7, ry; size: agm.w - 14, agm.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: agmz.$j.hover }
+                    text agm.l.$j { at: agm.px + 7 + 12, ry + agm.ih / 2; anchor: left center; width: agm.w - 14 - 24; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    zone box agmz.$j { from: agm.px + 7, ry; size: agm.w - 14, agm.ih; corner: shell.radius * 1.5; active: agm.open > -3 and j < agm.n; label: "{agm.l.$j}"; role: button }
+                }
+                on press agmz.$j { emit agm.pick(j); agm.open = -3 }
+            }
+        }
+    }
+    on press agm.catch { agm.open = -3 }
+    on press right agm.catch { agm.open = -3 }
+
     on press fdb.0 while not fd.edit { fd.edit = true; emit fd.new_name; focus fd.name }
     on press fdb.0 while fd.edit { emit fd.rename }
     on press fdb.1 { emit fd.delete }
@@ -491,6 +584,8 @@ part AppGrid {
             box { from: sn.x, sr.y; size: sn.w, sn.h; corner: sr.cr * 1.5 }
             show: sr.n + sp.n > 0
         }
+        // the panel keeps its clicks from the windows under it
+        zone box sn.body { from: sn.x, sr.y; size: sn.w, sn.h; corner: sr.cr * 1.5; active: ov.searching and sr.n + sp.n > 0; label: "Search results"; role: region }
         // the apps
         for f in found {
             let i = f.index

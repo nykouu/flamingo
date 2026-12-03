@@ -17,6 +17,10 @@ part Layout {
     // Settings, calendar and search (true), or the redesigned ones (GNOME
     // Design Dreams concepts, false: the default). logic/prefs.luau reads it.
     fact ui.legacy = false
+    // what searching takes away from the overview: GNOME 51 (Legacy Flyouts)
+    // replaces the workspaces with the results; the redesigned search floats
+    // its panel over them, dimmed
+    let ov.srh = if(ui.legacy, ov.sr, ov.sr * 0.45)
     let lay.tb = lay.mode == 1
     let lay.dock = lay.mode == 2 or lay.mode == 3
     let lay.left = lay.mode == 3

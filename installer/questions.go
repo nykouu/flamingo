@@ -3,7 +3,6 @@ package main
 // The questions, one screen each, in the order they are asked.
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -47,7 +46,7 @@ func questions(s *System) []Question {
 		pleamarBody += "\n\nInstalled now: " + pleamarNow + ". Yes updates it."
 	}
 
-	darklyBody := "A Qt style that looks like Adwaita, so Qt and KDE programs fit in. It also makes Qt programs take KDE's colours (plasma-integration)."
+	darklyBody := "A Qt style that looks like Adwaita, so Qt and KDE programs fit in. It does not install KDE Plasma."
 	switch s.Family {
 	case "arch":
 		darklyBody += "\n\nFrom the AUR with paru or yay when you have one, else built from source."
@@ -63,45 +62,27 @@ func questions(s *System) []Question {
 		darklyBody += "\n\nBuilt from source (several minutes)."
 	}
 
-	shell := "your login shell"
-	if u, err := exec.Command("sh", "-c", `getent passwd "$(id -un)" | cut -d: -f7`).Output(); err == nil && len(u) > 1 {
-		shell = strings.TrimSpace(string(u))
-	}
-
 	return []Question{
 		{Key: "pleamar", Title: "Build pleamar and pleamar-wm?", Body: pleamarBody, Opts: yesNo, Def: 0},
-		{Key: "session", Title: "Add pleamar-wm to the login screen?",
-			Body: "Your login screen (GDM, SDDM, …) gets a «pleamar-wm» session to choose. Needs your password (sudo).",
-			Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
 			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",
-			Opts: yesNo, Def: 0},
-		{Key: "shells", Title: "Let pkexec work inside pleamar-wm?",
-			Body: fmt.Sprintf("pleamar-wm starts %s through a small wrapper, and pkexec refuses shells that /etc/shells does not list. This adds the wrapper to /etc/shells (sudo).", shell),
-			Opts: yesNo, Def: 0},
-		{Key: "hotkeys", Title: "Install the laptop brightness-keys rule?",
-			Body: "A udev rule that lets Flamingo hear the brightness keys pleamar-wm does not open (the ACPI «Video Bus» and vendor hotkeys). No keyboard is included: nothing typed can be read through it. Harmless on desktops (sudo).",
 			Opts: yesNo, Def: 0},
 		{Key: "icons", Title: "Which icon theme?", Body: "Used by Flamingo, GTK and Qt programs.",
 			Opts: []Option{
 				{"adwaita", "Adwaita", "GNOME's own"},
-				{"adwair", "Adwair", "WhiteSur's look on Adwaita, from github.com/kusaida/Adwair"},
+				{"adwair", "Adwair (Recommended)", "WhiteSur's look on Adwaita, from github.com/kusaida/Adwair"},
 				{"keep", "Keep the current one", ""},
-			}, Def: 0},
+			}, Def: 1},
 		{Key: "cursor", Title: "Which cursor theme?", Body: "pleamar-wm draws the pointer from it (from the next login).",
 			Opts: []Option{
 				{"adwaita", "Adwaita", "GNOME's own"},
-				{"bibata", "Bibata Modern Classic", "black, from github.com/ful1e5/Bibata_Cursor"},
-				{"bibata-ice", "Bibata Modern Ice", "white, from github.com/ful1e5/Bibata_Cursor"},
+				{"bibata", "Bibata Modern Classic (Recommended)", "from github.com/ful1e5/Bibata_Cursor"},
 				{"keep", "Keep the current one", ""},
-			}, Def: 0},
+			}, Def: 1},
 		{Key: "darkly", Title: "Install the Darkly Qt style?", Body: darklyBody, Opts: yesNo, Def: 1},
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",
 			Opts: yesNo, Def: 1},
-		{Key: "command", Title: "Add the «flamingo» command?",
-			Body: "flamingo update gets the latest Flamingo and pleamar and installs what the new version needs; flamingo settings opens Settings. Goes in ~/.local/bin.",
-			Opts: yesNo, Def: 0},
 	}
 }
 

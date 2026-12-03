@@ -50,11 +50,24 @@ part Indicators {
     let ax.vis = if(ax.always or ax.hc or ax.large or ax.sr, 1, 0)
     let ax.w = ax.vis * (shell.icon + 2 * tb.hpad)
     let ax.x = kb.x - ax.w
-    let ind.x0 = ax.x                // where the tray's icons end (appindicators.plm)
+    // recording the screen (Quick Settings › Screen Record): a red pill with
+    // the time, as gnome-shell's screencast indicator; a click stops it
+    measure rc.tm
+    let rc.vis = if(rec.on, 1, 0)
+    let rc.w = rc.vis * (rc.tm.width + shell.icon + 2 * tb.hpad + shell.padding)
+    let rc.x = ax.x - rc.w
+    let ind.x0 = rc.x                // where the tray's icons end (appindicators.plm)
     group {
         z: tb.z
         show: tb.show
         move: 0, tb.dy
+        group {
+            show: rc.vis > 0.5
+            box { from: rc.x + 3, 4; size: rc.w - 6, tb.h - 8; corner: (tb.h - 8) / 2; color: adw.destructive_bg_color; opacity: 0.85 + 0.15 * rcb.hover }
+            box { from: rc.x + tb.hpad, tb.h / 2 - 5; size: 10, 10; corner: 2; color: adw.light_1 }
+            text rec.time { at: rc.x + tb.hpad + shell.icon, tb.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: adw.light_1; measure: rc.tm }
+            zone box rcb { from: rc.x, 0; size: rc.w, tb.h; cursor: pointer; active: rec.on; label: "Stop Screen Recording"; role: button }
+        }
         group {
             show: kb.vis > 0.5
             PanelButton(kb.x, kb.w, tb.h, 3, menu.open == kbd, kb.press, "Keyboard", tb.fg) {
@@ -159,4 +172,5 @@ part Indicators {
     on press im.catch { menu.open = none }
     on key Escape while im.open { menu.open = none }
     on press kbt { menu.open = none; emit kb.show(kb.cur) }
+    on press rcb while screen.index == 0 { emit rec.stop }
 }

@@ -36,8 +36,9 @@ part Banner {
     text nt.0.body { at: 0, -400; width: bn.w - 24 - if(bn.pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bn.bm }
     let bn.lines = if(bn.exp, clamp(round(bn.bm.height / nc.lh), 1, 6), 1)
     let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines)) + if(bn.exp and nt.0.na > 0, nc.actrow, 0)
-    let bn.x = round(screen.width / 2 - bn.w / 2)
-    let bn.y = lay.reserve_top + shell.margin
+    // (the Taskbar layout: from the bottom right, over the taskbar, as Windows does)
+    let bn.x = if(lay.tb, screen.width - bn.w - shell.margin * 3, round(screen.width / 2 - bn.w / 2))
+    let bn.y = if(lay.tb, lay.bar_y - shell.margin * 3 - bn.h, lay.reserve_top + shell.margin)
 
     // a new notification arrives (the newest is notes.0)
     on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
@@ -58,7 +59,7 @@ part Banner {
         group {
             pivot: bn.x + bn.w / 2, bn.y + bn.h / 2
             scale: mix(0.9, 1, bn.t)
-            move: 0, -(bn.h + bn.y) * (1 - bn.t)
+            move: if(lay.tb, (bn.w + shell.margin * 3) * (1 - bn.t), 0), if(lay.tb, 0, -(bn.h + bn.y) * (1 - bn.t))
             opacity: bn.t
             NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, nt.0.icon, nt.0.pic, bn.pic, nt.0.app, nt.0.title, nt.0.body, nt.0.ago,
                      bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, nt.0.id, nt.0.na, nt.0.a0, nt.0.a1, nt.0.a2)

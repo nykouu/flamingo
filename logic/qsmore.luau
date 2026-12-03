@@ -65,6 +65,7 @@ return function()
 		if a < b then return x >= a and x < b end
 		return x >= a or x < b
 	end
+	local previewing = false     -- Settings' temperature being dragged: shown at full for a moment
 	local function nl_check()
 		local t = os.date("*t")
 		local now = t.hour + t.min / 60 + t.sec / 3600
@@ -80,6 +81,7 @@ return function()
 				elseif between(now, b - smear, b) then k = ((b - now) % 24) / smear end
 			end
 		end
+		if previewing then k = 1 end
 		fact["nl.k"] = math.max(0, math.min(1, k))
 		fact["nl.act"] = k > 0
 		-- a new day: today's sunset and sunrise
@@ -110,6 +112,18 @@ return function()
 	end
 	nl_read()
 	on("nl.reload", nl_read)
+	local preview_n = 0
+	on("nl.preview", function()
+		preview_n = preview_n + 1
+		local mine = preview_n
+		previewing = true
+		nl_read()
+		after(2500, function()
+			if mine ~= preview_n then return end
+			previewing = false
+			nl_check()
+		end)
+	end)
 	every(30000, nl_check)
 	on("qs.nl_toggle", function()
 		local on = not (fact["nl.on"] == true)
@@ -165,11 +179,11 @@ return function()
 
 	---------------------------------------------------------------- Edit mode (redesigned flyouts)
 	-- which toggles are hidden: settings.conf qs_hidden, a comma list of names
-	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot" }
+	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot", "rec" }
 	local hidden = {}
 	-- and their order (edit mode's drag): settings.conf qs_order
 	local order = {}
-	for k = 0, 9 do order[k + 1] = HID[k] end
+	for k = 0, 10 do order[k + 1] = HID[k] end
 	local function rank(n) for i, m in ipairs(order) do if m == n then return i end end end
 	local function hid_show()
 		for _, n in pairs(HID) do fact["qh." .. n] = hidden[n] == true end
@@ -177,7 +191,7 @@ return function()
 	end
 	local function save()
 		local l = {}
-		for k = 0, 9 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, 10 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
 		run("python3", { CONF, "set", "qs_hidden", table.concat(l, ",") }, function() end)
 		run("python3", { CONF, "set", "qs_order", table.concat(order, ",") }, function() end)
 	end
@@ -189,9 +203,9 @@ return function()
 		local o = (out or ""):match("qs_order=([^\n]*)") or ""
 		local seen, l = {}, {}
 		for n in o:gmatch("[%w_]+") do
-			for k = 0, 9 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
+			for k = 0, 10 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
 		end
-		for k = 0, 9 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, 10 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
 		order = l
 		hid_show()
 	end)

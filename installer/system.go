@@ -99,23 +99,26 @@ func (s *System) pkgsCore() []string {
 		return strings.Fields(`git curl python python-gobject python-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xorg-xprop networkmanager libpulse util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
+			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			grim wl-clipboard libnotify wf-recorder`)
 	case "fedora":
 		return strings.Fields(`git curl python3 python3-gobject python3-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
+			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			grim wl-clipboard libnotify wf-recorder`)
 	case "suse":
 		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 python3-Pillow glib2-tools
 			gsettings-desktop-schemas xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal
 			xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower iso-codes timezone
-			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv`)
+			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			grim wl-clipboard libnotify-tools wf-recorder`)
 	case "debian":
 		return strings.Fields(`git curl python3 python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 python3-pil libglib2.0-bin
 			gsettings-desktop-schemas x11-utils network-manager pulseaudio-utils util-linux rfkill polkitd pkexec
 			xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower
 			iso-codes tzdata xkb-data hwdata librsvg2-bin ffmpeg pciutils sound-theme-freedesktop locales
-			adwaita-icon-theme mpv`)
+			adwaita-icon-theme mpv grim wl-clipboard libnotify-bin wf-recorder`)
 	}
 	return nil
 }
@@ -196,13 +199,6 @@ func (s *System) pkgsWalls() []string {
 		return []string{"libjxl-tools", "librsvg2-bin"}
 	}
 	return nil
-}
-
-func (s *System) pkgsQt() []string {
-	if s.Family == "suse" {
-		return []string{"plasma6-integration-plugin"}
-	}
-	return []string{"plasma-integration"}
 }
 
 func (s *System) pkgsDarklyBuild() []string {

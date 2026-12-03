@@ -478,7 +478,8 @@ return function()
 		-- the scale is inverted: 4700 K at its start, 1700 K at its end; steps of 100
 		local t = 4700 - (tonumber(x) or 0) / 999 * 3000
 		nl.temp = math.floor(t / 100 + 0.5) * 100
-		conf_set("night_light_temperature", tostring(nl.temp))
+		-- the shell shows it for a moment, even outside the schedule
+		conf_set("night_light_temperature", tostring(nl.temp), function() pcall(sys.call, "say", "wm", "emit nl.preview") end)
 		build()
 	end)
 end

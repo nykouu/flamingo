@@ -78,22 +78,22 @@ func TestScreens(t *testing.T) {
 	if m.q != 0 {
 		t.Fatalf("esc did not go back")
 	}
-	press(m, "y", "enter", "enter", "enter", "enter") // to the icons
+	press(m, "y", "enter") // to the icons
 	if qs[m.q].Key != "icons" {
 		t.Fatalf("expected the icons question, got %s", qs[m.q].Key)
 	}
 	show(t, "icons (a list)", m)
-	press(m, "down", "enter")         // Adwair
-	press(m, "down", "down", "enter") // Bibata Ice
+	press(m, "enter") // Adwair (recommended)
+	press(m, "enter") // Bibata (recommended)
 	show(t, "darkly", m)
-	press(m, "enter", "y", "enter") // darkly no, walls yes, command yes
+	press(m, "enter", "y") // darkly no, walls yes
 	if m.sc != scSummary {
 		t.Fatalf("expected the summary, got screen %d (question %s)", m.sc, qs[m.q].Key)
 	}
 	out := show(t, "summary", m)
 	c := m.choices()
-	want := Choices{"pleamar": "yes", "session": "yes", "extras": "yes", "shells": "yes", "hotkeys": "yes",
-		"icons": "adwair", "cursor": "bibata-ice", "darkly": "no", "walls": "yes", "command": "yes"}
+	want := Choices{"pleamar": "yes", "extras": "yes",
+		"icons": "adwair", "cursor": "bibata", "darkly": "no", "walls": "yes"}
 	for k, v := range want {
 		if c[k] != v {
 			t.Errorf("%s: %s, want %s", k, c[k], v)

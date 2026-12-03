@@ -19,7 +19,22 @@ part AppIndicators {
     fact tr.mode = 0
     fact tr.mono = false
     fact tr.n = 0
-    model trl max 16 { title: text; icon: image 16, 16; menu: bool }
+    model trl max 16 { title: text; icon: image 16, 16; menu: bool; pin: bool; pi: number; gi: number }
+    // Tray Menu: icons dragged from the flyout onto the bar stay on it (pinned:
+    // pi their turn there, gi their turn in the flyout, -1 not there); dragged
+    // off the bar they go back (logic/tray.luau: tray_pinned)
+    fact tr.np = 0
+    event tr.pin ->
+    event tr.unpin ->
+    fact tr.dg = -1                     // the icon being dragged (a flyout's or a pinned one), the pointer
+    fact tr.dmv = false
+    fact tr.dx0 = 0
+    fact tr.dy0 = 0
+    fact tr.px = 0
+    fact tr.py = 0
+    let tr.nu = tr.n - tr.np
+    // over the bar: where an icon let go is pinned
+    let tr.onbar = if(lay.tb, tr.py >= lay.bar_y, tr.py < tb.h)
     event tr.act ->
     event tr.sec ->
     event tr.menu ->
@@ -37,7 +52,7 @@ part AppIndicators {
 
     // ---- On the bar: 40 px buttons (16 px icon, -natural-hpadding 12)
     let tr.bw = shell.icon + 2 * tb.hpad
-    let tr.w = if(tr.mode == 1, tr.n * tr.bw, if(tr.mode == 2 and tr.n > 0, tr.bw, 0))
+    let tr.w = if(tr.mode == 1, tr.n * tr.bw, if(tr.mode == 2, tr.np * tr.bw + if(tr.nu > 0 or tr.dg >= 0, tr.bw, 0), 0))
     let tr.x0 = ind.x0 - tr.w
     let tr.open = menu.open == tray
     group {
@@ -61,12 +76,40 @@ part AppIndicators {
                 on scroll trb { emit tr.scroll(i * 10 + if(wheel > 0, 1, 2)) }
             }
         }
+        // Tray Menu: the pinned icons, then the chevron (while any is left in it)
         group {
-            show: tr.mode == 2 and tr.n > 0
-            box { from: tr.x0 + 3, 3; size: tr.bw - 6, tb.h - 6; corner: (tb.h - 6) / 2; color: tb.fg; opacity: if(tr.open, 0.28, 0) + 0.17 * trc.hover }
-            image iw_pan_down { at: tr.x0 + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tr.open }
-            image iw_pan_up { at: tr.x0 + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.open }
-            zone box trc { from: tr.x0, 0; size: tr.bw, tb.h; active: tr.mode == 2 and tr.n > 0; label: "Show Hidden Icons"; role: button; checked: tr.open }
+            show: tr.mode == 2
+            for t in trl {
+                let i = t.index
+                let bx = tr.x0 + t.pi * tr.bw
+                group {
+                    show: t.pin
+                    opacity: if(tr.dg == i and tr.dmv, 0.3, 1)
+                    box { from: bx + 3, 3; size: tr.bw - 6, tb.h - 6; corner: (tb.h - 6) / 2; color: tb.fg
+                          opacity: if(trm.open and trm.who == i, 0.28, 0) + 0.17 * trp.hover }
+                    image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; show: not tr.mono }
+                    image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.mono }
+                    zone box trp { from: bx, 0; size: tr.bw, tb.h; active: t.pin; label: "{t.title}"; role: button }
+                    // a click as Topbar Icons do (on release: a drag takes it off)
+                    on press trp { tr.dg = i; tr.dmv = false; tr.dx0 = pointer.x; tr.dy0 = pointer.y; tr.px = pointer.x; tr.py = pointer.y }
+                    on drag trp while tr.dg == i { tr.px = pointer.x; tr.py = pointer.y; tr.dmv = tr.dmv or abs(pointer.x - tr.dx0) + abs(pointer.y - tr.dy0) > 8 }
+                    on release trp while tr.dg == i and not tr.dmv and t.menu { tr.dg = -1; menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                    on release trp while tr.dg == i and not tr.dmv and not t.menu { tr.dg = -1; emit tr.act(i) }
+                    on release trp while tr.dg == i and tr.dmv and not tr.onbar { tr.dg = -1; tr.dmv = false; emit tr.unpin(i) }
+                    on release trp while tr.dg == i and tr.dmv and tr.onbar { tr.dg = -1; tr.dmv = false }
+                    on press right trp { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                    on press middle trp { emit tr.sec(i) }
+                    on scroll trp { emit tr.scroll(i * 10 + if(wheel > 0, 1, 2)) }
+                }
+            }
+        }
+        group {
+            show: tr.mode == 2 and (tr.nu > 0 or tr.dg >= 0)
+            let trc.x = tr.x0 + tr.np * tr.bw
+            box { from: trc.x + 3, 3; size: tr.bw - 6, tb.h - 6; corner: (tb.h - 6) / 2; color: tb.fg; opacity: if(tr.open, 0.28, 0) + 0.17 * trc.hover }
+            image iw_pan_down { at: trc.x + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tr.open }
+            image iw_pan_up { at: trc.x + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.open }
+            zone box trc { from: trc.x, 0; size: tr.bw, tb.h; active: tr.mode == 2 and tr.nu > 0; label: "Show Hidden Icons"; role: button; checked: tr.open }
         }
     }
     on press trc { menu.open = if(menu.open == tray, none, tray) }
@@ -74,11 +117,11 @@ part AppIndicators {
     // ---- Tray Menu's flyout: the icons, four a row, under the chevron
     let tr.cell = shell.icon + 2 * tb.hpad
     let tr.pp = shell.padding * 2
-    let tr.cols = clamp(tr.n, 1, 4)
-    let tr.rows = max(ceil(tr.n / 4), 1)
+    let tr.cols = clamp(tr.nu, 1, 4)
+    let tr.rows = max(ceil(tr.nu / 4), 1)
     let tr.gw = 2 * tr.pp + tr.cols * tr.cell
     let tr.gh = 2 * tr.pp + tr.rows * tr.cell
-    let tr.gx = clamp(tr.x0 + tr.bw / 2 - tr.gw / 2, 6, screen.width - tr.gw - 6)
+    let tr.gx = clamp(tr.x0 + tr.np * tr.bw + tr.bw / 2 - tr.gw / 2, 6, screen.width - tr.gw - 6)
     let tr.gy = if(lay.tb, lay.bar_y - 6 - tr.gh, shell.panel_h + 6)
     prop tr.t = 0 ~150ms
     follow tr.t = if(tr.open, 1, 0)
@@ -100,15 +143,35 @@ part AppIndicators {
             zone box tr.gbody { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5; active: tr.open; label: "Hidden icons"; role: region }
             for t in trl {
                 let i = t.index
-                let cx = tr.gx + tr.pp + mod(i, 4) * tr.cell
-                let cy = tr.gy + tr.pp + floor(i / 4) * tr.cell
+                let cx = tr.gx + tr.pp + mod(max(t.gi, 0), 4) * tr.cell
+                let cy = tr.gy + tr.pp + floor(max(t.gi, 0) / 4) * tr.cell
+                group {
+                show: not t.pin
+                opacity: if(tr.dg == i and tr.dmv, 0.3, 1)
                 box { from: cx, cy; size: tr.cell, tr.cell; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: trg.hover }
                 image t.icon { at: cx + tr.cell / 2 - shell.icon / 2, cy + tr.cell / 2 - shell.icon / 2; size: shell.icon, shell.icon; show: not tr.mono }
                 image t.icon { at: cx + tr.cell / 2 - shell.icon / 2, cy + tr.cell / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: tr.mono }
-                zone box trg { from: cx, cy; size: tr.cell, tr.cell; corner: shell.radius * 1.5; active: tr.open; label: "{t.title}"; role: button }
-                on press trg { menu.open = none; emit tr.act(i) }
+                zone box trg { from: cx, cy; size: tr.cell, tr.cell; corner: shell.radius * 1.5; active: tr.open and not t.pin; label: "{t.title}"; role: button }
+                // a click activates it (on release); dragged onto the bar, it stays there
+                on press trg { tr.dg = i; tr.dmv = false; tr.dx0 = pointer.x; tr.dy0 = pointer.y; tr.px = pointer.x; tr.py = pointer.y }
+                on drag trg while tr.dg == i { tr.px = pointer.x; tr.py = pointer.y; tr.dmv = tr.dmv or abs(pointer.x - tr.dx0) + abs(pointer.y - tr.dy0) > 8 }
+                on release trg while tr.dg == i and not tr.dmv { tr.dg = -1; menu.open = none; emit tr.act(i) }
+                on release trg while tr.dg == i and tr.dmv and tr.onbar { tr.dg = -1; tr.dmv = false; emit tr.pin(i) }
+                on release trg while tr.dg == i and tr.dmv and not tr.onbar { tr.dg = -1; tr.dmv = false }
                 on press right trg { trm.x = cx + tr.cell / 2; trm.y = cy + tr.cell + 4; trm.who = -1; emit tr.menu(i) }
                 on press middle trg { emit tr.sec(i) }
+                }
+            }
+        }
+    }
+    group {
+        z: 1000004
+        show: tr.dg >= 0 and tr.dmv and screen.index == 0
+        for t in trl {
+            group {
+                show: t.index == tr.dg
+                box { from: tr.px - tr.cell / 2, tr.py - tr.cell / 2; size: tr.cell, tr.cell; corner: shell.radius * 1.5; color: accent_bg_color; opacity: if(tr.onbar, 0.35, 0.15) }
+                image t.icon { at: tr.px - shell.icon / 2, tr.py - shell.icon / 2; size: shell.icon, shell.icon }
             }
         }
     }

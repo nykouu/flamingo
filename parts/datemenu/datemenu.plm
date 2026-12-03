@@ -173,52 +173,52 @@ part DateMenu {
             // weather card, the day's events
             group {
                 show: dm.redo
-                let lx = dm.lx + shell.padding
-                let lw = dm.list_w - shell.padding * 2
-                text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: lx, dm.ly + 16; anchor: left center
+                let dw_lx = dm.lx + shell.padding
+                let dw_lw = dm.list_w - shell.padding * 2
+                text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: dw_lx, dm.ly + 16; anchor: left center
                      size: font.base + 2; weight: 700; family: font.ui; color: shell.accent_color }
-                text pick(clk.month - 1, "January {clk.day}", "February {clk.day}", "March {clk.day}", "April {clk.day}", "May {clk.day}", "June {clk.day}", "July {clk.day}", "August {clk.day}", "September {clk.day}", "October {clk.day}", "November {clk.day}", "December {clk.day}") { at: lx, dm.ly + 50; anchor: left center
+                text pick(clk.month - 1, "January {clk.day}", "February {clk.day}", "March {clk.day}", "April {clk.day}", "May {clk.day}", "June {clk.day}", "July {clk.day}", "August {clk.day}", "September {clk.day}", "October {clk.day}", "November {clk.day}", "December {clk.day}") { at: dw_lx, dm.ly + 50; anchor: left center
                      size: 30; weight: 800; family: font.ui; color: shell.fg_color }
                 // the weather (dateMenu.js WeatherSection: the place, now and later)
                 group {
                     show: td.wx
-                    let wy = dm.ly + dm.date_h + shell.padding * 2
-                    box { from: dm.lx, wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: shell.card_bg_color }
-                    let ic = 32
-                    let ix = dm.lx + shell.padding * 3
-                    let iy = wy + dm.wx_h / 2 - ic / 2
-                    image iw_weather_clear { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 0 }
-                    image iw_weather_clear_night { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 1 }
-                    image iw_weather_few_clouds { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 2 }
-                    image iw_weather_few_clouds_night { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 3 }
-                    image iw_weather_overcast { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 4 }
-                    image iw_weather_fog { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 5 }
-                    image iw_weather_showers_scattered { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 6 }
-                    image iw_weather_showers { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 7 }
-                    image iw_weather_snow { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 8 }
-                    image iw_weather_storm { at: ix, iy; size: ic, ic; tint: shell.fg_color; show: td.wicon == 9 }
-                    let tx = ix + ic + shell.padding * 3
-                    text td.temp { at: tx, wy + dm.wx_h / 2 - 1; anchor: left bottom; size: 24; weight: 800; family: font.ui; color: shell.fg_color }
-                    text td.cond { at: tx, wy + dm.wx_h / 2 + 3; anchor: left top; width: dm.lx + dm.list_w - tx - shell.padding * 3; lines: 1
+                    let dw_wy = dm.ly + dm.date_h + shell.padding * 2
+                    box { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                    let dw_ic = 32
+                    let dw_ix = dm.lx + shell.padding * 3
+                    let dw_iy = dw_wy + dm.wx_h / 2 - dw_ic / 2
+                    image iw_weather_clear { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 0 }
+                    image iw_weather_clear_night { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 1 }
+                    image iw_weather_few_clouds { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 2 }
+                    image iw_weather_few_clouds_night { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 3 }
+                    image iw_weather_overcast { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 4 }
+                    image iw_weather_fog { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 5 }
+                    image iw_weather_showers_scattered { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 6 }
+                    image iw_weather_showers { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 7 }
+                    image iw_weather_snow { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 8 }
+                    image iw_weather_storm { at: dw_ix, dw_iy; size: dw_ic, dw_ic; tint: shell.fg_color; show: td.wicon == 9 }
+                    let dw_tx = dw_ix + dw_ic + shell.padding * 3
+                    text td.temp { at: dw_tx, dw_wy + dm.wx_h / 2 - 1; anchor: left bottom; size: 24; weight: 800; family: font.ui; color: shell.fg_color }
+                    text td.cond { at: dw_tx, dw_wy + dm.wx_h / 2 + 3; anchor: left top; width: dm.lx + dm.list_w - dw_tx - shell.padding * 3; lines: 1
                                    size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
-                    text td.place { at: dm.lx + dm.list_w - shell.padding * 3, wy + dm.wx_h / 2 - 1; anchor: right bottom
+                    text td.place { at: dm.lx + dm.list_w - shell.padding * 3, dw_wy + dm.wx_h / 2 - 1; anchor: right bottom
                                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
-                    text td.range { at: dm.lx + dm.list_w - shell.padding * 3, wy + dm.wx_h / 2 + 3; anchor: right top; size: font.base; weight: 400; family: font.ui
+                    text td.range { at: dm.lx + dm.list_w - shell.padding * 3, dw_wy + dm.wx_h / 2 + 3; anchor: right top; size: font.base; weight: 400; family: font.ui
                                     color: shell.fg_color; opacity: 0.7 }
                 }
                 // today's events (EventsSection): the time, then what
                 group {
                     show: td.evok
-                    let ey = dm.ly + dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + shell.padding * 2
-                    text "Today" { at: lx, ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
-                    text "No Events" { at: lx, ey + 30 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.55; show: dm.n_ev < 0.5 }
+                    let dw_ey = dm.ly + dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + shell.padding * 2
+                    text "Today" { at: dw_lx, dw_ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    text "No Events" { at: dw_lx, dw_ey + 30 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.55; show: dm.n_ev < 0.5 }
                     for e in tdev {
-                        let y = ey + 30 + e.index * 44
-                        box { from: dm.lx, y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: shell.card_bg_color }
-                        box { from: dm.lx + shell.padding * 2, y + 13; size: 3, 18; corner: 1.5; color: accent_bg_color }
-                        text e.title { at: dm.lx + shell.padding * 4, y + 22; anchor: left center; width: round(dm.list_w * 0.62); lines: 1
+                        let dw_y = dw_ey + 30 + e.index * 44
+                        box { from: dm.lx, dw_y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: shell.card_bg_color }
+                        box { from: dm.lx + shell.padding * 2, dw_y + 13; size: 3, 18; corner: 1.5; color: accent_bg_color }
+                        text e.title { at: dm.lx + shell.padding * 4, dw_y + 22; anchor: left center; width: round(dm.list_w * 0.62); lines: 1
                                        size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
-                        text e.time { at: dm.lx + dm.list_w - shell.padding * 2, y + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
+                        text e.time { at: dm.lx + dm.list_w - shell.padding * 2, dw_y + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
                                       color: shell.fg_color; opacity: 0.7 }
                     }
                 }
@@ -240,14 +240,14 @@ part DateMenu {
             box { from: dm.cx, dm.cy; size: dm.col_w, dm.calcard; corner: shell.radius * 3; color: shell.card_bg_color; show: dm.redo }
             group {
                 show: dm.has_clk > 0.5
-                let ky = dm.cy + dm.calcard + shell.padding * 2
-                box { from: dm.cx, ky; size: dm.col_w, dm.clk_h; corner: shell.radius * 3; color: shell.card_bg_color }
-                text "World Clocks" { at: dm.cx + shell.padding * 3, ky + shell.padding * 2 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                let dk_ky = dm.cy + dm.calcard + shell.padding * 2
+                box { from: dm.cx, dk_ky; size: dm.col_w, dm.clk_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                text "World Clocks" { at: dm.cx + shell.padding * 3, dk_ky + shell.padding * 2 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                 for c in tdclk {
-                    let y = ky + shell.padding * 2 + 24 + c.index * dm.clk_row + dm.clk_row / 2
-                    text c.name { at: dm.cx + shell.padding * 3, y - 7; anchor: left center; width: round(dm.col_w * 0.6); lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
-                    text c.off { at: dm.cx + shell.padding * 3, y + 9; anchor: left center; size: 12; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.6 }
-                    text c.time { at: dm.cx + dm.col_w - shell.padding * 3, y; anchor: right center; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
+                    let dk_y = dk_ky + shell.padding * 2 + 24 + c.index * dm.clk_row + dm.clk_row / 2
+                    text c.name { at: dm.cx + shell.padding * 3, dk_y - 7; anchor: left center; width: round(dm.col_w * 0.6); lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    text c.off { at: dm.cx + shell.padding * 3, dk_y + 9; anchor: left center; size: 12; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.6 }
+                    text c.time { at: dm.cx + dm.col_w - shell.padding * 3, dk_y; anchor: right center; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
                 }
             }
 

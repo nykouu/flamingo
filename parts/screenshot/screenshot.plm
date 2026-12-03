@@ -1,0 +1,423 @@
+// Flamingo's screenshot tool. Not GNOME 51's (its Selection / Screen /
+// Window buttons): the owner's design (CLAUDE.md §1, the redesigned flyouts'
+// exception), in GNOME's look.
+//
+// Opened by ss.open (Print, Quick Settings' Screenshot), the screen is taken
+// first and shown frozen (logic/screenshot.luau, tools/screenshot.py). Over it:
+//   - the window under the pointer gets a border: a click takes it;
+//   - a drag draws a box: letting go takes it;
+//   - a click where there is no window takes the whole screen (and Enter);
+//   - the bar at the bottom: Show Pointer, Save to File (off: the clipboard
+//     only), Transparent Window (a window on nothing, its corners and a
+//     shadow), and Cancel.
+// The picture is copied (and saved) at once; then the editor opens on it:
+// Pen, Highlighter, Arrow, Box, Redact, six colours, Undo; Done copies (and
+// saves) it again with what was drawn on it, Close leaves it as it was.
+//
+// One monitor: the first (screen.index 0). Needs before it: the window
+// manager's window boxes (wm.rx … wm.stamp), the palette, the icons.
+
+part Screenshot {
+    event shot.open ->
+    event shot.cancel ->
+    event shot.take ->                  // 0 a box, 1 a window, 2 the screen (the box in shot.rx … shot.rh)
+    event shot.opt ->                   // 0 Show Pointer, 1 Save to File, 2 Transparent Window, 3 Annotate
+    event shot.p0 ->                    // the editor: a press, a move, a release (x·10⁵ + y, ten-thousandths of the picture)
+    event shot.pt ->
+    event shot.p1 ->
+    event shot.undo ->
+    event shot.done ->
+    event shot.close ->
+    // keys.conf (Settings › Keyboard › Screenshots): Print, Shift+Print, Alt+Print
+    event screenshot_ui
+    event screenshot_full
+    event screenshot_window
+    on screenshot_ui { emit shot.open }
+    on qs.screenshot { emit shot.open }
+    // (the logic takes one opening at a time: every monitor's copy says it)
+    fact shot.quick = -1                // 2 the screen, 1 the focused window: taken as soon as it is shown
+    on screenshot_full { shot.quick = 2; emit shot.open }
+    on screenshot_window { shot.quick = 1; emit shot.open }
+
+    fact shot.on = false                // shown (the screen frozen under it)
+    fact shot.ed = false                // the editor
+    fact shot.busy = false
+    fact shot.has_err = false
+    text shot.err = ""
+    fact shot.ptr = false               // the switches (settings.conf shot_pointer, shot_save, shot_alpha)
+    fact shot.save = true
+    fact shot.alpha = false
+    fact shot.ann = true                // Annotate: the editor after taking it (off: copied, saved, done)
+    text shot.img = ""
+    text shot.imgc = ""
+    text shot.shot = ""
+    image shot.full = from shot.img, 0, 0
+    image shot.fullc = from shot.imgc, 0, 0
+    image shot.pic = from shot.shot, 0, 0
+    // what is taken, for the logic: the box (logical pixels), the screen, the corners
+    fact shot.rx = 0
+    fact shot.ry = 0
+    fact shot.rw = 0
+    fact shot.rh = 0
+    fact shot.scw = 1
+    fact shot.sch = 1
+    fact shot.wr = 15
+    fact shot.pw = 1                    // the picture taken, in pixels
+    fact shot.ph = 1
+    // the drag: where it began, where it is, whether it moved
+    fact shot.ax = 0
+    fact shot.ay = 0
+    fact shot.bx = 0
+    fact shot.by = 0
+    fact shot.drag = false
+    fact shot.mv = false
+    // the editor's tool (0 Pen, 1 Highlighter, 2 Arrow, 3 Box, 4 Redact) and colour
+    fact shot.tool = 0
+    fact shot.col = 0
+    model shotann max 500 { k: number; x0: number; y0: number; x1: number; y1: number; c: number }
+
+    let shot.W = screen.width
+    let shot.H = screen.height
+    let shot.here = shot.on and screen.index == 0
+
+    // ---- the window under the pointer (as wm.ptop: the one on top; this
+    // workspace, this monitor), then its index
+    let shot.top = -1
+    repeat i in 0..16 {
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hy = cursor.y - wm.ry[i]
+        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        shot.top = max(shot.top, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
+    }
+    let shot.hw = -1
+    repeat i in 0..16 {
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hy = cursor.y - wm.ry[i]
+        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        shot.hw = max(shot.hw, if(hit and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == shot.top and shot.top >= 0, i, -1))
+    }
+    // the focused window's box (Alt+Print)
+    let shot.fw = win.focus
+    // the box shown: the drag's, else the window's, else the screen
+    let shot.sel = shot.drag and shot.mv
+    let shot.x0 = if(shot.sel, min(shot.ax, shot.bx), if(shot.hw >= 0, wm.rx[shot.hw], 0))
+    let shot.y0 = if(shot.sel, min(shot.ay, shot.by), if(shot.hw >= 0, wm.ry[shot.hw], 0))
+    let shot.x1 = if(shot.sel, max(shot.ax, shot.bx), if(shot.hw >= 0, wm.rx[shot.hw] + wm.rw[shot.hw], shot.W))
+    let shot.y1 = if(shot.sel, max(shot.ay, shot.by), if(shot.hw >= 0, wm.ry[shot.hw] + wm.rh[shot.hw], shot.H))
+    let shot.iswin = not shot.sel and shot.hw >= 0
+    let shot.isscr = not shot.sel and shot.hw < 0
+
+    // the editor's picture: as big as fits between the top and the bar
+    let shot.bar_h = 52
+    let shot.mw = shot.W - 160
+    let shot.mh = shot.H - 72 - shot.bar_h - 64
+    let shot.k = min(min(shot.mw / max(shot.pw, 1), shot.mh / max(shot.ph, 1)), 1)
+    let shot.dw = shot.pw * shot.k
+    let shot.dh = shot.ph * shot.k
+    let shot.dx = round(shot.W / 2 - shot.dw / 2)
+    let shot.dy = round(72 + shot.mh / 2 - shot.dh / 2)
+    // the lines as tools/screenshot.py draws them (4 and 18 px a thousandth of the picture's longer side)
+    let shot.lw = max(2, 4 * max(shot.pw, shot.ph) / 1000 * shot.k)
+    let shot.hlw = max(6, 18 * max(shot.pw, shot.ph) / 1000 * shot.k)
+
+    // keys
+    on key Escape while shot.on and not shot.ed { emit shot.cancel }
+    on key Escape while shot.on and shot.ed { emit shot.close }
+    on key Return while shot.here and not shot.ed and not shot.busy { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; emit shot.take(2) }
+    on key Return while shot.here and shot.ed and not shot.busy { emit shot.done }
+    on key ctrl+z while shot.here and shot.ed { emit shot.undo }
+    // Ctrl+C in the editor: done (copied, with what was drawn)
+    on key ctrl+c while shot.here and shot.ed and not shot.busy { emit shot.done }
+    // Shift+Print / Alt+Print: taken as soon as the frozen screen is there
+    on change shot.on while shot.on and shot.quick == 2 and screen.index == 0 { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; shot.quick = -1; emit shot.take(2) }
+    on change shot.on while shot.on and shot.quick == 1 and screen.index == 0 and shot.fw >= 0 {
+        shot.rx = wm.rx[shot.fw]; shot.ry = wm.ry[shot.fw]; shot.rw = wm.rw[shot.fw]; shot.rh = wm.rh[shot.fw]
+        shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius; shot.quick = -1; emit shot.take(1) }
+    on change shot.on while not shot.on { shot.quick = -1; shot.drag = false }
+
+    group {
+        z: 1000050
+        show: shot.here
+        // the screen as it was (with the pointer when Show Pointer is on)
+        image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
+        image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
+
+        // ---- choosing (not in the editor)
+        group {
+            show: not shot.ed
+            zone box shot.pz { from: 0, 0; size: shot.W, shot.H; cursor: crosshair; active: not shot.busy; label: "Screen"; role: region }
+            on press shot.pz { shot.ax = pointer.x; shot.ay = pointer.y; shot.bx = pointer.x; shot.by = pointer.y; shot.mv = false; shot.drag = true }
+            on drag shot.pz { shot.bx = pointer.x; shot.by = pointer.y; shot.mv = shot.mv or abs(pointer.x - shot.ax) + abs(pointer.y - shot.ay) > 6 }
+            on release shot.pz {
+                shot.bx = pointer.x; shot.by = pointer.y
+                shot.rx = shot.x0; shot.ry = shot.y0; shot.rw = shot.x1 - shot.x0; shot.rh = shot.y1 - shot.y0
+                shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius
+                emit shot.take(if(shot.sel, 0, if(shot.hw >= 0, 1, 2)))
+                shot.drag = false
+            }
+            // the rest dimmed; the box clear, its border in the accent
+            box { from: 0, 0; size: shot.W, shot.y0; color: adw.dark_5; opacity: 0.4 }
+            box { from: 0, shot.y1; size: shot.W, shot.H - shot.y1; color: adw.dark_5; opacity: 0.4 }
+            box { from: 0, shot.y0; size: shot.x0, shot.y1 - shot.y0; color: adw.dark_5; opacity: 0.4 }
+            box { from: shot.x1, shot.y0; size: shot.W - shot.x1, shot.y1 - shot.y0; color: adw.dark_5; opacity: 0.4 }
+            box { from: shot.x0 + if(shot.isscr, 2, -1), shot.y0 + if(shot.isscr, 2, -1); size: shot.x1 - shot.x0 + if(shot.isscr, -4, 2), shot.y1 - shot.y0 + if(shot.isscr, -4, 2)
+                  corner: if(shot.iswin, adw.window_radius + 1, if(shot.isscr, shell.radius, 2)); stroke: 2; color: accent_bg_color }
+            // a box being drawn says how big it is
+            group {
+                show: shot.sel
+                text "{round(shot.x1 - shot.x0)} × {round(shot.y1 - shot.y0)}" { at: shot.x1, shot.y1 + 8; anchor: right top; size: 12; weight: 700; family: font.ui
+                     color: shell.system_fg_color; shadow: 0, 1, 3, 0.6 }
+            }
+            // what to do, at the top
+            measure shot.hintm
+            let shot.hint_w = shot.hintm.width + shell.padding * 6
+            body {
+                color: shell.system_overlay_bg_color
+                shadow: 0, 2, 8, shell.shadow_a
+                box { from: shot.W / 2 - shot.hint_w / 2, 24; size: shot.hint_w, 36; corner: 18 }
+                show: not shot.drag
+            }
+            text if(shot.has_err, shot.err, "Click a window or the screen, or drag to select an area") { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: shell.system_fg_color; measure: shot.hintm; show: not shot.drag }
+
+            // the bar: the three switches, then Cancel
+            measure shot.t0m
+            measure shot.t1m
+            measure shot.t2m
+            measure shot.t3m
+            let shot.tw0 = shot.t0m.width + shell.padding * 5 + shell.icon
+            let shot.tw1 = shot.t1m.width + shell.padding * 5 + shell.icon
+            let shot.tw2 = shot.t2m.width + shell.padding * 5 + shell.icon
+            let shot.tw3 = shot.t3m.width + shell.padding * 5 + shell.icon
+            let shot.bw = shell.padding * 2 + shot.tw0 + shot.tw1 + shot.tw2 + shell.padding + shot.tw3 + shell.padding * 3 + 36 + shell.padding * 2
+            let shot.bx0 = round(shot.W / 2 - shot.bw / 2)
+            let shot.by0 = shot.H - 40 - shot.bar_h
+            let shot.t0x = shot.bx0 + shell.padding * 2
+            let shot.t1x = shot.t0x + shot.tw0 + shell.padding
+            let shot.t2x = shot.t1x + shot.tw1 + shell.padding
+            let shot.t3x = shot.t2x + shot.tw2 + shell.padding
+            let shot.cxx = shot.bx0 + shot.bw - shell.padding * 2 - 36
+            group {
+                show: not shot.drag
+                body {
+                    color: shell.system_overlay_bg_color
+                    shadow: 0, 4, 16, shell.shadow_a
+                    box { from: shot.bx0, shot.by0; size: shot.bw, shot.bar_h; corner: shot.bar_h / 2 }
+                }
+                box { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; color: if(shot.ptr, mix(accent_bg_color, shell.accent_hover, shot.tz0.hover), shell.system_fg_color)
+                      opacity: if(shot.ptr, 1, 0.08 + 0.06 * shot.tz0.hover) }
+                image iw_input_mouse { at: shot.t0x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.ptr, accent_fg_color, shell.system_fg_color) }
+                text "Show Pointer" { at: shot.t0x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
+                     color: if(shot.ptr, accent_fg_color, shell.system_fg_color); measure: shot.t0m }
+                zone box shot.tz0 { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; cursor: pointer; label: "Show Pointer"; role: toggle; checked: shot.ptr }
+                on press shot.tz0 { emit shot.opt(0) }
+                box { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; color: if(shot.save, mix(accent_bg_color, shell.accent_hover, shot.tz1.hover), shell.system_fg_color)
+                      opacity: if(shot.save, 1, 0.08 + 0.06 * shot.tz1.hover) }
+                image iw_document_save { at: shot.t1x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.save, accent_fg_color, shell.system_fg_color) }
+                text "Save to File" { at: shot.t1x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
+                     color: if(shot.save, accent_fg_color, shell.system_fg_color); measure: shot.t1m }
+                zone box shot.tz1 { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; cursor: pointer; label: "Save to File"; role: toggle; checked: shot.save }
+                on press shot.tz1 { emit shot.opt(1) }
+                box { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; color: if(shot.alpha, mix(accent_bg_color, shell.accent_hover, shot.tz2.hover), shell.system_fg_color)
+                      opacity: if(shot.alpha, 1, 0.08 + 0.06 * shot.tz2.hover) }
+                image iw_focus_windows { at: shot.t2x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.alpha, accent_fg_color, shell.system_fg_color) }
+                text "Transparent Window" { at: shot.t2x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
+                     color: if(shot.alpha, accent_fg_color, shell.system_fg_color); measure: shot.t2m }
+                zone box shot.tz2 { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; cursor: pointer; label: "Transparent Window"; role: toggle; checked: shot.alpha }
+                on press shot.tz2 { emit shot.opt(2) }
+                box { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; color: if(shot.ann, mix(accent_bg_color, shell.accent_hover, shot.tz3.hover), shell.system_fg_color)
+                      opacity: if(shot.ann, 1, 0.08 + 0.06 * shot.tz3.hover) }
+                image iw_document_edit { at: shot.t3x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.ann, accent_fg_color, shell.system_fg_color) }
+                text "Annotate" { at: shot.t3x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
+                     color: if(shot.ann, accent_fg_color, shell.system_fg_color); measure: shot.t3m }
+                zone box shot.tz3 { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; cursor: pointer; label: "Annotate"; role: toggle; checked: shot.ann }
+                on press shot.tz3 { emit shot.opt(3) }
+                ellipse { at: shot.cxx + 18, shot.by0 + shot.bar_h / 2; radius: 18; color: shell.system_fg_color; opacity: 0.08 + 0.06 * shot.cz.hover }
+                image iw_window_close { at: shot.cxx + 18 - shell.icon / 2, shot.by0 + shot.bar_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color }
+                zone ellipse shot.cz { at: shot.cxx + 18, shot.by0 + shot.bar_h / 2; radius: 18; cursor: pointer; label: "Cancel"; role: button }
+                on press shot.cz { emit shot.cancel }
+            }
+        }
+
+        // ---- the editor
+        group {
+            show: shot.ed
+            box { from: 0, 0; size: shot.W, shot.H; color: adw.dark_5; opacity: 0.65 }
+            // the picture (on a faint card, for a transparent one), what is drawn on it
+            box { from: shot.dx - 1, shot.dy - 1; size: shot.dw + 2, shot.dh + 2; corner: 4; color: shell.system_fg_color; opacity: 0.08 }
+            image shot.pic { at: shot.dx, shot.dy; size: shot.dw, shot.dh }
+            zone box shot.dz { from: shot.dx, shot.dy; size: shot.dw, shot.dh; cursor: crosshair; active: not shot.busy; label: "Picture"; role: region }
+            on press shot.dz { shot.ax = pointer.x; shot.ay = pointer.y; shot.bx = pointer.x; shot.by = pointer.y; shot.drag = true
+                               emit shot.p0(round(clamp((pointer.x - shot.dx) / shot.dw, 0, 1) * 10000) * 100000 + round(clamp((pointer.y - shot.dy) / shot.dh, 0, 1) * 10000)) }
+            on drag shot.dz { shot.bx = pointer.x; shot.by = pointer.y
+                              emit shot.pt(round(clamp((pointer.x - shot.dx) / shot.dw, 0, 1) * 10000) * 100000 + round(clamp((pointer.y - shot.dy) / shot.dh, 0, 1) * 10000)) }
+            on release shot.dz { emit shot.p1(round(clamp((pointer.x - shot.dx) / shot.dw, 0, 1) * 10000) * 100000 + round(clamp((pointer.y - shot.dy) / shot.dh, 0, 1) * 10000)); shot.drag = false }
+            // the highlighter's strokes, together at 40 %
+            group {
+                opacity: 0.4
+                for a in shotann {
+                    group {
+                        show: a.k == 1
+                        line { from: shot.dx + a.x0 * shot.dw, shot.dy + a.y0 * shot.dh; to: shot.dx + a.x1 * shot.dw, shot.dy + a.y1 * shot.dh; width: shot.hlw; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                        ellipse { at: shot.dx + a.x1 * shot.dw, shot.dy + a.y1 * shot.dh; radius: shot.hlw / 2; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                    }
+                }
+            }
+            for a in shotann {
+                let ax0 = shot.dx + a.x0 * shot.dw
+                let ay0 = shot.dy + a.y0 * shot.dh
+                let ax1 = shot.dx + a.x1 * shot.dw
+                let ay1 = shot.dy + a.y1 * shot.dh
+                let ang = atan2(ay1 - ay0, ax1 - ax0)
+                let hl = 18 * max(shot.pw, shot.ph) / 1000 * shot.k + 2 * shot.lw
+                group {
+                    show: a.k == 0 or a.k == 2
+                    line { from: ax0, ay0; to: ax1, ay1; width: shot.lw; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                    ellipse { at: ax1, ay1; radius: shot.lw / 2; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5); show: a.k == 0 }
+                    ellipse { at: ax0, ay0; radius: shot.lw / 2; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5); show: a.k == 0 }
+                }
+                group {
+                    show: a.k == 2
+                    line { from: ax1, ay1; to: ax1 + hl * cos(ang + 150), ay1 + hl * sin(ang + 150); width: shot.lw; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                    line { from: ax1, ay1; to: ax1 + hl * cos(ang - 150), ay1 + hl * sin(ang - 150); width: shot.lw; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                }
+                box { from: min(ax0, ax1), min(ay0, ay1); size: abs(ax1 - ax0), abs(ay1 - ay0); stroke: shot.lw; color: pick(a.c, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5); show: a.k == 3 }
+                box { from: min(ax0, ax1), min(ay0, ay1); size: abs(ax1 - ax0), abs(ay1 - ay0); color: adw.dark_5; opacity: 0.85; show: a.k == 4 }
+            }
+            // a shape being drawn
+            group {
+                show: shot.drag and shot.tool >= 2
+                let sang = atan2(shot.by - shot.ay, shot.bx - shot.ax)
+                let shl = 18 * max(shot.pw, shot.ph) / 1000 * shot.k + 2 * shot.lw
+                group {
+                    show: shot.tool == 2
+                    line { from: shot.ax, shot.ay; to: shot.bx, shot.by; width: shot.lw; color: pick(shot.col, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                    line { from: shot.bx, shot.by; to: shot.bx + shl * cos(sang + 150), shot.by + shl * sin(sang + 150); width: shot.lw; color: pick(shot.col, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                    line { from: shot.bx, shot.by; to: shot.bx + shl * cos(sang - 150), shot.by + shl * sin(sang - 150); width: shot.lw; color: pick(shot.col, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5) }
+                }
+                box { from: min(shot.ax, shot.bx), min(shot.ay, shot.by); size: abs(shot.bx - shot.ax), abs(shot.by - shot.ay); stroke: shot.lw; color: pick(shot.col, adw.red_3, adw.yellow_3, adw.green_4, adw.blue_3, adw.light_1, adw.dark_5); show: shot.tool == 3 }
+                box { from: min(shot.ax, shot.bx), min(shot.ay, shot.by); size: abs(shot.bx - shot.ax), abs(shot.by - shot.ay); color: adw.dark_5; opacity: 0.85; show: shot.tool == 4 }
+            }
+
+            // the bar: the tools, the colours, Undo; Close and Done
+            text if(shot.save, "Copied to the clipboard and saved in Pictures › Screenshots", "Copied to the clipboard") { at: shot.W / 2, shot.H - 40 - shot.bar_h - 16; anchor: center
+                 size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; opacity: 0.8 }
+            measure shot.e0m
+            measure shot.e1m
+            measure shot.e2m
+            measure shot.e3m
+            measure shot.e4m
+            measure shot.closem
+            measure shot.donem
+            let shot.ew0 = shot.e0m.width + shell.padding * 4
+            let shot.ew1 = shot.e1m.width + shell.padding * 4
+            let shot.ew2 = shot.e2m.width + shell.padding * 4
+            let shot.ew3 = shot.e3m.width + shell.padding * 4
+            let shot.ew4 = shot.e4m.width + shell.padding * 4
+            let shot.cw = shot.closem.width + shell.padding * 5
+            let shot.dnw = shot.donem.width + shell.padding * 5
+            let shot.ebw = shell.padding * 2 + shot.ew0 + shot.ew1 + shot.ew2 + shot.ew3 + shot.ew4 + shell.padding * 4 + shell.padding * 3 + 6 * 28 + shell.padding * 3 + 36 + shell.padding * 3 + shot.cw + shell.padding + shot.dnw + shell.padding * 2
+            let shot.ebx = round(shot.W / 2 - shot.ebw / 2)
+            let shot.eby = shot.H - 40 - shot.bar_h
+            let shot.ex0 = shot.ebx + shell.padding * 2
+            let shot.ex1 = shot.ex0 + shot.ew0 + shell.padding
+            let shot.ex2 = shot.ex1 + shot.ew1 + shell.padding
+            let shot.ex3 = shot.ex2 + shot.ew2 + shell.padding
+            let shot.ex4 = shot.ex3 + shot.ew3 + shell.padding
+            let shot.cx0 = shot.ex4 + shot.ew4 + shell.padding * 3 + shell.padding * 3
+            let shot.ux = shot.cx0 + 6 * 28 + shell.padding * 3
+            let shot.clx = shot.ux + 36 + shell.padding * 3
+            let shot.dnx = shot.clx + shot.cw + shell.padding
+            body {
+                color: shell.system_overlay_bg_color
+                shadow: 0, 4, 16, shell.shadow_a
+                box { from: shot.ebx, shot.eby; size: shot.ebw, shot.bar_h; corner: shot.bar_h / 2 }
+            }
+            box { from: shot.ex0, shot.eby + 8; size: shot.ew0, 36; corner: 18; color: if(shot.tool == 0, accent_bg_color, shell.system_fg_color)
+                  opacity: if(shot.tool == 0, 1, 0.06 * shot.ez0.hover) }
+            text "Pen" { at: shot.ex0 + shot.ew0 / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: if(shot.tool == 0, accent_fg_color, shell.system_fg_color); measure: shot.e0m }
+            zone box shot.ez0 { from: shot.ex0, shot.eby + 8; size: shot.ew0, 36; corner: 18; cursor: pointer; label: "Pen"; role: tab; selected: shot.tool == 0 }
+            on press shot.ez0 { shot.tool = 0 }
+            box { from: shot.ex1, shot.eby + 8; size: shot.ew1, 36; corner: 18; color: if(shot.tool == 1, accent_bg_color, shell.system_fg_color)
+                  opacity: if(shot.tool == 1, 1, 0.06 * shot.ez1.hover) }
+            text "Highlighter" { at: shot.ex1 + shot.ew1 / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: if(shot.tool == 1, accent_fg_color, shell.system_fg_color); measure: shot.e1m }
+            zone box shot.ez1 { from: shot.ex1, shot.eby + 8; size: shot.ew1, 36; corner: 18; cursor: pointer; label: "Highlighter"; role: tab; selected: shot.tool == 1 }
+            on press shot.ez1 { shot.tool = 1 }
+            box { from: shot.ex2, shot.eby + 8; size: shot.ew2, 36; corner: 18; color: if(shot.tool == 2, accent_bg_color, shell.system_fg_color)
+                  opacity: if(shot.tool == 2, 1, 0.06 * shot.ez2.hover) }
+            text "Arrow" { at: shot.ex2 + shot.ew2 / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: if(shot.tool == 2, accent_fg_color, shell.system_fg_color); measure: shot.e2m }
+            zone box shot.ez2 { from: shot.ex2, shot.eby + 8; size: shot.ew2, 36; corner: 18; cursor: pointer; label: "Arrow"; role: tab; selected: shot.tool == 2 }
+            on press shot.ez2 { shot.tool = 2 }
+            box { from: shot.ex3, shot.eby + 8; size: shot.ew3, 36; corner: 18; color: if(shot.tool == 3, accent_bg_color, shell.system_fg_color)
+                  opacity: if(shot.tool == 3, 1, 0.06 * shot.ez3.hover) }
+            text "Box" { at: shot.ex3 + shot.ew3 / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: if(shot.tool == 3, accent_fg_color, shell.system_fg_color); measure: shot.e3m }
+            zone box shot.ez3 { from: shot.ex3, shot.eby + 8; size: shot.ew3, 36; corner: 18; cursor: pointer; label: "Box"; role: tab; selected: shot.tool == 3 }
+            on press shot.ez3 { shot.tool = 3 }
+            box { from: shot.ex4, shot.eby + 8; size: shot.ew4, 36; corner: 18; color: if(shot.tool == 4, accent_bg_color, shell.system_fg_color)
+                  opacity: if(shot.tool == 4, 1, 0.06 * shot.ez4.hover) }
+            text "Redact" { at: shot.ex4 + shot.ew4 / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: if(shot.tool == 4, accent_fg_color, shell.system_fg_color); measure: shot.e4m }
+            zone box shot.ez4 { from: shot.ex4, shot.eby + 8; size: shot.ew4, 36; corner: 18; cursor: pointer; label: "Redact"; role: tab; selected: shot.tool == 4 }
+            on press shot.ez4 { shot.tool = 4 }
+            box { from: shot.cx0 - shell.padding * 3, shot.eby + 14; size: 1, shot.bar_h - 28; color: shell.system_fg_color; opacity: 0.2 }
+            ellipse { at: shot.cx0 + 0 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 0 }
+            ellipse { at: shot.cx0 + 0 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 0, 9, 10); color: adw.red_3 }
+            ellipse { at: shot.cx0 + 0 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc0 { at: shot.cx0 + 0 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "Red"; role: tab; selected: shot.col == 0 }
+            on press shot.cc0 { shot.col = 0 }
+            ellipse { at: shot.cx0 + 1 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 1 }
+            ellipse { at: shot.cx0 + 1 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 1, 9, 10); color: adw.yellow_3 }
+            ellipse { at: shot.cx0 + 1 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc1 { at: shot.cx0 + 1 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "Yellow"; role: tab; selected: shot.col == 1 }
+            on press shot.cc1 { shot.col = 1 }
+            ellipse { at: shot.cx0 + 2 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 2 }
+            ellipse { at: shot.cx0 + 2 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 2, 9, 10); color: adw.green_4 }
+            ellipse { at: shot.cx0 + 2 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc2 { at: shot.cx0 + 2 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "Green"; role: tab; selected: shot.col == 2 }
+            on press shot.cc2 { shot.col = 2 }
+            ellipse { at: shot.cx0 + 3 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 3 }
+            ellipse { at: shot.cx0 + 3 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 3, 9, 10); color: adw.blue_3 }
+            ellipse { at: shot.cx0 + 3 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc3 { at: shot.cx0 + 3 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "Blue"; role: tab; selected: shot.col == 3 }
+            on press shot.cc3 { shot.col = 3 }
+            ellipse { at: shot.cx0 + 4 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 4 }
+            ellipse { at: shot.cx0 + 4 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 4, 9, 10); color: adw.light_1 }
+            ellipse { at: shot.cx0 + 4 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc4 { at: shot.cx0 + 4 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "White"; role: tab; selected: shot.col == 4 }
+            on press shot.cc4 { shot.col = 4 }
+            ellipse { at: shot.cx0 + 5 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; color: accent_bg_color; show: shot.col == 5 }
+            ellipse { at: shot.cx0 + 5 * 28 + 14, shot.eby + shot.bar_h / 2; radius: if(shot.col == 5, 9, 10); color: adw.dark_5 }
+            ellipse { at: shot.cx0 + 5 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 10; stroke: 1; color: shell.system_fg_color; opacity: 0.3 }
+            zone ellipse shot.cc5 { at: shot.cx0 + 5 * 28 + 14, shot.eby + shot.bar_h / 2; radius: 13; cursor: pointer; label: "Black"; role: tab; selected: shot.col == 5 }
+            on press shot.cc5 { shot.col = 5 }
+            ellipse { at: shot.ux + 18, shot.eby + shot.bar_h / 2; radius: 18; color: shell.system_fg_color; opacity: 0.08 + 0.06 * shot.uz.hover }
+            image iw_edit_undo { at: shot.ux + 18 - shell.icon / 2, shot.eby + shot.bar_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; opacity: if(shotann.count > 0, 1, 0.4) }
+            zone ellipse shot.uz { at: shot.ux + 18, shot.eby + shot.bar_h / 2; radius: 18; cursor: pointer; label: "Undo"; role: button }
+            on press shot.uz { emit shot.undo }
+            box { from: shot.clx, shot.eby + 8; size: shot.cw, 36; corner: 18; color: shell.system_fg_color; opacity: 0.08 + 0.06 * shot.clz.hover }
+            text "Close" { at: shot.clx + shot.cw / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color; measure: shot.closem }
+            zone box shot.clz { from: shot.clx, shot.eby + 8; size: shot.cw, 36; corner: 18; cursor: pointer; active: not shot.busy; label: "Close"; role: button }
+            on press shot.clz { emit shot.close }
+            box { from: shot.dnx, shot.eby + 8; size: shot.dnw, 36; corner: 18; color: mix(accent_bg_color, shell.accent_hover, shot.dnz.hover) }
+            text "Done" { at: shot.dnx + shot.dnw / 2, shot.eby + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color; measure: shot.donem }
+            zone box shot.dnz { from: shot.dnx, shot.eby + 8; size: shot.dnw, 36; corner: 18; cursor: pointer; active: not shot.busy; label: "Done"; role: button }
+            on press shot.dnz { emit shot.done }
+        }
+    }
+    // an error while closed (grim missing): a short note at the top
+    group {
+        z: 1000050
+        show: shot.has_err and not shot.on and screen.index == 0
+        measure shot.errm
+        body {
+            color: shell.system_overlay_bg_color
+            shadow: 0, 2, 8, shell.shadow_a
+            box { from: screen.width / 2 - shot.errm.width / 2 - shell.padding * 3, 40; size: shot.errm.width + shell.padding * 6, 36; corner: 18 }
+        }
+        text shot.err { at: screen.width / 2, 58; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color; measure: shot.errm }
+    }
+}

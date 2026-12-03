@@ -107,6 +107,12 @@ part Icons {
     image iw_audio_speakers = file "w/audio-speakers-symbolic.svg", 16, 16
     image iw_audio_card = file "w/audio-card-symbolic.svg", 16, 16
     image iw_application_x_executable = file "w/application-x-executable-symbolic.svg", 16, 16
+    // Flamingo's own battery (the redesigned flyouts): the outline and its nub,
+    // the bolt while charging, the alert when nearly empty; the level between
+    // them is drawn (BatteryGlyph, parts/topbar/topbar.plm)
+    image iw_flamingo_battery = file "w/flamingo-battery-symbolic.svg", 24, 12
+    image iw_flamingo_battery_bolt = file "w/flamingo-battery-bolt-symbolic.svg", 24, 12
+    image iw_flamingo_battery_alert = file "w/flamingo-battery-alert-symbolic.svg", 24, 12
     // weather (dateMenu.js WeatherSection), media (mpris.js), events: from the Adwaita icon theme
     image iw_audio_x_generic = file "w/audio-x-generic-symbolic.svg", 16, 16
     image iw_media_playback_pause = file "w/media-playback-pause-symbolic.svg", 16, 16
@@ -136,6 +142,8 @@ part Icons {
     image iw_computer = file "w/computer-symbolic.svg", 16, 16
     image iw_video_display = file "w/video-display-symbolic.svg", 16, 16
     image iw_focus_windows = file "w/focus-windows-symbolic.svg", 16, 16
+    image iw_document_save = file "w/document-save-symbolic.svg", 16, 16
+    image iw_media_record = file "w/media-record-symbolic.svg", 16, 16
     image iw_printer = file "w/printer-symbolic.svg", 16, 16
     image iw_camera_photo = file "w/camera-photo-symbolic.svg", 16, 16
     // St.PasswordEntry's peek icon
