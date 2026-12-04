@@ -62,14 +62,16 @@ return function()
 		-- (Catppuccin Mocha ↔ Latte, Yaru Dark ↔ Light, Adaptive Dark ↔ Light…),
 		-- or GNOME's own light or dark style when it has none (theme.py toggle
 		-- takes the theme off; the scene's rule has set the style already)
-		on("qs.dark", function()
-			if not fact["th.on"] then return end
+		-- (it waits for the screen's picture: parts/wm/transition.plm; then
+		-- lets the picture fade, sty.release)
+		on("sty.go", function()
 			local wall = text["wall.path"] or ""
-			fact["th.dark"] = not fact["th.dark"]   -- the toggle answers at once; the colours follow
+			fact["th.dark"] = not fact["th.dark"]
 			run("python3", { THEME, "toggle", wall }, function(out, code)
-				if code ~= 0 then log("Dark Style: theme.py toggle:", out) return end
+				if code ~= 0 then log("Dark Style: theme.py toggle:", out) emit("sty.release") return end
 				local ok, st = pcall(json.decode, out or "")
 				if ok and type(st) == "table" then theme_facts(st) end
+				after(150, function() emit("sty.release") end)
 			end)
 		end)
 	end
@@ -134,7 +136,10 @@ return function()
 		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
 		if tonumber(c["fx_tint"]) then fact["ui.fx_tint"] = tonumber(c["fx_tint"]) end
+		if tonumber(c["fx_curve"]) then fact["ui.fx_curve"] = tonumber(c["fx_curve"]) end
 		fact["ui.fx_behind"] = c["fx_behind"] == "1"
+		fact["ui.bshell"] = c["fx_shell"] == "1"
+		fact["ui.ovblur"] = c["fx_overview"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
 		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end
@@ -189,6 +194,11 @@ return function()
 	end
 	cursor_sync()
 	every(60000, cursor_sync)
+	-- The app menu's Flamingo Settings and Update Flamingo entries
+	-- (~/.local/share/applications, tools/desktop-entries.py)
+	run("python3", { home .. "/.config/pleamar/wm/tools/desktop-entries.py" }, function(out, code)
+		if code ~= 0 then log("desktop entries:", out) end
+	end, { errors = true })
 	-- GTK programs that draw their own title bar take GNOME's theme (Adwaita) and
 	-- buttons (close only), not Plasma's Breeze (tools/gtk-look.py)
 	-- and the window buttons' layout, which our title bars follow too (State:

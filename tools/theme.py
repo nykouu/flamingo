@@ -15,7 +15,7 @@ way Rewaita applies it, plus Qt and the shell:
   Qt (KDE's colours)  the [Colors:*] and [WM] colours of ~/.config/kdeglobals,
                       which KDE programs read in any session; what they were
                       is kept in ~/.config/flamingo/replaced-kdeglobals.json
-                      and put back when the theme is taken off
+                      and put back by `theme.py kde-restore`
   the shell, Settings ~/.config/flamingo/theme.json: the roles as colours
                       (logic/prefs.luau and settings/appearance.luau read it)
   color-scheme        prefer-dark or prefer-light, as the theme is
@@ -41,7 +41,20 @@ pleamar-wm's session loads when QT_QPA_PLATFORMTHEME=kde is in
                                              (Catppuccin Mocha ↔ Latte…), or GNOME's
                                              style when it has none ({"id": "default",
                                              "dark": …})
+  python3 theme.py live                      with no theme on: GTK 3 and Qt take
+                                             Adwaita's colours for the color-scheme
+                                             and accent-color in use (prints
+                                             "default", or "theme" and does nothing)
+  python3 theme.py kde-restore               give kdeglobals its own colours back
+
+Running programs follow every change without being started again: GTK 4 and
+3 re-read their CSS when org.gnome.desktop.a11y.interface high-contrast flips
+(reload_gtk, as Rewaita does; libadwaita follows color-scheme and
+accent-color by itself), and Qt programs on KDE's platform theme read
+kdeglobals again when KGlobalSettings.notifyChange (palette) is sent, as
+Plasma's colour settings do (kde_notify).
 """
+import fcntl
 import json
 import os
 import re
@@ -183,6 +196,33 @@ BUILTIN = [
 ]
 
 
+# with no theme on: GNOME's palette (libadwaita's named colours, _colors.scss)
+# and libadwaita's roles (_defaults.scss) for GTK 3's template and kdeglobals
+GNOME_PALETTE = {
+    "blue": ("#99c1f1", "#62a0ea", "#3584e4", "#1c71d8", "#1a5fb4"),
+    "green": ("#8ff0a4", "#57e389", "#33d17a", "#2ec27e", "#26a269"),
+    "yellow": ("#f9f06b", "#f8e45c", "#f6d32d", "#f5c211", "#e5a50a"),
+    "orange": ("#ffbe6f", "#ffa348", "#ff7800", "#e66100", "#c64600"),
+    "red": ("#f66151", "#ed333b", "#e01b24", "#c01c28", "#a51d2d"),
+    "purple": ("#dc8add", "#c061cb", "#9141ac", "#813d9c", "#613583"),
+    "brown": ("#cdab8f", "#b5835a", "#986a44", "#865e3c", "#63452c"),
+    "light": ("#ffffff", "#f6f5f4", "#deddda", "#c0bfbc", "#9a9996"),
+    "dark": ("#77767b", "#5e5c64", "#3d3846", "#241f31", "#000000"),
+}
+ADW_ROLES = {
+    False: {"window-bg-color": "#fafafb", "window-fg-color": "#323233", "view-bg-color": "#ffffff",
+            "view-fg-color": "#323233", "headerbar-bg-color": "#ffffff", "headerbar-backdrop-color": "#fafafb",
+            "headerbar-fg-color": "#323233", "popover-bg-color": "#ffffff", "popover-fg-color": "#323233",
+            "card-bg-color": "#ffffff", "dialog-bg-color": "#fafafb", "sidebar-bg-color": "#ebebed",
+            "sidebar-border-color": "#d8d8db", "border-color": "#dcdcdf"},
+    True: {"window-bg-color": "#222226", "window-fg-color": "#ffffff", "view-bg-color": "#1d1d20",
+           "view-fg-color": "#ffffff", "headerbar-bg-color": "#2e2e32", "headerbar-backdrop-color": "#222226",
+           "headerbar-fg-color": "#ffffff", "popover-bg-color": "#36363a", "popover-fg-color": "#ffffff",
+           "card-bg-color": "#38383b", "dialog-bg-color": "#36363a", "sidebar-bg-color": "#2e2e32",
+           "sidebar-border-color": "#1f1f23", "border-color": "#3a3a3e"},
+}
+
+
 def hex_rgb(h):
     h = h.strip().lstrip("#")
     if len(h) == 3:
@@ -230,9 +270,29 @@ def full(colors):
 
 
 # ---- Adaptive: matugen
+VIDEOS = (".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".ogv")
+
+
+def picture(wall):
+    """matugen reads pictures only: a video wallpaper's still frame (wall-still.py)."""
+    if wall.startswith("file://"):
+        wall = wall[7:]
+    if wall.lower().endswith(VIDEOS):
+        try:
+            still = subprocess.run([sys.executable, os.path.join(HERE, "wall-still.py"), wall],
+                                   capture_output=True, text=True, timeout=90).stdout.strip()
+        except Exception:
+            still = ""
+        if not still:
+            raise SystemExit("the wallpaper is a video and no still frame of it could be made (ffmpeg)")
+        return still
+    return wall
+
+
 def matugen(wall, dark=True):
     if not shutil.which("matugen"):
         raise SystemExit("matugen is not installed")
+    wall = picture(wall)
     mode = "dark" if dark else "light"
     out = None
     # matugen 4 asks which colour to use when an image has several and fails
@@ -444,6 +504,49 @@ def gsettings(schema, key, value):
         pass
 
 
+def gget(schema, key):
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5).stdout
+        return out.strip().strip("'")
+    except Exception:
+        return ""
+
+
+def kde_notify():
+    """KDE's platform theme reads kdeglobals again (KHintsSettings, PaletteChanged)."""
+    try:
+        subprocess.run(["gdbus", "emit", "--session", "--object-path", "/KGlobalSettings", "--signal",
+                        "org.kde.KGlobalSettings.notifyChange", "0", "0"], capture_output=True, timeout=5)
+    except Exception:
+        pass
+
+
+def adwaita_colors(dark, accent_name):
+    c = dict(ADW_ROLES[dark])
+    for hue, shades in GNOME_PALETTE.items():
+        for n, h in enumerate(shades, 1):
+            c["%s-%d" % (hue, n)] = h
+    c = full(c)
+    accent = GNOME_HEX.get(accent_name, GNOME_HEX["blue"])
+    c["accent-color"] = c["accent-bg-color"] = accent
+    c["accent-fg-color"] = "#ffffff"
+    return c, accent
+
+
+def default_look():
+    """No theme: GTK 4 is libadwaita's own; GTK 3 (Rewaita's template) and Qt
+    (kdeglobals) take Adwaita's colours for the style and accent in use."""
+    dark = gget("org.gnome.desktop.interface", "color-scheme") == "prefer-dark"
+    c, accent = adwaita_colors(dark, gget("org.gnome.desktop.interface", "accent-color") or "blue")
+    write("gtk-4.0", "/* no Flamingo theme */\n")
+    write("gtk-3.0", "/* Flamingo: GNOME's %s style (Rewaita's GTK 3 template) */\n%s"
+          % ("dark" if dark else "light", gtk3(c)))
+    kde_apply(kde_values(c, accent, "#ffffff"))
+    outside()
+    reload_gtk()
+    kde_notify()
+
+
 def reload_gtk():
     # Settings › Appearance's extras follow the theme's colours (window
     # effects' see-through backgrounds): written again first
@@ -470,12 +573,9 @@ def state(theme_id, name, dark, c, accent, accent_fg, accents, names=None, chose
 
 def apply(theme_id, accent_name, wall=None, back=None):
     if theme_id in ("default", "light", "dark", "none", ""):
-        for folder in ("gtk-4.0", "gtk-3.0"):
-            write(folder, "/* no Flamingo theme */\n")
-        kde_restore()
         os.makedirs(FLAMINGO, exist_ok=True)
         json.dump({"id": "default"}, open(STATE, "w"))
-        reload_gtk()
+        default_look()
         return {"id": "default"}
     if theme_id in ("adaptive", "adaptive-dark", "adaptive-light"):
         if not wall:
@@ -518,6 +618,7 @@ def apply(theme_id, accent_name, wall=None, back=None):
     gsettings("org.gnome.desktop.interface", "accent-color", nearest_gnome(accent))
     outside()
     reload_gtk()
+    kde_notify()
     return state(theme_id, name, dark, c, accent, accent_fg, accents, names, chosen, back)
 
 
@@ -667,6 +768,11 @@ def adaptive_preview(pid, dark):
 
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "current"
+    if cmd in ("apply", "toggle", "live", "kde-restore"):
+        # one writer at a time: the shell's live and Settings' apply can cross
+        os.makedirs(FLAMINGO, exist_ok=True)
+        lock = open(os.path.join(FLAMINGO, "theme.lock"), "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
     if cmd == "list":
         # sections: 0 GNOME's styles, 1 Ubuntu's Yaru, 2 Adaptive, 3 Rewaita's
         # dark ones, 4 its light ones, 5 Zorin OS's; palette: its accents replace GNOME's;
@@ -690,6 +796,15 @@ def main(argv):
         print(json.dumps(s))
     elif cmd == "toggle":
         print(json.dumps(toggle(argv[2] if len(argv) > 2 else None)))
+    elif cmd == "live":
+        if current().get("id", "default") != "default":
+            print("theme")
+        else:
+            default_look()
+            print("default")
+    elif cmd == "kde-restore":
+        kde_restore()
+        kde_notify()
     else:
         print(json.dumps(current()))
     return 0

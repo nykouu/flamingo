@@ -1,0 +1,60 @@
+// Quick Search (Flamingo's: Super+Space, keys.conf `search_open`): the
+// overview's search entry and its results (the redesigned search panel,
+// parts/overview/appgrid.plm) over the desktop, without opening the
+// overview: the windows stay where they are, under a lightbox (black at
+// 40 %, as GNOME's modal dialogs). Typing searches as it opens; Enter or a
+// click on a result opens it; Escape, a click outside or Super+Space again
+// closes it. With the overview open, Super+Space only gives its entry the
+// keyboard.
+//
+// Needs before it: State (sq.*, ov.*), OverviewLayout (ov.top, ov.entry_h),
+// AppGrid (sr.*, sp.*, the results), the palette.
+
+part QuickSearch {
+    event search_open
+    on search_open while screen.index == 0 and not ov.open { sup.used = true; menu.open = none; toggle sq.on }
+    on search_open while screen.index == 0 and ov.open { sup.used = true; focus ov.query }
+    on change sq.on while sq.on { focus ov.query }
+    on change sq.on while not sq.on and not ov.open { ov.query = ""; ov.searching = false; blur }
+    on change ov.open while ov.open { sq.on = false }
+    on key Escape while sq.on { sq.on = false }
+    // a result opened (a click, Enter): done
+    on sr.launch { sq.on = false }
+    on sp.act { sq.on = false }
+    on sp.launch { sq.on = false }
+    on submit ov.query while sq.on and not ov.searching { sq.on = false }
+
+    let qk.w = round(24 * font.base)
+    let qk.x = round(ov.W / 2 - qk.w / 2)
+    let qk.y = ov.top + shell.padding * 2
+    group {
+        z: 999980
+        show: sq.t > 0.01 and screen.index == 0
+        opacity: sq.t
+        box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 }
+        zone box qk.out { from: 0, 0; size: screen.width, screen.height; active: sq.on; label: "Close search"; role: region }
+        on press qk.out { sq.on = false }
+        group {
+            move: 0, -6 * (1 - sq.t)
+            body {
+                color: shell.system_entry_bg
+                shadow: 0, 2, 8, shell.shadow_a
+                box { from: qk.x, qk.y; size: qk.w, ov.entry_h; corner: ov.entry_h / 2 }
+            }
+            zone box qk.z { from: qk.x, qk.y; size: qk.w, ov.entry_h; corner: ov.entry_h / 2; cursor: text; active: sq.on; label: "Search"; role: region }
+            on press qk.z { focus ov.query }
+            image iw_edit_find { at: qk.x + shell.padding * 1.5 + shell.margin, qk.y + ov.entry_h / 2 - 8 + 1; size: 16, 16; tint: shell.system_fg_color; opacity: 0.7 }
+            group {
+                show: not ov.open and not sr.knav
+                input ov.query { at: qk.x + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, qk.y + ov.entry_h / 2 - font.base * 0.65; width: qk.w - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                                 size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search" }
+            }
+            group {
+                show: not ov.open and sr.knav
+                input ov.query { at: qk.x + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, qk.y + ov.entry_h / 2 - font.base * 0.65; width: qk.w - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                                 size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search"
+                                 passive: true }
+            }
+        }
+    }
+}

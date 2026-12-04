@@ -32,7 +32,11 @@ part State {
     follow ov.at = if(ov.open and ov.app, 1, 0)
     fact ov.searching = false                                // the logic says when the query is not empty
     prop ov.sr = 0 ~200ms
-    follow ov.sr = if(ov.open and ov.searching, 1, 0)
+    // Quick Search (parts/overview/quicksearch.plm): the search without the overview
+    fact sq.on = false
+    prop sq.t = 0 ~150ms
+    follow sq.t = if(sq.on, 1, 0)
+    follow ov.sr = if((ov.open or sq.on) and ov.searching, 1, 0)
     text ov.query = ""
     on change ov.open while not ov.open { ov.app = false; ov.query = ""; ov.searching = false }
     event app_grid
@@ -64,17 +68,17 @@ part State {
     // transitioning to a higher state)
     let ov.opening = ov.open and not ov.app and ov.t < 0.999
     // (once, not once a monitor: toggled on two monitors' copies it would not move)
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and not ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
     // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts);
     // pressed again it closes it, and a quick second tap (a double tap, within
     // sup.dbl) goes on to the overview instead
     fact sup.quick = false
     on still sup.quick for 400ms while sup.quick { sup.quick = false }     // sup.dbl: 400 ms, GTK's gtk-double-click-time
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start; sup.quick = true }
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and sup.quick { menu.open = none; sup.quick = false; ov.open = true }
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and not sup.quick { menu.open = none }
-    on change keys.super while not keys.super and not sup.used and not tv.on and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and ov.open { ov.open = false }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start; sup.quick = true }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and sup.quick { menu.open = none; sup.quick = false; ov.open = true }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and not sup.quick { menu.open = none }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and ov.open { ov.open = false }
     on change keys.super { sup.used = false }
     on app_grid { sup.used = true }
     on overview { sup.used = true }
@@ -197,7 +201,10 @@ part State {
     }
     let ws.settled = not ws.switching and wm.ct < 0.5 and wm.goto == 0 and abs(ws.pos - ws.active) < 0.01 and not wm.od.moved
     let ws.fe = if(ws.gap < win.pools.0, ws.gap, 0)
-    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 and not (imm.ws > 0 and ws.fe == imm.ws - 1) {
+    // (MIN_NUM_WORKSPACES 2: GNOME never goes below two, so two empty
+    // workspaces stay; closing the first while the second is shown threw
+    // the view back to the first)
+    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 and win.pools.0 > 2 and not (imm.ws > 0 and ws.fe == imm.ws - 1) {
         ws.pos: ws.pos - if(win.shown.0 > ws.fe, 1, 0) ~0ms
         close workspace ws.fe on 0
     }

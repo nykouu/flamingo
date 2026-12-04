@@ -1,0 +1,25 @@
+// The top bar's Activities button (panel.js ActivitiesButton with its
+// WorkspaceIndicators; the dots are worked out in parts/topbar/topbar.plm).
+// On the top bar it is the first thing at the left; on the taskbar layout
+// (Flamingo's own), it is a workspace indicator left of the tray's icons
+// (parts/topbar/appindicators.plm tr.x0) and the status icons, as Dash to
+// Panel's.
+//
+// Needs before it: TopBar (tb.*), AppIndicators (tr.x0).
+
+part Activities {
+    let ac.x = if(tb.tk, tr.x0 - tb.act_w, 0)
+    group {
+        z: tb.z
+        show: tb.show
+        move: 0, tb.dy
+        opacity: tb.fade
+        PanelButton(ac.x, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg) {
+            repeat k in 0..12 {
+                let s = mix(0.75, 1, tb.de[k]) * tb.din.$k
+                box { at: ac.x + tb.hpad + 3 + tb.dx[k] + tb.dw[k] / 2, tb.h / 2; size: tb.dw[k] * s, tb.dot * s; corner: tb.dot * s / 2
+                      color: tb.fg; opacity: mix(0.5, 1, tb.de[k]); show: tb.din.$k > 0.001 }
+            }
+        }
+    }
+}

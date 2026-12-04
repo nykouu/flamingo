@@ -771,5 +771,57 @@ yes when SDDM already runs); the stage is installer/loginscreen.go:
   `sudo systemctl enable sddm.service`: from the next boot.
   Undo: `sudo systemctl enable --force <the old one>.service`.
 
-Not done here: this machine runs Plasma Login Manager, and the installer
-wasn't run.
+Here (2026-12-03): SDDM runs and the theme was copied by hand, without the
+folder or the link, so the greeter showed its defaults. Settings › Appearance
+› Theme › Login Screen now does both when Flamingo is chosen (pkexec, the
+same prompt that writes /etc/sddm.conf.d), and says so when they are
+missing ("Choose Flamingo again to show your colors").
+
+## 40. Programs follow style changes live (2026-12-03)
+
+- Every style change reaches running programs without starting them again:
+  - GTK 4 / libadwaita follow `color-scheme` and `accent-color` by themselves;
+    GTK 4 and 3 re-read `~/.config/gtk-*/flamingo-theme.css` when
+    `org.gnome.desktop.a11y.interface high-contrast` flips (`reload_gtk`).
+  - Qt: `tools/theme.py` sends `org.kde.KGlobalSettings.notifyChange 0 0`
+    on the session bus (`gdbus emit`, from GLib: nothing to install) after
+    writing kdeglobals. KDE's platform theme (plasma-integration) and
+    Breeze-based styles read the palette again on it.
+- With no theme on, `theme.py live` (run by the shell on every change of
+  Dark Style or accent, logic/quicksettings.luau) gives GTK 3 (Rewaita's
+  template) and kdeglobals Adwaita's light or dark colours and the GNOME
+  accent. kdeglobals' own colours are no longer put back when a theme is
+  taken off; `python3 tools/theme.py kde-restore` puts them back (an
+  uninstall step).
+- `~/.config/flamingo/theme.lock`: theme.py's writers take it in turn.
+- Done here: yes (no install step).
+
+## 41. App menu entries, video wallpapers for Adaptive, Glass Curvature (2026-12-03)
+
+- `~/.local/share/applications/org.flamingo.Settings.desktop` and
+  `org.flamingo.Update.desktop`: written by `tools/desktop-entries.py` at each
+  start of the shell (logic/prefs.luau), only when they differ; they name
+  Flamingo's folder (Exec: `tools/open-settings.py`, Icon: `icons/apps/`).
+  Remove: `python3 tools/desktop-entries.py remove`. Done here: yes.
+- Adaptive themes with a video wallpaper use its still frame
+  (`tools/wall-still.py`, ffmpeg: already a dependency).
+- settings.conf `fx_curve` (Window Effect › Glass Curvature, 0 to 2).
+- `~/.cache/flamingo/lock-blur.png`: the lock screen's blurred wallpaper
+  (tools/lens-wall.py, made with lens.png whenever the wallpaper changes).
+- Appearance › Theme › Application Style writes kdeglobals `[KDE]
+  widgetStyle` and, where `~/.config/uwsm/env-pleamar` already has one (or no
+  KDE platform theme), its `export QT_STYLE_OVERRIDE=` line.
+- `~/.cache/flamingo/symbolic/v2/COLOUR/`: apps' symbolic icons recoloured for
+  the notification header (tools/symbolic-icons.py; a `symbolic/` folder
+  without `v2` is from a first try and can go).
+
+## 42. Quick Search, Color Picker, Pomodoro (2026-12-03)
+
+- keys.conf: `bind Super+space search_open` (Quick Search), in place of
+  `bind Super+space input_next`; tools/keys-conf.py `sync` does it once
+  (marker `# flamingo-quick-search`), keeping a Super+Space of the user's own.
+  Done on this machine.
+- The Color Picker uses grim and wl-clipboard (already needed by the
+  screenshot tool, §1) and Pillow. Nothing new to install.
+- Pomodoro: settings.conf `pomo_work`, `pomo_break`, `pomo_long` (minutes,
+  optional); notifications through notify-send (tools/notify.py).

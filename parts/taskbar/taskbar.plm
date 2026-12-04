@@ -16,7 +16,7 @@ part Taskbar {
     let tk.x0 = tk.bw + 4
     group {
         z: tb.z
-        show: tb.show and lay.tb
+        show: tb.show and tb.tk
         move: 0, tb.dy
         opacity: tb.fade
         // the start button: the distribution's logo (start-here), or the app grid's
@@ -24,7 +24,7 @@ part Taskbar {
               opacity: 0.12 * tkst.hover + if(menu.open == start, 0.22, 0) }
         image sm.start { at: tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is; show: sm.has_start and sm.icon == 0 }
         image iw_view_app_grid_64 { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: not sm.has_start or sm.icon == 1 }
-        zone box tkst { from: 0, 0; size: tk.bw, tb.h; cursor: pointer; active: lay.tb; label: "Start"; role: button; checked: menu.open == start }
+        zone box tkst { from: 0, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk; label: "Start"; role: button; checked: menu.open == start }
         repeat k in 0..12 {
             let x = tk.x0 + k * tk.bw
             let foc = win.dock.0.$k.focused
@@ -37,7 +37,7 @@ part Taskbar {
                       color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: win.dock.0.$k.windows > 0 and not tk.dots }
                 ellipse { at: x + tk.bw / 2, tb.h - 4.5; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
                           show: win.dock.0.$k.windows > 0 and tk.dots }
-                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: lay.tb and k < dk.n; label: "{dk.nm.$k}"; role: button }
+                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and k < dk.n; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
                     opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k)

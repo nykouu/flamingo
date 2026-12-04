@@ -64,6 +64,24 @@ part Background {
     event dsk.open ->
     event dsk.act ->
     fact dsk.sel = -1
+    // the rubber band (from where it was pressed to the pointer), whether one
+    // holds a selection, and a carried selection's last move (dsk.dropn counts
+    // the drops, so the band's other icons follow the carried one)
+    fact dsk.band = false
+    fact dsk.bs = false
+    fact dsk.gdrag = false
+    fact dsk.bx0 = 0
+    fact dsk.by0 = 0
+    fact dsk.bx1 = 0
+    fact dsk.by1 = 0
+    let dsk.bl = min(dsk.bx0, dsk.bx1)
+    let dsk.br = max(dsk.bx0, dsk.bx1)
+    let dsk.bt = min(dsk.by0, dsk.by1)
+    let dsk.bb = max(dsk.by0, dsk.by1)
+    fact dsk.dropn = 0
+    fact dsk.lddx = 0
+    fact dsk.lddy = 0
+    fact dsk.ldg = -1
     fact dsk.menu = -3                   // an icon's menu (its index), the desktop's (-2), none (-3)
     fact dsk.mx = 0
     fact dsk.my = 0
@@ -86,11 +104,23 @@ part Background {
         z: -1000000
         show: not wm.fs_cover
         box { from: 0, 0; size: ov.W, ov.H; color: shell.system_base_color }
+        // Window Effect › Blurred Overview Background: the wallpaper, blurred once
+        // (the lock screen's picture, tools/lens-wall.py), dimmed as Blur my
+        // Shell's overview is
+        group {
+            show: ui.ovblur and lk.bok and ov.t > 0.001
+            opacity: ov.t
+            image lkblur { at: 0, 0; size: ov.W, ov.H; fit: cover }
+            box { from: 0, 0; size: ov.W, ov.H; color: #000000; opacity: 0.35 }
+        }
         zone box ov.bgz { from: 0, 0; size: ov.W, ov.H; active: ov.open; label: "Leave the overview"; role: region }
 
         // the workspaces leave while searching (search.js: the results replace them)
         group {
             opacity: 1 - ov.srh
+            // the Immersive Workspace's glow, under every card: drawn first, so a
+            // neighbouring workspace's card covers it (its frosted sheet
+            // reaches past its own card)
             repeat k in 0..8 {
                 let d = k - wm.ws_pos
                 let s = mix(1, 0.94, min(abs(d), 1))
@@ -98,7 +128,7 @@ part Background {
                 let cw = ov.cw * s
                 let ch = ov.ch * s
                 let ccx = ov.ccx + d * ov.step
-                let x = mix(d * ov.W, ccx - cw / 2, ov.t)
+                let x = mix(d * (ov.W + shell.ws_spacing), ccx - cw / 2, ov.t)
                 let y = mix(0, ov.ccy - ch / 2, ov.t)
                 let w = mix(ov.W, cw, ov.t)
                 let h = mix(ov.H, ch, ov.t)
@@ -156,6 +186,21 @@ part Background {
                         box { from: x - w * 0.35, y - h * 0.35; size: w * 1.7, h * 1.7; corner: h * 0.6 }
                     }
                 }
+            }
+            repeat k in 0..8 {
+                let d = k - wm.ws_pos
+                let s = mix(1, 0.94, min(abs(d), 1))
+                // its card in the overview, and the whole monitor on the desktop
+                let cw = ov.cw * s
+                let ch = ov.ch * s
+                let ccx = ov.ccx + d * ov.step
+                let x = mix(d * (ov.W + shell.ws_spacing), ccx - cw / 2, ov.t)
+                let y = mix(0, ov.ccy - ch / 2, ov.t)
+                let w = mix(ov.W, cw, ov.t)
+                let h = mix(ov.H, ch, ov.t)
+                let r = 30 * ov.t * w / ov.W
+                let seen = k < bg.n and abs(d) < if(ov.t > 0.001, 1.6, 1)
+                let imm0 = imm.ws == k + 1 and screen.index == 0
                 group {
                     show: seen
                     body {
@@ -182,7 +227,7 @@ part Background {
             // sliding out
             group {
                 let d = -1 - wm.ws_pos
-                let x = mix(d * ov.W, ov.ccx + d * ov.step - ov.cw * 0.94 / 2, ov.t)
+                let x = mix(d * (ov.W + shell.ws_spacing), ov.ccx + d * ov.step - ov.cw * 0.94 / 2, ov.t)
                 let y = mix(0, ov.ccy - ov.ch * 0.94 / 2, ov.t)
                 let w = mix(ov.W, ov.cw * 0.94, ov.t)
                 let h = mix(ov.H, ov.ch * 0.94, ov.t)
@@ -205,18 +250,33 @@ part Background {
         // look): the Desktop folder (logic/desktop.luau), in columns from the
         // top left of the work area; a click selects, a second one opens; the
         // right button opens a menu
+        // They belong to each workspace, as its background does: while the
+        // workspaces slide (keys, gestures) they leave with the one going and
+        // come in with the one coming, as its windows do (a workspace k is
+        // k - ws.pos screens across, parts/wm/windows.plm). One copy (a second
+        // one does not fit the scene's properties): the going workspace's
+        // until half way, then the coming one's (each on its own sliding
+        // background), faded quickly across the middle for icons placed far right
+        let dsk.f = wm.ws_pos - floor(wm.ws_pos)
         group {
             // (none on the Immersive Workspace)
-            show: screen.index == 0 and ov.t < 0.999 and dsk.show and not (imm.ws > 0 and win.shown.0 == imm.ws)
-            opacity: 1 - ov.t
+            show: screen.index == 0 and ov.t < 0.999 and dsk.show and not (imm.ws > 0 and round(wm.ws_pos) + 1 == imm.ws)
+            opacity: (1 - ov.t) * clamp(abs(dsk.f - 0.5) * 10, 0, 1)
+            move: if(dsk.f < 0.5, -dsk.f, 1 - dsk.f) * (ov.W + shell.ws_spacing), 0
             for d in desk {
                 let i = d.index
                 let col = floor(d.gc / dsk.rows)
                 let row = d.gc - col * dsk.rows
                 let free = dsk.free and d.px >= 0
-                let x = if(free, d.px, wm.x0 + dsk.pad + col * dsk.cw) + if(dsk.dg == i, dsk.ddx, 0)
-                let y = if(free, d.py, wm.y0 + dsk.pad + row * dsk.ch) + if(dsk.dg == i, dsk.ddy, 0)
-                let sel = dsk.sel == i
+                let bx = if(free, d.px, wm.x0 + dsk.pad + col * dsk.cw)
+                let by = if(free, d.py, wm.y0 + dsk.pad + row * dsk.ch)
+                // in the rubber band (being drawn, or the last one drawn)
+                let inr = (dsk.band or dsk.bs) and bx + 4 < dsk.br and bx + dsk.cw - 4 > dsk.bl and by + 2 < dsk.bb and by + dsk.ch - 2 > dsk.bt
+                // (the band's icons move together when one of them is carried)
+                let carried = dsk.dg == i or (dsk.gdrag and inr and dsk.dg >= 0)
+                let x = bx + if(carried, dsk.ddx, 0)
+                let y = by + if(carried, dsk.ddy, 0)
+                let sel = dsk.sel == i or inr
                 box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel, accent_bg_color, shell.system_fg_color)
                       opacity: if(sel, 0.45, 0.12 * dsz.hover) }
                 image d.icon { at: x + dsk.cw / 2 - 24, y + 8; size: 48, 48 }
@@ -225,23 +285,46 @@ part Background {
                 zone box dsz { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; active: not ov.open; label: "{d.name}"; role: item; selected: sel }
                 on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
                 on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
+                // one of the band's: carried with the others; any other ends the band
+                on press dsz while inr and dsk.bs { dsk.gdrag = true }
+                on press dsz while not inr { dsk.gdrag = false; dsk.bs = false }
                 on press right dsz { dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
                 // carried by the left button: kept where it is let go (Free
                 // Movement), or in the grid's cell under it
                 on drag dsz { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy }
                 on release dsz while dsk.free and dsk.dg == i and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
                     emit dsk.place(i * 100000000 + clamp(round(x), 0, ov.W - dsk.cw) * 10000 + clamp(round(y), wm.y0, ov.H - dsk.ch))
+                    dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
                     dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
                 }
                 on release dsz while not dsk.free and dsk.dg == i and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
                     emit dsk.cell(i * 100000 + clamp(round((x - wm.x0 - dsk.pad) / dsk.cw), 0, dsk.cols - 1) * 100 + clamp(round((y - wm.y0 - dsk.pad) / dsk.ch), 0, dsk.rows - 1))
+                    dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
                     dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
                 }
                 on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
+                // the band's other icons, put down where the carried one took them
+                on change dsk.dropn while dsk.gdrag and inr and dsk.ldg != i and dsk.free and screen.index == 0 {
+                    emit dsk.place(i * 100000000 + clamp(round(bx + dsk.lddx), 0, ov.W - dsk.cw) * 10000 + clamp(round(by + dsk.lddy), wm.y0, ov.H - dsk.ch))
+                }
+                on change dsk.dropn while dsk.gdrag and inr and dsk.ldg != i and not dsk.free and screen.index == 0 {
+                    emit dsk.cell(i * 100000 + clamp(round((bx + dsk.lddx - wm.x0 - dsk.pad) / dsk.cw), 0, dsk.cols - 1) * 100 + clamp(round((by + dsk.lddy - wm.y0 - dsk.pad) / dsk.ch), 0, dsk.rows - 1))
+                }
             }
         }
+        // the rubber band, dragged out from the empty desktop (Desktop Icons NG's,
+        // in the accent): the icons it touches are selected
+        group {
+            show: dsk.band and screen.index == 0 and not ov.open
+            box { from: dsk.bl, dsk.bt; size: dsk.br - dsk.bl, dsk.bb - dsk.bt; corner: shell.radius / 2; color: accent_bg_color; opacity: 0.2 }
+            box { from: dsk.bl + 0.5, dsk.bt + 0.5; size: max(dsk.br - dsk.bl - 1, 0), max(dsk.bb - dsk.bt - 1, 0); corner: shell.radius / 2; stroke: 1; color: accent_bg_color }
+        }
     }
-    on press bg.desk { dsk.sel = -1; dsk.menu = -3 }
+    on press bg.desk { dsk.sel = -1; dsk.menu = -3; dsk.bs = false; dsk.gdrag = false; dsk.bx0 = pointer.x; dsk.by0 = pointer.y; dsk.bx1 = pointer.x; dsk.by1 = pointer.y }
+    on drag bg.desk while screen.index == 0 and not ov.open and dsk.show { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
+    // (after a group was put down, the band is let go: its icons moved away from it)
+    on change dsk.dropn while dsk.gdrag { dsk.bs = false; dsk.gdrag = false }
     on press right bg.desk while screen.index == 0 and not (imm.ws > 0 and win.shown.0 == imm.ws) { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
     on press ov.bgz { ov.open = false }
 

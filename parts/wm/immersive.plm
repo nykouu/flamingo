@@ -62,7 +62,7 @@ part Immersive {
         on change win.$i.workspace while screen.index == 0 and imm.ws > 0 and imm.cur > 0 and win.$i.open and (imm.in.$i or imm.w == i) and win.$i.workspace != imm.cur and win.pools.0 == imm.pools {
             send win(i) to workspace imm.cur on 0
         }
-        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and not tv.on and imm.ws == 0 and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
+        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and imm.ws == 0 and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
             // (the target first: the send makes the workspace, and pools counts it at once)
             wm.goto = win.pools.0 + 1
             send win(i) to workspace wm.goto on 0
@@ -72,7 +72,7 @@ part Immersive {
             wm.up = true
             ws.switching = true
         }
-        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and not tv.on and imm.ws > 0 and imm.w != i and win.$i.workspace != imm.ws and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
+        on still imm.fsn.$i + 10 * imm.kind.$i for 300ms while win.$i.fullscreen and imm.on and imm.ws > 0 and imm.w != i and win.$i.workspace != imm.ws and imm.counts.$i and win.$i.screen == 0 and screen.index == 0 and wm.goto == 0 {
             send win(i) to workspace imm.ws on 0
             imm.in.$i = true
             wm.carry = i

@@ -31,9 +31,21 @@ part WmGeometry {
     // (Appearance › Theme › Window Effect's settings: ui.fx_*)
     let wm.fx_tint = if(ui.fx == 2, ui.fx_tint * 0.66, ui.fx_tint)
     let wm.fx_frost = if(ui.fx == 2, 45%, 100%)
-    let wm.fx_refr = if(ui.fx == 2, 100%, 0%)
+    let wm.fx_refr = if(ui.fx == 2, ui.fx_curve, 0%)   // (Glass Curvature, Window Effect's dialog)
     let wm.fx_disp = if(ui.fx == 2, 60%, 0%)
     let wm.fx_hi = if(ui.fx == 2, 100%, 25%)
+    // the shell's own glass (Blur Shell): only with a Window Effect on; more of
+    // its colour kept than a window's, for the words on it
+    let sh.glass = if(ui.bshell and ui.fx > 0, 100%, 0%)
+    let sh.tint = 60%
+    // and no rim of light around it, nor GNOME's 1 px border (the owner's
+    // choice: the shell's glass has no outline; windows keep theirs)
+    let sh.hi = 0%
+    // the light on the glass's rim: from above the screen's middle, fixed
+    // (left to itself, pressing the glass lights it from the pointer: the
+    // click effect, which windows have none of)
+    let wm.fx_shx = screen.width / 2
+    let wm.fx_shy = -screen.height
 
     // ---- Tiling (Quick Settings › Tiling; KWin's / Pop Shell's way, as GNOME
     // has none): every window that takes part in the layout (not a dialog, not
@@ -175,8 +187,10 @@ part WmGeometry {
         // size saved, asked for none: it takes its minimum) is given 60 x 70 %
         // of the work area instead. Small windows with a real size of their
         // own (a calculator) are left alone: only both sides under a quarter.
-        // Not mutter's: it has no such rule, the programs bring their size.
-        let tiny = win.$i.width < wm.aw / 4 and win.$i.height < wm.ah / 4
+        // Only a program's first window: a small one it opens beside its
+        // others (an "update available" box with no parent, say) is its own
+        // size. Not mutter's: it has no such rule, the programs bring their size.
+        let tiny = win.$i.width < wm.aw / 4 and win.$i.height < wm.ah / 4 and win.$i.dockturn <= 0
         on change win.$i.width + win.$i.height while win.$i.open and not wm.sized.$i and win.$i.width > 0 and not win.$i.dialog and wm.fw.$i == 0 {
             wm.sized.$i = true
             wm.fw.$i = if(tiny, round(wm.aw * 0.6), 0)

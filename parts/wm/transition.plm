@@ -1,0 +1,65 @@
+// The style change's screen transition (gnome-shell 51: js/ui/layout.js
+// ScreenTransition, run by the Dark Style toggle, js/ui/status/darkMode.js):
+// a picture of the screen is laid over everything before the style changes,
+// held and faded out, ease-out-quad. GNOME holds it 250 ms
+// (SCREEN_TRANSITION_DELAY) and fades it in 500 ms (SCREEN_TRANSITION_DURATION);
+// Flamingo 600 and 900 (the owner's choice: a video wallpaper's player
+// restarts with the new colours, slower than the rest).
+// No flicker before it: a picture asked for again under the same name shows
+// the last one until the new one has loaded. So the new one is loaded first,
+// drawn all but invisible (sty.pre), and shown only then; and once it has
+// faded it is let go (sty.pic ""), so the next one can't bring it back.
+//
+// Who changes a style emits sty.cap; logic/transition.luau takes the
+// picture (grim, wlr-screencopy) and answers sty.ready, once it is shown the
+// change is made, and sty.release starts the fade (held at most 3 s).
+// Quick Settings' Dark Style does it here (sty.pend); Flamingo Settings'
+// Style and theme tiles say sty.cap / sty.release through `say wm`.
+// One monitor only: with several, the change happens without it.
+//
+// Needs before it: style, dk, qs.off_light (Quick Settings).
+
+part StyleTransition {
+    text sty.pic = ""
+    image sty.img = from sty.pic, 0, 0
+    fact sty.ok = false                  // the picture was taken
+    fact sty.on = false                  // it covers the screen
+    fact sty.fading = false
+    fact sty.pend = false                // Quick Settings' Dark Style waits for it
+    fact sty.pre = false                 // the new picture is loading (drawn all but invisible)
+    event sty.cap ->
+    event sty.ready
+    event sty.release
+    event sty.done ->                    // (logic/transition.luau lets the picture go)
+    event sty.go ->                      // (to logic/prefs.luau: the picture is up, toggle the theme)
+    pose sty.o = 0
+    gesture sty.hold asked {
+        0ms { sty.o: 1 }
+        3000ms { sty.o: 1 }
+        0ms emit sty.release { sty.o: 1 }
+        16ms { sty.o: 1 }
+    }
+    gesture sty.fade asked {
+        0ms { sty.o: 1 }
+        600ms { sty.o: 1 }
+        900ms out_quad { sty.o: 0 }
+        0ms emit sty.done
+    }
+    on sty.ready while not sty.on { sty.on = true; sty.fading = false; play sty.hold }
+    on sty.release while sty.on and not sty.fading { sty.fading = true; play sty.fade }
+    on sty.done { sty.on = false; sty.fading = false }
+    // Quick Settings' Dark Style: the style once the picture is up
+    // (with a palette theme on, logic/prefs.luau's toggle says sty.release
+    // once the theme's other variant is applied)
+    on sty.ready while sty.pend and th.on and screen.index == 0 { emit sty.go }
+    on sty.ready while sty.pend and th.on { sty.pend = false; style = if(dk > 0.5, if(qs.off_light, light, default), dark) }
+    on sty.ready while sty.pend and not th.on { sty.pend = false; style = if(dk > 0.5, if(qs.off_light, light, default), dark); emit sty.release }
+    on still sty.pend for 800ms while sty.pend { sty.pend = false; style = if(dk > 0.5, if(qs.off_light, light, default), dark) }
+
+    group {
+        z: 4000000
+        show: sty.ok and screens.count == 1 and (sty.pre or (sty.on and sty.o > 0.001))
+        opacity: if(sty.on, sty.o, 0.003)
+        image sty.img { at: 0, 0; size: screen.width, screen.height; fit: fill }
+    }
+}

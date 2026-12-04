@@ -16,7 +16,9 @@ part OverviewLayout {
     // never settles, so the scene would never sleep)
     let ov.W = max(screen.width, 1)
     let ov.H = max(screen.height, 1)
-    let ov.top = wm.top                                       // the work area's top (the bar)
+    // the work area's top (the bar); with the taskbar, the top bar the
+    // overview shows instead (session.plm tb.tk) takes its height too
+    let ov.top = max(wm.top, if(lay.tb and screen.index == 0, shell.panel_h, 0))
     let ov.box_h = ov.H - ov.top
     let ov.spacing = round(ov.box_h * 0.02)                   // VERTICAL_SPACING_RATIO
     // .search-entry: margin 12 / 6; %entry_common padding 9 around a line

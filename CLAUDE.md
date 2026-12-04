@@ -462,3 +462,11 @@ What Flamingo works around and could drop once pleamar has it is kept in
   copy (session.plm runs four copies). Near the ceiling, write them out:
   parts/wm/switcher-dream.src keeps the readable lets and
   tools/expand-lets.py writes the .plm.
+- A `body` (with a shadow) inside a `for` in Settings made every text of
+  its whole group vanish (the dialog's title, its buttons' labels, the
+  rows): draw such shapes without a body there (two ellipses for a knob's
+  shadow).
+- Headless runs share the user's gsettings and ~/.config: a test that
+  changes the style or the theme (Quick Settings' Dark Style with a palette
+  theme runs tools/theme.py toggle) changes the user's real desktop. Don't;
+  if it happens, put it back (`tools/theme.py apply ID ACCENT`) and say so.

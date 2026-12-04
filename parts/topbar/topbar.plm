@@ -19,13 +19,14 @@
 
 part TopBar {
     // the taskbar (lay.tb) fades out with the overview, which has its dock
-    // where the taskbar sits (Flamingo's own taskbar layout)
-    let tb.fade = if(lay.tb, 1 - ov.t, 1)
+    // where the taskbar sits, and comes back at the top as a top bar
+    // (session.plm tb.tk)
+    let tb.fade = if(lay.tb, abs(1 - 2 * ov.t), 1)
     event tb.activities
     event tb.datemenu
     event tb.quicksettings
 
-    let tb.h = lay.bar_h                                // (48 as a taskbar: parts/layout.plm)
+    let tb.h = if(tb.tk, lay.bar_h, shell.panel_h)                                // (48 as a taskbar: parts/layout.plm)
     let tb.W = screen.width
     let tb.fg = mix(shell.panel_fg_color, shell.system_fg_color, tb.ov)
     let tb.hpad = shell.padding * 2                     // -natural-hpadding
@@ -55,7 +56,7 @@ part TopBar {
     measure tb.clockm
     let tb.clock_w = tb.clockm.width + 2 * tb.hpad + 6 + 2 * tb.hpad
     // in the middle; at the right end of a taskbar
-    let tb.clock_x = if(lay.tb, tb.W - tb.clock_w, round(tb.W / 2 - tb.clock_w / 2))
+    let tb.clock_x = if(tb.tk, tb.W - tb.clock_w, round(tb.W / 2 - tb.clock_w / 2))
     let tb.net_vis = if(tb.net_kind == 1 or tb.net_kind == 2, 1, 0)
     let tb.net_bucket = if(tb.net_strength < 20, 0, if(tb.net_strength < 40, 1, if(tb.net_strength < 50, 2, if(tb.net_strength < 80, 3, 4))))
     let tb.vol_n = if(tb.muted or tb.vol <= 0, 0, clamp(ceil(3 * tb.vol), 1, 4))
@@ -79,7 +80,7 @@ part TopBar {
     let tb.bx = if(not ui.legacy and tb.bat_present, 8, 0)
     let tb.pct_w = if(tb.bat_pct and tb.bat_present, tb.pctm.width + shell.margin, 0) + tb.bx
     let tb.qs_w = tb.qn * tb.slot + (tb.qn - 1) * shell.margin + 2 * tb.hpad + tb.pct_w
-    let tb.qs_x = if(lay.tb, tb.clock_x, tb.W) - tb.qs_w
+    let tb.qs_x = if(tb.tk, tb.clock_x, tb.W) - tb.qs_w
     let tb.q0 = tb.qs_x + tb.hpad + shell.margin + shell.icon / 2
     let tb.qstep = tb.slot + shell.margin
     let tb.qx.mic = tb.q0
@@ -110,20 +111,12 @@ part TopBar {
         move: 0, tb.dy
         opacity: tb.fade
         // ---- The bar itself: opaque, transparent in the overview (250 ms)
-        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(lay.tb, lay.op, 1) }
+        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(tb.tk, lay.op, 1); glass: sh.glass; tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
         // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
         box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) }
 
-        group {
-        show: not lay.tb
-        PanelButton(0, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg) {
-            repeat k in 0..12 {
-                let s = mix(0.75, 1, tb.de[k]) * tb.din.$k
-                box { at: tb.hpad + 3 + tb.dx[k] + tb.dw[k] / 2, tb.h / 2; size: tb.dw[k] * s, tb.dot * s; corner: tb.dot * s / 2
-                      color: tb.fg; opacity: mix(0.5, 1, tb.de[k]); show: tb.din.$k > 0.001 }
-            }
-        }
-        }
+        // (the Activities button is drawn by parts/topbar/activities.plm,
+        // after the tray: on a taskbar it sits left of the tray's icons)
 
         // ---- The clock (dateMenu.js): "Nov 27 21:58", bold, in the middle.
         // The pill is on the .clock label only (highlighted child): 12 px

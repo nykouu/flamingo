@@ -166,6 +166,7 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 	on("sm.opened", function()
 		fact["sm.view"] = 0
 		fact["sm.scroll"] = 0
+		fact["sm.kf"] = -1
 		text["sm.q"] = ""
 	end)
 	on("sm.cat", function(i)
@@ -177,10 +178,10 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		fact["sm.view"] = 1
 	end)
 	-- the search: the name first, then generic name, keywords, description
-	on("text:sm.q", function(q)
+	local function search(q)
 		q = string.lower(q or "")
 		if q == "" then
-			if fact["sm.view"] == 2 then fact["sm.view"] = 0 end
+			if fact["sm.view"] == 2 then fact["sm.view"] = 0; fact["sm.kf"] = -1 end
 			return
 		end
 		local scored = {}
@@ -201,7 +202,28 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		for i, x in ipairs(scored) do if i <= 40 then t[i] = x.a end end
 		show_apps(t)
 		fact["sm.scroll"] = 0
+		fact["sm.kf"] = 0
 		fact["sm.view"] = 2
+	end
+	on("text:sm.q", search)
+	-- the entry takes no key while the arrows move along the list (it is
+	-- passive unless a search found nothing): the letters come here and are
+	-- typed into it, as the overview's search does (logic/apps.luau)
+	on("key_down", function(name)
+		if fact["menu.open"] ~= "start" or type(name) ~= "string" then return end
+		local passive = fact["sm.view"] ~= 2 or #list > 0
+		if not passive then return end
+		local q = text["sm.q"] or ""
+		if name == "BackSpace" then
+			q = q:sub(1, math.max(#q - 1, 0))
+		else
+			local ch = (name == "space") and " " or name
+			if #ch ~= 1 or not ch:match("[%w%p ]") then return end
+			q = q .. ch
+		end
+		text["sm.q"] = q
+		focus("sm.q")
+		search(q)
 	end)
 	on("sm.launch", function(j)
 		local a = list[(tonumber(j) or -1) + 1]

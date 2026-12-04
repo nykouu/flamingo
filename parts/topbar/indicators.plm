@@ -8,8 +8,9 @@
 // text; its menu lists the sources (display name, and the short name at the
 // end), the one in use with the check, then "Show Keyboard Layout" (tecla,
 // when it is installed).
-//   pleamar-wm has the XKB group; Super+Space is grp:win_space_toggle and the
-//   shell hears it too (keys.conf: bind Super+space input_next), so it counts:
+//   pleamar-wm has the XKB group; its switching key (an XKB option such as
+//   grp:win_space_toggle) is heard by the shell too when keys.conf binds it
+//   to input_next (Super+Space is Quick Search's since 2026-12-03), so it counts:
 //   kb.cur is which one is in use (tools/input-sources.py keeps it across a
 //   reload of the shell). pleamar-wm takes no order to lock another group, so
 //   the menu shows which one is in use but cannot pick one: the other rows
@@ -101,13 +102,13 @@ part Indicators {
     let im.h = if(menu.open == kbd, im.kh, im.ah)
     let im.cx = if(menu.open == kbd, kb.x + kb.w / 2, ax.x + ax.w / 2)
     let im.mx = clamp(im.cx - im.w / 2, 6, screen.width - im.w - 6)
-    let im.my = if(lay.tb, lay.bar_y - 6 - im.h, shell.panel_h + 6)
+    let im.my = if(tb.tk, lay.bar_y - 6 - im.h, shell.panel_h + 6)
     prop im.t = 0 ~150ms
     follow im.t = if(im.open, 1, 0)
     group {
         z: 1000001
         show: im.t > 0.005 and screen.index == 0
-        zone box im.catch { from: 0, lay.reserve_top; size: screen.width, if(lay.tb, lay.bar_y, screen.height - shell.panel_h); active: im.open; label: "Close menu"; role: region }
+        zone box im.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: im.open; label: "Close menu"; role: region }
         group {
             pivot: im.mx + im.w / 2, im.my
             scale: mix(0.96, 1, im.t)

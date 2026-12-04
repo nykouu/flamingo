@@ -42,7 +42,7 @@ Checked against a headless screenshot (dark style), 2026-11-27.
 | Popover: $bg_color, 1 px outer border, radius 36, padding 18, shadow 0 2 4 | `_quick-settings.scss`, `_popovers.scss` | ✅ |
 | Position: 6 px below the bar and from the screen edge | `boxpointer.js` (-arrow-rise) | ✅ |
 | Open/close: 150 ms, scale 0.96, 6 px slide, fade | `boxpointer.js` | 🟡 spring |
-| System row: battery pill (laptops), screenshot, settings, lock, power; 37 px round buttons, 12 px apart | `status/system.js`, `.icon-button` | ✅ look · 🟡 screenshot / settings do nothing yet (lock locks with Flamingo's own lock screen; power works) |
+| System row: battery pill (laptops), screenshot, settings, lock, power; 37 px round buttons, 12 px apart | `status/system.js`, `.icon-button` | ✅ screenshot (parts/screenshot), Settings, lock (Flamingo's own lock screen), power |
 | Power Off submenu: card below the row, rows move down, the rest dims (-0.4); Suspend, Restart…, Power Off…, separator, Log Out… | `quickSettings.js` QuickToggleMenu, `status/system.js` | ✅ (Switch User… hidden: single-user) · 🟡 75 ms + 75 ms as springs |
 | Volume and brightness sliders: 4 px trough at 10 %, accent fill, 16 px handle | `_slider.scss`, `quickSettings.js` QuickSlider | ✅ (they set the system volume / backlight) |
 | Microphone slider (while recording) | `status/volume.js` | ✅ under the volume while something records (quicksettings.plm qs.has_mic, `mic.rec`), its mute button and drag |
@@ -64,7 +64,7 @@ Checked against headless screenshots, 2026-11-27.
 | --- | --- | --- |
 | Popover radius 30, centred under the clock, 6 px below the bar | `_calendar.scss`, `dateMenu.js` | ✅ |
 | Message list 29em with a 1 px border; "No Notifications" with the 96 px icon at 45 % | `calendar.js` Placeholder, `_message-list.scss` | ✅ |
-| Notifications listed newest first; Clear button | `calendar.js`, `messageList.js` | ✅ with when they came and expanding (and their buttons), grouped by app (see "Notifications: banner and message list") · ❌ app icons not symbolic |
+| Notifications listed newest first; Clear button | `calendar.js`, `messageList.js` | ✅ with when they came and expanding (and their buttons), grouped by app (see "Notifications: banner and message list"); the header's app icon is the theme's `-symbolic` one in the header colour (tools/symbolic-icons.py), else the app's own greyed |
 | Today button: weekday (bold) and "%B %-d %Y" (title_2) | `dateMenu.js` TodayButton | ✅ |
 | Month: pager, "%OB" ("%OB %Y" another year), S M T W T F S, six weeks always, today in the accent, weekends dimmed, other months at 50 % | `calendar.js` | ✅ (Sunday first; GNOME takes the locale's first weekday) |
 | Events, world clocks, weather | `dateMenu.js` | ❌ (GNOME shows them only once set up) |
@@ -113,12 +113,12 @@ Checked against a headless screenshot with three windows, 2026-11-27.
 | The workspace card: the wallpaper shrinks from the whole monitor, radius 30 (scaled), shadow, over $system_base_color | `workspace.js` WorkspaceBackground, `_window-picker.scss` | ✅ |
 | Window layout: UnalignedLayoutStrategy (sort by centre y, greedy rows, best row count, per-row scale, compensation) | `workspace.js` | ✅ ported as written, up to six rows |
 | Windows move and scale from where they are into their slots, 250 ms | `workspace.js`, `overview.js` | 🟡 spring |
-| Preview chrome: app icon 64 px 70 % inside, title tooltip and close button on hover (200 ms) | `windowPreview.js`, `_window-picker.scss` | ✅ · ❌ the 5 px hover growth |
+| Preview chrome: app icon 64 px 70 % inside, title tooltip and close button on hover (200 ms) | `windowPreview.js`, `_window-picker.scss` | ✅ with the 5 px hover growth (WINDOW_ACTIVE_SIZE_INC), 200 ms |
 | Clicking a window goes to it; empty space leaves; Escape leaves | `windowPreview.js`, `overview.js` | ✅ |
 | Neighbouring workspaces peek in at 0.94 with their windows; clicking one goes there | `workspacesView.js` | ✅ · 🟡 a neighbour keeps the layout it had when last shown; one never shown draws its windows as on the desktop, scaled into the card, and they move into their slots as it comes in |
 | Workspace switching inside the overview slides the strip (250 ms), scale 1 ⇄ 0.94 | `workspacesView.js` | ✅ · 🟡 spring, not ease-out-cubic |
 | The wheel over the overview changes the workspace | `workspacesView.js` | ✅ one step per 300 ms |
-| Desktop workspace switch: windows and wallpaper slide together | `workspaceAnimation.js` | ✅ · 🟡 no 100 px gap between them (WORKSPACE_SPACING) |
+| Desktop workspace switch: windows and wallpaper slide together | `workspaceAnimation.js` | ✅ 100 px apart (WORKSPACE_SPACING, `shell.ws_spacing`), desktop icons with their workspace |
 | Touchpad: 3 fingers up/down step desktop ⇄ overview ⇄ app grid; left/right change the workspace | `overviewControls.js`, `workspaceAnimation.js` swipe trackers | ✅ the steps · ❌ no 1:1 following of the fingers: pleamar-wm reports a swipe only when it ends |
 | Search entry: 24em, round, system entry colours, find icon, "Type to search"; typing in the overview goes there | `search.js`, `_search-entry.scss` | ✅ checked on screen |
 | Search results: matching apps as a row of tiles, the first selected, Enter opens it; the workspaces fade out | `search.js` GridSearchResults, the applications provider | ✅ apps as a row of tiles, then a section per search provider (logic/searchprov.luau: the installed GNOME search providers over D-Bus, the calculator) · 🟡 GNOME's exact ranking |
@@ -158,7 +158,7 @@ hidden. Opened by Super+L, the Lock button, and before Suspend.
 | --- | --- | --- |
 | Decorations: none for programs that ask (Wayland xdg-decoration, X11 `_MOTIF_WM_HINTS` without border/title), as KWin decides | KWin `x11window.cpp` (Motif::noBorder) | ✅ Wayland through pleamar-wm's `framed`; X11 read by `logic/wm.luau` with xprop, since pleamar-wm reports every X11 window as framed · 🟡 an X11 window is paired with its slot by program and title (pleamar-wm does not give the X11 window id); identical windows pair in mapping order; only open slots take part (a closed slot keeps its program and title: a closed Steam window used to take the open one's hint), and the logic reads the current slots when it (re)starts |
 | Floating windows, centred on open | mutter `place.c` (centre first) | 🟡 always centred; mutter cascades when the centre is taken |
-| Size on open: the program's own | mutter (the client chooses) | 🟡 a window that opens with both sides under a quarter of the work area (Firefox with no saved size takes its minimum here) gets 60 × 70 % of it |
+| Size on open: the program's own | mutter (the client chooses) | 🟡 a window that opens with both sides under a quarter of the work area (Firefox with no saved size takes its minimum here) gets 60 × 70 % of it; only a program's first window (`win.$i.dockturn` 0), so a small box a program opens beside its main window (Blender Launcher's update notice) keeps its size |
 | Click to focus and raise | mutter default | ✅ |
 | Super + left drag carries a window from anywhere (out of maximized / tiled under the pointer, edge tiling as usual); Super + right drag resizes from the nearest corner | mutter mouse-button-modifier, resize-with-right-button | ✅ carry checked headless · 🟡 resize untested (the headless input has no right button) |
 | Move from client-side header bars | — | ✅ |
@@ -249,6 +249,7 @@ Checked against headless screenshots, 2026-11-28. Panel by panel coverage is in
 | Top bar over fullscreen | (not GNOME: mutter keeps it hidden) | ➕ the pointer at the top edge slides the bar down over a fullscreen window; it leaves 400 ms after the pointer does, or when its menu closes |
 | App grid from another workspace | overviewControls.js (thumbnails in the window picker only) | ✅ fixed: the workspace thumbnails no longer show over the small workspaces under the app grid; a neighbour's kept window slots are stored in card widths, so they fit the small and large cards alike |
 | Appearance: themes | (not GNOME: Rewaita's palettes, src/themes/dark and light; Zorin OS's desktop themes, gtk-4.0 colours) | ➕ Style is one card of tiles, all drawn alike (tools/theme.py makes a picture of each): GNOME's Default, Light and Dark; Ubuntu's Yaru Dark and Light (its GTK 4 colours; its accents under GNOME's nine names: orange = Yaru's own, teal = prussian green, green = viridian, pink = magenta, slate = bark); Adaptive Dark and Light (matugen, from the wallpaper, following it; without matugen a dialog says so); Rewaita's 40 palettes, dark then light; Zorin OS's 16. A theme colours the shell and Settings (palette.plm th.*), GTK 4 (libadwaita's variables), GTK 3 (Rewaita's template) and KDE's colours (kdeglobals). With a Rewaita palette the accent swatches are its own (blue-1, blue-2, green-1, yellow-1, orange-1, red-1, purple-1, purple-2, dark-1, as Rewaita maps GNOME's nine); Adaptive and Zorin OS have a single accent of their own, so Accent Color goes |
+| Appearance: live style | (not GNOME: GNOME leaves GTK 3 and Qt as they are) | ➕ A change of Dark Style, accent or theme reaches running programs at once: libadwaita by itself; GTK 4 and 3 re-read Flamingo's CSS (the high-contrast flip Rewaita uses); Qt through KGlobalSettings.notifyChange after kdeglobals is written. With no theme, GTK 3 and Qt take Adwaita's light or dark colours and the GNOME accent (theme.py live). Programs that cache colours at start (some Electron apps, Steam, GTK 2) still need a restart; Qt programs neither on KDE's platform theme nor a Breeze-based style do not follow |
 | Search results: keyboard | search.js, St focus | ✅ the first result is the default (Enter from the entry opens it); Down or Tab moves the focus onto the results, Left / Right walk them, Up returns to the entry, Enter opens the focused one; typing (and Backspace) carries on in the entry; the focused tile has the 2 px accent ring |
 
 
@@ -587,7 +588,7 @@ colours, icons and type from GNOME 51's tokens.
 | Notifications | in Quick Settings: a heading with Clear, the newest two, "N More Notifications" (up to five, scrolling) | the concept's grouped stack is not drawn; an expanded body is measured at the date menu's width |
 | Calendar | the weekday (accent) and the date, the weather card, today's events, the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; without GNOME Weather the weather card asks for it ("Requires GNOME Weather" and an Install… pill that opens its page in the chosen app store, tools/store.py; with no store, only the words), and with it but no place chosen it says "Select weather location…" and opens Weather, as weather.js's section does; the whole card is a button (opens GNOME Weather once there); seen headless asking for it; events and clocks are untested against EDS / GNOME Clocks |
 | Search | floating over the overview (the workspaces stay, dimmed to 55 %), one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |
-| TV Mode | switched off for now (the owner, 2026-12-03): its Quick Settings toggle is not offered (quicksettings.plm tv.enabled); parts/tv/ is kept as it is | — |
+| TV Mode | removed (the owner, 2026-12-03): its part, logic and Quick Settings tile are gone; it freed 1,404 of the session's properties |
 | App switcher (Alt+Tab, Super+Tab) | the owner's Design Dreams mockup (parts/wm/switcher-dream.plm, from its .src through tools/expand-lets.py): the wallpaper over the windows under the top bar; a grid of cells (three to a row up to six, then four, then six), each the app's most recent window live and bottom-aligned, the app's icon on its bottom edge; an app with several windows shows two more behind it, smaller and darker, to either side, and a chevron; the chosen cell has a light 3 px ring 8 px out and its window's title in a dark pill; Down opens the stack into its windows (Left/Right, a click), Up goes back; same keys, order and commit as the GNOME switcher | the mockup has no sizes: proportions measured from it (a cell 19.5 % of the width, 3.5 % apart); its Files windows shown one per cell were read as the expanded stack; the fade is the old switcher's 100 ms; seen headless (two apps, a stack of three, Down) |
 
 ## The screenshot tool (2026-12-02)
@@ -709,7 +710,8 @@ machine is not confirmed.
   section with the chosen one checked. Log Out now ends pleamar-wm itself
   (the scene's `quit`): logind's terminate-session killed SDDM's helper,
   which SDDM 0.21 takes as a crash, leaving a black screen.
-- **TV Mode** (Quick Settings › TV Mode; owner's design, not GNOME's;
+- **TV Mode** (removed 2026-12-03, at the owner's word; what follows describes
+  what it was) (Quick Settings › TV Mode; owner's design, not GNOME's;
   parts/tv/tv.plm, logic/tv.luau, 2026-12-03): a 10-foot home over the
   desktop in Google TV's layout (the focused item's name in large type,
   rows of wide cards: Open with live windows, Favorites from the dash's
@@ -1004,3 +1006,202 @@ Corrections to the round above:
   file inside an icon theme is looked up again by its name.
 - **Settings' own title bar** draws its buttons in the Window Controls
   style too (checked headless: MacOS dots).
+
+## Round of 2026-12-03 (afternoon)
+
+- **Dynamic workspaces keep two** (windowManager.js _checkWorkspaces,
+  MIN_NUM_WORKSPACES 2): an empty workspace is closed only while there are
+  more than two (parts/wm/state.plm). Before, going to the empty second
+  workspace with no windows closed the first and threw the view back.
+  Checked headless: on workspace 2 of 2, both empty, it stays.
+- **Taskbar layout, overview:** the taskbar fades out at the bottom over the
+  overview's first half and comes back at the top as GNOME's top bar
+  (workspace dots, clock, indicators) over the second (session.plm tb.tk);
+  the overview's content starts under it (ov.top) and its menus open
+  downwards. Seen headless.
+- **Window Effect title bars:** with Blur or Liquid Glass, the title bars
+  Flamingo draws are Flamingo Settings' header bars: the window's colour at
+  ui.fx_alpha over the same glass (seen headless: 34,33,49 against
+  Settings' 31,31,47 over the same wallpaper).
+- **Taskbar layout: workspace indicator.** The Activities button (its
+  workspace dots) is drawn by parts/topbar/activities.plm: at the left of
+  the top bar as before, and on the taskbar left of the tray's icons and the
+  status icons (Dash to Panel's place for it). Seen headless.
+- **Window Effect: no press light.** The windows' glass gets a fixed light
+  (wm.fx_shx / fx_shy, above the screen) instead of pleamar's default, which
+  lights the glass from the pointer while it is pressed (the click effect).
+  Pressing a title bar now changes nothing on it (seen headless).
+- **Style changes animate** (layout.js ScreenTransition, as GNOME's Dark
+  Style toggle runs it): a picture of the screen (grim) is laid over
+  everything, held 250 ms after the change is made and faded in 500 ms
+  ease-out-quad (parts/wm/transition.plm, logic/transition.luau). Quick
+  Settings' Dark Style waits for the picture (about 180 ms headless) before
+  it changes anything; a palette theme's variant is applied under it before
+  it fades. Flamingo Settings' Style and theme tiles ask for it too
+  (`emit sty.cap`, the change 300 ms later, `emit sty.release` once done).
+  One monitor only. ➕ GNOME runs it for the Quick Settings toggle alone.
+- **Adapt Applications** (Appearance › Style, Flamingo's own;
+  tools/adapt-apps.py, logic/adaptapps.luau): Alacritty, Kitty, Foot,
+  Konsole, btop, fish and micro get the style's colours (a palette theme's
+  or libadwaita's with the accent) in a file of Flamingo's that their own
+  configuration imports or names; the lines added are marked and what was
+  there is kept in ~/.config/flamingo/adapt-apps.json and put back when the
+  program or the option is turned off. The cog left of the switch opens a
+  dialog of the installed ones, each in or out (names only, no descriptions). Re-applied when the style,
+  theme or accent changes. Tested on a scratch home (on, a light and a
+  dark palette, off: the files as they were).
+  Also (2026-12-03): Ghostty (`config-file = ?flamingo-colors`; SIGUSR2
+  reloads it live, sent only to Ghostty 1.2 or newer, which older ones
+  would end on); Firefox and Zen Browser (every profile in profiles.ini,
+  native and Flatpak: `chrome/flamingo-colors.css` imported first in
+  userChrome.css, and the userChrome pref in user.js; the browser reads it
+  when it starts, not live; Zen's --zen-colors-* too); Blender (a startup
+  script in each `~/.config/blender/X.Y/scripts/startup` that sets the
+  theme's widget, editor and selection colours from a JSON beside it and
+  again whenever it changes, every 2 s, without marking the preferences
+  changed; Blender 5's own places too: theme.regions (sidebars, channels, scrubbing, asset shelf), user_interface's panel and editor-outline colours, common.anim's channels; grids, alternate rows, outliner and node selection, the text editor's syntax in the style's terminal colours; meaning-carrying colours (axes, gizmos, keyframe types, strip and node kinds, mesh overlays) are left as Blender has them, 330 of the 518 colours of Blender's 5.x preset are set, checked against it with a stand-in theme; turned off, a running Blender keeps them until it starts again;
+  versions Blender has not made a folder for yet are skipped). The dialog
+  scrolls when the list is taller than the window. Tested on a scratch home
+  (Firefox, Zen, Ghostty, Blender files written and put back); not yet in
+  the real programs.
+  Also: WezTerm (colors/Flamingo.toml, `config.color_scheme` before its
+  `return`, the config touched so it reloads), GNOME Terminal and Tilix
+  (the default profile's dconf colours, live), Ptyxis (palettes/
+  Flamingo.palette, set on the default profile), Xfce Terminal (xfconf and
+  terminalrc), Terminator ([[default]], next start), Rio (themes/ and
+  `theme =`, live), Black Box (a scheme for both styles), QTerminal
+  (qtermwidget 5/6 scheme), Warp (a theme to choose), XTerm and URxvt (one
+  entry each: an #include in ~/.Xresources, xrdb -merge), Other Terminals (OSC 4/10/11/12/
+  17/19 to every open /dev/pts of the user, and a line in .bashrc, .zshrc
+  and fish's conf.d for new ones; off sends the resets, OSC 104/110…),
+  zsh (zsh-syntax-highlighting and autosuggestion styles, completion
+  highlight), Nushell (color_config merged from a sourced file), Starship
+  (a [palettes.flamingo] table and `palette =`, live at the next prompt).
+  Every one applied and put back on a scratch home: the files as they were
+  (only empty folders left); TOML parsed, zsh's file checked by zsh -n.
+  Nushell's file not run (no nu here).
+- **Video wallpaper, new colours without black:** the player is always
+  mpv's gpu-next, which reads its `lut` option again every frame
+  (video/out/gpu_next/video.c update_lut), so a new colour table from Adapt
+  to Theme Colors is set on the same player over its IPC socket: the video
+  carries on, no new window. Only if that fails (an older mpv)
+  a second mpv starts beside the
+  first (its window put aside as wm.wp2, not drawn), and only once it is
+  playing (its playback-time, on its own IPC socket) is it shown and the
+  old one ended (logic/wallvideo.luau relut). Before, the old one was ended
+  first and the wallpaper went black until the new one's first frame.
+
+- **2026-12-03, round of fixes:**
+  - Adaptive Dark/Light failed with a video wallpaper (matugen reads
+    pictures only): theme.py takes its still frame (wall-still.py). Checked
+    on this machine: matugen gives colours for both brightnesses.
+  - Title bars drawn by Flamingo take Flamingo Settings' sidebar surface
+    (`adw.sidebar_bg_color`, its backdrop colour in the back), with and
+    without a Window Effect (then at the effect's opacity, as the sidebar).
+    Not GNOME (mutter's title bars are the header bar colour): the owner's
+    choice.
+  - Multitasking › App Switching: Settings told the shell to read
+    settings.conf again before the new value was written; it now tells it
+    once the file is written. Not tried live (it would change the real
+    setting).
+  - App menu: Flamingo Settings and Update Flamingo (tools/desktop-entries.py,
+    tools/open-settings.py: an open Settings is turned to the page and
+    brought forward, else started on it).
+  - Blender: the axes (axis_x/y/z/w) in the style's red, green, blue, purple.
+  - Liquid Glass: Glass Curvature (the glass's refraction, 0–200 %, 160 %
+    by default, was a fixed 100 %) in the Window Effect dialog.
+  - Blender's colours follow the layers of Catppuccin's own Blender theme
+    (measured from a screenshot of Catppuccin Mocha Lavender in Blender
+    5.1): editors and fields base (the style's background), headers, side
+    panels and buttons mantle (base 20 % towards black), gaps, top and
+    status bars crust (42 %), Properties panels 7 %, alternate rows 13 %,
+    the timeline's scrubbing strip 30 % (light styles: 4 %, 8 %, 1.5 %,
+    2.5 %, 6 %). For Mocha every one of these comes out within one step of
+    the screenshot's pixels (checked against a stand-in theme).
+- **2026-12-03, later:**
+  - Desktop icons slide with their workspace when it changes by keys or
+    gestures (they sit on its background, which slides). One copy only (a
+    second does not fit the session's 65536 properties): the leaving
+    workspace's icons until half way, then the arriving one's, with a short
+    fade across the middle.
+  - Appearance › Theme › Application Style: the Qt widget style (Default,
+    Fusion, Windows and every installed style plugin, read from the plugins'
+    metadata). kdeglobals [KDE] widgetStyle, which Qt programs on KDE's
+    platform theme take at once (KGlobalSettings.notifyChange StyleChanged);
+    QT_STYLE_OVERRIDE in env-pleamar only where that file already sets one
+    or nothing reads kdeglobals (then from the next login). Not GNOME's.
+  - Lock screen: the background is the wallpaper blurred once on the CPU
+    (a true gaussian, sigma 45 at 1920 px, made at a quarter size by
+    tools/lens-wall.py) instead of the group's live blur, whose 32 samples a
+    pixel streaked at radius 90. A video wallpaper shows its still frame
+    blurred (as GNOME's lock shows a still background). Tested headless in
+    .status/exp before going live.
+- **Sweep (2026-12-03, evening):**
+  - Settings dialogs keep room for their shadow in the window
+    (`sx.dlg_room`); Advanced Layout Settings, taller than a 640 px window
+    allows, is as tall as fits and its pages scroll (as an
+    AdwPreferencesDialog's), its header bar and the outside catching presses
+    over what scrolled away. Adapt Applications' list keeps the same room.
+  - Fixed: choosing a wallpaper in Settings while an Adaptive theme is on
+    stopped with an error (the theme code was named before it existed), so
+    the theme did not follow the picture; Users' deeper pages called a
+    function not yet defined. Both found with luau-analyze.
+- **2026-12-03, night:**
+  - Weather and world clocks read GNOME Weather's and GNOME Clocks' own
+    places when gnome-shell's schemas are not installed: their GSettings, or a
+    Flatpak's keyfile (~/.var/app/APP/config/glib-2.0/settings/keyfile).
+    Checked: St. Louis from the Weather Flatpak.
+  - Desktop: a rubber band dragged from the empty desktop selects the icons
+    it touches (accent fill and edge, as Desktop Icons NG's); carrying one of
+    them carries the rest (each dropped where the carried one took it, in
+    the grid or freely). Checked headless.
+  - The Immersive Workspace's overview glow is drawn before every workspace
+    card, so a neighbouring card covers it.
+  - Appearance › Theme: Application Style first, with a folder button (Qt's
+    styles folder).
+  - Alt+Tab: the chosen app (and window) in the accent (the owner's choice;
+    GNOME's is the OSD foreground at 20 %); the video wallpaper's player and
+    windows put aside are not listed.
+  - Super over a fullscreen window: the start menu brings the taskbar up
+    with it, and it goes again with the menu.
+  - Window Effect: Blur Shell (the top bar or taskbar, the dock, Quick
+    Settings, the date menu and the start menu take the windows' effect, 60 %
+    of their colour kept) and Blurred Overview Background (the lock screen's
+    pre-blurred wallpaper behind the overview, dimmed 35 %).
+  - The login screen's blurred background is made from the wallpaper as the
+    shell draws it (wall.shown: the theme-coloured copy with Adapt to Theme
+    Colors), as the lock screen's is, so it carries the same tint.
+
+## Round of 2026-12-03 (night): Pomodoro, Color Picker, Quick Search, start menu keys
+
+All the owner's design (GNOME 51 has none of these), in GNOME's look:
+
+- Quick Settings › **Pomodoro** (logic/pomodoro.luau): a toggle; on, it counts
+  focus turns and breaks (25 / 5 min, every fourth break 15; settings.conf
+  `pomo_work`, `pomo_break`, `pomo_long`), the subtitle the turn and the time
+  left ("Focus · 24:58"); each turn's end is a notification and the theme's
+  `complete` sound. Off, it stops and starts over. Not kept across a reload.
+- Quick Settings › **Color Picker**: closes the menu and freezes the screen
+  (the screenshot tool's grab, parts/screenshot/screenshot.plm in pick mode):
+  a round loupe at the pointer, eight times as big, the pixel framed; a press
+  copies its `#rrggbb` (wl-copy), says so in a notification, and the tile's
+  subtitle shows it. Escape cancels. One monitor, as the screenshot tool. The
+  loupe's pixels are smoothed (pleamar scales images linearly), not square.
+- Both take part in edit mode (hide, reorder) like the other toggles; the
+  compact circles have them too.
+- Taskbar layout: the Quick Settings' system row keeps the battery and the
+  edit button (at its right end); Settings, Lock and Power Off are the start
+  menu's.
+- **Quick Search** (parts/overview/quicksearch.plm; Super+Space, keys.conf
+  `search_open`): the overview's search entry and its results panel over the
+  desktop under a 40 % lightbox, without the overview. With the overview open
+  it only focuses its entry. Settings › Keyboard Shortcuts › System lists it.
+  Super+Space was the input-source key (input_next): two layouts with
+  `grp:win_space_toggle` would now switch the layout and open the search at once.
+- Start menu: Up and Down along the left column, Right or Enter opens a
+  category, Left (or Enter on Back) goes back, Enter opens the app; in a
+  search, Up and Down choose among the results. The entry takes no keys while
+  the arrows work (the logic types the letters into it, as the overview's does),
+  except when a search finds nothing. The right column is not reached by keys.
+- Blur Shell: the shell's glass has no rim of light (highlight 0) and no 1 px
+  border on the Quick Settings, date menu and start menu while it is on.

@@ -18,6 +18,10 @@ part StartMenu {
     event sm.opened ->
     fact sm.view = 0                  // 0 the categories, 1 a category's apps, 2 the search's
     fact sm.scroll = 0
+    // the keyboard (arrows): the row of the left column it is on (-1: none;
+    // a category's apps: 0 is Back), and the category it came from
+    fact sm.kf = -1
+    fact sm.kcat = 0
     fact sm.sw = false                // Software is installed
     fact sm.has_avatar = false
     fact sm.has_start = false           // the theme has a start-here icon
@@ -56,6 +60,21 @@ part StartMenu {
     let sm.n = if(sm.view == 0, smcats.count, smapps.count + if(sm.view == 1, 1, 0))
     let sm.max = max(sm.n * sm.row - sm.lh, 0)
     let sm.prow = 34
+    // the left column by the keyboard: Up and Down along it, Right or Enter
+    // opens a category, Left goes back, Enter opens an app. The entry takes
+    // no key unless a search found nothing (the logic types the letters into
+    // it), so the arrows and Enter reach these rules
+    on key Down while sm.open { sm.kf = min(sm.kf + 1, sm.n - 1) }
+    on key Up while sm.open { sm.kf = max(sm.kf - 1, if(sm.view == 2, 0, -1)) }
+    on key Right while sm.open and sm.view == 0 and sm.kf >= 0 { sm.kcat = sm.kf; emit sm.cat(sm.kf); sm.kf = 1 }
+    on key Return while sm.open and sm.view == 0 and sm.kf >= 0 { sm.kcat = sm.kf; emit sm.cat(sm.kf); sm.kf = 1 }
+    on key Left while sm.open and sm.view == 1 { sm.view = 0; sm.scroll = 0; sm.kf = sm.kcat }
+    on key Return while sm.open and sm.view == 1 and sm.kf == 0 { sm.view = 0; sm.scroll = 0; sm.kf = sm.kcat }
+    on key Return while sm.open and sm.view == 1 and sm.kf > 0 { emit sm.launch(sm.kf - 1); menu.open = none }
+    on key Return while sm.open and sm.view == 2 and smapps.count > 0 { emit sm.launch(max(sm.kf, 0)); menu.open = none }
+    on key KP_Enter while sm.open and sm.view == 2 and smapps.count > 0 { emit sm.launch(max(sm.kf, 0)); menu.open = none }
+    // the row stays in sight
+    on change sm.kf while sm.kf >= 0 { sm.scroll = clamp(clamp(sm.scroll, (sm.kf + 1) * sm.row - sm.lh, sm.kf * sm.row), 0, sm.max) }
 
     group {
         z: 1000001
@@ -68,10 +87,18 @@ part StartMenu {
             opacity: sm.t
             body {
                 color: shell.bg_color
+                glass: sh.glass
+                tint: sh.tint
+                frost: wm.fx_frost
+                refraction: wm.fx_refr
+                dispersion: wm.fx_disp
+                highlight: sh.hi
+                shine: wm.fx_shx, wm.fx_shy
+                ripple: 0%
                 shadow: 0, 2, 8, shell.shadow_a
                 box { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5 }
             }
-            box { from: sm.x + 0.5, sm.y + 0.5; size: sm.w - 1, sm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            box { from: sm.x + 0.5, sm.y + 0.5; size: sm.w - 1, sm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             zone box sm.body { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5; active: sm.open; label: "Start menu"; role: region }
 
             // ---- the left column: categories, a category's apps, or what was found
@@ -83,13 +110,13 @@ part StartMenu {
                     for c in smcats {
                         let i = c.index
                         let y = sm.ly + i * sm.row - sm.scroll
-                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smcz.hover }
+                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: max(smcz.hover, if(sm.kf == i, 1, 0)) }
                         image c.icon { at: sm.lx + 8, y + sm.row / 2 - 16; size: 32, 32 }
                         text c.name { at: sm.lx + 8 + 32 + 14, y + sm.row / 2; anchor: left center; width: sm.lw - 90; lines: 1
                                       size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                         image iw_go_next { at: sm.lx + sm.lw - 8 - 16, y + sm.row / 2 - 8; size: 16, 16; tint: shell.fg_color; opacity: 0.7 }
                         zone box smcz { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and sm.view == 0; label: "{c.name}"; role: button }
-                        on press smcz { emit sm.cat(i) }
+                        on press smcz { sm.kcat = i; sm.kf = -1; emit sm.cat(i) }
                     }
                 }
                 group {
@@ -98,7 +125,7 @@ part StartMenu {
                     group {
                         show: sm.view == 1
                         let sm.bky = sm.ly - sm.scroll
-                        box { from: sm.lx, sm.bky; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smbk.hover }
+                        box { from: sm.lx, sm.bky; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: max(smbk.hover, if(sm.kf == 0, 1, 0)) }
                         image iw_go_previous { at: sm.lx + 8 + 8, sm.bky + sm.row / 2 - 8; size: 16, 16; tint: shell.fg_color }
                         text sm.title { at: sm.lx + 8 + 32 + 14, sm.bky + sm.row / 2; anchor: left center; width: sm.lw - 90; lines: 1
                                         size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
@@ -107,7 +134,7 @@ part StartMenu {
                     for a in smapps {
                         let j = a.index
                         let y = sm.ly + (j + if(sm.view == 1, 1, 0)) * sm.row - sm.scroll
-                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: max(smaz.hover, if(sm.view == 2 and j == 0, 0.6, 0)) }
+                        box { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: max(smaz.hover, if(sm.view == 2 and j == max(sm.kf, 0), 0.6, if(sm.view == 1 and j + 1 == sm.kf, 1, 0))) }
                         image a.icon { at: sm.lx + 8, y + sm.row / 2 - 16; size: 32, 32 }
                         text a.name { at: sm.lx + 8 + 32 + 14, y + sm.row / 2; anchor: left center; width: sm.lw - 70; lines: 1
                                       size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
@@ -153,8 +180,18 @@ part StartMenu {
             let sm.fy = sm.y + sm.h - sm.pad - sm.foot
             box { from: sm.lx, sm.fy; size: sm.lw, sm.foot; corner: sm.foot / 2; color: shell.fg_color; opacity: 0.08 }
             image iw_edit_find { at: sm.lx + 14, sm.fy + sm.foot / 2 - 8; size: 16, 16; tint: shell.fg_color; opacity: 0.7 }
-            input sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2 - font.base * 0.65; width: sm.lw - 60; size: font.input; family: font.ui
-                         color: shell.fg_color; placeholder: "Type to search…"; label: "Search apps" }
+            // (two of it: passive, the keys reach the rules and the logic types the
+            // letters; taking them only while a search has found nothing)
+            group {
+                show: sm.view == 2 and smapps.count == 0
+                input sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2 - font.base * 0.65; width: sm.lw - 60; size: font.input; family: font.ui
+                             color: shell.fg_color; placeholder: "Type to search…"; label: "Search apps" }
+            }
+            group {
+                show: sm.view != 2 or smapps.count > 0
+                input sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2 - font.base * 0.65; width: sm.lw - 60; size: font.input; family: font.ui
+                             color: shell.fg_color; placeholder: "Type to search…"; label: "Search apps"; passive: true }
+            }
             zone box sm.qz { from: sm.lx, sm.fy; size: sm.lw, sm.foot; corner: sm.foot / 2; cursor: text; active: sm.open; label: "Search"; role: region }
             repeat b in 0..4 {
                 let cx = sm.x + sm.w - sm.pad - 18 - (3 - b) * 46
@@ -170,13 +207,12 @@ part StartMenu {
     }
     on press sm.catch { menu.open = none }
     on press sm.qz { focus sm.q }
-    on press smbk { sm.view = 0; sm.scroll = 0 }
+    on press smbk { sm.view = 0; sm.scroll = 0; sm.kf = -1 }
     on press smpl.8 { menu.open = none; emit st.open(-1) }
     on press smpl.9 { menu.open = none; ov.open = true }
     on press smpw.0 { menu.open = none; es.kind = logout; es.open = true }
     on press smpw.1 { menu.open = none; emit lock }
     on press smpw.2 { menu.open = none; es.kind = restart; es.open = true }
     on press smpw.3 { menu.open = none; es.kind = poweroff; es.open = true }
-    on submit sm.q while sm.view == 2 and smapps.count > 0 { emit sm.launch(0); menu.open = none }
     on scroll sm.lz { sm.scroll = clamp(sm.scroll - wheel * 48, 0, sm.max) }
 }

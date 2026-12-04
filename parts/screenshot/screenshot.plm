@@ -28,6 +28,13 @@ part Screenshot {
     event shot.undo ->
     event shot.done ->
     event shot.close ->
+    // Quick Settings' Color Picker: the same frozen screen, in pick mode
+    // (shot.pk): a loupe at the pointer, a press picks that pixel (shot.rx,
+    // shot.ry of a shot.scw × shot.sch screen; logic/screenshot.luau)
+    event shot.pick ->
+    event shot.pickat ->
+    fact shot.pk = false
+    on qs.pick_tog { menu.open = none; emit shot.pick(1) }
     // keys.conf (Settings › Keyboard › Screenshots): Print, Shift+Print, Alt+Print
     event screenshot_ui
     event screenshot_full
@@ -84,14 +91,14 @@ part Screenshot {
     // workspace, this monitor), then its index
     let shot.top = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
         let hy = cursor.y - wm.ry[i]
         let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
         shot.top = max(shot.top, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
     }
     let shot.hw = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
         let hy = cursor.y - wm.ry[i]
         let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
         shot.hw = max(shot.hw, if(hit and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == shot.top and shot.top >= 0, i, -1))
@@ -123,7 +130,7 @@ part Screenshot {
     // keys
     on key Escape while shot.on and not shot.ed { emit shot.cancel }
     on key Escape while shot.on and shot.ed { emit shot.close }
-    on key Return while shot.here and not shot.ed and not shot.busy { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; emit shot.take(2) }
+    on key Return while shot.here and not shot.ed and not shot.pk and not shot.busy { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; emit shot.take(2) }
     on key Return while shot.here and shot.ed and not shot.busy { emit shot.done }
     on key ctrl+z while shot.here and shot.ed { emit shot.undo }
     // Ctrl+C in the editor: done (copied, with what was drawn)
@@ -142,9 +149,40 @@ part Screenshot {
         image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
         image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
 
+        // ---- picking a colour (the Color Picker): the pixels under the
+        // pointer, eight times as big in a round loupe, the one picked framed
+        group {
+            show: shot.pk and not shot.ed
+            zone box shot.kz { from: 0, 0; size: shot.W, shot.H; cursor: crosshair; active: not shot.busy; label: "Screen"; role: region }
+            on press shot.kz { shot.rx = pointer.x; shot.ry = pointer.y; shot.scw = shot.W; shot.sch = shot.H; emit shot.pickat }
+            let shot.lz = 8                                 // the loupe's zoom
+            let shot.lr = 64                                // its radius
+            let shot.lx = floor(cursor.x)
+            let shot.ly = floor(cursor.y)
+            body {
+                color: shell.system_fg_color
+                shadow: 0, 2, 12, shell.shadow_a
+                ellipse { at: cursor.x, cursor.y; radius: shot.lr + 2 }
+            }
+            group {
+                clip ellipse { at: cursor.x, cursor.y; radius: shot.lr }
+                image shot.full { at: cursor.x - (shot.lx + 0.5) * shot.lz, cursor.y - (shot.ly + 0.5) * shot.lz; size: shot.W * shot.lz, shot.H * shot.lz }
+            }
+            box { from: cursor.x - shot.lz / 2 - 1, cursor.y - shot.lz / 2 - 1; size: shot.lz + 2, shot.lz + 2; stroke: 1; color: shell.system_fg_color }
+            box { from: cursor.x - shot.lz / 2 - 2, cursor.y - shot.lz / 2 - 2; size: shot.lz + 4, shot.lz + 4; stroke: 1; color: adw.dark_5; opacity: 0.6 }
+            measure shot.pkm
+            body {
+                color: shell.system_overlay_bg_color
+                shadow: 0, 2, 8, shell.shadow_a
+                box { from: shot.W / 2 - (shot.pkm.width + shell.padding * 6) / 2, 24; size: shot.pkm.width + shell.padding * 6, 36; corner: 18 }
+            }
+            text "Click to pick a color" { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: shell.system_fg_color; measure: shot.pkm }
+        }
+
         // ---- choosing (not in the editor)
         group {
-            show: not shot.ed
+            show: not shot.ed and not shot.pk
             zone box shot.pz { from: 0, 0; size: shot.W, shot.H; cursor: crosshair; active: not shot.busy; label: "Screen"; role: region }
             on press shot.pz { shot.ax = pointer.x; shot.ay = pointer.y; shot.bx = pointer.x; shot.by = pointer.y; shot.mv = false; shot.drag = true }
             on drag shot.pz { shot.bx = pointer.x; shot.by = pointer.y; shot.mv = shot.mv or abs(pointer.x - shot.ax) + abs(pointer.y - shot.ay) > 6 }

@@ -460,7 +460,7 @@ part AppGrid {
     // entry, Enter opens the focused one; typing goes on in the entry (the
     // logic puts the letter there). sr.kf: the focused result (-1: the entry).
     fact sr.kf = -1
-    let sr.knav = ov.open and ov.searching and sr.n > 0
+    let sr.knav = (ov.open or sq.on) and ov.searching and sr.n > 0
     on key Down while sr.knav and sr.kf < 0 { sr.kf = 0 }
     on key Tab while sr.knav and sr.kf < 0 { sr.kf = min(1, sr.n - 1) }
     // While there are results the entry is passive (chrome.plm): the arrows
@@ -476,9 +476,10 @@ part AppGrid {
     on key Return while sr.knav and sr.kf >= 0 and sp.kf < 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
     on key KP_Enter while sr.knav and sr.kf >= 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
     on change sr.kf while sr.kf >= 0 { blur }
-    on change sr.kf while sr.kf < 0 and ov.open { focus ov.query }
+    on change sr.kf while sr.kf < 0 and (ov.open or sq.on) { focus ov.query }
     on change ov.searching while not ov.searching { sr.kf = -1 }
     on change ov.open { sr.kf = -1 }
+    on change sq.on { sr.kf = -1 }
     let sr.item = 96 + 2 * shell.padding * 2 + 0
     let sr.gap = 12
     // #searchResultsContent: 1044 px at most, the sections' cards (.search-section-content:

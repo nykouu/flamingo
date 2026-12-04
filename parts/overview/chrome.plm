@@ -113,7 +113,7 @@ part OverviewChrome {
         opacity: if(dk.pers, 1, ov.t)
         group {
             box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
-                  opacity: if(dk.pers, lay.op, 1) }
+                  opacity: if(dk.pers, lay.op, 1); glass: sh.glass; tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
             repeat k in 0..12 {
                 // the program's icon, or a better one the logic found (logic/wm.luau)
                 text dk.ic.$k = ""

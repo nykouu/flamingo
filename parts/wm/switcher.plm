@@ -121,7 +121,7 @@ part Switcher {
             let k = a.index
             let ix = sw.x + 12 + k * (sw.iw + 12)
             let iy = sw.y + 12
-            box { from: ix, iy; size: sw.iw, sw.ih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.cur == k, 0.2, 0) }
+            box { from: ix, iy; size: sw.iw, sw.ih; corner: 16; color: accent_bg_color; opacity: if(sw.cur == k, 0.45, 0) }   // (the accent: the owner's choice; GNOME's is the OSD foreground at 20 %)
             image a.icon { at: ix + 6, iy + 6; size: sw.isz, sw.isz }
             text a.name { at: ix + sw.iw / 2, iy + 6 + sw.isz + 6 + 10; anchor: center; width: sw.iw - 4; lines: 1; align: center
                           size: font.base; weight: 400; family: font.ui; color: shell.osd_fg_color }
@@ -169,8 +169,8 @@ part Switcher {
             group {
                 show: (sw.tpos.$j) >= 0 and (sw.tpos.$j) < sw.tn
                 // the chosen one: the tile at 20 %; with the keys on the apps, an outline
-                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)), (sw.ty + 12); size: sw.tiw, sw.tih; corner: 16; color: shell.osd_fg_color; opacity: if(sw.wsel == (sw.tpos.$j) and sw.tfocus, 0.2, 0) }
-                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + 1, (sw.ty + 12) + 1; size: sw.tiw - 2, sw.tih - 2; corner: 15; stroke: 2; color: shell.osd_fg_color; opacity: if(sw.wsel == (sw.tpos.$j) and not sw.tfocus, 0.2, 0) }
+                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)), (sw.ty + 12); size: sw.tiw, sw.tih; corner: 16; color: accent_bg_color; opacity: if(sw.wsel == (sw.tpos.$j) and sw.tfocus, 0.45, 0) }
+                box { from: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + 1, (sw.ty + 12) + 1; size: sw.tiw - 2, sw.tih - 2; corner: 15; stroke: 2; color: accent_bg_color; opacity: if(sw.wsel == (sw.tpos.$j) and not sw.tfocus, 1, 0) }
                 window win.$j { at: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + 6 + round((sw.tsz - (round((max(win.$j.width, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1))))) / 2), (sw.ty + 12) + 6 + round((sw.tsz - (round((max(win.$j.height, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1))))) / 2); size: (round((max(win.$j.width, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1)))), (round((max(win.$j.height, 1)) * (min(min(sw.tsz / (max(win.$j.width, 1)), sw.tsz / (max(win.$j.height, 1))), 1)))); ask: -1, -1 }
                 text win.$j.title { at: (sw.tx + 12 + (sw.tpos.$j) * (sw.tiw + 12)) + sw.tiw / 2, (sw.ty + 12) + 6 + sw.tsz + 6 + 10; anchor: center; width: sw.tiw - 12; lines: 1; align: center
                                     size: font.base; weight: 400; family: font.ui; color: shell.osd_fg_color }

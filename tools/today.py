@@ -42,6 +42,34 @@ def places(v):
     return out
 
 
+def keyfile(app, group, key):
+    """A Flatpak app's own GSettings (it keeps them in its sandbox, in a
+    keyfile, not in dconf): ~/.var/app/APP/config/glib-2.0/settings/keyfile."""
+    path = os.path.join(os.path.expanduser("~"), ".var", "app", app, "config", "glib-2.0", "settings", "keyfile")
+    sec = None
+    try:
+        for line in open(path, errors="replace"):
+            line = line.rstrip("\n")
+            if line.startswith("[") and line.endswith("]"):
+                sec = line[1:-1]
+            elif sec == group and line.split("=", 1)[0].strip() == key:
+                return line.split("=", 1)[1]
+    except OSError:
+        pass
+    return None
+
+
+def locations(shell_schema, app_schema, flatpak, group, key):
+    """GNOME Shell's copy of an app's places (org.gnome.shell.weather /
+    world-clocks, which the app writes when gnome-shell's schemas are
+    installed), else the app's own: its GSettings, or its Flatpak keyfile."""
+    for v in (gs(shell_schema, "locations"), gs(app_schema, key), keyfile(flatpak, group, key)):
+        got = places(v)
+        if got:
+            return got
+    return []
+
+
 def fetch(url, timeout=8):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return json.loads(r.read().decode())
@@ -144,7 +172,7 @@ def weather():
         print("wx.store=%d" % (1 if has else 0))
         return
     print("wx.exec=" + weather_exec(app))
-    loc = places(gs("org.gnome.shell.weather", "locations"))
+    loc = locations("org.gnome.shell.weather", "org.gnome.Weather", "org.gnome.Weather", "org/gnome/Weather", "locations")
     if not loc:
         print("wx.state=setup")
         return
@@ -178,7 +206,7 @@ def clocks():
     except Exception:
         return
     now = datetime.datetime.now().astimezone()
-    for name, lat, lon in places(gs("org.gnome.shell.world-clocks", "locations"))[:4]:
+    for name, lat, lon in locations("org.gnome.shell.world-clocks", "org.gnome.clocks", "org.gnome.clocks", "org/gnome/clocks", "world-clocks")[:4]:
         url = "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=1" % (lat, lon)
         d = cached("tz-%.2f-%.2f.json" % (lat, lon), 30 * 86400, lambda: {"timezone": fetch(url)["timezone"]})
         if not d:

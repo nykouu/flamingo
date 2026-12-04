@@ -235,6 +235,7 @@ part Palette {
     let shell.padding = 6                                  // $base_padding
     let shell.margin = 4                                   // $base_margin
     let shell.radius = 8                                   // $base_border_radius
+    let shell.ws_spacing = 100                             // workspaceAnimation.js WORKSPACE_SPACING: the gap between sliding workspaces
     let shell.modal_radius = 16                            // $modal_radius
     let shell.alert_radius = 18                            // $alert_radius
     let shell.icon = 16                                    // $base_icon_size

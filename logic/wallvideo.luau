@@ -21,9 +21,13 @@ return function()
 	local SOCK = RUN .. "/flamingo-wallpaper.sock"
 	local player = nil      -- the running mpv
 	local playing = ""      -- what it plays
+	local sock = SOCK       -- its IPC socket (two, taking turns: see relut)
+	local incoming = nil    -- a new mpv taking over: { id, sock, slot }
 	local function stop()
 		if player then pcall(kill, player) end
-		player, playing = nil, ""
+		if incoming and incoming.id then pcall(kill, incoming.id) end
+		player, playing, incoming = nil, "", nil
+		fact["wm.wp2"] = -1
 	end
 	-- Adapt to Theme Colors (tools/wall-adapt.py lut): a colour lookup table of
 	-- the theme, which mpv applies to every frame on the graphics card
@@ -33,7 +37,8 @@ return function()
 	local STILL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-still.py"
 	local lut = ""          -- the table the running mpv uses ("" none)
 	local retries = 0       -- mpv started again after ending at once
-	local function start(path, table_)
+	local function start(path, table_, s, handover)
+		s = s or SOCK
 		local args = {
 			"--gpu-context=x11egl", "--x11-name=" .. APP, "--title=" .. APP,
 			"--loop-file=inf", "--no-audio", "--mute=yes",
@@ -44,22 +49,22 @@ return function()
 			-- frames dropped rather than queued, a small read-ahead
 			"--hwdec=auto-safe", "--profile=fast", "--framedrop=vo",
 			"--vd-lavc-threads=2", "--demuxer-max-bytes=16MiB", "--demuxer-readahead-secs=2",
-			"--input-ipc-server=" .. SOCK,
+			"--input-ipc-server=" .. s,
 			"--really-quiet", "--no-terminal",
 		}
-		if table_ ~= "" then
-			args[#args + 1] = "--vo=gpu-next"
-			args[#args + 1] = "--lut=" .. table_
-		else
-			args[#args + 1] = "--vo=gpu"
-		end
+		-- (gpu-next always, table or not: it reads --lut again every frame,
+		-- so a new one is handed to the same player: see relut)
+		args[#args + 1] = "--vo=gpu-next"
+		if table_ ~= "" then args[#args + 1] = "--lut=" .. table_ end
 		args[#args + 1] = "--"
 		args[#args + 1] = path
 		local began = os.time()
+		local myid = nil
 		local ok, id = pcall(spawn, "mpv", args, function() end, function(_, code)
 			-- (ended by itself: a file it can't play; started again twice if
-			-- it ended within 10 s, then left)
-			if playing == path then
+			-- it ended within 10 s, then left. One this ended, taken over by
+			-- a new one, says nothing)
+			if playing == path and player == myid then
 				log("video wallpaper: mpv ended (" .. tostring(code) .. ") for", path)
 				player = nil
 				if os.time() - began < 10 and retries < 2 then
@@ -68,16 +73,18 @@ return function()
 				end
 			end
 		end, { env = { DISPLAY = sys.ask("env", "FLAMINGO_DISPLAY") or sys.ask("env", "DISPLAY") or ":0" } })
-		if ok then player = id else log("video wallpaper: mpv could not start:", id) end
+		if ok then myid = id else log("video wallpaper: mpv could not start:", id) end
+		if ok and not handover then player = id end
+		if ok and not handover then sock = s end
 		-- say in the log whether it decodes on the graphics card (VA-API,
 		-- NVDEC…) or on the processor: --hwdec falls back without a word
-		if ok then
+		if ok and not handover then
 			after(4000, function()
 				if playing ~= path then return end
 				run("python3", { "-c", "import json,socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(2)\ns.connect(sys.argv[1])\n"
 					.. "s.sendall(b'{\"command\":[\"get_property\",\"hwdec-current\"]}\\n')\nf=s.makefile()\n"
 					.. "for _ in range(50):\n    m=json.loads(f.readline())\n    if 'error' in m: print(m.get('data') or 'no'); break",
-					SOCK }, function(out, code)
+					s }, function(out, code)
 					local hw = (out or ""):gsub("%s+$", "")
 					if code ~= 0 then return end
 					if hw == "no" or hw == "" then
@@ -89,6 +96,7 @@ return function()
 			end)
 		end
 		-- (its X display: the one Flamingo's XWayland is on; logic/wm.luau's too)
+		return ok and id or nil
 	end
 	-- XWayland starts after the logic (2 to 3 s into a login): mpv, an X11
 	-- program here, waits until its display answers, or it ends at once with
@@ -114,16 +122,74 @@ return function()
 	end
 	-- the option, the theme or Dark Style changed: another table (or none)
 	-- means mpv again, with it
+	--
+	-- No black between the two: the new mpv starts beside the old one, its
+	-- window put aside like any wallpaper window but not shown yet; once it
+	-- is playing (its playback-time, asked on its own socket) the scene
+	-- shows it instead (wm.wp) and the old one is ended. (Ended first, the
+	-- screen showed black, or the bare desktop, until the new one's first
+	-- frame: up to a second.)
+	local GET_TIME = "import json,socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(1)\ns.connect(sys.argv[1])\n"
+		.. "s.sendall(b'{\"command\":[\"get_property\",\"playback-time\"]}\\n')\nf=s.makefile()\n"
+		.. "for _ in range(50):\n    m=json.loads(f.readline())\n    if 'error' in m: print(m.get('data') or 0); break"
+	local function swap()
+		local inc = incoming
+		if not inc then return end
+		incoming = nil
+		local old = player
+		player, sock = inc.id, inc.sock
+		if inc.slot >= 0 then fact["wm.wp"] = inc.slot end
+		fact["wm.wp2"] = -1
+		after(300, function() if old then pcall(kill, old) end end)
+	end
+	-- The same player, given the new table: gpu-next reads its `lut` option
+	-- again each frame (video/out/gpu_next/video.c update_options →
+	-- update_lut; "" takes it off), so it is set on its IPC socket and the
+	-- video carries on with the new colours, no new window, no black. Only
+	-- if that fails (an older mpv, a player started with --vo=gpu) does a
+	-- second player take over as below.
+	local SET_LUT = "import json,socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(1)\ns.connect(sys.argv[1])\n"
+		.. "s.sendall((json.dumps({'command':['set_property','lut',sys.argv[2]]})+'\\n').encode())\nf=s.makefile()\n"
+		.. "for _ in range(50):\n    m=json.loads(f.readline())\n    if 'error' in m: sys.exit(0 if m['error']=='success' else 1)\nsys.exit(1)"
+	local handover
 	local function relut()
 		if not player then return end
 		run("python3", { ADAPT, "lut" }, function(out)
 			local t = (out or ""):gsub("%s+$", "")
-			if not player or t == lut then return end
-			local p = playing
-			stop()
-			playing, lut = p, t
-			start(p, t)
+			if not player or t == lut or incoming then return end
+			run("python3", { "-c", SET_LUT, sock, t }, function(o2, code)
+				if code == 0 then lut = t return end
+				log("video wallpaper: the new colours need a new player:", o2)
+				handover(t)
+			end)
 		end)
+	end
+	handover = function(t)
+		do
+			if not player or incoming then return end
+			local p = playing
+			lut = t
+			local s2 = (sock == SOCK) and (SOCK .. ".b") or SOCK
+			local id = start(p, t, s2, true)
+			if not id then return end
+			incoming = { id = id, sock = s2, slot = -1 }
+			local inc, tries = incoming, 0
+			local function poll()
+				if incoming ~= inc then return end
+				tries = tries + 1
+				if tries > 80 then swap() return end        -- (8 s: shown as it is)
+				run("python3", { "-c", GET_TIME, s2 }, function(o, code)
+					if incoming ~= inc then return end
+					local pt = tonumber((o or ""):match("[%d%.]+")) or 0
+					if code == 0 and pt > 0 and inc.slot >= 0 then
+						after(150, function() if incoming == inc then swap() end end)
+					else
+						after(100, poll)
+					end
+				end)
+			end
+			after(200, poll)
+		end
 	end
 	on("wall.adapt", relut)
 	local tkey = ""
@@ -166,7 +232,7 @@ return function()
 	on("wall.pause", function(v)
 		if not player then return end
 		local cmd = string.format('{"command":["set_property","pause",%s]}', (tonumber(v) or 0) == 1 and "true" or "false")
-		run("python3", { "-c", "import socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(1)\ns.connect(sys.argv[1])\ns.sendall(sys.argv[2].encode()+b'\\n')", SOCK, cmd }, function(out, code)
+		run("python3", { "-c", "import socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(1)\ns.connect(sys.argv[1])\ns.sendall(sys.argv[2].encode()+b'\\n')", sock, cmd }, function(out, code)
 			if code ~= 0 then log("video wallpaper: pause:", out) end
 		end)
 	end)
@@ -174,6 +240,12 @@ return function()
 	-- its window, as it opens and goes
 	local function check(i, app)
 		if app == APP or app == "mpv:" .. APP then
+			-- (a new one taking over: kept aside until it plays, see relut)
+			if incoming and fact["wm.wp"] ~= i and fact["wm.wp"] ~= -1 then
+				incoming.slot = i
+				fact["wm.wp2"] = i
+				return
+			end
 			fact["wm.wp"] = i
 		elseif fact["wm.wp"] == i then
 			fact["wm.wp"] = -1

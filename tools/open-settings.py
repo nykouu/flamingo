@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Flamingo: open Flamingo Settings, on a page if asked (the app menu's
+Flamingo Settings and Update Flamingo entries, tools/desktop-entries.py).
+
+A Settings already open is brought forward and turned to the page (through
+say-settings.py, and the shell's st.raise); otherwise one is started on it
+(FLAMINGO_SETTINGS_PANEL / FLAMINGO_SETTINGS_SUB, settings.luau).
+
+  python3 open-settings.py               Settings as it opens
+  python3 open-settings.py update        System › System Update
+"""
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+SCENE = os.path.join(os.path.dirname(HERE), "settings.plm")
+# the pages (settings/frame.plm pg.*) and the sub-page to open on them
+PAGES = {"update": ("9", "update", "emit sy.open_update")}
+
+
+def say_wm(cmd):
+    try:
+        r = subprocess.run(["pleamar", "--say", "wm", cmd], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def raise_settings():
+    """The window manager's slot of Settings' window, brought forward."""
+    for i in range(16):
+        app = say_wm("get win.%d.app" % i)
+        if app is None:
+            return False                     # no Flamingo session to ask
+        if "org.flamingo.Settings" in app and "true" in (say_wm("get win.%d.open" % i) or ""):
+            say_wm("fact st.raise %d" % i)
+            return True
+    return False
+
+
+def main(a):
+    page, sub, emit = PAGES.get(a[0] if a else "", (None, None, None))
+    told = []
+    if page is not None:
+        told = ["fact st.page " + page, "fact st.sub false", emit]
+    running = subprocess.run([sys.executable, os.path.join(HERE, "say-settings.py")] + (told or ["get st.page"]),
+                             capture_output=True, timeout=10).returncode == 0
+    if running:
+        raise_settings()
+        return 0
+    env = dict(os.environ)
+    if page is not None:
+        env["FLAMINGO_SETTINGS_PANEL"] = page
+        env["FLAMINGO_SETTINGS_SUB"] = sub
+    os.execvpe("pleamar", ["pleamar", "--scene", SCENE, "--no-hud", "--answer-as", "flamingo-settings"], env)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

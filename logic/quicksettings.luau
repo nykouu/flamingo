@@ -203,16 +203,34 @@ return function()
 		if not ok then log("end session: session." .. what .. " failed:", err) end
 	end)
 
+	-- Running programs follow the style and the accent without being started
+	-- again: with no theme on, theme.py live gives GTK 3 and Qt Adwaita's
+	-- colours for them and has GTK and Qt read their colours again (a theme's
+	-- own apply or toggle does the same). Changes 50 ms apart run once.
+	local TOOLS = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/"
+	local live_gen = 0
+	local function live()
+		live_gen = live_gen + 1
+		local mine = live_gen
+		after(50, function()
+			if mine ~= live_gen then return end
+			run("python3", { TOOLS .. "theme.py", "live" }, function(out, code)
+				if code ~= 0 then log("live style: theme.py live:", out) return end
+				-- with a theme on: the see-through backgrounds of Window Effect
+				-- take the new colours (reload_gtk does it with no theme)
+				if (out or ""):match("theme") and fact["ui.fx"] ~= nil and (tonumber(fact["ui.fx"]) or 0) > 0 then
+					run("python3", { TOOLS .. "gtk-extras.py", "apply" }, function() end)
+				end
+			end, { errors = true })
+		end)
+	end
 	-- Dark Style: tell the programs too, as GNOME does with color-scheme.
 	on("fact:style", function(v)
 		local scheme = ({ default = "default", light = "prefer-light", dark = "prefer-dark" })[v]
 		if not scheme then return end
 		if v ~= "dark" then fact["qs.off_light"] = (v == "light") end
-		run("gsettings", { "set", "org.gnome.desktop.interface", "color-scheme", scheme }, function()
-			-- (the see-through backgrounds of Window Effect take the new colours)
-			if fact["ui.fx"] ~= nil and (tonumber(fact["ui.fx"]) or 0) > 0 then
-				run("python3", { (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/gtk-extras.py", "apply" }, function() end)
-			end
-		end)
+		run("gsettings", { "set", "org.gnome.desktop.interface", "color-scheme", scheme }, live)
 	end)
+	-- the accent (Settings sets accent-color and tells the shell)
+	on("fact:accent", live)
 end

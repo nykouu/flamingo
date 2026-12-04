@@ -45,7 +45,7 @@ return function()
 	local WEEKDAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 	local WEEK_KEYS = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" }
 
-	local build, read, rd_read, rd_generate, load_chooser, preview
+	local build, read, rd_read, rd_generate, load_chooser, preview, go
 	-- Users (settings/users.luau, settings/users.plm)
 	local U = require("settings/users")({
 		TOOLS = TOOLS,
@@ -62,7 +62,7 @@ return function()
 		end,
 	})
 	local function refresh() after(150, function() read() end) end
-	local function go(to, title)
+	go = function(to, title)
 		page = to
 		text["st.sub_title"] = title
 		if to == 6 then fact["st.sub2"] = true else fact["st.sub"] = true end

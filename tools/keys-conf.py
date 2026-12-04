@@ -69,6 +69,8 @@ CAT = [
     ("screensaver", "System", "Lock screen", "lock", ["Super+l"], "", None),
     ("toggle-overview", "System", "Show the overview", "overview", [], "", None),
     ("toggle-application-view", "System", "Show all apps", "app_grid", ["Super+a"], "", None),
+    # Flamingo's: the overview's search without the overview (Quick Search)
+    ("quick-search", "System", "Search without the overview", "search_open", ["Super+space"], "", None),
 
     ("toggle-fullscreen", "Windows", "Toggle fullscreen mode", "fullscreen", [], "", None),
     ("maximize", "Windows", "Maximize window", "maximize", ["Super+Up"], "", None),
@@ -111,6 +113,7 @@ MODE = "# flamingo-tiling-keys "
 SHOT = "# flamingo-screenshot-keys "
 IMM = "# flamingo-immersive-keys "
 TTOG = "# flamingo-tiling-toggle "
+QSRCH = "# flamingo-quick-search "
 
 
 def is_tl(action):
@@ -248,6 +251,17 @@ def normalize(lines):
             if c[3].startswith("screenshot_"):
                 for x in c[4]:
                     add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
+        out = out[:at] + add + out[at:]
+    # Super+Space opens Quick Search (2026-12-03), once: it was the input
+    # sources' key (input_next), which goes; a Super+Space of the user's own stays
+    if not any(l.startswith(QSRCH) for l in out):
+        t = [i for i, l in enumerate(out) if split_line(l) and split_line(l)[0] == parse_combo("Super+space")]
+        own = [i for i in t if split_line(out[i])[2] not in ("input_next", "search_open")]
+        out = [l for i, l in enumerate(out) if i not in t or i in own]
+        at = insert_at(out)
+        add = [QSRCH + "(Settings › Keyboard › Keyboard Shortcuts › System)"]
+        if not own:
+            add.append(" ".join(["bind", fmt_file(parse_combo("Super+space")).ljust(20), "search_open"]))
         out = out[:at] + add + out[at:]
     return out
 

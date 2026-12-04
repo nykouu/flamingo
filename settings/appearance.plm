@@ -129,21 +129,24 @@ part SettingsAppearance {
     // window_effect, tools/gtk-extras.py makes GTK and Qt see-through) and
     // Tint Icons (the apps' icons in the accent: tools/icon-tint.py)
     model ap.tl max 64 { name: text }
-    fact ap.tk = -1                     // the drop-down open: 0 icons, 1 cursors, 2 sounds, 3 boot animation, 4 login screen (SDDM), 5 window effect
+    fact ap.tk = -1                     // the drop-down open: 0 icons, 1 cursors, 2 sounds, 3 boot animation, 4 login screen (SDDM), 5 window effect, 6 Qt application style
     event ap.tfolder ->                 // (k) open the folder those themes go in
     fact ap.tsel = -1                   // the one in use, in its list
     fact ap.tscroll = 0
+    fact ap.aascroll = 0
     text ap.t_icons = ""
     text ap.t_cursors = ""
     text ap.t_sounds = ""
     text ap.t_ply = ""
     text ap.t_fx = "None"
+    text ap.t_qt = ""                   // Application Style: the Qt widget style
     fact ap.ply_ok = false              // Plymouth is installed
     // the login screen: SDDM's themes (/etc/sddm.conf.d/flamingo-theme.conf);
     // shown with a note when another display manager runs, which ignores them
     text ap.t_sddm = ""
     fact ap.sddm_ok = false             // SDDM has themes here
     fact ap.sddm_dm = false             // and it is the display manager
+    fact ap.sddm_gr = true              // Flamingo's login screen can read your colours (/var/lib/flamingo-greeter)
     fact ap.ply_busy = false            // its initramfs is being made again
     event ap.tdrop ->
     event ap.tpick ->
@@ -164,6 +167,7 @@ part SettingsAppearance {
     // menu_height; the shell told at once (parts/layout.plm)
     fact ap.adv = false
     fact ap.advp = 0
+    fact ap.adsc = 0                    // Advanced Layout Settings scrolled (a window too short for it)
     fact ap.tbh = 48
     fact ap.di = 48
     fact ap.op = 1
@@ -207,20 +211,43 @@ part SettingsAppearance {
     let ap.uD = ap.lay == 2
     let ap.uDU = ap.lay == 2 or ap.lay == 3
     let ap.uTDU = ap.lay >= 1
+    // Style › Adapt Applications (tools/adapt-apps.py): the switch, and its
+    // cog's dialog: the supported programs installed here, each in or out
+    fact ap.aa = false
+    fact ap.aad = false
+    model apaa max 32 { name: text; on: bool }
+    event ap.aa_tog ->
+    event ap.aa_app ->
+    event ap.aad_open
+    event ap.aad_done
+    on ap.aa_tog { ap.aa = not ap.aa }
+    on ap.aad_open { ap.aad = true }
+    on ap.aad_done { ap.aad = false }
+    on key Escape while ap.aad { ap.aad = false }
+    on change ap.aad { st.modal = ap.aad }
     fact ap.fxd = false
     fact ap.fxb = 2.5
     fact ap.fxa = 0.78
     fact ap.fxt = 0.18
+    fact ap.fxc = 1.6
     fact ap.fxbh = false
+    fact ap.fxsh = false
+    fact ap.fxov = false
     event ap.fxb_set ->
     event ap.fxa_set ->
     event ap.fxt_set ->
+    event ap.fxc_set ->
     event ap.fxbh_tog ->
+    event ap.fxsh_tog ->
+    event ap.fxov_tog ->
     event ap.fxd_done
     on ap.fxb_set(v) { ap.fxb = 1 + v * 5 }
     on ap.fxa_set(v) { ap.fxa = 0.5 + v * 0.45 }
     on ap.fxt_set(v) { ap.fxt = v * 0.4 }
+    on ap.fxc_set(v) { ap.fxc = v * 2 }
     on ap.fxbh_tog { ap.fxbh = not ap.fxbh }
+    on ap.fxsh_tog { ap.fxsh = not ap.fxsh }
+    on ap.fxov_tog { ap.fxov = not ap.fxov }
     on ap.fxd_done { ap.fxd = false }
     on key Escape while ap.fxd { ap.fxd = false }
     on change ap.fxd { st.modal = ap.fxd }
@@ -272,7 +299,9 @@ part SettingsAppearance {
     // -- Accent Color (gone with a style that has a single accent of its own:
     // Adaptive, Zorin OS's)
     let ap.acc_on = not ap.single
-    let ap.g2y = ap.c1y + ap.c1h + 24
+    // under the styles, one row: Adapt Applications
+    let ap.aay = ap.c1y + ap.c1h + 12
+    let ap.g2y = ap.aay + sx.row2 + 24
     let ap.c2y = ap.g2y + ap.title_h
     // the swatches, 42 apart, as many lines as they take
     let ap.na = if(ap.tacc, ap.acn, 9)
@@ -281,10 +310,10 @@ part SettingsAppearance {
     let ap.c2h = 12 + ap.arows * 30 + (ap.arows - 1) * 12 + 12
     // -- Background (its header has a suffix: single-line, 34 px)
     // -- Window Button Layout: one row, the header bar (46) over Hidden (34)
-    // -- Theme: four drop-down rows, then three switch rows (with subtitles)
+    // -- Theme: seven drop-down rows (Application Style last), then the switch rows (with subtitles)
     let ap.g9y = if(ap.acc_on, ap.c2y + ap.c2h + 24, ap.g2y)
     let ap.c9y = ap.g9y + ap.title_h
-    let ap.c9h = 5 * sx.row + sx.row2 + sx.row2
+    let ap.c9h = 6 * sx.row + sx.row2 + sx.row2
     let ap.tdw = 220
     let ap.tdx = ap.px + ap.pw - 12 - ap.tdw
     let ap.g4y = ap.c9y + ap.c9h + 24
@@ -324,7 +353,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
+    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -399,6 +428,12 @@ part SettingsAppearance {
             }
         }
         MoreButton(ap.px, ap.c1y + ap.c1h - 12 - ap.mbh, ap.pw, ap.tmore, ap.on and ap.tcan > 1, ap.tmore_ev)
+        // Adapt Applications: its settings (a cog) left of the switch
+        SCard(ap.px, ap.aay, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.aay, sx.row2, ap.pw - 24 - 46 - 12 - 34 - 6, "Adapt Applications", "Terminals and other programs use the style's colors", true)
+        SIconButton(ap.px + ap.pw - 12 - 46 - 12 - 34, ap.aay + sx.row2 / 2 - 17, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aad_open, 0, "Adapt Applications Settings")
+        image iw_emblem_system { at: ap.px + ap.pw - 12 - 46 - 12 - 34 + 9, ap.aay + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.aay + sx.row2 / 2 - 13, ap.aa, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aa_tog, "Adapt Applications")
 
         // ---- Accent Color
         group {
@@ -501,16 +536,18 @@ part SettingsAppearance {
         // ---- Theme
         text "Theme" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c9y, ap.pw, ap.c9h)
-        repeat r in 0..6 {
-            // (the login screen's row is taller: a subtitle when SDDM is not the display manager)
-            let ry = ap.c9y + r * sx.row + if(r > 4, sx.row2 - sx.row, 0)
+        repeat r in 0..7 {
+            // (Application Style, r 6, comes first; the login screen's row is
+            // taller: a subtitle when SDDM is not the display manager)
+            let rp = if(r == 6, 0, r + 1)
+            let ry = ap.c9y + rp * sx.row + if(rp > 5, sx.row2 - sx.row, 0)
             let rh = if(r == 4, sx.row2, sx.row)
             let ok = (r != 3 or (ap.ply_ok and not ap.ply_busy)) and (r != 4 or ap.sddm_ok)
-            SText(ap.px + 12, ry, rh, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect"),
-                  pick(if(ap.sddm_dm, 0, if(ap.sddm_ok, 1, 2)), "SDDM’s theme", "Not used by this login manager", "No SDDM themes installed"), r == 4)
+            SText(ap.px + 12, ry, rh, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect", "Application Style"),
+                  pick(if(ap.sddm_dm, if(ap.sddm_gr, 0, 3), if(ap.sddm_ok, 1, 2)), "SDDM’s theme", "Not used by this login manager", "No SDDM themes installed", "Choose Flamingo again to show your colors"), r == 4)
             // the folder its themes go in: a flat button before the drop-down
             group {
-                show: r < 5
+                show: r != 5
                 box { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * aptf.$r.hover + 0.09 * aptf.$r.pressed }
                 image iw_folder_open { at: ap.tdx - 6 - 34 + 9, ry + 8 + 9 + (rh - sx.row) / 2; size: 16, 16; tint: st.fg; opacity: st.fg_a }
             }
@@ -523,22 +560,22 @@ part SettingsAppearance {
             zone box aptg { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r == 5 and ap.tk < 0 and not ap.indpop and not ap.bm
                             label: "Window Effect Settings"; role: button }
             on press aptg { ap.fxd = true }
-            zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r < 5 and ap.tk < 0 and not ap.indpop and not ap.bm
-                               label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Themes Folder", ""); role: button }
+            zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r != 5 and ap.tk < 0 and not ap.indpop and not ap.bm
+                               label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Themes Folder", "", "Open Application Styles Folder"); role: button }
             on press aptf.$r { emit ap.tfolder(r) }
             group {
                 opacity: if(ok, 1, 0.5)
                 box { from: ap.tdx, ry + 8 + (rh - sx.row) / 2; size: ap.tdw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * aptd.$r.hover + 0.2 * aptd.$r.pressed }
-                text pick(r, "{ap.t_icons}", "{ap.t_cursors}", "{ap.t_sounds}", "{ap.t_ply}", "{ap.t_sddm}", "{ap.t_fx}") { at: ap.tdx + 12, ry + 8 + 17 + (rh - sx.row) / 2; anchor: left center; width: ap.tdw - 48; lines: 1
+                text pick(r, "{ap.t_icons}", "{ap.t_cursors}", "{ap.t_sounds}", "{ap.t_ply}", "{ap.t_sddm}", "{ap.t_fx}", "{ap.t_qt}") { at: ap.tdx + 12, ry + 8 + 17 + (rh - sx.row) / 2; anchor: left center; width: ap.tdw - 48; lines: 1
                      size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                 image iw_pan_down { at: ap.tdx + ap.tdw - 26, ry + 8 + 9 + (rh - sx.row) / 2; size: 16, 16; tint: st.fg; opacity: st.fg_a }
             }
             zone box aptd.$r { from: ap.tdx, ry + 8 + (rh - sx.row) / 2; size: ap.tdw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and ok and ap.tk < 0 and not ap.indpop and not ap.bm
-                               label: pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect"); role: button }
+                               label: pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect", "Application Style"); role: button }
             on press aptd.$r { emit ap.tdrop(r) }
             SSep(ap.px, ry + rh - 1, ap.pw)
         }
-        let ap.sw0 = ap.c9y + 5 * sx.row + sx.row2
+        let ap.sw0 = ap.c9y + 6 * sx.row + sx.row2
         SText(ap.px + 12, ap.sw0, sx.row2, ap.pw - 24 - 46 - 12, "Tint Icons", "Apps' icons in the accent color", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.sw0 + sx.row2 / 2 - 13, ap.tint, ap.on and ap.tk < 0, ap.tint_tog, "Tint Icons")
 
@@ -756,7 +793,8 @@ part SettingsAppearance {
     let ap.tn = ap.tl.count
     let ap.tvis = min(ap.tn, 8)
     let ap.tph = 6 + ap.tvis * 34 + 6
-    let ap.tdry = ap.c9y + max(ap.tk, 0) * sx.row + if(ap.tk > 4, sx.row2 - sx.row, if(ap.tk == 4, (sx.row2 - sx.row) / 2, 0))
+    let ap.tkp = if(ap.tk == 6, 0, max(ap.tk, 0) + 1)        // its row (Application Style first)
+    let ap.tdry = ap.c9y + ap.tkp * sx.row + if(ap.tkp > 5, sx.row2 - sx.row, if(ap.tkp == 5, (sx.row2 - sx.row) / 2, 0))
     let ap.tpy0 = ap.tdry + 8 + 34 + 4
     let ap.tpy = if(ap.tpy0 + ap.tph > st.H - 6, ap.tdry + 4 - ap.tph, ap.tpy0)
     let ap.tmax = max(ap.tn - ap.tvis, 0) * 34
@@ -839,28 +877,70 @@ part SettingsAppearance {
     group {
         show: ap.fxd and st.page == pg.appearance
         let ap.fw = 420
-        let ap.fh = 47 + 12 + 3 * 64 + sx.row2 + 24
+        let ap.fh = 47 + 12 + 4 * 64 + 3 * sx.row2 + 24
         let ap.fx0 = round(st.W / 2 - ap.fw / 2)
         let ap.fy0 = round(st.H / 2 - ap.fh / 2)
         SDialog(ap.fw, ap.fh, ap.fxd)
         text "Window Effect" { at: st.W / 2, ap.fy0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ap.fx0 + ap.fw - 6 - 80, ap.fy0 + 6, 80, "Done", false, true, ap.fxd, ap.fxd_done, 0)
-        repeat q in 0..3 {
+        repeat q in 0..4 {
             let qy = ap.fy0 + 47 + 12 + q * 64
-            let qv = pick(q, (ap.fxb - 1) / 5, (ap.fxa - 0.5) / 0.45, ap.fxt / 0.4)
-            text pick(q, "Blur Strength", "Window Opacity", "Glass Tint") { at: ap.fx0 + 24, qy + 12; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            let qv = pick(q, (ap.fxb - 1) / 5, (ap.fxa - 0.5) / 0.45, ap.fxt / 0.4, ap.fxc / 2)
+            text pick(q, "Blur Strength", "Window Opacity", "Glass Tint", "Glass Curvature") { at: ap.fx0 + 24, qy + 12; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text number(ap.fxb, 1, "") { at: ap.fx0 + ap.fw - 24, qy + 12; anchor: right center; show: q == 0
                  size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            text number(pick(q, 0, ap.fxa * 100, ap.fxt * 100), 0, " %") { at: ap.fx0 + ap.fw - 24, qy + 12; anchor: right center; show: q > 0
+            text number(pick(q, 0, ap.fxa * 100, ap.fxt * 100, ap.fxc * 100), 0, " %") { at: ap.fx0 + ap.fw - 24, qy + 12; anchor: right center; show: q > 0
                  size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
         }
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 26, ap.fw - 68, (ap.fxb - 1) / 5, ap.fxd, ap.fxb_set, "Blur Strength")
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 64 + 26, ap.fw - 68, (ap.fxa - 0.5) / 0.45, ap.fxd, ap.fxa_set, "Window Opacity")
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 128 + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint")
-        let ap.fby = ap.fy0 + 47 + 12 + 3 * 64
+        // (Liquid Glass only: how much the glass's edge bends what is behind)
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 192 + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature")
+        let ap.fby = ap.fy0 + 47 + 12 + 4 * 64
         SText(ap.fx0 + 24, ap.fby, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows Behind", "Windows under it show through, not just the wallpaper (slower)", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd, ap.fxbh_tog, "Blur Windows Behind")
+        SText(ap.fx0 + 24, ap.fby + sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Shell", "The top bar, dock and menus take the same effect", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 + sx.row2 / 2 - 13, ap.fxsh, ap.fxd, ap.fxsh_tog, "Blur Shell")
+        SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
     }
+    // ---- Adapt Applications' programs (an AdwDialog: Done in its header bar;
+    // a boxed list, each program's name and its switch)
+    // (as many rows as the window has room for, the rest scrolled)
+    let apd.n = max(apaa.count, 1)
+    let apd.vis = max(min(apd.n * sx.row, st.H - sx.dlg_room - 47 - 12 - 24), sx.row)
+    let apd.max = max(apd.n * sx.row - apd.vis, 0)
+    group {
+        show: ap.aad and st.page == pg.appearance
+        let apd.w = 460
+        let apd.h = 47 + 12 + apd.vis + 24
+        let apd.x0 = round(st.W / 2 - apd.w / 2)
+        let apd.y0 = round(st.H / 2 - apd.h / 2)
+        SDialog(apd.w, apd.h, ap.aad)
+        text "Adapt Applications" { at: st.W / 2, apd.y0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(apd.x0 + apd.w - 6 - 80, apd.y0 + 6, 80, "Done", false, true, ap.aad, ap.aad_done, 0)
+        SCard(apd.x0 + 12, apd.y0 + 47 + 12, apd.w - 24, apd.vis)
+        zone box apds { from: apd.x0 + 12, apd.y0 + 47 + 12; size: apd.w - 24, apd.vis; active: ap.aad; label: "Programs"; role: list }
+        text "None of the programs it can adapt is installed" { at: st.W / 2, apd.y0 + 47 + 12 + sx.row / 2; anchor: center; show: apaa.count == 0
+             size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        group {
+          clip box { from: apd.x0 + 12, apd.y0 + 47 + 12; size: apd.w - 24, apd.vis; corner: 12 }
+          for a in apaa {
+            let ry = apd.y0 + 47 + 12 + a.index * sx.row - ap.aascroll
+            SPress(apd.x0 + 12, ry, apd.w - 24, sx.row, a.index == 0, a.index == apaa.count - 1, ap.aad and ry > apd.y0 + 47 + 12 - sx.row / 2 and ry + sx.row / 2 < apd.y0 + 47 + 12 + apd.vis, ap.aa_app, a.index, a.name)
+            text a.name { at: apd.x0 + 24, ry + sx.row / 2; anchor: left center; width: apd.w - 48 - 46 - 12; lines: 1
+                          size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            // (the row is the switch's: GtkSwitch's look, its state the model's)
+            box { from: apd.x0 + apd.w - 24 - 46, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
+            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + sx.row / 2; radius: 10; color: #ffffff }
+            SSep(apd.x0 + 12, ry + sx.row - 1, apd.w - 24)
+          }
+        }
+    }
+    on scroll apds { ap.aascroll = clamp(ap.aascroll - wheel * sx.row, 0, apd.max) }
+    on change ap.aad { ap.aascroll = 0 }
     // ---- Advanced Layout Settings: an AdwPreferencesDialog of two pages
     // (its view switcher in the header bar, Done at the end)
     group {
@@ -868,16 +948,21 @@ part SettingsAppearance {
         let ad.w = 600
         let ad.sr = 66                                  // a slider row: title and subtitle, the scale under them
         let ad.gap = 12
-        let ad.h = 47 + 12 + 3 * ap.title_h + (2 * ad.sr + sx.row2) + (ad.sr + sx.row2) + 2 * sx.row2 + 2 * ad.gap + 14
+        // (taller than the window leaves room for, with its shadow: the
+        // dialog is as tall as fits and its pages scroll, as an
+        // AdwPreferencesDialog's do)
+        let ad.full = 47 + 12 + 3 * ap.title_h + (2 * ad.sr + sx.row2) + (ad.sr + sx.row2) + 2 * sx.row2 + 2 * ad.gap + 14
+        let ad.h = min(ad.full, st.H - sx.dlg_room)
         let ad.x0 = round(st.W / 2 - ad.w / 2)
         let ad.y0 = round(st.H / 2 - ad.h / 2)
         let ad.cx = ad.x0 + 24
         let ad.cw = ad.w - 48
-        let ad.y = ad.y0 + 47 + 12
+        let ad.y = ad.y0 + 47 + 12 - ap.adsc
         SDialog(ad.w, ad.h, ap.adv)
-        SToggles(st.W / 2 - 130, ad.y0 + 6, 260, 2, ap.advp, ap.adv, ap.advp_set, "Panel & Dock", "Start Menu", "")
-        SButton(ad.x0 + ad.w - 6 - 80, ad.y0 + 6, 80, "Done", false, true, ap.adv, ap.adv_done, 0)
         box { from: ad.x0, ad.y0 + 46; size: ad.w, 1; color: #000006; opacity: sx.shade_a }
+        zone box adsz { from: ad.x0, ad.y0 + 47; size: ad.w, ad.h - 47; active: ap.adv and ad.full > ad.h; label: "Advanced Layout Settings"; role: region }
+        group {
+          clip box { from: ad.x0, ad.y0 + 47; size: ad.w, ad.h - 47 }
 
         // -- Panel & Dock (Dash to Panel, Dash to Dock)
         group {
@@ -971,7 +1056,17 @@ part SettingsAppearance {
             text "The start menu is part of the Taskbar layout" { at: st.W / 2, d2 + sx.row2 + ad.sr + 24 + 10; anchor: center; width: ad.cw; lines: 1; align: center
                  size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: not ap.uT }
         }
+        }
+        // what scrolled out of the pages takes no presses: the header bar's
+        // and the outside's catchers go over it, then the header bar's own
+        zone box adhd { from: ad.x0, ad.y0; size: ad.w, 47; active: ap.adv; label: "Header bar"; role: region }
+        zone box adot { from: 0, ad.y0 + ad.h; size: st.W, max(st.H - ad.y0 - ad.h, 0); active: ap.adv; label: "Dialog"; role: region }
+        SToggles(st.W / 2 - 130, ad.y0 + 6, 260, 2, ap.advp, ap.adv, ap.advp_set, "Panel & Dock", "Start Menu", "")
+        SButton(ad.x0 + ad.w - 6 - 80, ad.y0 + 6, 80, "Done", false, true, ap.adv, ap.adv_done, 0)
     }
+    on scroll adsz { ap.adsc = clamp(ap.adsc - wheel * 48, 0, max(ad.full - ad.h, 0)) }
+    on change ap.adv { ap.adsc = 0 }
+    on change ap.advp { ap.adsc = 0 }
     on ap.mat_ok { ap.need_mat = false; st.modal = false }
     on key Escape while ap.need_mat { ap.need_mat = false; st.modal = false }
     on change ap.need_mat while ap.need_mat { st.modal = true }

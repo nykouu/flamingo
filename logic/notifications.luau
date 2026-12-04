@@ -110,6 +110,43 @@ return function()
 	-- (MessageHeader's fallback_icon_name)
 	local home = sys.ask("env", "HOME") or ""
 	local GENERIC = home .. "/.config/pleamar/wm/icons/w/application-x-executable-symbolic.svg"
+	-- The header's icon is the app's symbolic one in the header's colour
+	-- (.message-source-icon: -st-icon-style symbolic), made by
+	-- tools/symbolic-icons.py; an app with none keeps its own icon, greyed.
+	-- Asked once per icon, again for all when the style or theme changes.
+	local SYM = home .. "/.config/pleamar/wm/tools/symbolic-icons.py"
+	local sym, asked = {}, {}
+	local redraw = nil -- (draw, below)
+	local function hicon(raw)
+		if not asked[raw] then
+			asked[raw] = true
+			local want = { raw }
+			-- (the apps' icons too, so a group of new ones costs one run)
+			for _, ic in pairs(icon_of) do
+				if not asked[ic] then asked[ic] = true; want[#want + 1] = ic end
+			end
+			run("python3", { SYM, json.encode(want) }, function(out, code)
+				local ok, m = pcall(json.decode, out or "")
+				if code ~= 0 or not ok or type(m) ~= "table" then return end
+				local any = false
+				for k, v in pairs(m) do sym[k] = v; any = true end
+				if any and redraw then redraw() end
+			end)
+		end
+		return sym[raw] or raw
+	end
+	local function style_key()
+		local f = function(n) return tostring(fact[n]) end
+		return table.concat({ f("style"), f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
+	end
+	local last_style = style_key()
+	every(3000, function()
+		local k = style_key()
+		if k == last_style then return end
+		last_style = k
+		sym, asked = {}, {}
+		if redraw then redraw() end
+	end)
 	-- When it came, as gnome-shell words it (misc/dateUtils.js formatTimeSpan)
 	local function span(t)
 		t = tonumber(t)
@@ -140,7 +177,7 @@ return function()
 				if at[key] then
 					rows[at[key]].many = rows[at[key]].many + 1
 				elseif #rows < 6 then
-					rows[#rows + 1] = { icon = (n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC,
+					rows[#rows + 1] = { icon = hicon((n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC),
 						app = (n.app or "") ~= "" and n.app or "Notification", many = 1 }
 					at[key] = #rows
 				end
@@ -179,7 +216,7 @@ return function()
 			local a = apps[canon(n.app)]
 			rows[k] = {
 				id = n.id, app = n.app or "", title = n.title or "", body = n.body or "",
-				icon = (n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC,
+				icon = hicon((n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC),
 				pic = n.image or "", haspic = (n.image or "") ~= "",
 				ago = span(n.time), nobody = false, urgency = n.urgency or 1,
 				na = 0, a0 = "", a1 = "", a2 = "",
@@ -201,6 +238,7 @@ return function()
 		lock_draw()
 	end
 	every(30000, draw)
+	redraw = draw
 	local function apply()
 		for _, n in ipairs(list) do
 			local a = apps[canon(n.app)]

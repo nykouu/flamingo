@@ -46,6 +46,7 @@ return function()
 	local function close()
 		fact["shot.on"] = false
 		fact["shot.ed"] = false
+		fact["shot.pk"] = false
 		fact["shot.busy"] = false
 		ann, strokes, last = {}, {}, nil
 		show_ann()
@@ -55,7 +56,7 @@ return function()
 	end
 
 	-- open: the screen first, then the overlay over it
-	on("shot.open", function(from_menu)
+	local function open(from_menu, pick)
 		if busy or fact["shot.on"] == true then return end
 		busy = true
 		gen = gen + 1
@@ -76,8 +77,28 @@ return function()
 				text["shot.img"] = home .. "/.cache/flamingo/screenshot/full.png?" .. mine
 				text["shot.imgc"] = home .. "/.cache/flamingo/screenshot/full-c.png?" .. mine
 				fact["shot.ed"] = false
+				fact["shot.pk"] = pick
 				fact["shot.on"] = true
 			end)
+		end)
+	end
+	on("shot.open", function(from_menu) open(from_menu, false) end)
+	-- Quick Settings' Color Picker: the frozen screen in pick mode; a press
+	-- there reads that pixel (copied, told; the tile shows it)
+	on("shot.pick", function(from_menu) open(from_menu, true) end)
+	on("shot.pickat", function()
+		if fact["shot.pk"] ~= true or fact["shot.busy"] == true then return end
+		fact["shot.busy"] = true
+		local f = function(n) return tostring((tonumber(fact[n]) or 0)) end
+		run("python3", { TOOL, "pick", f("shot.rx"), f("shot.ry"), f("shot.scw"), f("shot.sch") }, function(out, code)
+			local c = (out or ""):match("#%x%x%x%x%x%x")
+			if code == 0 and c then
+				text["pick.sub"] = c
+				fact["pick.has"] = true
+			else
+				log("color picker: " .. tostring(out))
+			end
+			close()
 		end)
 	end)
 	on("shot.cancel", function() gen = gen + 1; close() end)

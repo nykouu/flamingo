@@ -14,9 +14,11 @@ return function()
 			if code ~= 0 then log("settings: gsettings:", out) end
 		end)
 	end
-	local function conf(key, value)
+	-- (then: once the file is written, for the shell to read it again)
+	local function conf(key, value, then_)
 		run("python3", { TOOLS .. "flamingo-conf.py", "set", key, value }, function(out, code)
 			if code ~= 0 then log("settings: settings.conf:", out) end
+			if then_ then then_() end
 		end)
 	end
 
@@ -87,8 +89,8 @@ return function()
 	end)
 	on("mt.sw", function(k)
 		local v = (tonumber(k) or 0) == 1
-		conf("app_switch_current_workspace", v and "1" or "0")
-		call("say", "wm", "text sw.reload 1")
+		-- (the shell reads the file again: told once it is written)
+		conf("app_switch_current_workspace", v and "1" or "0", function() call("say", "wm", "text sw.reload 1") end)
 	end)
 	-- Tiling and More (Flamingo's own)
 	on("mt.tb", function()

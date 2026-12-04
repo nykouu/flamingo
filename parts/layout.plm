@@ -12,8 +12,6 @@
 // The logic reads desktop_layout from Flamingo's settings (logic/prefs.luau).
 
 part Layout {
-    // Quick Settings › TV Mode (parts/tv/tv.plm): a 10-foot home in place of the desktop
-    fact tv.on = false
     fact lay.mode = 0
     // Settings › Appearance › More › Legacy Flyouts: GNOME 51's own Quick
     // Settings, calendar and search (true), or the redesigned ones (GNOME
@@ -35,7 +33,13 @@ part Layout {
     fact ui.fx_blur = 2.5
     fact ui.fx_alpha = 0.78
     fact ui.fx_tint = 0.18
+    fact ui.fx_curve = 1.6               // Liquid Glass: how much its edge bends (refraction, 0 to 2)
     fact ui.fx_behind = false
+    // Window Effect › Blur Shell: the top bar, dock and menus are the same
+    // glass as the windows; Blurred Overview Background: the wallpaper,
+    // blurred, behind the overview's workspaces
+    fact ui.bshell = false
+    fact ui.ovblur = false
     // Appearance › More › Static Workspace: in the overview the windows stay
     // where they are, scaled with their workspace, inside its rounded card
     fact ui.static = false

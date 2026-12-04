@@ -43,11 +43,17 @@ scene Flamingo {
     // would be (Background, the overview's thumbnails, the lock screen).
     // wm.wp: that window, -1 when there is none. Settings says wall.reload.
     fact wm.wp = -1
+    // wm.wp2: a new player taking over (new colours), put aside the same way
+    // and drawn only once it plays (logic/wallvideo.luau relut)
+    fact wm.wp2 = -1
     event wall.reload ->
     repeat i in 0..16 {
         on change wm.wp while wm.wp == i and win.$i.pending { accept win(i) }
         on change wm.wp while wm.wp == i and not win.$i.aside { send win(i) aside }
         on change win.$i.pending while wm.wp == i and not win.$i.pending and not win.$i.aside { send win(i) aside }
+        on change wm.wp2 while wm.wp2 == i and win.$i.pending { accept win(i) }
+        on change wm.wp2 while wm.wp2 == i and not win.$i.aside { send win(i) aside }
+        on change win.$i.pending while wm.wp2 == i and not win.$i.pending and not win.$i.aside { send win(i) aside }
     }
     // it takes the keyboard as it opens (and again later): back to the last
     // other window that had it, or to nobody; the player is never typed into
@@ -56,7 +62,7 @@ scene Flamingo {
     event wall.pause ->
     let wm.wcov = false
     repeat i in 0..16 {
-        wm.wcov = wm.wcov or (win.$i.open and i != wm.wp and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0
+        wm.wcov = wm.wcov or (win.$i.open and i != wm.wp and i != wm.wp2 and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0
                               and win.$i.workspace == win.shown.0 and (wm.maxed.$i or win.$i.fullscreen))
     }
     let wm.wpause = wm.wp >= 0 and wm.wcov and not ov.open and not lk.open
@@ -123,8 +129,16 @@ scene Flamingo {
     on still tb.inside for 400ms while tb.revealed and not tb.inside and menu.open == none { tb.revealed = false }
     on change menu.open while menu.open == none and tb.revealed and not tb.inside { tb.revealed = false }
     on change wm.fs_here while wm.fs_here < 0.5 { tb.revealed = false }
+    // the start menu opened over a fullscreen window (Super) brings the taskbar
+    // up with it, as Windows does; it goes again with the menu
+    on change menu.open while menu.open == start and wm.fs_here > 0.5 and screen.index == 0 { tb.revealed = true }
     // (the overview always has it, as GNOME's does: it slides back in with it)
-    let tb.dy = if(wm.fs_here > 0.5, if(lay.tb, lay.bar_h, -shell.panel_h) * (1 - max(tb.rev, ov.t)), 0) + lay.bar_y
+    // The taskbar layout's bar is a top bar in the overview (GNOME's, with its
+    // Activities, clock and indicators): it fades out at the bottom over the
+    // overview's first half and in at the top over the second (tb.tk: the
+    // bar is the taskbar)
+    let tb.tk = lay.tb and ov.t < 0.5
+    let tb.dy = if(wm.fs_here > 0.5, if(tb.tk, lay.bar_h, -shell.panel_h) * (1 - max(tb.rev, ov.t)), 0) + if(tb.tk, lay.bar_y, 0)
     // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
     let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)
     let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
@@ -138,11 +152,13 @@ scene Flamingo {
     include "parts/quicksettings/quicksettings.plm"
     include "parts/topbar/indicators.plm"
     include "parts/topbar/appindicators.plm"
+    include "parts/topbar/activities.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"
     include "parts/quicksettings/qsnotes.plm"
     include "parts/notifications/banner.plm"
     include "parts/overview/appgrid.plm"
+    include "parts/overview/quicksearch.plm"
     include "parts/overview/chrome.plm"
     include "parts/taskbar/taskbar.plm"
     include "parts/taskbar/startmenu.plm"
@@ -150,10 +166,10 @@ scene Flamingo {
     include "parts/screenshot/screenshot.plm"
     include "parts/lock/lock.plm"
     include "parts/lock/curtain.plm"
-    include "parts/tv/tv.plm"
     include "parts/wm/hotcorner.plm"
     include "parts/wm/switcher.plm"
     include "parts/wm/switcher-dream.plm"
+    include "parts/wm/transition.plm"
     include "parts/osd/osd.plm"
     include "parts/power/power.plm"
     on tb.activities { toggle ov.open }

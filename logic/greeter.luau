@@ -11,7 +11,11 @@ return function()
 	end
 	local function args()
 		local a = { TOOL }
-		local w = text["wall.path"] or ""
+		-- the wallpaper as it is drawn (wall.shown: in the theme's colours when
+		-- Adapt to Theme Colors is on, logic/walladapt.luau), as the lock screen
+		-- blurs it; the original until that copy exists
+		local w = text["wall.shown"] or ""
+		if w == "" then w = text["wall.path"] or "" end
 		if w ~= "" then a[#a + 1] = "--wall"; a[#a + 1] = w end
 		if fact["th.on"] == true then
 			-- base: the dark variant's own darkest (th.dk) or the background
@@ -23,7 +27,7 @@ return function()
 	local last, pending, gen = "", nil, 0
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
-		return table.concat({ text["wall.path"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"),
+		return table.concat({ text["wall.path"] or "", text["wall.shown"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"),
 			f("th.bg.r"), f("th.bg.g"), f("th.fg.r"), f("th.acc.r"), f("th.acc.g"), f("th.acc.b") }, "|")
 	end
 	local function sync()

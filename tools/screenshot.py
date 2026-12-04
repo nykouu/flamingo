@@ -15,6 +15,8 @@ shadow, and draws the annotations.
                                               the annotations drawn on it; to the clipboard, and
                                               SAVE 1: to ~/Pictures/Screenshots. Prints the path
   screenshot.py notify [PATH]                 GNOME's "Screenshot captured"
+  screenshot.py pick X Y SW SH                the colour at (X, Y) of the frozen screen (SW × SH
+                                              logical pixels): copied as #rrggbb, told, and printed
   screenshot.py check                         "ok", or what is missing
 """
 import datetime, json, os, shutil, subprocess, sys
@@ -180,6 +182,24 @@ def finish(save, annotations=None, replace=""):
     print(path)
 
 
+def pick(x, y, sw, sh):
+    """Quick Settings' Color Picker: the pixel under the pointer of the
+    screen taken by grab(), as #rrggbb, to the clipboard and a notification."""
+    from PIL import Image
+    im = Image.open(FULL).convert("RGB")
+    px = min(max(int(x * im.width / max(sw, 1)), 0), im.width - 1)
+    py = min(max(int(y * im.height / max(sh, 1)), 0), im.height - 1)
+    hexc = "#%02x%02x%02x" % im.getpixel((px, py))
+    if shutil.which("wl-copy"):
+        # (it stays to serve the clipboard: on its own, not holding our output open)
+        subprocess.Popen(["wl-copy", hexc], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "--app-name=Color Picker", "--icon=color-select-symbolic",
+                        "Color copied", hexc + " is on the clipboard."])
+    print(hexc)
+
+
 def main(a):
     if not a or a[0] == "check":
         miss = [c for c in ("grim", "wl-copy") if not shutil.which(c)]
@@ -190,6 +210,8 @@ def main(a):
         take(a[1], *(float(v) for v in a[2:8]), a[8] == "1", a[9] == "1", float(a[10]))
     elif a[0] == "finish":
         finish(a[1] == "1", a[2] if len(a) > 2 else None, a[3] if len(a) > 3 else "")
+    elif a[0] == "pick":
+        pick(*(float(v) for v in a[1:5]))
     elif a[0] == "notify":
         notify(a[1] if len(a) > 1 else "")
     else:

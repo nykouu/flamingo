@@ -205,6 +205,8 @@ part SettingsWidgets {
     // AdwAlertDialog / AdwDialog: the window dimmed (black at 25 %), the
     // dialog (dialog background, radius 18, a soft shadow), centred. It
     // catches every press outside its controls. The caller draws inside it.
+    // room a dialog leaves in the window: its shadow (0, 8, 24) below and as much above
+    let sx.dlg_room = 2 * (8 + 36)                // (a blur of 24 reaches 1.5 times that)
     component SDialog(w: number, h: number, on: bool) {
         size: st.W, st.H
         box { from: 0, 0; size: st.W, st.H; color: #000000; opacity: 0.25 }

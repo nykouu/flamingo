@@ -79,11 +79,11 @@ part SwitcherDream {
                 let sel = c == swd.cur
                 group {
                     show: c >= 0 and c < swd.n and d >= 0 and win.$j.open and (if(pass == 0, back, not back))
-                    // the ring (the chosen one): light, a little filled
+                    // the ring (the chosen one): the accent, a little filled (Flamingo's: the owner's)
                     box { from: px - swd.ring, py - swd.ring; size: pw + 2 * swd.ring, ph + 2 * swd.ring; corner: shell.radius * 2 + swd.ring
-                          color: #ffffff; opacity: if(sel and not back, 0.14, 0) }
+                          color: accent_bg_color; opacity: if(sel and not back, 0.22, 0) }
                     box { from: px - swd.ring + 1.5, py - swd.ring + 1.5; size: pw + 2 * swd.ring - 3, ph + 2 * swd.ring - 3; corner: shell.radius * 2 + swd.ring - 1.5
-                          stroke: 3; color: #ffffff; opacity: if(sel and not back, 0.85, 0) }
+                          stroke: 3; color: accent_bg_color; opacity: if(sel and not back, 1, 0) }
                     body {
                         color: shell.system_base_color
                         shadow: 0, 4, 16, shell.shadow_a

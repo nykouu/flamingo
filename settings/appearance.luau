@@ -180,6 +180,8 @@ return function()
 		end)
 	end)
 
+	-- (an Adaptive theme follows the new picture: set once apply_theme exists, below)
+	local on_wall_changed = nil
 	local function choose(p)
 		current = p
 		show_walls()
@@ -193,7 +195,7 @@ return function()
 			tell_shell("text wall.path " .. p)
 		end
 		after(300, function() tell_shell("emit wall.reload") end)
-		if tostring(cur.id):sub(1, 8) == "adaptive" then apply_theme(cur.id) end
+		if on_wall_changed then on_wall_changed() end
 	end
 
 	-- Add Picture…: the portal's file chooser (tools/pick-image.sh)
@@ -304,6 +306,9 @@ return function()
 			if done then done(ok) end
 		end)
 	end
+	on_wall_changed = function()
+		if tostring(cur.id):sub(1, 8) == "adaptive" then apply_theme(cur.id) end
+	end
 	run("python3", { THEME, "list" }, function(out, code)
 		local ok, l = pcall(json.decode, out or "")
 		if code ~= 0 or not ok or type(l) ~= "table" then log("appearance: theme list:", out) return end
@@ -342,19 +347,30 @@ return function()
 		tell_shell("fact style " .. style)
 		show_themes()
 	end
-	local function pick_style(v)
+	-- the shell lays a picture of the screen over everything first and fades
+	-- it once the change is made (parts/wm/transition.plm: sty.cap, then
+	-- sty.release); the change waits 300 ms for the picture
+	local function covered(f)
+		tell_shell("emit sty.cap")
+		after(300, function()
+			f(function() after(150, function() tell_shell("emit sty.release") end) end)
+		end)
+	end
+	local function pick_style(v, done)
+		done = done or function() end
 		if cur.id ~= "default" then
 			-- off with the theme first (its GTK and Qt colours), then the style
-			apply_theme("default", function() set_style(v) end)
+			apply_theme("default", function() set_style(v); done() end)
 		else
 			set_style(v)
+			done()
 		end
 	end
 	on("ap.theme", function(i)
 		local t = themes[(tonumber(i) or -1) + 1]
 		if not t then return end
 		if t.sec == 0 then
-			pick_style(({ default = 0, light = 1, dark = 2 })[t.id] or 0)
+			covered(function(done) pick_style(({ default = 0, light = 1, dark = 2 })[t.id] or 0, done) end)
 		elseif t.sec == 2 and not has_matugen then
 			-- (looked for again: it may have been installed meanwhile)
 			run("sh", { "-c", "command -v matugen" }, function(out, code)
@@ -362,12 +378,52 @@ return function()
 				else fact["ap.need_mat"] = true end
 			end)
 		else
-			apply_theme(t.id)
+			covered(function(done) apply_theme(t.id, done) end)
 		end
 	end)
+	-- ---- Style › Adapt Applications (tools/adapt-apps.py): the switch and the
+	-- installed programs it can adapt, each in or out
+	local AA = home .. "/.config/pleamar/wm/tools/adapt-apps.py"
+	local aa_on, aa_apps = false, {}
+	local function aa_read()
+		run("python3", { AA, "list" }, function(out, code)
+			local ok, l = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(l) ~= "table" then log("adapt-apps list:", out) return end
+			aa_on = l.on == true
+			fact["ap.aa"] = aa_on
+			aa_apps = {}
+			local rows = {}
+			for _, a in ipairs(l.apps or {}) do
+				if a.installed then
+					aa_apps[#aa_apps + 1] = a
+					rows[#rows + 1] = { name = a.name, on = a.on == true }
+				end
+			end
+			model["apaa"] = rows
+		end)
+	end
+	aa_read()
+	on("ap.aa_tog", function()
+		aa_on = not aa_on
+		run("python3", { AA, "set", aa_on and "on" or "off" }, function(out, code)
+			if code ~= 0 then log("adapt-apps set:", out) end
+			aa_read()
+		end)
+	end)
+	on("ap.aa_app", function(i)
+		local a = aa_apps[(tonumber(i) or -1) + 1]
+		if not a then return end
+		a.on = not a.on
+		local rows = {}
+		for k, x in ipairs(aa_apps) do rows[k] = { name = x.name, on = x.on } end
+		model["apaa"] = rows
+		run("python3", { AA, "app", a.id, a.on and "on" or "off" }, function(out, code)
+			if code ~= 0 then log("adapt-apps app:", out) end
+		end)
+	end)
 	on("ap.style", function(v)
-		if tonumber(v) == 3 then apply_theme("adaptive-dark") return end
-		pick_style(v)
+		if tonumber(v) == 3 then covered(function(done) apply_theme("adaptive-dark", done) end) return end
+		covered(function(done) pick_style(v, done) end)
 	end)
 
 	on("ap.accent", function(k)
@@ -540,9 +596,9 @@ return function()
 	-- writes GTK's and Qt's side), and Window Controls. The shell is told at once.
 	local ASSETS = home .. "/.config/pleamar/wm/tools/theme-assets.py"
 	local EXTRAS = home .. "/.config/pleamar/wm/tools/gtk-extras.py"
-	local KINDS = { [0] = "icons", "cursors", "sounds", "plymouth", "sddm", "effect" }
+	local KINDS = { [0] = "icons", "cursors", "sounds", "plymouth", "sddm", "effect", "qtstyle" }
 	local TINT = home .. "/.config/pleamar/wm/tools/icon-tint.py"
-	local SHOWN = { icons = "ap.t_icons", cursors = "ap.t_cursors", sounds = "ap.t_sounds", plymouth = "ap.t_ply", sddm = "ap.t_sddm" }
+	local SHOWN = { icons = "ap.t_icons", cursors = "ap.t_cursors", sounds = "ap.t_sounds", plymouth = "ap.t_ply", sddm = "ap.t_sddm", qtstyle = "ap.t_qt" }
 	local lists = {}
 	local function load_kind(kind, then_)
 		run("python3", { ASSETS, "list", kind }, function(out, code)
@@ -558,6 +614,7 @@ return function()
 			if kind == "sddm" then
 				fact["ap.sddm_ok"] = v.installed == true
 				fact["ap.sddm_dm"] = v.active == true
+				fact["ap.sddm_gr"] = v.greeter ~= false
 				if not fact["ap.sddm_ok"] then name = "Not Installed" end
 			end
 			text[SHOWN[kind]] = name ~= "" and name or "None"
@@ -565,6 +622,7 @@ return function()
 		end)
 	end
 	for k = 0, 4 do load_kind(KINDS[k]) end
+	load_kind("qtstyle")
 	-- Window Effect: a drop-down of its own three
 	local EFFECTS = { "None", "Blur", "Liquid Glass" }
 	lists.effect = { items = { { id = 0, name = "None" }, { id = 1, name = "Blur" }, { id = 2, name = "Liquid Glass" } } }
@@ -611,7 +669,8 @@ return function()
 		end
 		local v = kind and lists[kind]
 		local it = v and (v.items or {})[(tonumber(j) or -1) + 1]
-		if not it or it.id == v.current then return end
+		-- (Flamingo's login screen again, when it cannot read your colours yet: it sets that up)
+		if not it or (it.id == v.current and not (kind == "sddm" and v.greeter == false)) then return end
 		text[SHOWN[kind]] = it.name
 		if kind == "plymouth" then fact["ap.ply_busy"] = true end
 		-- (SDDM's: pkexec asks for the password, through the shell's dialog)
@@ -641,7 +700,10 @@ return function()
 		if tonumber(c["fx_blur"]) then fact["ap.fxb"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ap.fxa"] = tonumber(c["fx_alpha"]); fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
 		if tonumber(c["fx_tint"]) then fact["ap.fxt"] = tonumber(c["fx_tint"]) end
+		if tonumber(c["fx_curve"]) then fact["ap.fxc"] = tonumber(c["fx_curve"]) end
 		fact["ap.fxbh"] = c["fx_behind"] == "1"
+		fact["ap.fxsh"] = c["fx_shell"] == "1"
+		fact["ap.fxov"] = c["fx_overview"] == "1"
 		-- Advanced Layout Settings
 		if tonumber(c["panel_size"]) then fact["ap.tbh"] = tonumber(c["panel_size"]) end
 		if tonumber(c["dock_icon_size"]) then fact["ap.di"] = tonumber(c["dock_icon_size"]) end
@@ -678,7 +740,8 @@ return function()
 	end)
 	-- Window Effect's fine tuning: kept (each a moment after the slider
 	-- stops), the shell told at once; the opacity also rewrites GTK's CSS
-	local FXK2 = { ["ap.fxb"] = { "fx_blur", "ui.fx_blur" }, ["ap.fxa"] = { "fx_alpha", "ui.fx_alpha" }, ["ap.fxt"] = { "fx_tint", "ui.fx_tint" } }
+	local FXK2 = { ["ap.fxb"] = { "fx_blur", "ui.fx_blur" }, ["ap.fxa"] = { "fx_alpha", "ui.fx_alpha" }, ["ap.fxt"] = { "fx_tint", "ui.fx_tint" },
+		["ap.fxc"] = { "fx_curve", "ui.fx_curve" } }
 	local fx_gen = {}
 	local function fx_keep(f)
 		after(30, function()
@@ -738,6 +801,17 @@ return function()
 	on("ap.fxb_set", function() fx_keep("ap.fxb") end)
 	on("ap.fxa_set", function() fx_keep("ap.fxa") end)
 	on("ap.fxt_set", function() fx_keep("ap.fxt") end)
+	on("ap.fxc_set", function() fx_keep("ap.fxc") end)
+	-- Blur Shell and Blurred Overview Background: kept, the shell told at once
+	local function fx_switch(f, key, shell)
+		after(30, function()
+			local v = fact[f] == true
+			keep(key, v and "1" or "0")
+			tell_shell("fact " .. shell .. " " .. tostring(v))
+		end)
+	end
+	on("ap.fxsh_tog", function() fx_switch("ap.fxsh", "fx_shell", "ui.bshell") end)
+	on("ap.fxov_tog", function() fx_switch("ap.fxov", "fx_overview", "ui.ovblur") end)
 	on("ap.fxbh_tog", function()
 		after(30, function()
 			local v = fact["ap.fxbh"] == true

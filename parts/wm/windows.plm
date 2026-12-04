@@ -177,7 +177,7 @@ part Windows {
     let wm.ptop = -1
     let wm.ptop8 = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * wm.W
+        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
         let hy = cursor.y - wm.ry[i]
         let live = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside
         wm.zst[i] = wm.stamp.$i + if(win.$i.fullscreen, 100000, 0)
@@ -207,10 +207,10 @@ part Windows {
         // in the overview: into its box there (its slot, or its card)
         let ovp = ov.t * ov.v[i]
         let ovk = mix(1, ov.ow[i] / rw, ovp)
-        // Workspaces slide sideways (one monitor width apart).
+        // Workspaces slide sideways (a monitor's width and WORKSPACE_SPACING apart).
         // (the window being carried to another workspace stays put while they slide)
-        let dx = if(i == wm.carry and wm.ct > 0.5, 0, (win.$i.workspace - 1 - wm.ws_pos) * wm.W)
-        let here = win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and abs(dx) < wm.W
+        let dx = if(i == wm.carry and wm.ct > 0.5, 0, (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing))
+        let here = win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and abs(dx) < wm.W + shell.ws_spacing
 
         // Map / destroy: normal windows grow from the bottom centre; dialogs
         // unfold from the middle, vertically.
@@ -299,7 +299,7 @@ part Windows {
                 // the window's shadow, under all of it (the program's surface covers
                 // all but the title bar)
                 body {
-                    color: mix(adw.headerbar_bg_color, adw.headerbar_backdrop_color, bd)
+                    color: if(ui.fx > 0, adw.sidebar_bg_color, mix(adw.sidebar_bg_color, adw.sidebar_backdrop_color, bd))
                     shadow: 0, 2, 14, mix(28%, 16%, bd)     // mutter's shadow: approximate
                     // Blur / Liquid Glass (Appearance › Theme): the frame is the glass
                     glass: if(ui.fx > 0, 100%, 0%)
@@ -309,8 +309,13 @@ part Windows {
                     dispersion: wm.fx_disp
                     highlight: wm.fx_hi
                     ripple: 0%
+                    shine: wm.fx_shx, wm.fx_shy            // (a fixed light: pressing the glass does not light it from the pointer)
                     box { from: x, y; size: w, h; corner: r }
                 }
+                // (the title bar is Flamingo Settings' sidebar surface, the
+                // darker one; with Blur / Liquid Glass at the effect's
+                // opacity, ui.fx_alpha, over the same glass, as its sidebar is)
+                box { from: x, y; size: w, tbh; color: adw.sidebar_bg_color; opacity: if(ui.fx > 0, ui.fx_alpha, 0) }
                 box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
                 group {
                     opacity: mix(1, 0.5, bd)              // :backdrop > windowhandle: opacity(.5)
@@ -335,6 +340,7 @@ part Windows {
                 dispersion: wm.fx_disp
                 highlight: wm.fx_hi
                 ripple: 0%
+                shine: wm.fx_shx, wm.fx_shy
                 box { from: x, y; size: w, h; corner: r }
             }
             // a program that draws its own frame (libadwaita, GTK 3 with a
@@ -349,6 +355,7 @@ part Windows {
                 dispersion: wm.fx_disp
                 highlight: wm.fx_hi
                 ripple: 0%
+                shine: wm.fx_shx, wm.fx_shy
                 box { from: x, y; size: w, h; corner: r }
             }
             }

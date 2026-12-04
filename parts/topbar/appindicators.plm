@@ -34,7 +34,7 @@ part AppIndicators {
     fact tr.py = 0
     let tr.nu = tr.n - tr.np
     // over the bar: where an icon let go is pinned
-    let tr.onbar = if(lay.tb, tr.py >= lay.bar_y, tr.py < tb.h)
+    let tr.onbar = if(tb.tk, tr.py >= lay.bar_y, tr.py < tb.h)
     event tr.act ->
     event tr.sec ->
     event tr.menu ->
@@ -70,9 +70,9 @@ part AppIndicators {
                 image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; show: not tr.mono }
                 image t.icon { at: bx + tr.bw / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tr.mono }
                 zone box trb { from: bx, 0; size: tr.bw, tb.h; label: "{t.title}"; role: button }
-                on press trb while t.menu { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                on press trb while t.menu { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(tb.tk, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
                 on press trb while not t.menu { emit tr.act(i) }
-                on press right trb { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                on press right trb { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(tb.tk, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
                 on press middle trb { emit tr.sec(i) }
                 on scroll trb { emit tr.scroll(i * 10 + if(wheel > 0, 1, 2)) }
             }
@@ -94,11 +94,11 @@ part AppIndicators {
                     // a click as Topbar Icons do (on release: a drag takes it off)
                     on press trp { tr.dg = i; tr.dmv = false; tr.dx0 = pointer.x; tr.dy0 = pointer.y; tr.px = pointer.x; tr.py = pointer.y }
                     on drag trp while tr.dg == i { tr.px = pointer.x; tr.py = pointer.y; tr.dmv = tr.dmv or abs(pointer.x - tr.dx0) + abs(pointer.y - tr.dy0) > 8 }
-                    on release trp while tr.dg == i and not tr.dmv and t.menu { tr.dg = -1; menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                    on release trp while tr.dg == i and not tr.dmv and t.menu { tr.dg = -1; menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(tb.tk, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
                     on release trp while tr.dg == i and not tr.dmv and not t.menu { tr.dg = -1; emit tr.act(i) }
                     on release trp while tr.dg == i and tr.dmv and not tr.onbar { tr.dg = -1; tr.dmv = false; emit tr.unpin(i) }
                     on release trp while tr.dg == i and tr.dmv and tr.onbar { tr.dg = -1; tr.dmv = false }
-                    on press right trp { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(lay.tb, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
+                    on press right trp { menu.open = none; trm.x = bx + tr.bw / 2; trm.y = if(tb.tk, lay.bar_y - 4, shell.panel_h + 4); trm.who = i; emit tr.menu(i) }
                     on press middle trp { emit tr.sec(i) }
                     on scroll trp { emit tr.scroll(i * 10 + if(wheel > 0, 1, 2)) }
                 }
@@ -123,13 +123,13 @@ part AppIndicators {
     let tr.gw = 2 * tr.pp + tr.cols * tr.cell
     let tr.gh = 2 * tr.pp + tr.rows * tr.cell
     let tr.gx = clamp(tr.x0 + tr.np * tr.bw + tr.bw / 2 - tr.gw / 2, 6, screen.width - tr.gw - 6)
-    let tr.gy = if(lay.tb, lay.bar_y - 6 - tr.gh, shell.panel_h + 6)
+    let tr.gy = if(tb.tk, lay.bar_y - 6 - tr.gh, shell.panel_h + 6)
     prop tr.t = 0 ~150ms
     follow tr.t = if(tr.open, 1, 0)
     group {
         z: 1000001
         show: tr.t > 0.005 and screen.index == 0
-        zone box tr.catch { from: 0, lay.reserve_top; size: screen.width, if(lay.tb, lay.bar_y, screen.height - shell.panel_h); active: tr.open; label: "Close menu"; role: region }
+        zone box tr.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: tr.open; label: "Close menu"; role: region }
         group {
             pivot: tr.gx + tr.gw / 2, tr.gy
             scale: mix(0.96, 1, tr.t)
@@ -185,7 +185,7 @@ part AppIndicators {
     let trm.h = 2 * shell.padding + trm.ni * trm.ih + trm.ns * qs.sep_h
     let trm.mx = clamp(trm.x - trm.w / 2, 6, screen.width - trm.w - 6)
     // (opened from a bar along the bottom it goes up from there)
-    let trm.my = if(lay.tb and trm.y >= lay.bar_y - 10, trm.y - trm.h, max(min(trm.y, screen.height - trm.h - 6), shell.panel_h + 4))
+    let trm.my = if(tb.tk and trm.y >= lay.bar_y - 10, trm.y - trm.h, max(min(trm.y, screen.height - trm.h - 6), shell.panel_h + 4))
     prop trm.t = 0 ~150ms
     follow trm.t = if(trm.open, 1, 0)
     group {

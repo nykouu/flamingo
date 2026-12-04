@@ -62,7 +62,9 @@ return function()
 		local here = tonumber(now("fact", "win.shown.0")) or 1
 		local groups, order = {}, {}
 		for i = 0, 15 do
-			if now("fact", "win." .. i .. ".open") == true then
+			-- (not the video wallpaper's player, nor any window put aside)
+			if now("fact", "win." .. i .. ".open") == true and now("fact", "win." .. i .. ".aside") ~= true
+				and i ~= (tonumber(now("fact", "wm.wp")) or -1) and i ~= (tonumber(now("fact", "wm.wp2")) or -1) then
 				local app = now("text", "win." .. i .. ".app") or ""
 				local ws = tonumber(now("fact", "win." .. i .. ".workspace")) or 1
 				if not current_only or ws == here then
