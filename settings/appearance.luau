@@ -845,10 +845,6 @@ return function()
 	on("ap.accent", function() after(1500, retint) end)
 	on("ap.theme", function() after(6000, retint) end)
 
-	-- the header bar's own minimize and maximize: the window manager does them
-	-- (parts/wm/windows.plm own_minimize / own_maximize: the focused window)
-	on("st.wmin", function() tell_shell("emit own_minimize") end)
-	on("st.wmax", function() tell_shell("emit own_maximize") end)
 	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "button-layout" }, function(out, code)
 		if code == 0 then read_layout(out) else show_layout() end
 	end)

@@ -125,6 +125,13 @@ part SettingsFrame {
     fact ui.fx_alpha = 0.78
     let st.bg_a = if(ui.fx > 0, ui.fx_alpha, 1)
     box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color; opacity: st.bg_a }
+    // The header bars carry the window, as libadwaita's do (a press moved
+    // 8 px asks the window manager to move it: xdg-shell's move), and a
+    // double press maximizes it or brings it back (GNOME's
+    // action-double-click-titlebar, toggle-maximize). Declared first, so
+    // every button, switch and entry on them is over it.
+    zone box st.hdr { from: 0, 0; size: st.W, st.hb; label: "Settings"; role: region; handle: self }
+    on double st.hdr { toggle maximize self }
     box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color; opacity: st.bg_a }
     box { from: st.sbw - 1, 0; size: 1, st.H; color: #000006; opacity: adw.sidebar_border_a; show: not st.narrow }
 
@@ -281,8 +288,10 @@ part SettingsFrame {
     let st.wc_g = if(th.on, th.green, #2ec27e)
     let st.wc_r = if(th.on, th.red, #e01b24)
     // windowcontrols > button: 24 px circles 34 apart, the foreground at 10 / 15 / 30 %;
-    // minimize and maximize are asked of the window manager (the logic says
-    // own_minimize / own_maximize to it), close ends Settings
+    // minimize and maximize are asked of the window manager as any window asks
+    // (xdg-shell: `minimize self`, `toggle maximize self`); it says back
+    // whether it has the window maximized (`self.maximized`: the restore
+    // icon, as libadwaita's), close ends Settings
     group {
         show: ap.bl.0 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -297,13 +306,14 @@ part SettingsFrame {
         let sis0 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and self.maximized }
+        image iw_breeze_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 3 }
     }
-    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0 and ap.wc != 5; label: pick(ap.bl.0, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.0 while ap.bl.0 == 1 { emit st.wmin }
-    on press stwb.0 while ap.bl.0 == 2 { emit st.wmax }
+    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0 and ap.wc != 5; label: pick(if(ap.bl.0 == 2 and self.maximized, 4, ap.bl.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.0 while ap.bl.0 == 1 { minimize self }
+    on press stwb.0 while ap.bl.0 == 2 { toggle maximize self }
     on press stwb.0 while ap.bl.0 == 3 { quit }
     group {
         show: ap.bl.1 > 0 and ap.wc != 5
@@ -319,13 +329,14 @@ part SettingsFrame {
         let sis1 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and self.maximized }
+        image iw_breeze_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 3 }
     }
-    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0 and ap.wc != 5; label: pick(ap.bl.1, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.1 while ap.bl.1 == 1 { emit st.wmin }
-    on press stwb.1 while ap.bl.1 == 2 { emit st.wmax }
+    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0 and ap.wc != 5; label: pick(if(ap.bl.1 == 2 and self.maximized, 4, ap.bl.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.1 while ap.bl.1 == 1 { minimize self }
+    on press stwb.1 while ap.bl.1 == 2 { toggle maximize self }
     on press stwb.1 while ap.bl.1 == 3 { quit }
     group {
         show: ap.bl.2 > 0 and ap.wc != 5
@@ -341,13 +352,14 @@ part SettingsFrame {
         let sis2 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and self.maximized }
+        image iw_breeze_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 3 }
     }
-    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0 and ap.wc != 5; label: pick(ap.bl.2, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.2 while ap.bl.2 == 1 { emit st.wmin }
-    on press stwb.2 while ap.bl.2 == 2 { emit st.wmax }
+    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0 and ap.wc != 5; label: pick(if(ap.bl.2 == 2 and self.maximized, 4, ap.bl.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.2 while ap.bl.2 == 1 { minimize self }
+    on press stwb.2 while ap.bl.2 == 2 { toggle maximize self }
     on press stwb.2 while ap.bl.2 == 3 { quit }
     group {
         show: ap.br.0 > 0 and ap.wc != 5
@@ -363,13 +375,14 @@ part SettingsFrame {
         let sis3 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and self.maximized }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 3 }
     }
-    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0 and ap.wc != 5; label: pick(ap.br.0, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.3 while ap.br.0 == 1 { emit st.wmin }
-    on press stwb.3 while ap.br.0 == 2 { emit st.wmax }
+    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0 and ap.wc != 5; label: pick(if(ap.br.0 == 2 and self.maximized, 4, ap.br.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.3 while ap.br.0 == 1 { minimize self }
+    on press stwb.3 while ap.br.0 == 2 { toggle maximize self }
     on press stwb.3 while ap.br.0 == 3 { quit }
     group {
         show: ap.br.1 > 0 and ap.wc != 5
@@ -385,13 +398,14 @@ part SettingsFrame {
         let sis4 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and self.maximized }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 3 }
     }
-    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0 and ap.wc != 5; label: pick(ap.br.1, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.4 while ap.br.1 == 1 { emit st.wmin }
-    on press stwb.4 while ap.br.1 == 2 { emit st.wmax }
+    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0 and ap.wc != 5; label: pick(if(ap.br.1 == 2 and self.maximized, 4, ap.br.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.4 while ap.br.1 == 1 { minimize self }
+    on press stwb.4 while ap.br.1 == 2 { toggle maximize self }
     on press stwb.4 while ap.br.1 == 3 { quit }
     group {
         show: ap.br.2 > 0 and ap.wc != 5
@@ -407,16 +421,15 @@ part SettingsFrame {
         let sis5 = if(ap.wc == 2, 12, 16)
         image iw_window_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 1 and ap.wc != 3 }
         image iw_breeze_minimize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 1 and ap.wc == 3 }
-        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc != 3 }
-        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc == 3 }
+        image iw_window_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc != 3 and not self.maximized }
+        image iw_window_restore { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and self.maximized }
+        image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 3 }
     }
-    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0 and ap.wc != 5; label: pick(ap.br.2, "", "Minimize", "Maximize", "Close"); role: button }
-    on press stwb.5 while ap.br.2 == 1 { emit st.wmin }
-    on press stwb.5 while ap.br.2 == 2 { emit st.wmax }
+    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0 and ap.wc != 5; label: pick(if(ap.br.2 == 2 and self.maximized, 4, ap.br.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    on press stwb.5 while ap.br.2 == 1 { minimize self }
+    on press stwb.5 while ap.br.2 == 2 { toggle maximize self }
     on press stwb.5 while ap.br.2 == 3 { quit }
-    event st.wmin ->
-    event st.wmax ->
 
     // ---- the AdwBanner (under the header bar): accent at 30 %, centred title
     group {

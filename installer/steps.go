@@ -63,6 +63,10 @@ const (
 	bibataURL        = "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download"
 	backgroundsURL   = "https://github.com/GNOME/gnome-backgrounds/archive/refs/heads/main.tar.gz"
 	minRust          = "1.88"
+	// the oldest pleamar Flamingo runs on: its scenes say `language 0.15`
+	// and use the video service (0.8.2) and the logic's on("shown") (0.8.3);
+	// an older one refuses session.plm and the login stays black
+	minPleamar = "0.8.3"
 )
 
 func (x *Install) Steps() []Step {
@@ -72,6 +76,12 @@ func (x *Install) Steps() []Step {
 
 	if !update && x.C.Yes("pleamar") {
 		add("pleamar and pleamar-wm", stepPleamar)
+	}
+	// An update brings scenes that may need a newer pleamar than the one
+	// installed: it is updated first, so the new Flamingo never meets an
+	// old pleamar (one that is new enough is left to pleamar's own updates).
+	if update && have("pleamar") && !versionGE(pleamarVersion(), minPleamar) {
+		add("pleamar and pleamar-wm "+minPleamar, stepPleamar)
 	}
 	add("Flamingo", stepFlamingo)
 	// everything Flamingo needs to work, in one stage: the packages, the theme
@@ -168,6 +178,20 @@ func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 
 // ── 2. pleamar ──────────────────────────────────────────────────────
 
+// pleamarVersion: the installed pleamar's version ("0.8.3"), or "" if it
+// does not answer. `pleamar --version` says "pleamar 0.8.3 · language 0.15".
+func pleamarVersion() string {
+	out, err := exec.Command("pleamar", "--version").Output()
+	if err != nil {
+		return ""
+	}
+	f := strings.Fields(string(out))
+	if len(f) < 2 {
+		return ""
+	}
+	return f[1]
+}
+
 func cargoVersion() string {
 	out, err := exec.Command("cargo", "--version").Output()
 	if err != nil {
@@ -259,11 +283,15 @@ func stepPleamar(ctx context.Context, x *Install, r Reporter) error {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return ctx.Err()
 		}
-		if cmd[0] == "pleamar-update" {
-			r.Warn("pleamar-update did not finish (see the log)")
-			return nil
+		if cmd[0] != "pleamar-update" {
+			return fatal("pleamar's installer did not finish (see the log)")
 		}
-		return fatal("pleamar's installer did not finish (see the log)")
+		r.Warn("pleamar-update did not finish (see the log)")
+	}
+	// Flamingo's scenes need minPleamar: an older one left in place (an
+	// update that did not finish) would leave the login black
+	if v := pleamarVersion(); !versionGE(v, minPleamar) {
+		return fatal("Flamingo needs pleamar %s or newer, and %s is installed (see the log)", minPleamar, orNone(v))
 	}
 	if out, err := exec.Command("pleamar", "--version").Output(); err == nil {
 		r.Ok(strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0])

@@ -147,10 +147,7 @@ part Lock {
             show: not lk.bok
             blur: 90
             brightness: 0.65
-            image wall { at: 0, 0; size: lk.W, lk.H; fit: cover; show: wm.wp < 0 }
-            repeat vi in 0..16 {
-                window win.$vi { at: 0, 0; size: lk.W, lk.H; ask: ov.W, ov.H; show: wm.wp == vi }
-            }
+            image wall { at: 0, 0; size: lk.W, lk.H; fit: cover }
         }
 
         // ---- the system indicators, where the top bar has them

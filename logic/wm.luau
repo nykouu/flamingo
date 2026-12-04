@@ -27,8 +27,9 @@
 --    file (tools/icon-path.py), so one only in a size pleamar-wm does not
 --    look in (blenderlauncher: 128x128 alone) is still drawn.
 -- 2. Flamingo's own programs (Flamingo Settings): they draw libadwaita header
---    bars, but a pleamar window cannot negotiate client-side decorations, so
---    the shell knows them by app id: wm.own.$i (header bars carry the window).
+--    bars; the shell knows them by app id (wm.own.$i: no title bar of ours,
+--    and Adwaita's corners). They carry and maximize themselves by their
+--    header bars (`handle: self`, xdg-shell), as libadwaita programs do.
 
 local OWN = { ["org.flamingo.Settings"] = true }
 

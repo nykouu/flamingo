@@ -1,8 +1,8 @@
 // Dev preview: Flamingo Settings at 460 px wide, to see its narrow (collapsed)
 // layout (settings/frame.plm st.narrow) headless. Not part of the shell.
-language 0.9
+language 0.15
 scene FlamingoSettingsNarrow {
-    surface { size: 460, 640; kind: window; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
+    surface { size: 460, 640; min_size: 360, 200; kind: window; decorations: none; rate: 480, 30 while input.idle > 2; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
     permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id" }
 
     include "theme/palette.plm"

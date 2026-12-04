@@ -276,9 +276,22 @@ follow the layout: minimize, maximize/restore and close, 34 px apart.
   not GNOME's nine. GNOME's accent-color is set to the nearest of its nine.
 - Quick Settings › Dark Style with a theme on switches to the theme's other
   variant (themes/accents.json pairs), else takes the theme off for GNOME's style.
-- Flamingo Settings' header bar follows button-layout; minimize and maximize go
-  through the shell (own_minimize / own_maximize). Its maximize icon doesn't turn
-  into restore when maximized (the scene isn't told).
+- Flamingo Settings' header bar follows button-layout; minimize and maximize
+  are asked as any window asks (xdg-shell, `minimize self` /
+  `toggle maximize self`, 2026-12-04). The window manager now tells every
+  window when it has it maximized (`maximized:` on its `window`), so the
+  maximize button turns into restore, in Settings and in GTK / libadwaita
+  programs alike. Settings can be made as small as AdwApplicationWindow
+  allows (360 × 200). It carries itself by its header bars and maximizes on
+  a double press there (`handle: self`, `on double`), as libadwaita does;
+  before, the window manager's own zones over its header bars caught every
+  press there, so the header bar's minimize and maximize buttons, menu and
+  switches could not be clicked (checked headless: maximize, the restore
+  icon, carrying it).
+- Program drags (a file out of a window, `win.dnd`): the hot corner, the
+  previews (750 ms) and the workspace thumbnails answer them as GNOME 51
+  does (overview.js, layout.js, workspaceThumbnail.js). Not yet tried with
+  a real drag: headless input cannot start one.
 
 ## App Indicators (2026-11-30)
 
@@ -311,10 +324,11 @@ their title. Passive items are hidden. Checked with a test item
   among them at once (GNOME moves the entry's caret); typing still searches.
 - Wallpapers: hovered, a remove button; an added one is deleted, an installed
   one hidden (~/.config/flamingo/hidden-wallpapers).
-- Video wallpapers: mpv (through XWayland: on Wayland pleamar-wm drops it for
-  a zero-size wp_viewport) in a window put aside and drawn where the picture
-  would be: desktop, overview cards and thumbnails, lock screen. It keeps
-  playing under fullscreen windows (not paused yet).
+- Video wallpapers: played in the scene by pleamar's `video` service (since
+  2026-12-04; mpv before) and drawn where the picture would be on the desktop
+  and the overview's cards; the thumbnails, lock screen, screen-blank curtain
+  and login screen draw its still frame. Paused under maximized and
+  fullscreen windows.
 - Workspaces: `workspaces kept`, the empty ones closed by the shell as mutter's
   dynamic workspaces do, so an empty second workspace can be reached with no
   windows open.
@@ -1205,3 +1219,22 @@ All the owner's design (GNOME 51 has none of these), in GNOME's look:
   except when a search finds nothing. The right column is not reached by keys.
 - Blur Shell: the shell's glass has no rim of light (highlight 0) and no 1 px
   border on the Quick Settings, date menu and start menu while it is on.
+
+## Video wallpapers in the scene (2026-12-04)
+
+- The video plays through pleamar 0.8's `video` service instead of mpv:
+  looping, silent, decoded on the card (VA-API here, at 1920 × 1080) at no more
+  than 2560 × 1440, drawn as an image (cover) in each workspace card on the
+  desktop and in the overview. No player window any more: nothing to keep out
+  of Alt+Tab, the dock or the keyboard, no XWayland wait at login.
+- Adapt to Theme Colors keeps lutgen's mapping: the theme's .cube made 12³
+  and read by a group shader (shaders/wall-lut.wgsl) from a strip drawn
+  under the picture (docs/pleamar-workarounds.md). Measured on this
+  wallpaper's still frame against mpv's 64³ table, in Oklab: mean ΔE 0.003,
+  95th percentile 0.005 (0.02 is about the least visible difference); square
+  and round cards and a card narrower than the strip alike. A theme change
+  swaps the strip at once, with no new player and no black.
+- Known differences: the last 8 rows of each card repeat the row above them
+  (the strip's place); the overview's workspace thumbnails, the lock screen,
+  the screen-blank curtain and the login screen show the still frame (they
+  showed mpv's window before; the lock and curtain blur it at radius 90).

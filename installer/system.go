@@ -99,26 +99,26 @@ func (s *System) pkgsCore() []string {
 		return strings.Fields(`git curl python python-gobject python-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xorg-xprop networkmanager libpulse util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme
 			grim wl-clipboard libnotify wf-recorder gamemode pacman-contrib`)
 	case "fedora":
 		return strings.Fields(`git curl python3 python3-gobject python3-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
-			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme
 			grim wl-clipboard libnotify wf-recorder gamemode`)
 	case "suse":
 		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 python3-Pillow glib2-tools
 			gsettings-desktop-schemas xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal
 			xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower iso-codes timezone
-			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme mpv
+			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme
 			grim wl-clipboard libnotify-tools wf-recorder gamemode`)
 	case "debian":
 		return strings.Fields(`git curl python3 python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 python3-pil libglib2.0-bin
 			gsettings-desktop-schemas x11-utils network-manager pulseaudio-utils util-linux rfkill polkitd pkexec
 			xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower
 			iso-codes tzdata xkb-data hwdata librsvg2-bin ffmpeg pciutils sound-theme-freedesktop locales
-			adwaita-icon-theme mpv grim wl-clipboard libnotify-bin wf-recorder gamemode`)
+			adwaita-icon-theme grim wl-clipboard libnotify-bin wf-recorder gamemode`)
 	}
 	return nil
 }
@@ -140,8 +140,8 @@ func (s *System) pkgsExtra() []string {
 	return nil
 }
 
-// The graphics card's VA-API driver, so video wallpapers (mpv, --hwdec)
-// decode on the card instead of the processor: by the vendors in
+// The graphics card's VA-API driver, so video wallpapers (pleamar's video
+// service, through ffmpeg) decode on the card instead of the processor: by the vendors in
 // /sys/class/drm. AMD's comes with Mesa on Arch.
 func (s *System) pkgsVideoDecode() []string {
 	intel, amd, nvidia := false, false, false

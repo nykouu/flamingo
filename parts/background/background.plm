@@ -210,12 +210,23 @@ part Background {
                     }
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 and not imm0 }
-                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 and not imm0 }
-                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 and not imm0 }
-                        repeat vi in 0..16 {
-                            window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.fit == 0 and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 and not imm0 }
+                    }
+                    // a video wallpaper (session.plm wv.*): its picture in the
+                    // card's clip, and with Adapt to Theme Colors the theme's
+                    // table along the card's last rows (kept on the screen: a
+                    // card peeking in at the edge has it too), outside the
+                    // clip, for shaders/wall-lut.wgsl to read and hide
+                    group {
+                        show: wv.on and not imm0
+                        shader: wv.shader, 1, r, clamp(x, 0, screen.width - 960), 0, x, y, w, h while wv.lut
+                        group {
+                            clip box { from: x, y; size: w, h; corner: r }
+                            image wv.pic { at: x, y; size: w, h; fit: cover }
                         }
+                        image wv.lutstrip { at: clamp(x, 0, screen.width - 960), y + h - 8; size: 960, 8; show: wv.lut }
                     }
                     zone box ov.ws.$k { from: x, y; size: w, h; corner: r; cursor: pointer; active: ov.open and seen and k != bg.shown - 1
                                         label: if(imm0, "Immersive Workspace", "Workspace {k + 1}"); role: button }
@@ -233,17 +244,24 @@ part Background {
                 let h = mix(ov.H, ov.ch * 0.94, ov.t)
                 let r = 30 * ov.t * w / ov.W
                 show: screen.index == 0 and wm.ws_pos < -0.001
-                clip box { from: x, y; size: w, h; corner: r }
-                image wall { at: x, y; size: w, h; fit: cover; show: wm.wp < 0 and wall.fit == 0 }
-                        image wall { at: x, y; size: w, h; fit: contain; show: wm.wp < 0 and wall.fit == 1 }
-                        image wall { at: x, y; size: w, h; fit: fill; show: wm.wp < 0 and wall.fit == 2 }
-                repeat vi in 0..16 {
-                    window win.$vi { at: x, y; size: w, h; ask: ov.W, ov.H; show: wm.wp == vi }
+                group {
+                    clip box { from: x, y; size: w, h; corner: r }
+                    image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.fit == 0 }
+                    image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 }
+                    image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 }
+                }
+                group {
+                    show: wv.on
+                    shader: wv.shader, 1, r, clamp(x, 0, screen.width - 960), 0, x, y, w, h while wv.lut
+                    group {
+                        clip box { from: x, y; size: w, h; corner: r }
+                        image wv.pic { at: x, y; size: w, h; fit: cover }
+                    }
+                    image wv.lutstrip { at: clamp(x, 0, screen.width - 960), y + h - 8; size: 960, 8; show: wv.lut }
                 }
             }
         }
-        // the desktop itself takes the pointer (not a video wallpaper's player
-        // under it, which would set its own cursor; desktop icons are drawn here)
+        // the desktop itself takes the pointer (desktop icons are drawn here)
         zone box bg.desk { from: 0, 0; size: ov.W, ov.H; active: not ov.open; label: "Desktop"; role: region; agent: hidden }
 
         // ---- Desktop icons (Flamingo's; GNOME's Desktop Icons NG extension's
@@ -321,7 +339,12 @@ part Background {
         }
     }
     on press bg.desk { dsk.sel = -1; dsk.menu = -3; dsk.bs = false; dsk.gdrag = false; dsk.bx0 = pointer.x; dsk.by0 = pointer.y; dsk.bx1 = pointer.x; dsk.by1 = pointer.y }
-    on drag bg.desk while screen.index == 0 and not ov.open and dsk.show { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    // (not while a program has the window manager carry its window from its
+    // own header bar: that press is handed to the window's move zone, and
+    // the desktop under it heard it too, with no release to end the band)
+    let dsk.held = win.0.held + win.1.held + win.2.held + win.3.held + win.4.held + win.5.held + win.6.held + win.7.held + win.8.held + win.9.held + win.10.held + win.11.held + win.12.held + win.13.held + win.14.held + win.15.held > 0.5
+    on drag bg.desk while screen.index == 0 and not ov.open and dsk.show and not dsk.held { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    on change dsk.held while dsk.held { dsk.band = false }
     on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
     // (after a group was put down, the band is let go: its icons moved away from it)
     on change dsk.dropn while dsk.gdrag { dsk.bs = false; dsk.gdrag = false }

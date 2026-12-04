@@ -6,16 +6,21 @@
 //
 // It draws its own header bars, as libadwaita does (client-side). Flamingo,
 // the window manager, knows it by its app id (org.flamingo.Settings): it draws
-// no title bar of its own over it, rounds its corners and carries it by its
-// header bars (parts/wm/windows.plm).
+// no title bar of its own over it and rounds its corners (parts/wm/windows.plm).
+// It carries, minimizes and maximizes itself from its header bars, as
+// libadwaita programs do (xdg-shell: settings/frame.plm).
 //
 // The settings it changes are GNOME's own (gsettings: color-scheme,
 // accent-color, the background) or pleamar-wm's files; the running shell is
 // told at once (`say wm …`).
 
-language 0.9
+language 0.15
 scene FlamingoSettings {
-    surface { size: 980, 640; kind: window; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
+    // 980 × 640 (cc-window.blp default-width / -height); as small as
+    // AdwApplicationWindow lets it be (360 × 200, adw-application-window.c);
+    // its own header bars, so no frame of the window manager's; the
+    // monitor's pace while used, 30 a second once left alone for 2 s
+    surface { size: 980, 640; min_size: 360, 200; kind: window; decorations: none; rate: 480, 30 while input.idle > 2; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
     permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id" }
 
     include "theme/palette.plm"

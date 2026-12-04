@@ -14,23 +14,35 @@ require("logic/keyhold")()
 require("logic/tray")()
 require("logic/wallvideo")()
 require("logic/transition")()
-require("logic/adaptapps")()
 require("logic/startmenu")()
 require("logic/rundialog")()
 require("logic/indicators")()
-require("logic/searchprov")()
 require("logic/qsmore")()
 require("logic/displaychange")()
-require("logic/walladapt")()
-require("logic/today")()
-require("logic/screenshot")()
 require("logic/desktop")()
-require("logic/screenrec")()
-require("logic/clipboard")()
-require("logic/pomodoro")()
 require("logic/immersive")()
 require("logic/lenswall")()
 require("logic/endsession")()
-require("logic/autoupdate")()
 require("logic/rightup")()
-require("logic/greeter")()
+-- What nothing on the first frame needs (menus, the weather, the polls of
+-- other programs' settings): started once the shell is on screen, so the
+-- login's first frame doesn't share the CPU with their python3 runs. Once:
+-- `shown` comes again after each reload of the scene alone.
+local later = {
+	require("logic/today"),
+	require("logic/adaptapps"),
+	require("logic/autoupdate"),
+	require("logic/greeter"),
+	require("logic/searchprov"),
+	require("logic/walladapt"),
+	require("logic/screenrec"),
+	require("logic/clipboard"),
+	require("logic/pomodoro"),
+	require("logic/screenshot"),
+}
+local started = false
+on("shown", function()
+	if started then return end
+	started = true
+	for _, start in ipairs(later) do start() end
+end)

@@ -61,10 +61,7 @@ part OverviewChrome {
                     group {
                         clip box { from: tx, th.y; size: th.w, th.h; corner: shell.radius / 2 }
                         box { from: tx, th.y; size: th.w, th.h; color: shell.thumbnail_bg }
-                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: wm.wp < 0 and not (imm.ws == k + 1) }
-                        repeat vi in 0..16 {
-                            window win.$vi { at: tx, th.y; size: th.w, th.h; ask: ov.W, ov.H; show: wm.wp == vi and not (imm.ws == k + 1) }
-                        }
+                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: not (imm.ws == k + 1) }
                         repeat i in 0..16 {
                             window win.$i { at: tx + wm.rx[i] * ov.thumb_s, th.y + wm.ry[i] * ov.thumb_s; size: wm.rw[i] * ov.thumb_s, wm.rh[i] * ov.thumb_s; ask: -1, -1
                                             show: win.$i.open and win.$i.screen == 0 and win.$i.workspace == k + 1 and not win.$i.minimized }
@@ -314,6 +311,12 @@ part OverviewChrome {
     let odt.total = odt.n * odt.w + (odt.n - 1) * shell.padding
     let odt.x0 = round(ov.W / 2 - odt.total / 2)
     let odt.y = ov.top + ov.search_h + round(ov.spacing * 0.6) + shell.padding
+    // A program dragging something over a thumbnail: that workspace at once
+    // (workspaceThumbnail.js handleDragOverInternal, for xdndHandler's drags;
+    // the pointer is read where it is: the drag holds it)
+    let xd.in_th = win.dnd > 0.5 and ov.open and ov.thumbs and not ov.app and cursor.y >= odt.y and cursor.y <= odt.y + odt.h and cursor.x >= odt.x0 and cursor.x <= odt.x0 + odt.total
+    let xd.th = if(xd.in_th, min(floor((cursor.x - odt.x0) / (odt.w + shell.padding)) + 1, odt.n), 0)
+    on change xd.th while xd.th > 0 and xd.th != ws.active + 1 and screen.index == 0 { workspace xd.th on 0 }
     let od.in_th = ov.thumbs and wm.od.y >= odt.y - 6 and wm.od.y <= odt.y + odt.h + 6 and wm.od.x >= odt.x0 and wm.od.x <= odt.x0 + odt.total
     let od.th = min(floor((wm.od.x - odt.x0) / (odt.w + shell.padding)) + 1, odt.n)
     let od.in_band = wm.od.y >= ov.cy and wm.od.y <= ov.cy + ov.ch

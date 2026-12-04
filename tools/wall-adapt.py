@@ -14,10 +14,13 @@ changed, so there is nothing to restore.
                               copy (made if missing), or PATH itself when the
                               option is off, no theme is on, PATH is not a
                               picture, or lutgen is not installed
-  wall-adapt.py lut           prints a colour lookup table (.cube) of the theme
-                              for a video wallpaper (mpv --lut: the frames are
-                              mapped on the graphics card, the file untouched),
+  wall-adapt.py lut           prints a colour lookup table (.cube) of the theme,
                               or nothing when the option is off or no theme is on
+  wall-adapt.py strip         prints that table made small (12 x 12 x 12) and laid
+                              out as a strip of 2 x 2 pixel cells, 480 to a row
+                              (960 x 8 pixels), for a video wallpaper: the scene
+                              draws it under its shader, which reads it there
+                              (shaders/wall-lut.wgsl); or nothing, as lut
   wall-adapt.py get           prints on or off
   wall-adapt.py set on|off    the option (~/.config/flamingo/settings.conf: adapt_wall)
 """
@@ -162,6 +165,71 @@ def lut():
     return out
 
 
+# shaders/wall-lut.wgsl's N, ROW and CELL
+STRIP_N, STRIP_ROW, STRIP_CELL = 12, 480, 2
+
+
+def strip():
+    """The theme's .cube, resampled to STRIP_N³ (trilinear, as the card reads
+    it) and laid out as shaders/wall-lut.wgsl reads it: red fastest, then
+    green, then blue; STRIP_ROW entries a row, each a STRIP_CELL-pixel cell."""
+    cube = lut()
+    if not cube:
+        return ""
+    base = os.path.splitext(cube)[0]
+    out = "%s.strip%d.png" % (base, STRIP_N)
+    if os.path.isfile(out):
+        return out
+    size, vals = 0, []
+    with open(cube) as f:
+        for line in f:
+            t = line.split()
+            if not t:
+                continue
+            if t[0] == "LUT_3D_SIZE":
+                size = int(t[1])
+            elif t[0][0].isdigit() or t[0][0] in "-.":
+                vals.append(tuple(float(v) for v in t[:3]))
+    if size < 2 or len(vals) != size ** 3:
+        return ""
+
+    def at(r, g, b):
+        return vals[r + g * size + b * size * size]
+
+    def sample(x, y, z):
+        # trilinear, the input 0..1 on each axis
+        p = [min(max(v, 0.0), 1.0) * (size - 1) for v in (x, y, z)]
+        lo = [min(int(v), size - 2) for v in p]
+        t = [p[i] - lo[i] for i in range(3)]
+        acc = [0.0, 0.0, 0.0]
+        for dz in (0, 1):
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    w = (t[0] if dx else 1 - t[0]) * (t[1] if dy else 1 - t[1]) * (t[2] if dz else 1 - t[2])
+                    c = at(lo[0] + dx, lo[1] + dy, lo[2] + dz)
+                    for k in range(3):
+                        acc[k] += w * c[k]
+        return acc
+
+    from PIL import Image
+    n = STRIP_N
+    rows = -(-n ** 3 // STRIP_ROW)
+    im = Image.new("RGB", (STRIP_ROW * STRIP_CELL, rows * STRIP_CELL))
+    px = im.load()
+    for i in range(n ** 3):
+        r, g, b = i % n, (i // n) % n, i // (n * n)
+        c = sample(r / (n - 1), g / (n - 1), b / (n - 1))
+        col = tuple(int(round(min(max(v, 0.0), 1.0) * 255)) for v in c)
+        x0, y0 = (i % STRIP_ROW) * STRIP_CELL, (i // STRIP_ROW) * STRIP_CELL
+        for dy in range(STRIP_CELL):
+            for dx in range(STRIP_CELL):
+                px[x0 + dx, y0 + dy] = col
+    tmp = out + ".part.png"
+    im.save(tmp)
+    os.replace(tmp, out)
+    return out
+
+
 def main(a):
     if not a:
         print(__doc__, file=sys.stderr)
@@ -170,6 +238,8 @@ def main(a):
         print(show(a[1] if len(a) > 1 else ""))
     elif a[0] == "lut":
         print(lut())
+    elif a[0] == "strip":
+        print(strip())
     elif a[0] == "get":
         print("on" if is_on() else "off")
     elif a[0] == "set" and len(a) > 1:

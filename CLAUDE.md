@@ -470,3 +470,14 @@ What Flamingo works around and could drop once pleamar has it is kept in
   changes the style or the theme (Quick Settings' Dark Style with a palette
   theme runs tools/theme.py toggle) changes the user's real desktop. Don't;
   if it happens, put it back (`tools/theme.py apply ID ACCENT`) and say so.
+- A group's shader (`shader:` on a group): its box is padded by a pixel or
+  two, cut where it meets the surface's edge, so `s.pos` is not the box you
+  drew. To find something drawn in the group, work on the surface:
+  `s.origin + s.pos` (`s.origin` is in the shader prelude, not the
+  reference) and pass the thing's place as the shader's numbers. A `clip`
+  inside the group cuts what `inside` reads too (shaders/wall-lut.wgsl).
+- Headless runs with Flamingo as the window manager on pleamar 0.8: the
+  shell compiles for 25 to 35 s, and soon after reads itself again when the
+  app list's rows grow (40 s or more): a picture asked for then is not
+  written. For a shader or a part alone, a small test scene under the bare
+  window manager (`.status/exp`, `.status/use-exp`) is quicker.

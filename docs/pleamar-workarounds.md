@@ -51,9 +51,9 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   *Workaround:* Flamingo Settings is known by app id (`wm.own`) and the WM
   draws no title bar on it (logic/wm.luau). *Fix:* xdg-decoration for scenes.
 - **mpv as a Wayland client is dropped at its first frame** (a zero-size
-  wp_viewport sent before the window has a size). *Workaround:* video
-  wallpapers play through XWayland (`--gpu-context=x11egl`,
-  logic/wallvideo.luau). *Fix:* accept the viewport once the size arrives.
+  wp_viewport sent before the window has a size). No longer Flamingo's
+  problem: video wallpapers play in the scene since 2026-12-04 (the `video`
+  service). Still true for any other mpv window.
 - **No idle inhibitors reported.** *Workaround:* screen blank, the lock and
   suspend are held back while a fullscreen window is on screen
   (parts/lock/curtain.plm, parts/power/power.plm). *Fix:* the
@@ -87,7 +87,18 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   companion fact (`ks.has_q`, …).
 - **An image `from` a text shows only its first frame.** Animated
   wallpapers are drawn still. *Workaround:* none needed for GIF/WebP; videos
-  go through mpv. *Fix:* animated images from a text path.
+  play through the `video` service. *Fix:* animated images from a text path.
+- **A scene's shader can read no file, and `video` has no colour table.**
+  *Workaround:* Adapt to Theme Colors on a video wallpaper draws the theme's
+  table (12³, from lutgen's .cube) as a 960 × 8 strip along the card's last
+  rows, inside a group whose shader (shaders/wall-lut.wgsl) reads it with
+  `inside` and shows the row above in its place. The group's box is padded by
+  a pixel or two that the surface's edges cut, so the strip is found from the
+  surface with `s.origin` (the box's corner: in the shader prelude, not in the
+  reference). A clip around the strip would cut entries: the card's clip is
+  on the picture only, and the shader rounds the strip rows' corners itself.
+  The last 8 rows repeat the row above. *Fix:* a table (or a second picture)
+  given to a group's shader, or a `lut:` on an image; then drop the strip.
 - **No zone over a 1 × 1 corner** (a zone's top and left edges aren't inside
   it). *Workaround:* the hot corner zone starts at −2, −2
   (parts/wm/hotcorner.plm).
@@ -136,10 +147,33 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   to pin, drag off to unpin) and "Pin to Dash" for an app that isn't running
   are missing. *Fix:* `dock pin "app.id" at N`, `dock k to N`, or reading the
   `dock` line again when it changes.
-- **A scene holds at most 65536 properties**, and Flamingo's session
-  (copied up to four times, once per monitor) is at about 65400. *Workaround:*
-  hover inside `for` rows through `on enter`/`on leave` and one fact.
-  *Fix:* a higher ceiling, or copies sharing what doesn't differ per monitor.
+- **The shell compiles too slowly with more than one monitor copy on
+  pleamar 0.8** (found 2026-12-04, pleamar 0.8.3). Since 0.8.0-exp.75
+  (#182), each copy of a `screens: each` surface after the first gives every
+  `let` its own copy, and the compiler's `twin_bound`
+  (src/language/compiler.rs) runs at every `follow` in such a copy: it goes
+  over *all* the lets computed once (`bound`), building the names of the
+  properties each reads as strings (`twin_in`) to see whether the copy has
+  its own, and rebuilds those that do. A `let` named in a later copy is
+  walked the same way. The cost is follows × lets × what each reads.
+  Flamingo has hundreds of follows and thousands of lets: GNOME's window
+  layout in parts/overview/layout.plm (6 × 16 nested `repeat`s of lets, about
+  100 follows) costs 15 s on its own. Measured `pleamar --check`, pass 2:
+  one copy 0.3 s, two copies 23 to 43 s (a black screen that long at every
+  login), three or four not done in a minute. *Workaround:*
+  `screens: each max 1` in session.plm: a second monitor gets no shell.
+  *Fix (pleamar):* index the lets computed once by the properties they read
+  (one map from a property to its lets, filled where `bound` is pushed) and
+  look a copy's own up by property id, not by name, so a `follow` touches
+  only the lets that read it. Then back to `max 4`, after a `--check` with
+  four copies. *Or (Flamingo):* far fewer chained lets (the window layout
+  worked out some other way); the Quick Settings tiles' places next.
+- **A long list's rows are made as it grows, and each time the whole scene is
+  read again** (pleamar 0.8: "more rows made (applist 96): read again in
+  43382 ms"), in the background, once the app grid's list passes 48 apps.
+  With two monitor copies that was 40 s or more; with one (the entry above)
+  it costs what a compile costs, well under a second. `PLEAMAR_ROWS=all` in
+  the session's environment makes every row at first instead.
 - **No PackageKit service.** *Workaround:* System Update runs its own script
   (tools/system-update.sh, tools/auto-update.py) per package manager, and
   the end-session dialog's offline-update parts stay hidden.
@@ -157,6 +191,35 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   ~/.icons/default/index.theme, once, at login.** *Workaround:*
   tools/cursor-theme.py writes index.theme; the change shows after logging
   in again.
+- **The desktop's frames wait behind apps on the card, and unfinished ones
+  are shown (pleamar-wm 0.6.42).** Seen on an Intel RPL-P iGPU (eDP-1
+  2560×1600 at 240 Hz), 2026-12-04: Blender's viewport, moving the camera
+  in the default cube scene, keeps the card at 99 % (intel_gpu_top
+  Render/3D), the screen is put together only 9–10 times a second
+  (session.log: "70–90 ms waiting for the card each", some stretches
+  100 ms, ~2 ms of CPU each), and Blender's window strobes black. Two
+  causes in pleamar-wm:
+  1. *No priority on the card.* Its frames go into the same queue as the
+     programs' work. Mutter and KWin ask for a high-priority context
+     (EGL_IMG_context_priority); pleamar asks for nothing (no
+     VK_EXT_global_priority / VK_KHR_global_priority in src/gpu.rs's
+     device setup).
+  2. *An unfinished frame is flipped.* `DrmOutput::show` (pleamar-wm
+     src/session.rs) waits at most 100 ms (`done.wait(device, 100 ms)`) and
+     then page-flips the buffer whether the card finished it or not. A
+     buffer imported through Vulkan carries no implicit fence the flip
+     would wait on, so the monitor shows it half drawn: windows not drawn
+     yet come out black.
+
+  *Not worked around:* Flamingo can only draw less (the video wallpaper
+  pauses when windows cover it); lowering Blender's Resolution Scale and
+  viewport samples helps. *Fix (to report upstream):* ask for a
+  high-priority queue (VK_EXT_global_priority with
+  `VK_QUEUE_GLOBAL_PRIORITY_HIGH`, which ANV grants; falling back to
+  normal when refused), and when the frame isn't done by the deadline keep
+  the buffer on screen and flip once it is (or pass the render's sync file
+  as the plane's IN_FENCE_FD with atomic commits) instead of flipping it
+  unfinished.
 - **A reload that fails keeps watching only the last good scene's files**:
   touch session.plm after fixing a newly included part.
 

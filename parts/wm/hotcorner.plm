@@ -38,6 +38,13 @@ part HotCorner {
     }
     on change hc.z.hover while hc.z.hover > 0.5 and hc.armed { hc.armed = false; toggle ov.open; play hc.ripple }
     on change hc.z.hover while hc.z.hover < 0.5 { hc.armed = true }
+    // A program dragging something into the corner toggles it too
+    // (layout.js HotCorner.handleDragOver, for xdndHandler's drags). The drag
+    // holds the pointer, so no zone hears it: the corner is read from where
+    // the pointer is.
+    let hc.dnd = win.dnd > 0.5 and cursor.x <= 1 and cursor.y <= 1
+    on change hc.dnd while hc.dnd and hc.armed and hc.on and screen.index == 0 and not wm.fs_cover and not lk.open { hc.armed = false; toggle ov.open; play hc.ripple }
+    on change hc.dnd while not hc.dnd and hc.z.hover < 0.5 { hc.armed = true }
 
     // Hot Edge (Flamingo's own; Settings › Multitasking, settings.conf
     // hot_edge): the whole bottom edge of each monitor, held a moment

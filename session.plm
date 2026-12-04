@@ -4,18 +4,22 @@
 // Project rules: CLAUDE.md. What matches GNOME and what does not yet:
 // docs/fidelity.md.
 
-language 0.9
+language 0.15
 scene Flamingo {
-    // the keyboard while the overview is open (typing searches: GNOME starts
-    // a search from any key in the overview) or a dialog asks for a password
-    surface { size: full, full; screens: each max 4; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or shot.on }
+    // one monitor copy, not four (2026-12-04): since pleamar 0.8.0 (#182), each
+    // `follow` in a copy after the first makes the compiler go over every `let`
+    // of the scene again, and Flamingo has hundreds of follows and thousands of
+    // lets (parts/overview/layout.plm alone: 15 s). One copy compiles in 0.3 s;
+    // two took 23 to 43 s at every login (four never finished). A second
+    // monitor gets no shell until pleamar fixes it: docs/pleamar-workarounds.md.
+    surface { size: full, full; screens: each max 1; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or shot.on }
     // workspaces kept: pleamar-wm makes one when it is gone to and closes one
     // only when told (State closes the empty ones, as mutter's dynamic
     // workspaces do), so an empty second workspace can be gone to with no
     // windows open (tide pools never go past the one empty after the last
     // with windows)
     windows win max 16 placement manual workspaces kept
-    permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "thumbnails", "thumbnails.*", "gamepad"; run: "gsettings", "id", "getent", "xprop", "python3", "paplay", "mpv" }
+    permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "thumbnails", "thumbnails.*", "gamepad", "video", "video.*"; run: "gsettings", "id", "getent", "xprop", "python3", "paplay" }
 
     include "theme/palette.plm"
     include "icons/icons.plm"
@@ -38,42 +42,34 @@ scene Flamingo {
     text wall.shown = ""
     event wall.adapt ->
     // A video wallpaper (Settings › Appearance › Background): logic/wallvideo.luau
-    // plays it in mpv, whose window (app id flamingo-wallpaper) is put aside
-    // —on no workspace, in no count or dock— and drawn wherever the picture
-    // would be (Background, the overview's thumbnails, the lock screen).
-    // wm.wp: that window, -1 when there is none. Settings says wall.reload.
-    fact wm.wp = -1
-    // wm.wp2: a new player taking over (new colours), put aside the same way
-    // and drawn only once it plays (logic/wallvideo.luau relut)
-    fact wm.wp2 = -1
+    // plays it with pleamar's `video` service, and its picture is drawn
+    // wherever the wallpaper's would be on the desktop and the overview's
+    // workspaces (Background); the rest (thumbnails, lock screen, login
+    // screen, blurred backgrounds) draw its still frame, wall.path.
+    // wv.want: a video is the wallpaper; wv.loaded: its first picture is there.
+    // Adapt to Theme Colors: the theme's lookup table as a strip (wv.strip),
+    // which shaders/wall-lut.wgsl reads under the picture (wv.lut: there is one).
+    // Settings says wall.reload.
+    service video as wv { picture: text; loaded: bool; playing: bool }
+    image wv.pic = from wv.picture, 2560, 1440
+    fact wv.want = false
+    fact wv.lut = false
+    text wv.strip = ""
+    image wv.lutstrip = from wv.strip, 960, 8
+    shader wv.shader = file "shaders/wall-lut.wgsl"
+    let wv.on = wv.want and wv.loaded
     event wall.reload ->
-    repeat i in 0..16 {
-        on change wm.wp while wm.wp == i and win.$i.pending { accept win(i) }
-        on change wm.wp while wm.wp == i and not win.$i.aside { send win(i) aside }
-        on change win.$i.pending while wm.wp == i and not win.$i.pending and not win.$i.aside { send win(i) aside }
-        on change wm.wp2 while wm.wp2 == i and win.$i.pending { accept win(i) }
-        on change wm.wp2 while wm.wp2 == i and not win.$i.aside { send win(i) aside }
-        on change win.$i.pending while wm.wp2 == i and not win.$i.pending and not win.$i.aside { send win(i) aside }
-    }
-    // it takes the keyboard as it opens (and again later): back to the last
-    // other window that had it, or to nobody; the player is never typed into
     // Paused while a maximized or fullscreen window on the workspace shown
     // covers it (and the overview and lock screen, which show it, are shut)
     event wall.pause ->
     let wm.wcov = false
     repeat i in 0..16 {
-        wm.wcov = wm.wcov or (win.$i.open and i != wm.wp and i != wm.wp2 and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0
+        wm.wcov = wm.wcov or (win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0
                               and win.$i.workspace == win.shown.0 and (wm.maxed.$i or win.$i.fullscreen))
     }
-    let wm.wpause = wm.wp >= 0 and wm.wcov and not ov.open and not lk.open
-    on change wm.wpause { emit wall.pause(if(wm.wpause, 1, 0)) }
-    on still wm.wp for 1500ms while wm.wp >= 0 { emit wall.pause(if(wm.wpause, 1, 0)) }
-    fact wm.lastf = -1                  // the last other window that had it
-    on change win.focus while win.focus >= 0 and win.focus != wm.wp { wm.lastf = win.focus }
-    on still win.focus for 30ms while wm.wp >= 0 and win.focus == wm.wp and wm.lastf >= 0 and wm.lastf != wm.wp { focus win(wm.lastf) }
-    on still win.focus for 30ms while wm.wp >= 0 and win.focus == wm.wp and (wm.lastf < 0 or wm.lastf == wm.wp) { workspace win.shown.0 on 0 }
-    repeat i in 0..16 {
-    }
+    let wm.wpause = wv.want and wm.wcov and not ov.open and not lk.open
+    on change wm.wpause while screen.index == 0 { emit wall.pause(if(wm.wpause, 1, 0)) }
+    on still wv.want for 1500ms while wv.want and screen.index == 0 { emit wall.pause(if(wm.wpause, 1, 0)) }
 
     include "parts/wm/geometry.plm"
     include "parts/wm/tilekeys.plm"

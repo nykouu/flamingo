@@ -32,6 +32,13 @@ those a distribution lacks are skipped with a warning. pleamar and
 pleamar-wm are built by pleamar's own installer
 (`https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh`) into
 `~/.local`, with Rust ≥ 1.88 (rustup's when the distribution's is older).
+Flamingo needs **pleamar 0.8.3 or newer** (its scenes say `language 0.15`;
+the video service and the logic's `on("shown")`): an older one refuses
+session.plm and the login stays black. The installer stops with that
+message if what it installed is older, and `flamingo update` updates pleamar
+first (`pleamar-update`) when the installed one is older
+(`installer/steps.go` `minPleamar`; raise it when Flamingo starts using
+something newer). Done on this machine (0.8.3).
 
 | Needed for | Arch | Fedora | openSUSE | Debian / Ubuntu |
 | --- | --- | --- | --- | --- |
@@ -50,7 +57,7 @@ pleamar-wm are built by pleamar's own installer
 | Mouse & Touchpad illustrations | `librsvg ffmpeg` | `librsvg2-tools ffmpeg-free` | `rsvg-convert ffmpeg-7` | `librsvg2-bin ffmpeg` |
 | sounds, icons, fonts, links | `sound-theme-freedesktop adwaita-icon-theme fontconfig xdg-utils git curl` | same | same | same |
 | optional: Power Mode, Bluetooth, Device Security | `power-profiles-daemon bluez bluez-utils fwupd` | `power-profiles-daemon` (or tuned-ppd) `bluez fwupd` | `power-profiles-daemon bluez fwupd` | `power-profiles-daemon bluez fwupd` |
-| video wallpapers (Appearance › Background) | `mpv` | `mpv` | `mpv` | `mpv` |
+| video wallpapers (Appearance › Background): pleamar's `video` service runs `ffmpeg` and `ffprobe` | `ffmpeg` (above) | `ffmpeg-free` | `ffmpeg` | `ffmpeg` |
 | optional: video wallpapers decoded on the graphics card (VA-API), by the card's vendor | Intel `intel-media-driver`, AMD in `mesa`, NVIDIA `libva-nvidia-driver` | `intel-media-driver`, `mesa-va-drivers`, `libva-nvidia-driver` | `intel-media-driver`, `Mesa-libva`, `nvidia-vaapi-driver` | `intel-media-va-driver`, `mesa-va-drivers`, `nvidia-vaapi-driver` |
 | optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
 | optional: the login screen (installer question "sddm") | `sddm qt6-declarative qt6-svg` | `sddm qt6-qtdeclarative qt6-qtsvg` | `sddm-qt6` | `sddm` + `qml6-module-qtquick qt6-svg-plugins` (or Qt 5's `qml-module-qtquick2 libqt5svg5`) |
@@ -394,8 +401,9 @@ restarting to register their icon. Nothing to install.
 
 ## 18. Evening batch (2026-11-30)
 
-- Video wallpapers need mpv (installed) and ffmpeg (for their thumbnails in
-  Settings). Add Picture… accepts MP4, WebM, MKV, MOV.
+- Video wallpapers need ffmpeg (pleamar's `video` service and their
+  thumbnails in Settings; mpv until 2026-12-04, §43). Add Picture… accepts
+  MP4, WebM, MKV, MOV.
 - `~/.config/flamingo/app-folders.json`: the app grid's folders.
 - `~/.config/flamingo/hidden-wallpapers`: installed pictures taken off the list
   (delete a line to bring one back).
@@ -407,8 +415,8 @@ restarting to register their icon. Nothing to install.
 
 `desktop_layout=gnome|taskbar|dock|ubuntu` in `~/.config/flamingo/settings.conf`
 (Settings › Appearance › Layout); the shell reads it at start and is told at
-once. Video wallpapers: mpv's IPC socket `$XDG_RUNTIME_DIR/flamingo-wallpaper.sock`
-pauses it under maximized and fullscreen windows.
+once. Video wallpapers are paused under maximized and fullscreen windows
+(§43; mpv's IPC socket until 2026-12-04).
 
 ## 20. Indicators and modals (2026-11-30)
 
@@ -567,10 +575,9 @@ pauses it under maximized and fullscreen windows.
   mode on|off`) when tiling is turned on or off and at start; pleamar-wm reads
   keys.conf again by itself. keys-conf.py adds the tiling set's default lines
   the first time it reads a keys.conf without them. Done on this machine.
-- Video wallpapers: mpv with `--hwdec=auto-safe` decodes on the card through
-  VA-API (checked here: `Using hardware decoding (vaapi)`, Intel iHD, through
-  XWayland with x11egl). The installer installs mpv and the card's VA-API
-  driver by vendor (§1); the shell logs which decoder it got.
+- Video wallpapers: decoded on the card through VA-API (the card's driver,
+  which the installer installs by vendor, §1). Since 2026-12-04 by pleamar's
+  `video` service (§43), which logs which decoder it got.
 - The default terminal: `${XDG_CONFIG_HOME:-~/.config}/xdg-terminals.list`
   (xdg-terminal-exec's list), written by Settings › Apps › Default Apps ›
   Terminal and read by tools/terminal.py (Super+Return, Super+T, Run in a
@@ -588,10 +595,8 @@ pauses it under maximized and fullscreen windows.
   and the shell draws it (`wall.shown`, logic/walladapt.luau). GNOME's
   picture-uri and the picture are never changed. Done on this machine (lutgen 1.1.1).
   A video wallpaper is not re-encoded: `wall-adapt.py lut` turns lutgen's
-  Hald CLUT (level 8) of the palette into a .cube, and mpv plays with
-  `--vo=gpu-next --lut=FILE`, mapping each frame on the graphics card
-  (hardware decoding kept: checked with VA-API here); mpv is restarted when
-  the option or the theme changes.
+  Hald CLUT (level 8) of the palette into a .cube, and each frame is mapped
+  on the graphics card (§43: the table made small, read by a shader).
 
 ## 29. The redesigned flyouts (2026-12-02)
 
@@ -825,3 +830,18 @@ missing ("Choose Flamingo again to show your colors").
   screenshot tool, §1) and Pillow. Nothing new to install.
 - Pomodoro: settings.conf `pomo_work`, `pomo_break`, `pomo_long` (minutes,
   optional); notifications through notify-send (tools/notify.py).
+
+## 43. Video wallpapers in the scene (2026-12-04)
+
+- pleamar's `video` service plays the wallpaper inside the shell (pleamar
+  0.8.2 or newer): `ffmpeg` and `ffprobe` on the PATH, already in §1's
+  packages. mpv is no longer needed by Flamingo (taken out of the installer's
+  package lists; an installed one is left alone).
+- Decoding: CUDA, then VA-API, then the processor, at no more than
+  2560 × 1440 (checked here: `decoded at 1920×1080 by Vaapi`).
+  `PLEAMAR_VIDEO_DECODER=cuda|vaapi|cpu` in the session's environment chooses.
+- Adapt to Theme Colors: `tools/wall-adapt.py strip` makes
+  `~/.cache/flamingo/wall-adapted/KEY.strip12.png` (960 × 8) from the theme's
+  .cube, next to it. Nothing else to install (lutgen as before).
+- Gone with mpv: the socket `$XDG_RUNTIME_DIR/flamingo-wallpaper.sock` and
+  the window app id `flamingo-wallpaper`.

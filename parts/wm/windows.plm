@@ -359,32 +359,32 @@ part Windows {
                 box { from: x, y; size: w, h; corner: r }
             }
             }
+            // `maximized:` tells the program (xdg-shell's maximized state): GTK
+            // and libadwaita then draw their restore button and square corners,
+            // and their own maximize / restore reaches us as window_maximize.
             // Every window has Adwaita's corners ($window_radius, 15 px), whatever
             // draws it: clipped while it floats. Maximized, tiled and fullscreen
             // windows are square (libadwaita's .maximized / .tiled / .fullscreen)
             // and not clipped, so a fullscreen game still goes straight to the
             // screen (a clip in front of it would stop that).
-            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; show: sq and not stc }
+            window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; maximized: wm.maxed.$i; show: sq and not stc }
             group {
                 show: sq and stc
                 clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
-                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
+                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; maximized: wm.maxed.$i }
             }
             group {
                 show: not sq
                 clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
                 clip box { from: x, y; size: w, h; corner: r }
-                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh }
+                window win.$i { at: x, y + tbh; size: w, max(h - tbh, 1); ask: askw, askh; maximized: wm.maxed.$i }
             }
             // Settings › Multitasking › Tiling › Focused Window Border: the
             // accent, outside the focused window, in the gap
             box { from: x - tl.bw, y - tl.bw; size: w + 2 * tl.bw, h + 2 * tl.bw; corner: r + tl.bw; stroke: tl.bw; color: accent_bg_color
                   show: tl.bon and wm.rtiled[i] and win.focus == i and ov.t < 0.01 }
-            // carried by its header bars: the sidebar's between its two
-            // buttons, the content's up to the close button (cc-window.blp)
-            let osb = clamp(round(w * 0.25), 180, 280)
-            zone box oh1.$i { from: x + 48, y; size: max(osb - 96, 0), adw.headerbar_h; active: own and not ov.open and not full and not wm.rtiled[i]; label: "{win.$i.title}"; role: region }
-            zone box oh2.$i { from: x + osb, y; size: max(w - osb - 48, 0), adw.headerbar_h; active: own and not ov.open and not full and not wm.rtiled[i]; label: "{win.$i.title}"; role: region }
+            // (Settings carries itself by its own header bars, as libadwaita
+            // programs do: xdg-shell's move, `held` below)
 
             // Carried from its own header bar (the program asks, held 1:
             // this zone is pressed for it) or from ours.
@@ -491,6 +491,13 @@ part Windows {
         on release ovz.$i while wm.odrag == i and not wm.od.moved { focus win.$i; ov.open = false; wm.odrag = -1 }
         on release ovz.$i while wm.odrag == i and wm.od.moved { wm.od.rel = wm.od.rel + 1 }
         on press ovx.$i { close win.$i }
+        // A program dragging something over the preview (no zone hears it:
+        // the drag holds the pointer): held there 750 ms, that window is
+        // activated and the overview hides (overview.js _onDragMotion,
+        // DND_WINDOW_SWITCH_TIMEOUT)
+        let xdov = win.dnd > 0.5 and ov.open and ov.v[i] and not ov.app and cursor.x >= ax and cursor.x <= ax + aw and cursor.y >= ay and cursor.y <= ay + ah
+        on change xdov while xdov { wm.xdw = i }
+        on change xdov while not xdov and wm.xdw == i { wm.xdw = -1 }
 
 
         // ---- Super + mouse: the left button carries it (as a title bar does)
@@ -565,12 +572,6 @@ part Windows {
         on press tbar.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
         on drag tbar.$i while wm.drag == i { emit wm.cd(i) }
         on release tbar.$i while wm.drag == i { emit wm.cr(i) }
-        on press oh1.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
-        on drag oh1.$i while wm.drag == i { emit wm.cd(i) }
-        on release oh1.$i while wm.drag == i { emit wm.cr(i) }
-        on press oh2.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
-        on drag oh2.$i while wm.drag == i { emit wm.cd(i) }
-        on release oh2.$i while wm.drag == i { emit wm.cr(i) }
         // (an event reaches every monitor's copy of the scene: only the copy
         // of the window's monitor acts, with its own boxes. cursor: the
         // pointer on the monitor, as the hit tests read it; a rule run by an
@@ -607,11 +608,9 @@ part Windows {
             wm.side.$i = if(wm.tz == 3, wm.side.$i, wm.tz)
         }
         on wm.cr(v) while v == i and win.$i.screen == screen.index and wm.drag == i { wm.tz = 0; wm.drag = -1; wm.dmv = false }
-        // Double click on a title bar (ours, or Settings' header bars):
+        // Double click on our title bar:
         // GNOME's action-double-click-titlebar, toggle-maximize
         on press tbar.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
-        on press oh1.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
-        on press oh2.$i while wm.dcl.t > 0.5 and wm.dcl.w == i and wm.zst[i] >= wm.ptop { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0; wm.dcl.t: 0 ~0ms }
         on wm.cr(v) while v == i and win.$i.screen == screen.index and not wm.dmv and smz.$i.hover < 0.5 { wm.dcl.w = i; wm.dcl.t: 1 ~0ms; wm.dcl.t: 0 after 400ms }
 
         // its title bar's buttons
@@ -665,6 +664,10 @@ part Windows {
         box { from: wm.tp.x, wm.tp.y; size: wm.tp.w, wm.tp.h; color: accent_bg_color; stroke: 1 }
     }
 
+    // the window a program's drag has rested on in the overview (above)
+    fact wm.xdw = -1
+    on still wm.xdw for 750ms while wm.xdw >= 0 and win.dnd > 0.5 and ov.open and screen.index == 0 { focus win(wm.xdw); ov.open = false; wm.xdw = -1 }
+
     // Window actions keys.conf binds (pleamar-wm's names, and GNOME's extra ones).
     event close
     event minimize
@@ -686,13 +689,6 @@ part Windows {
     on fullscreen { sup.used = true }
     on minimize while win.focus >= 0 { minimize win(win.focus) }
     on window_minimize(v) { minimize win(v) }
-    // Flamingo Settings' own header bar (client-side, as libadwaita's): its
-    // minimize and maximize buttons say these, for the window it is, which
-    // has just been clicked and so has the focus
-    event own_minimize
-    event own_maximize
-    on own_minimize while win.focus >= 0 { minimize win(win.focus) }
-    on own_maximize while win.focus >= 0 and win[win.focus].screen == screen.index { emit window_maximize(win.focus) }
     on fullscreen while win.focus >= 0 { fullscreen win(win.focus) }
 
 }

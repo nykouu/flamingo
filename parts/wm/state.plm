@@ -24,6 +24,15 @@ part State {
     follow ov.t = if(ov.open, 1, 0)
     event overview
     on overview { toggle ov.open }
+    // A program dragging something (a file, text: win.dnd) — overview.js
+    // _onDragBegin / _onDragEnd: the workspace it started from is kept, and
+    // a drag that ends while the overview shows goes back to it and hides it
+    // (a drop on a window has hidden it already: Windows). The hot corner
+    // and the previews and thumbnails then answer the drag (HotCorner,
+    // Windows, OverviewChrome).
+    fact ov.xdws = 1
+    on change win.dnd while win.dnd > 0.5 { ov.xdws = win.shown.0 }
+    on change win.dnd while win.dnd < 0.5 and ov.open and screen.index == 0 { workspace ov.xdws on 0; ov.open = false }
 
     // The overview's states (overviewControls.js ControlsState): the window
     // picker, and the app grid (Show Apps, Super+A); typing searches.

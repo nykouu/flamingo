@@ -16,7 +16,7 @@
 // of the screen wide, three to a row, the rows a third of the height apart),
 // and its fade is the old switcher's (100 ms).
 //
-// Needs before it: Switcher, the wallpaper (wall, wall.fit, wm.wp: Background),
+// Needs before it: Switcher, the wallpaper (wall, wall.fit: Background),
 // wicon.$i (Windows), tb.z (the top bar's place).
 
 part SwitcherDream {
