@@ -6,10 +6,10 @@
 --
 -- wall.path is set from several places (logic/prefs.luau at start,
 -- logic/wallvideo.luau, Settings by `say`), and the logic does not hear its
--- own changes: it is looked at once a second, with the theme's colours (a
--- theme chosen in Settings, or Dark Style switching its variant), a string
--- compare. Settings says wall.adapt when the option changes.
-return function()
+-- own changes: session.luau's bus tells it, with the theme's colours (a
+-- theme chosen in Settings, or Dark Style switching its variant). Settings
+-- says wall.adapt when the option changes.
+return function(bus)
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/wall-adapt.py"
 	local last, gen = nil, 0
@@ -25,15 +25,15 @@ return function()
 		gen = gen + 1
 		local mine = gen
 		-- nothing drawn yet: the original at once, while the copy is made
-		if (text["wall.shown"] or "") == "" and src ~= "" then text["wall.shown"] = src end
+		if (text["wall.shown"] or "") == "" and src ~= "" then text["wall.shown"] = src; bus.changed("text:wall.shown") end
 		run("python3", { TOOL, "show", src }, function(out, code)
 			if mine ~= gen then return end          -- a newer one was asked for
 			local p = (out or ""):gsub("%s+$", "")
 			if code ~= 0 or p == "" then p = src end
-			if text["wall.shown"] ~= p then text["wall.shown"] = p end
+			if text["wall.shown"] ~= p then text["wall.shown"] = p; bus.changed("text:wall.shown") end
 		end)
 	end
 	update(true)
-	every(1000, function() update(false) end)
+	bus.heard({ "text:wall.path", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, function() update(false) end)
 	on("wall.adapt", function() update(true) end)
 end

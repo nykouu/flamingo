@@ -1,5 +1,5 @@
 -- The message list's and the banners' requests.
-return function()
+return function(bus)
 	on("dm.clear_all", function() sys.call("notifications.clear") end)
 	on("bn.invoke", function(id) sys.call("notifications.invoke", id, "default"); sys.call("notifications.dismiss", id) end)
 	on("bn.dismiss", function(id) sys.call("notifications.dismiss", id) end)
@@ -140,7 +140,7 @@ return function()
 		return table.concat({ f("style"), f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
 	end
 	local last_style = style_key()
-	every(3000, function()
+	bus.heard({ "fact:style", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, function()
 		local k = style_key()
 		if k == last_style then return end
 		last_style = k

@@ -104,6 +104,20 @@ part Windows {
     fact wm.dr.w = 0
     fact wm.dr.h = 0
     fact wm.tz = 0
+    // how near a corner, along its edge, a window is dragged to take the
+    // quarter there (KDE's quick tiling corners)
+    let wm.qc = round(min(wm.aw, wm.ah) / 8)
+    // where the pointer is: against an edge, its half (the top: maximized);
+    // near a corner (wm.qc of it, along either edge), its quarter
+    let wm.qtop = cursor.y <= wm.y0 + wm.qc
+    let wm.qbot = cursor.y >= wm.y0 + wm.ah - wm.qc
+    let wm.qlft = cursor.x <= wm.x0 + wm.qc
+    let wm.qrgt = cursor.x >= wm.x0 + wm.aw - wm.qc
+    let wm.atl = cursor.x <= wm.x0 + 1
+    let wm.atr = cursor.x >= wm.x0 + wm.aw - 2
+    let wm.att = cursor.y <= wm.y0
+    let wm.atb = cursor.y >= wm.y0 + wm.ah - 2
+    let wm.zone = if(not wm.edge_tile, 0, if((wm.atl and wm.qtop) or (wm.att and wm.qlft), 4, if((wm.atr and wm.qtop) or (wm.att and wm.qrgt), 5, if((wm.atl and wm.qbot) or (wm.atb and wm.qlft), 6, if((wm.atr and wm.qbot) or (wm.atb and wm.qrgt), 7, if(wm.att, 3, if(wm.atl, 1, if(wm.atr, 2, 0))))))))
     // Settings › Multitasking › Window Resize (mutter's edge-tiling): dragging
     // a window against the top, left or right edge maximizes or tiles it
     fact wm.edge_tile = true
@@ -137,17 +151,29 @@ part Windows {
     prop wm.tp.w = 0 ~250ms
     prop wm.tp.h = 0 ~250ms
     prop wm.tp.a = 0 ~250ms
-    let wm.tz_x = if(wm.tz == 2, wm.x0 + round(wm.aw / 2), wm.x0)
+    // (wm.tz: 1 left, 2 right, 3 top: maximize; the corners' quarters:
+    // 4 top left, 5 top right, 6 bottom left, 7 bottom right)
+    let wm.tz_x = if(wm.tz == 2 or wm.tz == 5 or wm.tz == 7, wm.x0 + round(wm.aw / 2), wm.x0)
     let wm.tz_w = if(wm.tz == 3, wm.aw, round(wm.aw / 2))
-    on change wm.tz while wm.tz > 0 {
+    let wm.tz_y = if(wm.tz >= 6, wm.y0 + round(wm.ah / 2), wm.y0)
+    let wm.tz_h = if(wm.tz >= 4, round(wm.ah / 2), wm.ah)
+    on change wm.tz while wm.tz > 0 and wm.tp.a < 0.01 {
         wm.tp.x: wm.dr.x ~0ms
         wm.tp.y: wm.dr.y ~0ms
         wm.tp.w: wm.dr.w ~0ms
         wm.tp.h: wm.dr.h ~0ms
         wm.tp.x: wm.tz_x after 16ms
-        wm.tp.y: wm.y0 after 16ms
+        wm.tp.y: wm.tz_y after 16ms
         wm.tp.w: wm.tz_w after 16ms
-        wm.tp.h: wm.ah after 16ms
+        wm.tp.h: wm.tz_h after 16ms
+        wm.tp.a: 1
+    }
+    // (from one zone straight to another: the preview moves across)
+    on change wm.tz while wm.tz > 0 and wm.tp.a >= 0.01 {
+        wm.tp.x: wm.tz_x
+        wm.tp.y: wm.tz_y
+        wm.tp.w: wm.tz_w
+        wm.tp.h: wm.tz_h
         wm.tp.a: 1
     }
     on change wm.tz while wm.tz < 0.5 { wm.tp.a: 0 }
@@ -292,6 +318,11 @@ part Windows {
             move: -(x + w / 2) * (1 - mms), -py * (1 - mms)
             opacity: alpha
 
+            // Blur / Liquid Glass, but not on the Immersive Workspace: a game
+            // gets nothing drawn behind or around it (each glass is a blur
+            // pass of what is behind, every frame the game draws)
+            let wfx = ui.fx > 0 and not (imm.ws > 0 and win.$i.workspace == imm.ws)
+
             // ---- Our frame, for programs that let us draw it
             group {
                 show: tbh > 0
@@ -299,10 +330,10 @@ part Windows {
                 // the window's shadow, under all of it (the program's surface covers
                 // all but the title bar)
                 body {
-                    color: if(ui.fx > 0, adw.sidebar_bg_color, mix(adw.sidebar_bg_color, adw.sidebar_backdrop_color, bd))
+                    color: if(wfx, adw.sidebar_bg_color, mix(adw.sidebar_bg_color, adw.sidebar_backdrop_color, bd))
                     shadow: 0, 2, 14, mix(28%, 16%, bd)     // mutter's shadow: approximate
                     // Blur / Liquid Glass (Appearance › Theme): the frame is the glass
-                    glass: if(ui.fx > 0, 100%, 0%)
+                    glass: if(wfx, 100%, 0%)
                     tint: wm.fx_tint
                     frost: wm.fx_frost
                     refraction: wm.fx_refr
@@ -315,7 +346,7 @@ part Windows {
                 // (the title bar is Flamingo Settings' sidebar surface, the
                 // darker one; with Blur / Liquid Glass at the effect's
                 // opacity, ui.fx_alpha, over the same glass, as its sidebar is)
-                box { from: x, y; size: w, tbh; color: adw.sidebar_bg_color; opacity: if(ui.fx > 0, ui.fx_alpha, 0) }
+                box { from: x, y; size: w, tbh; color: adw.sidebar_bg_color; opacity: if(wfx, ui.fx_alpha, 0) }
                 box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
                 group {
                     opacity: mix(1, 0.5, bd)              // :backdrop > windowhandle: opacity(.5)
@@ -333,7 +364,7 @@ part Windows {
                 show: own
                 color: adw.window_bg_color
                 shadow: 0, 2, 14, mix(28%, 16%, bd)
-                glass: if(ui.fx > 0, 100%, 0%)
+                glass: if(wfx, 100%, 0%)
                 tint: wm.fx_tint
                 frost: wm.fx_frost
                 refraction: wm.fx_refr
@@ -346,7 +377,7 @@ part Windows {
             // a program that draws its own frame (libadwaita, GTK 3 with a
             // header bar): the glass under it, its own shadow being its own
             body {
-                show: ui.fx > 0 and not own and tbh == 0 and not full
+                show: wfx and not own and tbh == 0 and not full
                 color: adw.window_bg_color
                 glass: 100%
                 tint: wm.fx_tint
@@ -600,12 +631,13 @@ part Windows {
             wm.dr.y = y
             wm.dr.w = w
             wm.dr.h = h
-            wm.tz = if(not wm.edge_tile, 0, if(cursor.y <= wm.y0, 3, if(cursor.x <= wm.x0 + 1, 1, if(cursor.x >= wm.x0 + wm.aw - 2, 2, 0))))
+            wm.tz = wm.zone
         }
         on wm.cr(v) while v == i and win.$i.screen == screen.index and wm.drag == i and wm.dmv and wm.tz > 0 {
             wm.maxed.$i = wm.tz == 3
             wm.tile.$i = if(wm.tz == 3, 0, wm.tz)
-            wm.side.$i = if(wm.tz == 3, wm.side.$i, wm.tz)
+            wm.side.$i = if(wm.tz == 3, wm.side.$i, if(wm.tz == 2 or wm.tz == 5 or wm.tz == 7, 2, 1))
+            wm.vside.$i = if(wm.tz >= 6, 2, 1)
         }
         on wm.cr(v) while v == i and win.$i.screen == screen.index and wm.drag == i { wm.tz = 0; wm.drag = -1; wm.dmv = false }
         // Double click on our title bar:

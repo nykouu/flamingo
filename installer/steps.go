@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -126,6 +127,7 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.12, "pleamar-wm on the login screen", stepSession, false},
 		{0.04, "the flamingo command", stepCommand, true},
 		{0.02, "the login screen's theme", stepLoginTheme, true},
+		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
 	}
 	at := 0.0
 	for _, p := range parts {
@@ -554,6 +556,64 @@ func stepShells(ctx context.Context, x *Install, r Reporter) error {
 	return nil
 }
 
+// VPN split tunneling (Settings › Network › a VPN › Split Tunneling): its
+// root helper as root's own copy (a root service never runs a file the
+// user can write) and its service for this user, enabled. It does nothing
+// until the user chooses apps for a VPN. Run again whenever the helper
+// changed (vpnSplitOutdated), so `flamingo update` keeps it current.
+const (
+	vpnSplitHelper = "/usr/local/libexec/flamingo/vpn-split.py"
+	vpnSplitUnit   = "/etc/systemd/system/flamingo-vpn-split@.service"
+)
+
+func vpnSplitOutdated(x *Install) bool {
+	if !x.Sys.HasSystemd || x.Src == "" {
+		return false
+	}
+	for src, dst := range map[string]string{"vpn-split.py": vpnSplitHelper, "flamingo-vpn-split@.service": vpnSplitUnit} {
+		a, err := os.ReadFile(filepath.Join(x.Src, "tools", src))
+		if err != nil {
+			return false
+		}
+		b, err := os.ReadFile(dst)
+		if err != nil || !bytes.Equal(a, b) {
+			return true
+		}
+	}
+	return false
+}
+
+func stepVpnSplit(ctx context.Context, x *Install, r Reporter) error {
+	if !x.Sys.HasSystemd {
+		r.Warn("no systemd: VPN split tunneling stays unavailable")
+		return nil
+	}
+	user := os.Getenv("USER")
+	if user == "" {
+		out, _ := exec.Command("id", "-un").Output()
+		user = strings.TrimSpace(string(out))
+	}
+	unit := "flamingo-vpn-split@" + user + ".service"
+	if vpnSplitOutdated(x) {
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "755", filepath.Join(x.Src, "tools", "vpn-split.py"), vpnSplitHelper) != nil ||
+			x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "644", filepath.Join(x.Src, "tools", "flamingo-vpn-split@.service"), vpnSplitUnit) != nil {
+			r.Warn("could not install VPN split tunneling's helper")
+			return nil
+		}
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "systemctl", "daemon-reload")
+		// a running one takes the new helper
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "systemctl", "try-restart", unit)
+	}
+	if exec.Command("systemctl", "is-enabled", "-q", unit).Run() != nil {
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "systemctl", "enable", "--now", unit) != nil {
+			r.Warn("could not start " + unit)
+			return nil
+		}
+	}
+	r.Ok(unit + " in place")
+	return nil
+}
+
 func stepHotkeys(ctx context.Context, x *Install, r Reporter) error {
 	// the laptop's hotkey devices (brightness keys: tools/hotkeys.py) and the
 	// pointing devices (the right button's release: tools/buttons.py)
@@ -934,7 +994,7 @@ func (x *Install) NeedsSudo() bool {
 	if x.Mode != "update" {
 		return true
 	}
-	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x)
+	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x)
 }
 
 // readLines: a small helper for tests and the done screen

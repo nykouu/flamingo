@@ -10,8 +10,26 @@ return function()
 	-- and row (cc, cr); the others fill the free cells in order, down each
 	-- column from the top left (gc: the cell, column · rows + row)
 	local nrows = 0
+	-- Auto Arrange: one run down the columns, no gaps, in the order the
+	-- icons were put in (it.ord: their place in desktop-order.json; the rest
+	-- after them, folders first, by name)
+	local function auto_order()
+		local idx = {}
+		for i = 1, #items do idx[i] = i end
+		table.sort(idx, function(a, b)
+			local oa, ob = tonumber(items[a].ord) or -1, tonumber(items[b].ord) or -1
+			if (oa >= 0) ~= (ob >= 0) then return oa >= 0 end
+			if oa >= 0 and oa ~= ob then return oa < ob end
+			return a < b
+		end)
+		return idx
+	end
 	local function layout()
 		local taken, cell = {}, {}
+		if fact["dsk.auto"] == true then
+			for k, i in ipairs(auto_order()) do cell[i] = k - 1 end
+			return cell
+		end
 		if nrows < 1 then
 			for i = 1, #items do cell[i] = i - 1 end
 			return cell
@@ -36,7 +54,7 @@ return function()
 	local function show()
 		local rows, cell = {}, layout()
 		for i, it in ipairs(items) do
-			rows[i] = { name = it.name or "", icon = it.icon or "text-x-generic", px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i] }
+			rows[i] = { name = it.name or "", icon = it.icon or "text-x-generic", px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
 		end
 		model["desk"] = rows
 	end
@@ -44,8 +62,11 @@ return function()
 		n = tonumber(n) or 0
 		if n ~= nrows then nrows = n; show() end
 	end)
-	-- an icon let go in the grid (index · 10⁵ + column · 100 + row): put
-	-- there; one already there takes the moved one's old place
+	-- an icon let go in the grid (index · 10⁵ + column · 100 + row, the row
+	-- 0 to rows: the bar's place, above that row's icon): it goes into that
+	-- cell, and the icons from there on move one cell down the column order
+	-- (column after column) as far as the first empty cell, as Windows' Auto
+	-- Arrange does; the other icons keep their cells
 	on("dsk.cell", function(v)
 		v = tonumber(v) or -1
 		local i = math.floor(v / 100000)
@@ -56,31 +77,92 @@ return function()
 		local cell = layout()
 		local old = cell[i + 1]
 		local want = c * nrows + r
-		if want == old then return end
-		-- the others stay where they are (each kept in its cell now), so that
-		-- moving one does not reflow the rest; a new file takes a free cell
+		if want == old or want == old + 1 then return end   -- (its own place: above itself, or under itself)
+		-- Auto Arrange: the order changes, and that is all (the run has no gaps)
+		if fact["dsk.auto"] == true then
+			local order = auto_order()
+			table.remove(order, old + 1)
+			if want > old then want = want - 1 end
+			want = math.min(want, #order)
+			table.insert(order, want + 1, i + 1)
+			local names = {}
+			for k, j in ipairs(order) do items[j].ord = k - 1; names[k] = items[j].path end
+			show()
+			run("python3", { TOOL, "order", json.encode(names) }, function(out, code)
+				if code ~= 0 then log("desktop icons: order", out) end
+			end, { errors = true })
+			return
+		end
+		local at = {}                                          -- cell → item index
+		for j = 1, #items do if j ~= i + 1 then at[cell[j]] = j end end
+		-- out of its place: the icons right after it (as far as an empty
+		-- cell) close up one cell back, as a list does
+		local k = old
+		while at[k + 1] do at[k] = at[k + 1]; at[k + 1] = nil; k = k + 1 end
+		if want > old and want <= k + 1 then want = want - 1 end
+		-- into the new one: the icons from there (as far as an empty cell)
+		-- make room one cell on
+		if at[want] then
+			local e = want
+			while at[e] do e = e + 1 end
+			for q = e, want + 1, -1 do at[q] = at[q - 1] end
+		end
+		at[want] = i + 1
+		local new = {}
+		for cl, j in pairs(at) do new[j] = cl end
 		local ch = {}
 		for j, other in ipairs(items) do
-			if j ~= i + 1 and cell[j] ~= want then
-				local cc, cr = math.floor(cell[j] / nrows), cell[j] % nrows
-				if tonumber(other.cc) ~= cc or tonumber(other.cr) ~= cr then
-					other.cc, other.cr = cc, cr
-					ch[other.path] = { cc, cr }
-				end
-			end
-			if j ~= i + 1 and cell[j] == want then
-				other.cc, other.cr = math.floor(old / nrows), old % nrows
-				ch[other.path] = { other.cc, other.cr }
+			local cc, cr = math.floor(new[j] / nrows), new[j] % nrows
+			if tonumber(other.cc) ~= cc or tonumber(other.cr) ~= cr then
+				other.cc, other.cr = cc, cr
+				ch[other.path] = { cc, cr }
 			end
 		end
-		it.cc, it.cr = c, r
-		ch[it.path] = { c, r }
 		show()
 		run("python3", { TOOL, "cells", json.encode(ch) }, function(out, code)
 			if code ~= 0 then log("desktop icons: cells", out) end
 		end, { errors = true })
 	end)
-	-- Hide Desktop Icons and Free Movement (the desktop's menu; settings.conf
+	-- files dropped from a program (text/uri-list): into the Desktop folder,
+	-- or into the folder whose icon they were dropped on; with Free
+	-- Movement, kept where they were let go (one under another)
+	local function take(data, into)
+		local uris = {}
+		for l in (data or ""):gmatch("[^\r\n]+") do
+			if l:match("^file://") then uris[#uris + 1] = l end
+		end
+		if #uris == 0 then return end
+		local args = { TOOL, "take", json.encode(uris) }
+		if into then args[#args + 1] = into end
+		-- (their places go with the same run: written before the files
+		-- arrive. One run each afterwards wrote the same file at once, and
+		-- all but one place was lost)
+		if not into and fact["dsk.free"] == true then
+			local x, y = tonumber(fact["dsk.dropx"]) or 0, tonumber(fact["dsk.dropy"]) or 0
+			for _, v in ipairs({ "--at", tostring(math.floor(x - 48)), tostring(math.floor(y - 30)), "104" }) do args[#args + 1] = v end
+		end
+		run("python3", args, function(out, code)
+			if code ~= 0 then log("desktop icons: take", out) end
+		end, { errors = true })
+	end
+	on("drop:bg.desk", function(data) after(30, function() take(data, nil) end) end)
+	on("drop:dsz", function(data)
+		after(30, function()
+			local it = items[(tonumber(fact["dsk.dropto"]) or -1) + 1]
+			take(data, it and it.dir == true and it.path or nil)
+		end)
+	end)
+	-- an icon let go over a folder (index · 1000 + the folder's): moved into it
+	on("dsk.move", function(v)
+		v = tonumber(v) or -1
+		local i, f = math.floor(v / 1000), v % 1000
+		local it, dir = items[i + 1], items[f + 1]
+		if not it or not dir or i == f or dir.dir ~= true then return end
+		run("python3", { TOOL, "move", it.path, dir.path }, function(out, code)
+			if code ~= 0 then log("desktop icons: move", out) end
+		end, { errors = true })
+	end)
+	-- Hide Desktop Icons and Arrange Icons to Grid, the reverse of Free Movement (the desktop's menu; settings.conf
 	-- desktop_icons, desktop_free_movement)
 	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 	run("python3", { CONF, "get-all" }, function(out, code)
@@ -89,6 +171,8 @@ return function()
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		fact["dsk.show"] = c["desktop_icons"] ~= "0"
 		fact["dsk.free"] = c["desktop_free_movement"] == "1"
+		fact["dsk.auto"] = c["desktop_auto_arrange"] == "1" and c["desktop_free_movement"] ~= "1"
+		show()
 	end)
 	on("dsk.place", function(v)
 		v = tonumber(v) or -1
@@ -121,12 +205,42 @@ return function()
 		local p = path(i)
 		if p then run("python3", { TOOL, "open", p }, function() end) end
 	end)
-	-- a menu's row: 0 Open, 1 Move to Trash (an icon's); 10 New Folder,
-	-- 11 Open Desktop in Files, 12 Change Background… (the desktop's)
+	-- Copy: the files on the clipboard (tools/desktop-icons.py copy: as
+	-- files, text/uri-list and GNOME's own list); from a band, every one of
+	-- its icons (they say themselves: dsk.cp, gathered for a moment)
+	local copying = nil
+	local function copy(paths)
+		if #paths == 0 then return end
+		run("python3", { TOOL, "copy", json.encode(paths) }, function(out, code)
+			if code ~= 0 then log("desktop icons: copy", out) end
+		end, { errors = true })
+	end
+	on("dsk.cp", function(i)
+		local p = path(i)
+		if copying and p then copying[#copying + 1] = p end
+	end)
+	-- a menu's row: 0 Open, 2 Copy, 1 Move to Trash (an icon's); 10 New
+	-- Folder, 16 Paste, 11 Open Desktop in Files (the desktop's)
 	on("dsk.act", function(code)
 		code = tonumber(code) or -1
 		local p = path(fact["dsk.menu"])
-		if code == 0 and p then run("python3", { TOOL, "open", p }, function() end)
+		if code == 2 and p then
+			if fact["dsk.inband"] == true then
+				copying = {}
+				fact["dsk.cpn"] = (tonumber(fact["dsk.cpn"]) or 0) + 1
+				after(120, function()
+					local got = copying or {}
+					copying = nil
+					copy(#got > 0 and got or { p })
+				end)
+			else
+				copy({ p })
+			end
+		elseif code == 16 then
+			run("python3", { TOOL, "paste" }, function(out, code2)
+				if code2 ~= 0 then log("desktop icons: paste", out) end
+			end, { errors = true })
+		elseif code == 0 and p then run("python3", { TOOL, "open", p }, function() end)
 		elseif code == 1 and p then run("python3", { TOOL, "trash", p }, function() end)
 		elseif code == 10 then run("python3", { TOOL, "newfolder" }, function() end)
 		elseif code == 11 then run("python3", { TOOL, "files" }, function() end)
@@ -135,9 +249,36 @@ return function()
 			fact["dsk.show"] = v
 			run("python3", { CONF, "set", "desktop_icons", v and "1" or "0" }, function() end)
 		elseif code == 14 then
+			-- Align Icons to Grid (the reverse of desktop_free_movement); off,
+			-- Auto Arrange goes off too, as in Windows
 			local v = not (fact["dsk.free"] == true)
 			fact["dsk.free"] = v
 			run("python3", { CONF, "set", "desktop_free_movement", v and "1" or "0" }, function() end)
+			if v and fact["dsk.auto"] == true then
+				fact["dsk.auto"] = false
+				run("python3", { CONF, "set", "desktop_auto_arrange", "0" }, function() end)
+			end
+			show()
+		elseif code == 15 then
+			-- Auto Arrange Icons: on, the grid too; the order starts as the
+			-- icons stand now (down each column)
+			local v = not (fact["dsk.auto"] == true)
+			if v then
+				local cell = layout()
+				local idx = {}
+				for i = 1, #items do idx[i] = i end
+				table.sort(idx, function(a, b) return cell[a] < cell[b] end)
+				local names = {}
+				for k, j in ipairs(idx) do items[j].ord = k - 1; names[k] = items[j].path end
+				run("python3", { TOOL, "order", json.encode(names) }, function() end)
+				if fact["dsk.free"] == true then
+					fact["dsk.free"] = false
+					run("python3", { CONF, "set", "desktop_free_movement", "0" }, function() end)
+				end
+			end
+			fact["dsk.auto"] = v
+			run("python3", { CONF, "set", "desktop_auto_arrange", v and "1" or "0" }, function() end)
+			show()
 		end
 		fact["dsk.menu"] = -3
 	end)

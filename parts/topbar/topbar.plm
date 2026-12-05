@@ -110,10 +110,12 @@ part TopBar {
         show: tb.show
         move: 0, tb.dy
         opacity: tb.fade
-        // ---- The bar itself: opaque, transparent in the overview (250 ms)
-        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(tb.tk, lay.op, 1); glass: sh.glass; tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
+        // ---- The bar itself: opaque, transparent in the overview (250 ms);
+        // Effect › Top Bar makes it the shell's glass, or none at all (opaque
+        // over the Immersive Workspace's game: no blur pass under it)
+        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(ui.tbs == 2, 0, if(tb.tk, lay.op, 1)); glass: if(ui.tbs == 1 and not (imm.here and not ov.open), 100%, 0%); tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
         // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
-        box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) }
+        box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) * if(ui.tbs == 0, 1, 0) }
 
         // (the Activities button is drawn by parts/topbar/activities.plm,
         // after the tray: on a taskbar it sits left of the tray's icons)

@@ -13,8 +13,23 @@ NG shows it: folders first, then files, by name.
                                   ~/.config/flamingo/desktop-positions.json, by file name
   desktop-icons.py cells JSON     the grid's places (Free Movement off), {name: [col, row]},
                                   the given names changed (null: back to the order)
+  desktop-icons.py move PATH DIR  PATH into the folder DIR (dropped on it): a name
+                                  taken there gets " (2)", " (3)"… as Nautilus does
+  desktop-icons.py order JSON     Auto Arrange's order, [path, …] (kept by file name in
+                                  ~/.config/flamingo/desktop-order.json)
+  desktop-icons.py take JSON [DIR] [--at X Y STEP]
+                                  files dropped from a program ([file:// URI, …]) into
+                                  the Desktop folder (or DIR, one of its folders): moved
+                                  on the same file system, copied from another, as
+                                  Nautilus does; prints the new paths as JSON. --at: the
+                                  place of the first (Free Movement), the next STEP under it
+  desktop-icons.py copy JSON      [path, …] on the clipboard as files (text/uri-list, what
+                                  file managers, browsers and chat programs paste)
+  desktop-icons.py paste          the clipboard's files into the Desktop folder: copied, or
+                                  moved when a file manager cut them (GNOME's
+                                  x-special/gnome-copied-files says which)
 """
-import json, os, subprocess, sys, time, configparser
+import fcntl, json, os, subprocess, sys, time, configparser
 
 def desktop_dir():
     try:
@@ -74,7 +89,25 @@ def icon_for(path):
             return n, None
     return ("folder" if os.path.isdir(path) else "text-x-generic"), None
 
-POS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "desktop-positions.json")
+CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo")
+POS = os.path.join(CONF_DIR, "desktop-positions.json")
+
+class locked:
+    """One writer of the kept places at a time: several icons let go
+    together are several of these running at once, each writing a whole
+    file (without it all but one place was lost)."""
+    def __enter__(self):
+        self.f = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-desktop-icons.lock"), "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+    def __exit__(self, *a):
+        self.f.close()
+
+def save(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(value, f)
+    os.replace(tmp, path)
 
 def positions():
     try:
@@ -84,14 +117,14 @@ def positions():
         return {}
 
 def place(path, x, y):
-    p = positions()
-    p[os.path.basename(path)] = [int(float(x)), int(float(y))]
-    os.makedirs(os.path.dirname(POS), exist_ok=True)
-    with open(POS + ".tmp", "w") as f:
-        json.dump(p, f)
-    os.replace(POS + ".tmp", POS)
+    with locked():
+        p = positions()
+        p[os.path.basename(path)] = [int(float(x)), int(float(y))]
+        save(POS, p)
 
-CELLS = os.path.join(os.path.expanduser("~"), ".config", "flamingo", "desktop-cells.json")
+# (in the same folder as the places, XDG_CONFIG_HOME's: a test with a
+# config folder of its own must not write the user's)
+CELLS = os.path.join(CONF_DIR, "desktop-cells.json")
 
 def cells():
     try:
@@ -101,16 +134,98 @@ def cells():
         return {}
 
 def set_cells(js):
-    c = cells()
-    for k, v in json.loads(js).items():
-        if v is None:
-            c.pop(k, None)
-        else:
-            c[os.path.basename(k)] = [int(v[0]), int(v[1])]
-    os.makedirs(os.path.dirname(CELLS), exist_ok=True)
-    with open(CELLS + ".tmp", "w") as f:
-        json.dump(c, f)
-    os.replace(CELLS + ".tmp", CELLS)
+    with locked():
+        c = cells()
+        for k, v in json.loads(js).items():
+            if v is None:
+                c.pop(os.path.basename(k), None)
+            else:
+                c[os.path.basename(k)] = [int(v[0]), int(v[1])]
+        save(CELLS, c)
+
+ORDER = os.path.join(CONF_DIR, "desktop-order.json")
+
+def order():
+    try:
+        v = json.load(open(ORDER))
+        return [n for n in v if isinstance(n, str)] if isinstance(v, list) else []
+    except (OSError, ValueError):
+        return []
+
+def set_order(js):
+    names = [os.path.basename(p) for p in json.loads(js) if isinstance(p, str)]
+    with locked():
+        save(ORDER, names)
+
+def unique(folder, name, is_dir):
+    stem, ext = (name, "") if is_dir else os.path.splitext(name)
+    dst, k = os.path.join(folder, name), 1
+    while os.path.lexists(dst):
+        k += 1
+        dst = os.path.join(folder, "%s (%d)%s" % (stem, k, ext))
+    return dst
+
+def copy(js):
+    from urllib.parse import quote
+    uris = ["file://" + quote(os.path.abspath(p)) for p in json.loads(js) if isinstance(p, str) and os.path.lexists(p)]
+    if not uris:
+        return
+    # wl-copy stays to serve the clipboard: on its own, and not waited for
+    subprocess.Popen(["wl-copy", "--type", "text/uri-list"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True).communicate(("\r\n".join(uris) + "\r\n").encode())
+
+def paste():
+    import shutil
+    try:
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=3).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    cut, uris = False, []
+    if "x-special/gnome-copied-files" in types:
+        t = subprocess.run(["wl-paste", "--no-newline", "--type", "x-special/gnome-copied-files"], capture_output=True, text=True, timeout=3).stdout
+        lines = [l for l in t.replace("\r", "").split("\n") if l]
+        if lines and lines[0] in ("copy", "cut"):
+            cut, uris = lines[0] == "cut", lines[1:]
+    if not uris and "text/uri-list" in types:
+        t = subprocess.run(["wl-paste", "--no-newline", "--type", "text/uri-list"], capture_output=True, text=True, timeout=3).stdout
+        uris = [l for l in t.replace("\r", "").split("\n") if l and not l.startswith("#")]
+    uris = [u for u in uris if u.startswith("file://")]
+    if not uris:
+        return
+    take(json.dumps(uris), None, move_ok=cut)
+
+def take(js, folder=None, move_ok=True, at=None):
+    import shutil
+    from urllib.parse import urlparse, unquote
+    d = os.path.realpath(desktop_dir())
+    os.makedirs(d, exist_ok=True)
+    folder = os.path.realpath(folder) if folder else d
+    if not os.path.isdir(folder) or (folder != d and os.path.dirname(folder) != d):
+        sys.exit("not a desktop folder: " + folder)
+    out = []
+    for uri in json.loads(js):
+        u = urlparse(uri)
+        if u.scheme != "file" or u.netloc not in ("", "localhost"):
+            continue
+        src = os.path.realpath(unquote(u.path))
+        if not os.path.lexists(src) or os.path.dirname(src) == folder or folder == src or folder.startswith(src + os.sep):
+            continue
+        dst = unique(folder, os.path.basename(src), os.path.isdir(src))
+        # Free Movement: where it was let go (one under another), written
+        # before the file arrives, so the listing that shows it has its place
+        if at and folder == d:
+            place(dst, at[0], at[1] + len(out) * at[2])
+        try:
+            if move_ok and os.stat(src).st_dev == os.stat(folder).st_dev:
+                shutil.move(src, dst)
+            elif os.path.isdir(src):
+                shutil.copytree(src, dst, symlinks=True)
+            else:
+                shutil.copy2(src, dst)
+            out.append(dst)
+        except OSError as e:
+            print("take %s: %s" % (src, e), file=sys.stderr)
+    print(json.dumps(out))
 
 def listing():
     d = desktop_dir()
@@ -123,11 +238,13 @@ def listing():
     full.sort(key=lambda p: (not os.path.isdir(p), os.path.basename(p).lower()))
     pos = positions()
     cl = cells()
+    od = {n: k for k, n in enumerate(order())}
     for p in full[:64]:
         icon, label = icon_for(p)
         xy = pos.get(os.path.basename(p)) or [-1, -1]
         cc = cl.get(os.path.basename(p)) or [-1, -1]
-        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1], "cc": cc[0], "cr": cc[1]})
+        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1], "cc": cc[0], "cr": cc[1],
+                    "dir": os.path.isdir(p), "ord": od.get(os.path.basename(p), -1)})
     return out
 
 def sig(d):
@@ -183,6 +300,23 @@ def add(app_id):
     subprocess.run(["gio", "set", dst, "metadata::trusted", "true"], capture_output=True)
     print(dst)
 
+def move(src, folder):
+    import shutil
+    d = os.path.realpath(desktop_dir())
+    src, folder = os.path.realpath(src), os.path.realpath(folder)
+    # only the desktop's own files, into one of its folders (never into itself)
+    if os.path.dirname(src) != d or not os.path.isdir(folder) or folder == src or folder.startswith(src + os.sep):
+        sys.exit("not moved: " + src)
+    name = os.path.basename(src)
+    dst = unique(folder, name, os.path.isdir(src))
+    shutil.move(src, dst)
+    # its kept place goes with it
+    with locked():
+        for f, load in ((POS, positions), (CELLS, cells)):
+            v = load()
+            if v.pop(name, None) is not None:
+                save(f, v)
+
 def main(a):
     if not a or a[0] == "watch":
         watch()
@@ -206,6 +340,23 @@ def main(a):
         place(a[1], a[2], a[3])
     elif a[0] == "cells":
         set_cells(a[1])
+    elif a[0] == "copy":
+        copy(a[1])
+    elif a[0] == "paste":
+        paste()
+    elif a[0] == "order":
+        set_order(a[1])
+    elif a[0] == "take":
+        # take JSON [DIR] [--at X Y STEP]
+        rest = a[2:]
+        at = None
+        if "--at" in rest:
+            k = rest.index("--at")
+            at = [int(float(v)) for v in rest[k + 1:k + 4]]
+            rest = rest[:k]
+        take(a[1], rest[0] if rest else None, at=at if at and len(at) == 3 else None)
+    elif a[0] == "move":
+        move(a[1], a[2])
     elif a[0] == "add":
         add(a[1])
     elif a[0] == "list":

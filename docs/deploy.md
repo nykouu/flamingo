@@ -845,3 +845,42 @@ missing ("Choose Flamingo again to show your colors").
   .cube, next to it. Nothing else to install (lutgen as before).
 - Gone with mpv: the socket `$XDG_RUNTIME_DIR/flamingo-wallpaper.sock` and
   the window app id `flamingo-wallpaper`.
+
+## 44. VPN split tunneling, Effect › Top Bar, Show Overview on Login (2026-12-04)
+
+- **VPN split tunneling** (Settings › Network › a VPN's options › Split
+  Tunneling; Flamingo's own, GNOME has none). Packages: `nftables` and
+  `iproute2` (Fedora `iproute`), in every family's core list. Root, once
+  (`installer/steps.go` `stepVpnSplit`, also on `flamingo update` whenever
+  the helper changed):
+
+      sudo install -D -o root -g root -m 755 tools/vpn-split.py /usr/local/libexec/flamingo/vpn-split.py
+      sudo install -D -o root -g root -m 644 tools/flamingo-vpn-split@.service /etc/systemd/system/flamingo-vpn-split@.service
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now flamingo-vpn-split@$USER
+
+  The service runs root's copy, never the user's file, and reads the
+  user's choices as data from `~/.config/flamingo/vpn-split.json` (written
+  by `tools/vpn-split-conf.py`). With no choices it only reads that file
+  every 2 s. While a VPN with choices is up it owns: the nftables table
+  `inet flamingo_split`, ip rules `fwmark 0x464c` (priority 99), routing
+  table 18252, and `rp_filter` set from 1 to 2 (loose) on `all`, the VPN's
+  and the way-out device; stopping puts everything back
+  (`vpn-split.py stop`, also the unit's ExecStopPost). Only Exclude/Include
+  apps that run in a scope of their own (started by Flamingo, GNOME or
+  flatpak: `app-*.scope` in the user's app.slice); an app started from a
+  terminal runs in the terminal's scope. "Only These Apps" makes the VPN
+  not the default route (`ipv4/ipv6.never-default yes`, set by Settings'
+  Apply). DNS still goes where NetworkManager sends it. Uninstall: `sudo
+  systemctl disable --now flamingo-vpn-split@$USER`, remove the two files.
+  Not done on this machine yet (the next `flamingo update` does it); not
+  tried with a real VPN yet.
+- settings.conf gains `topbar_style` (opaque, blurred, transparent; without
+  it, blurred when `fx_shell=1`) and `overview_on_login` (0 keeps the
+  overview shut at login).
+- Video wallpapers with Adapt to Theme Colors: a copy in the theme's
+  colours is made once with ffmpeg (`tools/wall-adapt.py video`: lut3d,
+  libx264 veryfast, niced; libopenh264 or mpeg4 where there is no x264) and
+  kept in `~/.cache/flamingo/wall-adapted/KEY.mp4` (about 25 MB for a
+  1080p loop; the newest two are kept). The shell plays it instead of
+  mapping each frame with the shader. Nothing to install (ffmpeg is there).

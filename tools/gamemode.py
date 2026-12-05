@@ -16,6 +16,10 @@ def pid():
     try:
         p = int(open(PID).read().strip())
         os.kill(p, 0)
+        # (ours still, not another program that got its number since: "off"
+        # would interrupt that one)
+        if b"gamemoded" not in open("/proc/%d/cmdline" % p, "rb").read():
+            return None
         return p
     except (OSError, ValueError):
         return None

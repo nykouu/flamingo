@@ -50,7 +50,7 @@ scene Flamingo {
     // Adapt to Theme Colors: the theme's lookup table as a strip (wv.strip),
     // which shaders/wall-lut.wgsl reads under the picture (wv.lut: there is one).
     // Settings says wall.reload.
-    service video as wv { picture: text; loaded: bool; playing: bool }
+    service video as wv { picture: text; loaded: bool; playing: bool; position: number }
     image wv.pic = from wv.picture, 2560, 1440
     fact wv.want = false
     fact wv.lut = false
@@ -58,6 +58,16 @@ scene Flamingo {
     image wv.lutstrip = from wv.strip, 960, 8
     shader wv.shader = file "shaders/wall-lut.wgsl"
     let wv.on = wv.want and wv.loaded
+    // the logic swaps the file playing (the original, its copy in the theme's
+    // colours) and goes on from where it was: it asks the scene where that is
+    // (wv.mark), the scene answers with wv.pos (wv.mk counts the answers)
+    event wv.mark
+    fact wv.pos = 0
+    fact wv.mk = 0
+    on wv.mark while screen.index == 0 { wv.pos = wv.position; wv.mk = wv.mk + 1 }
+    // (and when the new file's first picture is there: a seek before it is lost)
+    fact wv.ld = 0
+    on change wv.loaded while wv.loaded and screen.index == 0 { wv.ld = wv.ld + 1 }
     event wall.reload ->
     // Paused while a maximized or fullscreen window on the workspace shown
     // covers it (and the overview and lock screen, which show it, are shut)

@@ -1,9 +1,9 @@
 -- The login screen in your colours (tools/greeter-sync.py; SDDM's Flamingo
 -- theme, sddm/flamingo): told the style, the accent, a palette theme's
--- colours and the wallpaper shown, once they have been still for 3 s. Checked
--- every 2 s with a string compare, as logic/walladapt.luau does; the tool does
--- nothing when the login screen isn't installed.
-return function()
+-- colours and the wallpaper shown, once they have been still for 3 s (told:
+-- session.luau's bus); the tool does nothing when the login screen isn't
+-- installed.
+return function(bus)
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/greeter-sync.py"
 	local function hex(n)
 		local f = function(c) return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(fact["th." .. n .. "." .. c]) or 0)) * 255 + 0.5)) end
@@ -35,12 +35,14 @@ return function()
 			if code ~= 0 then log("greeter-sync:", out) end
 		end, { errors = true })
 	end
-	every(2000, function()
+	local function check()
 		local k = key()
 		if k == last then return end
 		last = k
 		gen = gen + 1
 		local mine = gen
 		after(3000, function() if mine == gen then sync() end end)
-	end)
+	end
+	bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, check)
+	check()
 end

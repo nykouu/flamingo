@@ -703,6 +703,9 @@ return function()
 		if tonumber(c["fx_curve"]) then fact["ap.fxc"] = tonumber(c["fx_curve"]) end
 		fact["ap.fxbh"] = c["fx_behind"] == "1"
 		fact["ap.fxsh"] = c["fx_shell"] == "1"
+		-- the top bar's background (before it had its own choice, Blur Shell
+		-- made it glass too)
+		fact["ap.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)
 		fact["ap.fxov"] = c["fx_overview"] == "1"
 		-- Advanced Layout Settings
 		if tonumber(c["panel_size"]) then fact["ap.tbh"] = tonumber(c["panel_size"]) end
@@ -715,6 +718,7 @@ return function()
 		fact["ap.ind"] = ({ default = 0, dots = 1, line = 2 })[c["running_indicator"] or "default"] or 0
 		fact["ap.mic"] = (c["menu_button_icon"] == "show-apps") and 1 or 0
 		fact["ap.msk"] = (c["menu_hotkey"] == "overview") and 1 or 0
+		fact["ap.ovl"] = c["overview_on_login"] ~= "0"
 	end)
 	local function extras() run("python3", { EXTRAS, "apply" }, function(out, code) if code ~= 0 then log("appearance: gtk-extras:", out) end end) end
 	local function keep(key, value, then_)
@@ -798,6 +802,7 @@ return function()
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
 	on("ap.mic_set", function() adv_pick("ap.mic", "menu_button_icon", "sm.icon", { "logo", "show-apps" }) end)
 	on("ap.msk_set", function() adv_pick("ap.msk", "menu_hotkey", "sm.super", { "start-menu", "overview" }) end)
+	on("ap.ovl_tog", function() adv_pick("ap.ovl", "overview_on_login", "ov.login") end)
 	on("ap.fxb_set", function() fx_keep("ap.fxb") end)
 	on("ap.fxa_set", function() fx_keep("ap.fxa") end)
 	on("ap.fxt_set", function() fx_keep("ap.fxt") end)
@@ -812,6 +817,13 @@ return function()
 	end
 	on("ap.fxsh_tog", function() fx_switch("ap.fxsh", "fx_shell", "ui.bshell") end)
 	on("ap.fxov_tog", function() fx_switch("ap.fxov", "fx_overview", "ui.ovblur") end)
+	on("ap.tbs_set", function()
+		after(30, function()
+			local v = tonumber(fact["ap.tbs"]) or 0
+			keep("topbar_style", ({ "opaque", "blurred", "transparent" })[v + 1] or "opaque")
+			tell_shell("fact ui.tbs " .. v)
+		end)
+	end)
 	on("ap.fxbh_tog", function()
 		after(30, function()
 			local v = fact["ap.fxbh"] == true

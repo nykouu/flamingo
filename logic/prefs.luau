@@ -18,9 +18,12 @@ local function channels(hex)
 	if #hex == 3 then hex = hex:gsub(".", "%0%0") end
 	return (tonumber(hex:sub(1, 2), 16) or 0) / 255, (tonumber(hex:sub(3, 4), 16) or 0) / 255, (tonumber(hex:sub(5, 6), 16) or 0) / 255
 end
+-- (session.luau's bus: the other logic files are told the theme changed)
+local bus = { changed = function() end }
 local function theme_facts(st)
 	if type(st) ~= "table" or not st.roles or st.id == "default" then
 		fact["th.on"] = false
+		bus.changed("fact:th.on")
 		return
 	end
 	for k, key in pairs(ROLE) do
@@ -44,9 +47,11 @@ local function theme_facts(st)
 	fact["th.dk.b"] = bb
 	fact["th.yaru"] = tostring(st.id or ""):match("^yaru") ~= nil
 	fact["th.on"] = true
+	bus.changed("fact:th.on")
 end
 
-return function()
+return function(b)
+	bus = b or bus
 	do
 		local THEME = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/theme.py"
 		local function read_theme()
@@ -67,6 +72,7 @@ return function()
 		on("sty.go", function()
 			local wall = text["wall.path"] or ""
 			fact["th.dark"] = not fact["th.dark"]
+			bus.changed("fact:th.dark")
 			run("python3", { THEME, "toggle", wall }, function(out, code)
 				if code ~= 0 then log("Dark Style: theme.py toggle:", out) emit("sty.release") return end
 				local ok, st = pcall(json.decode, out or "")
@@ -77,7 +83,7 @@ return function()
 	end
 	run("gsettings", { "get", "org.gnome.desktop.interface", "accent-color" }, function(out, code)
 		local name = unquote(out)
-		if code == 0 and ACCENTS[name] then fact["accent"] = name end
+		if code == 0 and ACCENTS[name] then fact["accent"] = name; bus.changed("fact:accent") end
 	end)
 	run("gsettings", { "get", "org.gnome.desktop.interface", "show-battery-percentage" }, function(out, code)
 		if code == 0 then fact["tb.bat_pct"] = (out or ""):match("true") ~= nil end
@@ -139,6 +145,8 @@ return function()
 		if tonumber(c["fx_curve"]) then fact["ui.fx_curve"] = tonumber(c["fx_curve"]) end
 		fact["ui.fx_behind"] = c["fx_behind"] == "1"
 		fact["ui.bshell"] = c["fx_shell"] == "1"
+		fact["ui.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)
+		fact["ov.login"] = c["overview_on_login"] ~= "0"
 		fact["ui.ovblur"] = c["fx_overview"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
@@ -169,12 +177,13 @@ return function()
 		local ok = ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" or ext == "gif" or ext == "apng"
 		if code == 0 and ok and p:sub(1, 1) == "/" then
 			text["wall.path"] = p
+			bus.changed("text:wall.path")
 		elseif not ({ mp4 = 1, webm = 1, mkv = 1, mov = 1, m4v = 1 })[ext] then
 			-- not one pleamar can draw (none, a .jxl, an XML slideshow): its PNG twin,
 			-- GNOME's default or the distribution's (tools/default-wallpaper.py)
 			run("python3", { home .. "/.config/pleamar/wm/tools/default-wallpaper.py", p }, function(o)
 				local d = (o or ""):gsub("%s+$", "")
-				if d ~= "" then text["wall.path"] = d end
+				if d ~= "" then text["wall.path"] = d; bus.changed("text:wall.path") end
 			end)
 		end
 	end)
@@ -282,7 +291,15 @@ except OSError:
 open(p, 'w').write(me)
 print('again' if old == me else 'first')
 ]] }, function(out, code)
-		if code == 0 and (out or ""):match("first") then fact["ov.open"] = true end
+		if code ~= 0 or not (out or ""):match("first") then return end
+		-- unless Settings › Appearance › Advanced Layout Settings › Show
+		-- Overview on Login is off (read here: the settings above may not
+		-- have come back yet)
+		run("python3", { home .. "/.config/pleamar/wm/tools/flamingo-conf.py", "get-all" }, function(conf)
+			if not (conf or ""):match("\noverview_on_login=0") and not (conf or ""):match("^overview_on_login=0") then
+				fact["ov.open"] = true
+			end
+		end)
 	end)
 
 	-- Accessibility: Text Size (text-scaling-factor) and Overamplification

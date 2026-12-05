@@ -14,10 +14,22 @@ return function()
 		run("python3", { TOOL, "release" }, function() end)
 	end
 	release() -- at start: a keys.conf left aside comes back (nothing, if none was)
+	-- the watchdog runs only while Settings holds keys.conf aside
+	local dog = nil
+	local function stop_dog() if dog then cancel(dog); dog = nil end end
 	on("text:ks.beat", function() last = t end)
-	on("fact:ks.hold", function(v) if v then last = t end end)
-	every(1000, function()
-		t = t + 1
-		if fact["ks.hold"] == true and t - last > 3 then release() end
+	on("fact:ks.hold", function(v)
+		if v then
+			last = t
+			if not dog then
+				dog = every(1000, function()
+					t = t + 1
+					if fact["ks.hold"] ~= true then stop_dog()
+					elseif t - last > 3 then stop_dog(); release() end
+				end)
+			end
+		else
+			stop_dog()
+		end
 	end)
 end

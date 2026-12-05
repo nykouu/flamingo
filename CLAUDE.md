@@ -399,6 +399,14 @@ What Flamingo works around and could drop once pleamar has it is kept in
 - The `network` service's `strength` (and each network's) is 0 to 1 in
   pleamar 0.7.31, although its docs say 0 to 100. parts/system.plm turns it
   into a percentage (`sys.net_strength`). Don't read `net.strength` directly.
+- One logic file's writes are not heard by another's `on("fact:…")` (only
+  the scene's and Settings' changes are). Don't poll with `every()` to catch
+  them: session.luau passes a `bus` to the modules that need it;
+  `bus.heard({ "fact:accent", "text:wall.path" }, f)` hears both kinds, and a
+  logic file that writes one of those calls `bus.changed("text:wall.path")`
+  (logic/prefs.luau, walladapt, wallvideo). 2026-12-04: this replaced the
+  1–3 s polls in adaptapps, greeter, walladapt, lenswall, wallvideo and
+  notifications.
 - The logic's `on("text:…")` and `on("fact:…")` handlers hear changes only.
   After a reload, values that were already there are never told. Read them at
   start (`text[name]`, `fact[name]`, which read the current value), as
@@ -481,3 +489,15 @@ What Flamingo works around and could drop once pleamar has it is kept in
   app list's rows grow (40 s or more): a picture asked for then is not
   written. For a shader or a part alone, a small test scene under the bare
   window manager (`.status/exp`, `.status/use-exp`) is quicker.
+- What a logic file starts outlives it unless told otherwise. `spawn`'s own
+  program is ended when the logic starts again (every saved .luau, every
+  headless look), but not what that program started: tools/mic-watch.py's
+  `pactl subscribe` stayed each time (58 of them used up the sound server's
+  clients). A tool that starts a long-running child ties it to itself
+  (`preexec_fn` with PR_SET_PDEATHSIG, as mic-watch.py). And a `run` of
+  something that never ends (tools/hold-power-key.py) is run again at each
+  start: it takes a lock named for the shell's pid and leaves if it is held.
+- Tools that read a file, change one thing and write it whole
+  (flamingo-conf.py, session-conf.py, desktop-icons.py) take a lock in
+  $XDG_RUNTIME_DIR: the logic runs several at once, and the last to write
+  put back what it had read. A new writer of that kind does the same.

@@ -319,7 +319,7 @@ part SettingsNetwork {
 
     // ================================================================ The connection editor
     fact ed.open = false
-    fact ed.tab = 0                     // 0 Details, 1 IPv4
+    fact ed.tab = 0                     // 0 Details, 1 IPv4, 2 Split Tunneling (a VPN's)
     fact ed.active = false              // the connection is up: its properties are shown
     fact ed.auto = true
     fact ed.all = true
@@ -337,6 +337,19 @@ part SettingsNetwork {
     text ed.dns = ""
     text ed.search = ""
     model edprops max 9 { title: text; value: text }
+    // Split Tunneling (a VPN's only; Flamingo's own, not GNOME's: tools/vpn-split.py
+    // does it as root, tools/vpn-split-conf.py keeps the choices):
+    // 0 off, 1 the apps go around the VPN, 2 only the apps go through it;
+    // the helper: 0 not installed, 1 installed and stopped, 2 running
+    fact ed.isvpn = false
+    fact ed.spm = 0
+    fact ed.sph = 2
+    fact ed.splo = false                 // the app list has come
+    text ed.spnote = ""                  // what to do while the helper is not running
+    model edsp max 400 { name: text; icon: image 32, 32; on: bool }
+    event ed.sp_mode ->
+    event ed.sp_app ->
+    on ed.sp_mode(k) { ed.spm = k }
     event ed.apply ->
     event ed.cancel ->
     event ed.remove ->
@@ -379,7 +392,15 @@ part SettingsNetwork {
     let ed.sy2 = ed.dy2 + nw.th + sx.row + sx.row2 + 24
     let ed.ry2 = ed.sy2 + nw.th + sx.row2 + 24
     let ed.iend = if(ed.show_ip, ed.ry2 + nw.th + 2 * sx.row + 24, ed.ay)
-    let ed.max = max(if(ed.tab == 0, ed.dend, ed.iend) + ed.scroll - (ed.y + ed.h), 0)
+    // Split Tunneling: the helper's note, the mode, the apps
+    let ed.s0 = ed.top + 24 - ed.scroll
+    let ed.snote = if(ed.sph < 2, sx.row2 + 24, 0)
+    let ed.sm = ed.s0 + ed.snote
+    let ed.smh = 8 + 34 + 8 + round(font.base * 1.3) + 10   // the toggles and the mode's line under them
+    let ed.sa = ed.sm + nw.th + ed.smh + 24
+    let ed.sn = max(edsp.count, 1)
+    let ed.send = if(ed.spm > 0, ed.sa + nw.th + ed.sn * sx.row + 24, ed.sa)
+    let ed.max = max(pick(ed.tab, ed.dend, ed.iend, ed.send) + ed.scroll - (ed.y + ed.h), 0)
 
     // a switch in a card's row, at the row's end
     component ESwitch(y: number, h: number, on: bool, k: number, label: text) {
@@ -407,13 +428,17 @@ part SettingsNetwork {
         text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
         // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
-        repeat t in 0..2 {
-            let tw = 90
-            let tx = ed.x + ed.w / 2 - tw + t * tw
+        // (a VPN has a third: Split Tunneling)
+        repeat t in 0..3 {
+            let tw = if(ed.isvpn, 140, 90)
+            let tx = ed.x + ed.w / 2 - if(ed.isvpn, 1.5, 1) * tw + t * tw
+            group {
+            show: t < 2 or ed.isvpn
             box { from: tx, ed.y + 47; size: tw, ed.tab_h; color: st.fg; opacity: adw.hover_a * edt.$t.hover }
-            text pick(t, "Details", "IPv4") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
+            text pick(t, "Details", "IPv4", "Split Tunneling") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
             box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
-            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open; label: pick(t, "Details", "IPv4"); role: tab; selected: ed.tab == t }
+            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and (t < 2 or ed.isvpn); label: pick(t, "Details", "IPv4", "Split Tunneling"); role: tab; selected: ed.tab == t }
+            }
             on press edt.$t { ed.tab = t; ed.scroll = 0 }
         }
         box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
@@ -521,6 +546,50 @@ part SettingsNetwork {
                     text "Use this connection only for resources on its network" { at: ed.cx + 12, ed.rc + sx.row + sx.row / 2; anchor: left center; width: ed.cw - 24 - 46 - 12; lines: 1
                          size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                     ESwitch(ed.rc + sx.row, sx.row, ed.never, 5, "Use this connection only for resources on its network")
+                }
+            }
+
+            // ---- Split Tunneling (a VPN's)
+            group {
+                show: ed.tab == 2 and ed.isvpn
+                // the helper that does it is not running: say what to do
+                group {
+                    show: ed.sph < 2
+                    SCard(ed.cx, ed.s0, ed.cw, sx.row2)
+                    image iw_dialog_warning_32 { at: ed.cx + 12, ed.s0 + sx.row2 / 2 - 8; size: 16, 16; tint: adw.warning_bg_color }
+                    text ed.spnote {
+                         at: ed.cx + 12 + 16 + 12, ed.s0 + 38; anchor: left center; width: ed.cw - 24 - 28; lines: 1
+                         size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    text "Split tunneling needs Flamingo's VPN helper" { at: ed.cx + 12 + 16 + 12, ed.s0 + 18; anchor: left center; width: ed.cw - 24 - 28; lines: 1
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                }
+                SHead(ed.cx, ed.sm, "Mode")
+                let ed.smc = ed.sm + nw.th
+                SCard(ed.cx, ed.smc, ed.cw, ed.smh)
+                SToggles(ed.cx + 12, ed.smc + 8, ed.cw - 24, 3, ed.spm, ed.open and ed.tab == 2, ed.sp_mode, "Off", "Exclude Apps", "Only These Apps")
+                text pick(ed.spm, "All traffic follows the connection's routes", "The chosen apps bypass the VPN", "Only the chosen apps use the VPN; it stops being the default route") {
+                     at: ed.cx + 12, ed.smc + 8 + 34 + 8; anchor: left top; width: ed.cw - 24; lines: 1
+                     size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                group {
+                    show: ed.spm > 0
+                    SHead(ed.cx, ed.sa, "Apps")
+                    let ed.sac = ed.sa + nw.th
+                    SCard(ed.cx, ed.sac, ed.cw, ed.sn * sx.row)
+                    text if(ed.splo, "No apps", "Loading…") { at: ed.cx + ed.cw / 2, ed.sac + sx.row / 2; anchor: center; show: edsp.count == 0
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    for a in edsp {
+                        let ay = ed.sac + a.index * sx.row
+                        SSep(ed.cx, ay + sx.row - 1, ed.cw) { show: a.index < edsp.count - 1 }
+                        image a.icon { at: ed.cx + 12, ay + sx.row / 2 - 16; size: 32, 32 }
+                        text a.name { at: ed.cx + 12 + 32 + 12, ay + sx.row / 2; anchor: left center; width: ed.cw - 24 - 44 - 46 - 12; lines: 1
+                                      size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        // (the row is the switch's: GtkSwitch's look, its state the model's)
+                        box { from: ed.cx + ed.cw - 12 - 46, ay + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
+                        ellipse { at: ed.cx + ed.cw - 12 - 46 + if(a.on, 33, 13), ay + sx.row / 2; radius: 10; color: #ffffff }
+                        zone box edspz { from: ed.cx, ay; size: ed.cw, sx.row; cursor: pointer; active: ed.open and ed.tab == 2 and ay > ed.top - sx.row / 2 and ay + sx.row / 2 < ed.y + ed.h
+                                         label: "{a.name}"; role: toggle; checked: a.on }
+                        on press edspz { emit ed.sp_app(a.index) }
+                    }
                 }
             }
         }

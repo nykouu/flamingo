@@ -1,9 +1,9 @@
 -- Appearance › Style › Adapt Applications (tools/adapt-apps.py): the
 -- programs that keep colours of their own get the style's again whenever the
--- style, the palette theme or the accent changes. Watched every 2 s with a
--- string compare (as logic/greeter.luau does); run once they have been still
--- for 1.5 s. The tool does nothing while the option is off.
-return function()
+-- style, the palette theme or the accent changes (told: session.luau's
+-- bus); run once they have been still for 1.5 s. The tool does nothing while
+-- the option is off.
+return function(bus)
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/adapt-apps.py"
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
@@ -11,7 +11,7 @@ return function()
 			f("th.acc.r"), f("th.acc.g"), f("th.acc.b") }, "|")
 	end
 	local last, gen = key(), 0
-	every(2000, function()
+	bus.heard({ "fact:style", "fact:accent", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, function()
 		local k = key()
 		if k == last then return end
 		last = k

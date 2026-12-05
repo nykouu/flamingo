@@ -178,6 +178,7 @@ part SettingsAppearance {
     fact ap.mic = 0
     fact ap.msk = 0
     fact ap.mh = 540
+    fact ap.ovl = true
     event ap.adv_open
     event ap.adv_done
     event ap.advp_set
@@ -191,6 +192,7 @@ part SettingsAppearance {
     event ap.ind_set ->
     event ap.mic_set ->
     event ap.msk_set ->
+    event ap.ovl_tog ->
     on ap.adv_open { ap.adv = true }
     on ap.adv_done { ap.adv = false }
     on key Escape while ap.adv { ap.adv = false }
@@ -206,6 +208,7 @@ part SettingsAppearance {
     on ap.ind_set(k) { ap.ind = k }
     on ap.mic_set(k) { ap.mic = k }
     on ap.msk_set(k) { ap.msk = k }
+    on ap.ovl_tog { ap.ovl = not ap.ovl }
     // which layouts use them: 1 Taskbar, 2 Top Bar & Dock, 3 Ubuntu
     let ap.uT = ap.lay == 1
     let ap.uD = ap.lay == 2
@@ -247,6 +250,10 @@ part SettingsAppearance {
     on ap.fxc_set(v) { ap.fxc = v * 2 }
     on ap.fxbh_tog { ap.fxbh = not ap.fxbh }
     on ap.fxsh_tog { ap.fxsh = not ap.fxsh }
+    // the top bar's background: 0 Opaque, 1 Blurred, 2 Transparent
+    fact ap.tbs = 0
+    event ap.tbs_set ->
+    on ap.tbs_set(k) { ap.tbs = k }
     on ap.fxov_tog { ap.fxov = not ap.fxov }
     on ap.fxd_done { ap.fxd = false }
     on key Escape while ap.fxd { ap.fxd = false }
@@ -543,7 +550,7 @@ part SettingsAppearance {
             let ry = ap.c9y + rp * sx.row + if(rp > 5, sx.row2 - sx.row, 0)
             let rh = if(r == 4, sx.row2, sx.row)
             let ok = (r != 3 or (ap.ply_ok and not ap.ply_busy)) and (r != 4 or ap.sddm_ok)
-            SText(ap.px + 12, ry, rh, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect", "Application Style"),
+            SText(ap.px + 12, ry, rh, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Effect", "Application Style"),
                   pick(if(ap.sddm_dm, if(ap.sddm_gr, 0, 3), if(ap.sddm_ok, 1, 2)), "SDDM’s theme", "Not used by this login manager", "No SDDM themes installed", "Choose Flamingo again to show your colors"), r == 4)
             // the folder its themes go in: a flat button before the drop-down
             group {
@@ -551,14 +558,14 @@ part SettingsAppearance {
                 box { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * aptf.$r.hover + 0.09 * aptf.$r.pressed }
                 image iw_folder_open { at: ap.tdx - 6 - 34 + 9, ry + 8 + 9 + (rh - sx.row) / 2; size: 16, 16; tint: st.fg; opacity: st.fg_a }
             }
-            // Window Effect's: a cog, its fine tuning (a dialog)
+            // Effect's: a cog, its fine tuning (a dialog)
             group {
                 show: r == 5
                 box { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * aptg.hover + 0.09 * aptg.pressed }
                 image iw_emblem_system { at: ap.tdx - 6 - 34 + 9, ry + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
             }
             zone box aptg { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r == 5 and ap.tk < 0 and not ap.indpop and not ap.bm
-                            label: "Window Effect Settings"; role: button }
+                            label: "Effect Settings"; role: button }
             on press aptg { ap.fxd = true }
             zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r != 5 and ap.tk < 0 and not ap.indpop and not ap.bm
                                label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Themes Folder", "", "Open Application Styles Folder"); role: button }
@@ -571,7 +578,7 @@ part SettingsAppearance {
                 image iw_pan_down { at: ap.tdx + ap.tdw - 26, ry + 8 + 9 + (rh - sx.row) / 2; size: 16, 16; tint: st.fg; opacity: st.fg_a }
             }
             zone box aptd.$r { from: ap.tdx, ry + 8 + (rh - sx.row) / 2; size: ap.tdw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and ok and ap.tk < 0 and not ap.indpop and not ap.bm
-                               label: pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Window Effect", "Application Style"); role: button }
+                               label: pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Effect", "Application Style"); role: button }
             on press aptd.$r { emit ap.tdrop(r) }
             SSep(ap.px, ry + rh - 1, ap.pw)
         }
@@ -873,15 +880,15 @@ part SettingsAppearance {
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ap.dx + 24, ap.dy + ap.dh - 24 - 34, ap.dw - 48, "OK", false, true, ap.need_mat, ap.mat_ok, 0)
     }
-    // ---- Window Effect's settings (an AdwDialog: Done in its header bar)
+    // ---- Effect's settings (Window Effect before 2026-12-04) (an AdwDialog: Done in its header bar)
     group {
         show: ap.fxd and st.page == pg.appearance
-        let ap.fw = 420
-        let ap.fh = 47 + 12 + 4 * 64 + 3 * sx.row2 + 24
+        let ap.fw = 460
+        let ap.fh = 47 + 12 + 4 * 64 + 4 * sx.row2 + 24
         let ap.fx0 = round(st.W / 2 - ap.fw / 2)
         let ap.fy0 = round(st.H / 2 - ap.fh / 2)
         SDialog(ap.fw, ap.fh, ap.fxd)
-        text "Window Effect" { at: st.W / 2, ap.fy0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Effect" { at: st.W / 2, ap.fy0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ap.fx0 + ap.fw - 6 - 80, ap.fy0 + 6, 80, "Done", false, true, ap.fxd, ap.fxd_done, 0)
         repeat q in 0..4 {
             let qy = ap.fy0 + 47 + 12 + q * 64
@@ -900,10 +907,14 @@ part SettingsAppearance {
         let ap.fby = ap.fy0 + 47 + 12 + 4 * 64
         SText(ap.fx0 + 24, ap.fby, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows Behind", "Windows under it show through, not just the wallpaper (slower)", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd, ap.fxbh_tog, "Blur Windows Behind")
-        SText(ap.fx0 + 24, ap.fby + sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Shell", "The top bar, dock and menus take the same effect", true)
+        SText(ap.fx0 + 24, ap.fby + sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Shell", "The dock and menus take the same effect", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 + sx.row2 / 2 - 13, ap.fxsh, ap.fxd, ap.fxsh_tog, "Blur Shell")
-        SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
-        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
+        // the top bar's background (the taskbar's, in that layout): its
+        // colour, the shell's glass, or none
+        SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 320 - 12, "Top Bar", "", false)
+        SToggles(ap.fx0 + ap.fw - 24 - 320, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 17, 320, 3, ap.tbs, ap.fxd, ap.tbs_set, "Opaque", "Blurred", "Transparent")
+        SText(ap.fx0 + 24, ap.fby + 3 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 3 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
     }
     // ---- Adapt Applications' programs (an AdwDialog: Done in its header bar;
     // a boxed list, each program's name and its switch)
@@ -951,7 +962,7 @@ part SettingsAppearance {
         // (taller than the window leaves room for, with its shadow: the
         // dialog is as tall as fits and its pages scroll, as an
         // AdwPreferencesDialog's do)
-        let ad.full = 47 + 12 + 3 * ap.title_h + (2 * ad.sr + sx.row2) + (ad.sr + sx.row2) + 2 * sx.row2 + 2 * ad.gap + 14
+        let ad.full = 47 + 12 + 3 * ap.title_h + (2 * ad.sr + sx.row2) + (ad.sr + sx.row2) + 3 * sx.row2 + 2 * ad.gap + 14
         let ad.h = min(ad.full, st.H - sx.dlg_room)
         let ad.x0 = round(st.W / 2 - ad.w / 2)
         let ad.y0 = round(st.H / 2 - ad.h / 2)
@@ -981,8 +992,13 @@ part SettingsAppearance {
             SCard(ad.cx, c2, ad.cw, ad.sr + sx.row2)
             SSep(ad.cx, c2 + ad.sr - 1, ad.cw)
             SHead(ad.cx, p3, "Behavior")
-            SCard(ad.cx, c3, ad.cw, 2 * sx.row2)
+            SCard(ad.cx, c3, ad.cw, 3 * sx.row2)
             SSep(ad.cx, c3 + sx.row2 - 1, ad.cw)
+            SSep(ad.cx, c3 + 2 * sx.row2 - 1, ad.cw)
+            // Show Overview on Login (GNOME's startup animation into the
+            // overview: overview.js runStartupAnimation), every layout
+            SText(ad.cx + 12, c3 + 2 * sx.row2, sx.row2, ad.cw - 24 - 46 - 12, "Show Overview on Login", "The overview opens when the session starts, as in GNOME", true)
+            SSwitch(ad.cx + ad.cw - 12 - 46, c3 + 2 * sx.row2 + sx.row2 / 2 - 13, ap.ovl, ap.adv, ap.ovl_tog, "Show Overview on Login")
             // Window Previews (Dash to Panel's show-window-previews)
             group {
                 opacity: if(ap.uTDU, 1, 0.5)

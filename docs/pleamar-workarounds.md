@@ -64,6 +64,23 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   (parts/wm/immersive.plm). *Fix:* a stable workspace id per window (`pool`
   exists; a way to send a window to a pool would let this go).
 
+- **Nothing can be dragged out of pleamar-wm's own scene to a program.**
+  `carries:` (a zone dragged out to another program as files) works for a
+  pleamar program on any compositor, "not yet from pleamar-wm's own scene"
+  (reference, `carries:`), and pleamar-wm 0.6.42 has no server-side drag
+  source (nest.rs: no `start_dnd` from the scene). Flamingo's desktop icons
+  are in that scene, so a desktop file cannot be dragged into Files, a
+  browser or a chat window. (Drops the other way work: `on drop`.)
+  *Workaround:* an icon's menu has **Copy** (the file, or the rubber
+  band's files, on the clipboard as text/uri-list: tools/desktop-icons.py
+  copy) and the desktop's has **Paste** (the clipboard's files copied in,
+  or moved when a file manager cut them), as Desktop Icons NG has.
+  *Fix:* `carries:` from pleamar-wm's own scene (a server-side drag
+  source); then one `carries: "{d.path}"` and `carry_icon:` on each icon's
+  zone in parts/background/background.plm. *Other way, if it doesn't
+  come:* the icons as a separate pleamar program on the desktop layer
+  (`windows … desk N`), which can start drags today.
+
 ## Drawing
 
 - **Gamma ramps.** pleamar-wm takes none from the scene. *Workaround:* Night

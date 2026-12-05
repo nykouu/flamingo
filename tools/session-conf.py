@@ -13,6 +13,7 @@ Only that section's line is touched (the last one, if there are several);
 every other line, comments included, stays as it was. A section with nothing
 left loses its line. pleamar-wm reads session.conf when the session starts.
 """
+import fcntl
 import os
 import re
 import sys
@@ -65,27 +66,30 @@ def main(argv):
         return 0
     if len(argv) == 5 and argv[1] == "set" and argv[2] in SECTIONS and argv[3] in SECTIONS[argv[2]] and VALUE.match(argv[4]):
         sec, key, val = argv[2], argv[3], argv[4]
-        ls = lines()
-        n = find(ls, sec)
-        cur = parse(ls[n]) if n is not None else {}
-        if val == "":
-            cur.pop(key, None)
-        else:
-            cur[key] = val
-        new = (sec + "".join(f"  {k} {cur[k]}" for k in SECTIONS[sec] if k in cur)) if cur else None
-        if n is not None:
-            if new is None:
-                del ls[n]
-            else:
-                ls[n] = new
-        elif new is not None:
-            ls.append(new)
         d = os.path.dirname(PATH)
         os.makedirs(d, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=d)
-        with os.fdopen(fd, "w") as f:
-            f.write("\n".join(ls) + "\n")
-        os.replace(tmp, PATH)
+        # one writer at a time (two keys changed together: see flamingo-conf.py)
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or d, "flamingo-session-conf.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            ls = lines()
+            n = find(ls, sec)
+            cur = parse(ls[n]) if n is not None else {}
+            if val == "":
+                cur.pop(key, None)
+            else:
+                cur[key] = val
+            new = (sec + "".join(f"  {k} {cur[k]}" for k in SECTIONS[sec] if k in cur)) if cur else None
+            if n is not None:
+                if new is None:
+                    del ls[n]
+                else:
+                    ls[n] = new
+            elif new is not None:
+                ls.append(new)
+            fd, tmp = tempfile.mkstemp(dir=d)
+            with os.fdopen(fd, "w") as f:
+                f.write("\n".join(ls) + "\n")
+            os.replace(tmp, PATH)
         return 0
     print(__doc__, file=sys.stderr)
     return 2

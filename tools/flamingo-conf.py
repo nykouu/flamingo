@@ -9,6 +9,7 @@ The file is ~/.config/flamingo/settings.conf, `key=value` lines. Settings
 writes it and tells the running shell (`say wm`); the shell reads it when it
 starts (logic/prefs.luau).
 """
+import fcntl
 import os
 import re
 import sys
@@ -41,15 +42,20 @@ def main(argv):
             print(f"{k}={v}")
         return 0
     if len(argv) == 4 and argv[1] == "set" and KEY.match(argv[2]) and "\n" not in argv[3]:
-        conf = read()
-        conf[argv[2]] = argv[3]
         os.makedirs(DIR, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=DIR)
-        with os.fdopen(fd, "w") as f:
-            f.write("# Flamingo's settings (Settings writes this file)\n")
-            for k, v in sorted(conf.items()):
-                f.write(f"{k}={v}\n")
-        os.replace(tmp, PATH)
+        # one writer at a time: two settings changed together are two of
+        # these running at once, and each writes the whole file (without the
+        # lock the second could write back what it read before the first)
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DIR, "flamingo-settings.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            conf = read()
+            conf[argv[2]] = argv[3]
+            fd, tmp = tempfile.mkstemp(dir=DIR)
+            with os.fdopen(fd, "w") as f:
+                f.write("# Flamingo's settings (Settings writes this file)\n")
+                for k, v in sorted(conf.items()):
+                    f.write(f"{k}={v}\n")
+            os.replace(tmp, PATH)
         return 0
     print(__doc__, file=sys.stderr)
     return 2

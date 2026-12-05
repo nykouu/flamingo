@@ -21,6 +21,12 @@ changed, so there is nothing to restore.
                               (960 x 8 pixels), for a video wallpaper: the scene
                               draws it under its shader, which reads it there
                               (shaders/wall-lut.wgsl); or nothing, as lut
+  wall-adapt.py video PATH    prints a copy of the video PATH in the theme's
+                              colours, made once with ffmpeg's lut3d (the
+                              table above) and kept; or nothing, as lut. The
+                              shell plays it instead of mapping every frame
+                              with the shader: one pass less on the card for
+                              each frame (logic/wallvideo.luau)
   wall-adapt.py get           prints on or off
   wall-adapt.py set on|off    the option (~/.config/flamingo/settings.conf: adapt_wall)
 """
@@ -165,6 +171,56 @@ def lut():
     return out
 
 
+VIDEO_KEEP = 2                 # adapted videos kept (they are big)
+
+
+def video(path):
+    """The video in the theme's colours, made once (slowly, niced) and kept."""
+    if not path or not os.path.isfile(path):
+        return ""
+    cube = lut()
+    ff = shutil.which("ffmpeg")
+    if not cube or not ff:
+        return ""
+    st = os.stat(path)
+    key = hashlib.sha1(json.dumps([os.path.abspath(path), st.st_mtime_ns, st.st_size, os.path.basename(cube)]).encode()).hexdigest()[:20]
+    out = os.path.join(CACHE, key + ".mp4")
+    if os.path.isfile(out):
+        os.utime(out)
+        return out
+    os.makedirs(CACHE, exist_ok=True)
+    tmp = out + ".part.mp4"
+    base = [ff, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", path, "-map", "0:v:0", "-an", "-sn",
+            "-vf", "lut3d=file=%s" % cube, "-pix_fmt", "yuv420p"]
+    # whichever H.264 encoder this ffmpeg has (Fedora's ffmpeg-free has no
+    # x264), else MPEG-4 Part 2, which every ffmpeg can make
+    for enc in (["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"],
+                ["-c:v", "libopenh264", "-b:v", "12M"],
+                ["-c:v", "mpeg4", "-q:v", "2"]):
+        try:
+            r = subprocess.run(base + enc + [tmp], capture_output=True, text=True, timeout=1800,
+                               preexec_fn=lambda: os.nice(10))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print("wall-adapt: ffmpeg: %s" % e, file=sys.stderr)
+            break
+        if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+            os.replace(tmp, out)
+            olds = sorted((os.path.join(CACHE, f) for f in os.listdir(CACHE) if f.endswith(".mp4") and ".part" not in f),
+                          key=os.path.getmtime, reverse=True)
+            for f in olds[VIDEO_KEEP:]:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+            return out
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    print("wall-adapt: ffmpeg could not make the adapted video", file=sys.stderr)
+    return ""
+
+
 # shaders/wall-lut.wgsl's N, ROW and CELL
 STRIP_N, STRIP_ROW, STRIP_CELL = 12, 480, 2
 
@@ -240,6 +296,8 @@ def main(a):
         print(lut())
     elif a[0] == "strip":
         print(strip())
+    elif a[0] == "video":
+        print(video(a[1] if len(a) > 1 else ""))
     elif a[0] == "get":
         print("on" if is_on() else "off")
     elif a[0] == "set" and len(a) > 1:

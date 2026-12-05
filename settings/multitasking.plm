@@ -100,9 +100,20 @@ part SettingsMultitasking {
                 box { from: ox, oy; size: ow, 201; corner: 9; color: st.fg; opacity: 0.07 * mth.$k.hover + 0.06 * mth.$k.pressed }
                 box { from: ox + 9, oy + 9; size: ow - 18, 140; corner: 6; color: adw.window_bg_color }
                 box { from: ox + 9.5, oy + 9.5; size: ow - 19, 139; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
-                // Hot Corner: GNOME's own picture, playing while the pointer is on it
-                image mt.i_hot { at: ox + ow / 2 - 96, oy + 15; size: 192, 128; show: k == 0 and mth.$k.hover < 0.5 }
-                image mt.j_hot { at: ox + ow / 2 - 96, oy + 15; size: 192, 128; show: k == 0 and mth.$k.hover > 0.5 }
+                // Hot Corner, drawn as the Hot Edge is: a screen, its top-left
+                // corner lit in the accent with the shell's corner ripples
+                // (parts/wm/hotcorner.plm) spreading from it while hovered
+                group {
+                    show: k == 0
+                    box { from: ox + ow / 2 - 80, oy + 27; size: 160, 104; corner: 6; color: st.fg; opacity: 0.08 }
+                    box { from: ox + ow / 2 - 56, oy + 43; size: 112, 60; corner: 4; color: st.fg; opacity: 0.12 }
+                    group {
+                        clip box { from: ox + ow / 2 - 80, oy + 27; size: 160, 104; corner: 6 }
+                        ellipse { at: ox + ow / 2 - 80, oy + 27; radius: 18 + 16 * mth.$k.hover; color: accent_bg_color; opacity: 0.18 * mth.$k.hover }
+                        ellipse { at: ox + ow / 2 - 80, oy + 27; radius: 12 + 8 * mth.$k.hover; color: accent_bg_color; opacity: 0.25 + 0.15 * mth.$k.hover }
+                        ellipse { at: ox + ow / 2 - 80, oy + 27; radius: 7; color: accent_bg_color; opacity: 0.5 + 0.5 * mth.$k.hover }
+                    }
+                }
                 // Hot Edge (no GNOME picture): a screen, its bottom edge lit in
                 // the accent, an arrow pushing against it
                 group {
@@ -129,8 +140,27 @@ part SettingsMultitasking {
              at: st.px + 12, mt.c2 + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
         box { from: st.px + 12, mt.c2 + sx.row2; size: st.pw - 24, 164; corner: 6; color: adw.window_bg_color }
         box { from: st.px + 12.5, mt.c2 + sx.row2 + 0.5; size: st.pw - 25, 163; corner: 6; stroke: 1; color: #000006; opacity: sx.shade_a }
-        image mt.i_edge { at: st.px + st.pw / 2 - 96, mt.c2 + sx.row2 + 18; size: 192, 128; show: mtz.hover < 0.5 }
-        image mt.j_edge { at: st.px + st.pw / 2 - 96, mt.c2 + sx.row2 + 18; size: 192, 128; show: mtz.hover > 0.5 }
+        // drawn as the Hot Corner and Hot Edge are: a screen whose top, left
+        // and right edges are lit in the accent; hovered, a window slides
+        // against the right edge and the half it would fill shows (the tile
+        // preview, parts/wm/windows.plm)
+        group {
+            opacity: if(mt.edge_on, 1, 0.5)
+            let rsx = st.px + st.pw / 2 - 80
+            let rsy = mt.c2 + sx.row2 + 30
+            box { from: rsx, rsy; size: 160, 104; corner: 6; color: st.fg; opacity: 0.08 }
+            group {
+                clip box { from: rsx, rsy; size: 160, 104; corner: 6 }
+                box { from: rsx, rsy; size: 160, 4; color: accent_bg_color; opacity: 0.5 }
+                box { from: rsx, rsy; size: 4, 104; color: accent_bg_color; opacity: 0.5 }
+                box { from: rsx + 156, rsy; size: 4, 104; color: accent_bg_color; opacity: 0.5 + 0.5 * mtz.hover }
+                box { from: rsx + 84, rsy + 8; size: 68, 88; corner: 4; color: accent_bg_color; opacity: 0.3 * mtz.hover }
+            }
+            let rwx = rsx + 34 + 48 * mtz.hover
+            box { from: rwx, rsy + 28; size: 64, 46; corner: 4; color: st.fg; opacity: 0.14 }
+            box { from: rwx, rsy + 28; size: 64, 9; corner: 4; color: st.fg; opacity: 0.14 }
+            image iw_go_next { at: rwx + 64 + 2 + 4 * mtz.hover, rsy + 43; size: 16, 16; tint: accent_color; opacity: 1 - mtz.hover }
+        }
         zone box mtz { from: st.px, mt.c2; size: st.pw, mt.ill; active: mt.here; label: "Window Resize picture"; role: region; agent: hidden }
         SSwitch(st.px + st.pw - 12 - 46, mt.c2 + sx.row2 / 2 - 13, mt.edge_on, mt.act, mt.edge, "Window Resize")
 

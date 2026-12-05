@@ -39,6 +39,9 @@ part Layout {
     // glass as the windows; Blurred Overview Background: the wallpaper,
     // blurred, behind the overview's workspaces
     fact ui.bshell = false
+    // Effect › Top Bar: the top bar's (or taskbar's) background: 0 Opaque,
+    // 1 Blurred (the shell's glass), 2 Transparent (settings.conf topbar_style)
+    fact ui.tbs = 0
     fact ui.ovblur = false
     // Appearance › More › Static Workspace: in the overview the windows stay
     // where they are, scaled with their workspace, inside its rounded card

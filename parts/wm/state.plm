@@ -5,6 +5,9 @@
 part State {
     // The overview (js/ui/overview.js; ANIMATION_TIME 250 ms).
     fact ov.open = false
+    // Settings › Appearance › Advanced Layout Settings › Show Overview on
+    // Login (settings.conf overview_on_login; logic/prefs.luau)
+    fact ov.login = true
     // Settings applied a theme: the logic reads theme.json again (logic/prefs.luau)
     event th.reload ->
     // The window buttons on our title bars, as org.gnome.desktop.wm.preferences

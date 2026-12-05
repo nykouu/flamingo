@@ -51,7 +51,7 @@ part Switcher {
     fact sw.tn = 0                       // how many (the logic)
     fact sw.multi = false                // the chosen app has several windows (the logic)
     repeat j in 0..16 { fact sw.tpos.$j = -1 }   // window slot j's place among them (the logic)
-    text sw.reload = ""                  // Settings › Multitasking › App Switching changed (the logic reads it again)
+    text sw.here = ""                    // Settings › Multitasking › App Switching changed: "1" the current workspace only, "0" all
     prop sw.t = 0 ~100ms
     follow sw.t = if(sw.shown, 1, 0)
 

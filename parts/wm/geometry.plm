@@ -36,7 +36,8 @@ part WmGeometry {
     let wm.fx_hi = if(ui.fx == 2, 100%, 25%)
     // the shell's own glass (Blur Shell): only with a Window Effect on; more of
     // its colour kept than a window's, for the words on it
-    let sh.glass = if(ui.bshell and ui.fx > 0, 100%, 0%)
+    // (and none over the Immersive Workspace's game, the overview apart)
+    let sh.glass = if(ui.bshell and ui.fx > 0 and not (imm.here and not ov.open), 100%, 0%)
     let sh.tint = 60%
     // and no rim of light around it, nor GNOME's 1 px border (the owner's
     // choice: the shell's glass has no outline; windows keep theirs)
@@ -98,8 +99,9 @@ part WmGeometry {
         fact wm.fh.$i = 0
         fact wm.placed.$i = false
         fact wm.maxed.$i = false
-        fact wm.tile.$i = 0            // 0, 1 left half, 2 right half
-        fact wm.side.$i = 1            // the last half it was tiled to
+        fact wm.tile.$i = 0            // 0, 1 left half, 2 right half; quarters: 4 top left, 5 top right, 6 bottom left, 7 bottom right
+        fact wm.side.$i = 1            // the last half it was tiled to (1 left, 2 right)
+        fact wm.vside.$i = 1           // and, for a quarter, the top (1) or the bottom (2)
         fact wm.stamp.$i = 0
         fact wm.sized.$i = false        // its first size was looked at
         // the size it had before it was tiled or maximized (title bar
@@ -126,6 +128,8 @@ part WmGeometry {
         prop wm.fs.$i = 0 ~250ms
         prop wm.tl.$i = 0 ~250ms       // tile: 0 -> 1
         prop wm.hs.$i = 0 ~250ms       // which half: 0 left -> 1 right (Super+Right from the left half slides across)
+        prop wm.qt.$i = 0 ~250ms       // a quarter (half the height): 0 -> 1
+        prop wm.vs.$i = 0 ~250ms       // which quarter: 0 top -> 1 bottom
         prop wm.map.$i = 1 ~150ms      // map: 0 -> 1
         prop wm.gone.$i = 0 ~150ms     // destroy: 0 -> 1
         prop wm.bd.$i = 0 ~200ms       // backdrop (unfocused): $backdrop_transition
@@ -140,6 +144,8 @@ part WmGeometry {
         follow wm.fs.$i = if(win.$i.fullscreen, 1, 0)
         follow wm.tl.$i = if(wm.tile.$i > 0, 1, 0)
         follow wm.hs.$i = if(wm.side.$i == 2, 1, 0)
+        follow wm.qt.$i = if(wm.tile.$i >= 4, 1, 0)
+        follow wm.vs.$i = if(wm.vside.$i == 2, 1, 0)
         follow wm.bd.$i = if(win.focus == i, 0, 1)
 
         // A window that opens is placed and focused (mutter centres it:
@@ -258,19 +264,22 @@ part WmGeometry {
         }
         let nx = if(wm.placed.$i, wm.fx.$i, wm.x0 + max(round((wm.aw - nw) / 2), 0))
         let ny = if(wm.placed.$i, wm.fy.$i, wm.y0 + max(round((wm.ah - nh) / 2), 0))
-        // Tiled: its half of the work area; maximized: all of it.
+        // Tiled: its half of the work area, or its quarter (dragged into a
+        // corner, as Windows and KDE do); maximized: all of it.
         let hx = wm.x0 + round(wm.aw / 2) * wm.hs.$i
         let hw = round(wm.aw / 2)
+        let hy = wm.y0 + round(wm.ah / 2) * wm.vs.$i * wm.qt.$i
+        let hh = wm.ah - round(wm.ah / 2) * wm.qt.$i
         let t = wm.tl.$i
         let m = wm.mx.$i
         let f = wm.fs.$i
         let g = wm.tg.$i
         let x = mix(mix(mix(mix(nx, hx, t), wm.kx.$i, g), wm.x0, m), 0, f)
-        let y = mix(mix(mix(mix(ny, wm.y0, t), wm.ky.$i, g), wm.y0, m), 0, f)
+        let y = mix(mix(mix(mix(ny, hy, t), wm.ky.$i, g), wm.y0, m), 0, f)
         let w = mix(mix(mix(mix(nw, hw, t), wm.kw.$i, g), wm.aw, m), wm.W, f)
-        let h = mix(mix(mix(mix(nh, wm.ah, t), wm.kh.$i, g), wm.ah, m), wm.H, f)
+        let h = mix(mix(mix(mix(nh, hh, t), wm.kh.$i, g), wm.ah, m), wm.H, f)
         let gw = if(full, wm.W, if(wm.maxed.$i, wm.aw, if(tiled, round(kw), if(wm.tile.$i > 0, hw, wm.fw.$i))))
-        let gh = if(full, wm.H, if(wm.maxed.$i, wm.ah, if(tiled, round(kh), if(wm.tile.$i > 0, wm.ah, wm.fh.$i))))
+        let gh = if(full, wm.H, if(wm.maxed.$i, wm.ah, if(tiled, round(kh), if(wm.tile.$i >= 4, round(wm.ah / 2), if(wm.tile.$i > 0, wm.ah, wm.fh.$i)))))
         let askw = gw
         let askh = if(gh > 0, gh - tbh, 0)
         let edge = wm.maxed.$i or wm.tile.$i > 0 or full or tiled

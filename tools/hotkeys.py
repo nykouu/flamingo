@@ -35,9 +35,22 @@ DISPLAY = os.environ.get("WAYLAND_DISPLAY") or "wayland-0"
 PIDFILE = os.path.join(RUN, "flamingo-hotkeys-%s.pid" % DISPLAY.replace("/", "_"))
 
 
-def session_gone():
+def session_socket():
     sock = DISPLAY if DISPLAY.startswith("/") else os.path.join(RUN, DISPLAY)
-    return not os.path.exists(sock)
+    try:
+        st = os.stat(sock)
+        return (st.st_ino, st.st_ctime_ns)
+    except OSError:
+        return None
+
+
+# (the socket this was started with: a later session takes the same name,
+# pleamar-1 again after logging in again, and the old one stayed for good)
+SESSION = session_socket()
+
+
+def session_gone():
+    return SESSION is None or session_socket() != SESSION
 FG = "--fg" in sys.argv
 
 
@@ -138,11 +151,17 @@ def main():
 
 
 def running():
+    """Whether one is already running for this very session (the file holds
+    its pid and the session's socket: one left by a session before this one
+    does not count, and leaves by itself)."""
     try:
-        pid = int(open(PIDFILE).read().strip())
+        f = open(PIDFILE).read().split()
+        pid = int(f[0])
         os.kill(pid, 0)
-        return open("/proc/%d/cmdline" % pid, "rb").read().find(b"hotkeys.py") >= 0
-    except (OSError, ValueError):
+        if open("/proc/%d/cmdline" % pid, "rb").read().find(b"hotkeys.py") < 0:
+            return False
+        return SESSION is not None and f[1:] == [str(v) for v in SESSION]
+    except (OSError, ValueError, IndexError):
         return False
 
 
@@ -160,5 +179,5 @@ if __name__ == "__main__":
     for f in (0, 1, 2):
         os.dup2(devnull, f)
     with open(PIDFILE, "w") as f:
-        f.write(str(os.getpid()))
+        f.write(" ".join([str(os.getpid())] + [str(v) for v in (SESSION or ())]))
     main()

@@ -1,0 +1,17 @@
+# Flamingo's VPN split tunneling, for one user (%i): marks the traffic of the
+# apps that user chose (Settings › Network › a VPN › Split Tunneling) and
+# routes it around the VPN or through it. Root's own copy of the helper,
+# never the user's file. Installed by Flamingo's installer (docs/deploy.md).
+[Unit]
+Description=Flamingo VPN split tunneling for %i
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/env python3 /usr/local/libexec/flamingo/vpn-split.py daemon %i
+ExecStopPost=/usr/bin/env python3 /usr/local/libexec/flamingo/vpn-split.py stop
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

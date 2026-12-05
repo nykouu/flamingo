@@ -151,9 +151,84 @@ return function()
 	end
 	local METHODS = { [0] = "auto", "link-local", "manual", "disabled", "shared" }
 
+	---------------------------------------------------------------- split tunneling
+	-- (a VPN's: tools/vpn-split-conf.py keeps the choices, the root helper
+	-- tools/vpn-split.py does it; the app list is Apps' own, tools/apps-panel.py)
+	local SPLIT = TOOLS .. "vpn-split-conf.py"
+	local MODES = { [0] = "off", [1] = "exclude", [2] = "include" }
+	local sp_apps = nil        -- every app: { id, name, icon }, once read
+	local sp_on = {}           -- the chosen ones, by desktop id
+	local sp_mode0 = 0         -- the mode as it was saved
+	local sp_never0 = nil      -- ed.never before Only These Apps turned it on (this editor)
+	local sp_gen = 0           -- the editor these answers are for
+	local function sp_show()
+		if not sp_apps then return end
+		local rows = {}
+		for _, a in ipairs(sp_apps) do rows[#rows + 1] = { name = a.name, icon = a.icon or "", on = sp_on[a.id] == true } end
+		model["edsp"] = rows
+		fact["ed.splo"] = true
+	end
+	local function sp_load(uuid)
+		sp_on = {}
+		sp_mode0, sp_never0 = 0, nil
+		sp_gen = sp_gen + 1
+		local mine = sp_gen
+		fact["ed.spm"] = 0
+		run("python3", { SPLIT, "get", uuid }, function(out, code)
+			-- (another connection's editor opened meanwhile: not its apps)
+			if mine ~= sp_gen then return end
+			local ok, v = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(v) ~= "table" then return end
+			for k, m in pairs(MODES) do if m == v.mode then fact["ed.spm"] = k; sp_mode0 = k end end
+			for _, id in ipairs(v.apps or {}) do sp_on[id] = true end
+			local h = ({ missing = 0, stopped = 1, running = 2 })[v.helper or ""] or 0
+			fact["ed.sph"] = h
+			local user = sys.ask("env", "USER") or "USER"
+			text["ed.spnote"] = h == 0 and "Not installed: flamingo update installs it"
+				or ("Not running: sudo systemctl enable --now flamingo-vpn-split@" .. user)
+			sp_show()
+		end)
+		if not sp_apps then
+			run("python3", { TOOLS .. "apps-panel.py", "list" }, function(out, code)
+				local ok, v = pcall(json.decode, out or "")
+				if code == 0 and ok and type(v) == "table" then sp_apps = v end
+				sp_show()
+			end)
+		end
+	end
+	on("ed.sp_app", function(i)
+		local a = sp_apps and sp_apps[(tonumber(i) or -1) + 1]
+		if not a then return end
+		sp_on[a.id] = not sp_on[a.id] or nil
+		sp_show()
+	end)
+	-- only these apps through the VPN: it cannot stay the default route.
+	-- Back to Off or Exclude Apps, it is the default route again as it was
+	-- (left on, nothing went through the VPN: Exclude Apps excluded all)
+	on("ed.sp_mode", function(k)
+		k = tonumber(k) or 0
+		if k == 2 then
+			if sp_never0 == nil then sp_never0 = fact["ed.never"] == true end
+			fact["ed.never"] = true
+		elseif sp_never0 ~= nil then
+			fact["ed.never"] = sp_never0
+			sp_never0 = nil
+		elseif sp_mode0 == 2 then
+			fact["ed.never"] = false
+		end
+	end)
+	local function sp_save(uuid)
+		local args = { SPLIT, "set", uuid, MODES[tonumber(fact["ed.spm"]) or 0] or "off" }
+		for id in pairs(sp_on) do args[#args + 1] = id end
+		run("python3", args, function(out, code) if code ~= 0 then log("network: split tunneling:", out) end end)
+	end
+
 	local function open_editor(uuid, kind, iface)
 		ed = { uuid = uuid, kind = kind, iface = iface }
 		text["ed.forget"] = kind == "vpn" and "Remove VPN" or "Remove Connection Profile"
+		fact["ed.isvpn"] = kind == "vpn"
+		fact["ed.splo"] = false
+		if kind == "vpn" then sp_load(uuid) end
 		run("nmcli", { "-t", "connection", "show", "uuid", uuid }, function(out, code)
 			if code ~= 0 then log("network: no connection", uuid); return end
 			local v = {}
@@ -289,6 +364,13 @@ return function()
 			push("ipv4.addresses", "", "ipv4.gateway", "")
 		end
 		local uuid = ed.uuid
+		if ed.kind == "vpn" then
+			-- (IPv6 the same way; and put back when it stops being Only
+			-- These Apps: left at yes, IPv6 went around the VPN for good)
+			if tonumber(fact["ed.spm"]) == 2 then push("ipv6.never-default", "yes")
+			elseif sp_mode0 == 2 then push("ipv6.never-default", "no") end
+			sp_save(uuid)
+		end
 		run("nmcli", args, function(out, code)
 			if code ~= 0 then log("network: modify:", out); return end
 			fact["ed.open"] = false

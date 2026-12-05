@@ -14,8 +14,11 @@
 -- Adapt to Theme Colors: the theme's lookup table (tools/wall-adapt.py strip),
 -- which the scene draws under the picture for shaders/wall-lut.wgsl to read;
 -- every frame is mapped on the graphics card, the video itself untouched.
--- A new theme, Dark Style or the option itself: a new table, at once, with
--- no new player and no black between.
+-- Meanwhile a copy already in the theme's colours is made once
+-- (tools/wall-adapt.py video: ffmpeg's lut3d, kept in the cache), and once
+-- it is there that copy plays with no shader: each frame costs the card one
+-- pass less (2026-12-04). A new theme, Dark Style or the option itself: the
+-- original again with a new table, at once, and a new copy made behind it.
 --
 -- Paused while a maximized or fullscreen window covers it (the scene says when:
 -- wall.pause): the service does nothing while paused.
@@ -28,16 +31,77 @@ local function unquote(s)
 	return (s:gsub("^'(.*)'$", "%1"))
 end
 
-return function()
+return function(bus)
 	local function call(...) return pcall(sys.call, ...) end
 	local HOME = sys.ask("env", "HOME") or ""
 	local ADAPT = HOME .. "/.config/pleamar/wm/tools/wall-adapt.py"
 	local STILL = HOME .. "/.config/pleamar/wm/tools/wall-still.py"
 	local playing = ""      -- what the video service plays ("" nothing)
+	local source = ""       -- the wallpaper's own video (playing, or its adapted copy)
 	local strip_n = 0
+	local bake_n = 0        -- the latest adapted copy asked for
+	local paused = false    -- the scene's wall.pause (kept across a new open)
 
-	-- the theme's table for the shader, or none
+	local seek_to = nil
+	on("fact:wv.ld", function()
+		if seek_to then call("video.seek", seek_to); seek_to = nil end
+	end)
+	local function open(path, at)
+		local ok, err = call("video.open", path, DECODE_W, DECODE_H)
+		if not ok then
+			log("video wallpaper: the video service could not open it:", tostring(err))
+			return false
+		end
+		call("video.loop", true)
+		call("video.mute", true)
+		if paused then call("video.pause") end
+		-- (the same video, another file: from the same moment, once its
+		-- first picture is there: a seek before it is lost)
+		seek_to = (at and at > 0) and at or nil
+		-- (if the scene never says: loaded may not drop between two files)
+		if seek_to then
+			local mine = seek_to
+			after(6000, function() if seek_to == mine then call("video.seek", mine); seek_to = nil end end)
+		end
+		playing = path
+		return true
+	end
+	-- a style, theme or adapted copy swaps the file, not the moment: the
+	-- scene says where the picture is (wv.mark -> wv.pos), and the new file
+	-- opens there (the copy keeps the original's timing: ffmpeg's lut3d)
+	local swap_to = nil
+	local function swap(path)
+		if playing == "" then open(path); return end
+		swap_to = path
+		emit("wv.mark")
+	end
+	on("fact:wv.mk", function()
+		local p = swap_to
+		swap_to = nil
+		if not p or p == playing or source == "" then return end
+		-- (a little on: the time the new file takes to give its first picture;
+		-- a file swapped again before its first picture: the moment it was
+		-- going to, not its 0 — the original, then at once its cached copy)
+		local pos = seek_to or ((tonumber(fact["wv.pos"]) or 0) + (paused and 0 or 0.3))
+		local ok = open(p, pos)
+		if ok and p ~= source then fact["wv.lut"] = false end
+	end)
+	-- the copy in the theme's colours: once made, it plays instead, with no
+	-- shader (asked again, it is the cache's at once)
+	local function bake()
+		bake_n = bake_n + 1
+		local mine, src = bake_n, source
+		run("python3", { ADAPT, "video", src }, function(out, code)
+			local p = (out or ""):gsub("%s+$", "")
+			if mine ~= bake_n or source ~= src or code ~= 0 or p == "" then return end
+			if playing ~= p then swap(p) end
+		end)
+	end
+	-- the theme's table for the shader, or none; the original plays again
+	-- under it while a new copy is made
 	local function restrip()
+		bake_n = bake_n + 1
+		if source ~= "" and playing ~= source then swap(source) end
 		run("python3", { ADAPT, "strip" }, function(out)
 			local p = (out or ""):gsub("%s+$", "")
 			if p ~= "" then
@@ -45,25 +109,21 @@ return function()
 				text["wv.strip"] = p .. "?" .. strip_n
 			end
 			fact["wv.lut"] = p ~= ""
+			if p ~= "" then bake() end
 		end)
 	end
 
 	local function stop()
+		swap_to = nil
 		if playing ~= "" then call("video.close") end
-		playing = ""
+		playing, source = "", ""
+		bake_n = bake_n + 1
 		fact["wv.want"] = false
 	end
 	local function play(path)
-		if playing == path then return end
-		playing = path
-		local ok, err = call("video.open", path, DECODE_W, DECODE_H)
-		if not ok then
-			log("video wallpaper: the video service could not open it:", tostring(err))
-			playing = ""
-			return
-		end
-		call("video.loop", true)
-		call("video.mute", true)
+		if source == path then return end
+		source = path
+		if not open(path) then playing, source = "", ""; return end
 		fact["wv.want"] = true
 		restrip()
 	end
@@ -76,11 +136,11 @@ return function()
 			-- kept in the cache): shown until the first picture comes, and if none does
 			run("python3", { STILL, p }, function(out, code)
 				local s = (out or ""):gsub("%s+$", "")
-				if code == 0 and s ~= "" and playing == p then text["wall.path"] = s end
+				if code == 0 and s ~= "" and source == p then text["wall.path"] = s; bus.changed("text:wall.path") end
 			end)
 		else
 			stop()
-			if p:sub(1, 1) == "/" and p ~= "" then text["wall.path"] = p end
+			if p:sub(1, 1) == "/" and p ~= "" then text["wall.path"] = p; bus.changed("text:wall.path") end
 		end
 	end
 	local function read()
@@ -94,7 +154,7 @@ return function()
 	-- the option, the theme or Dark Style changed: another table (or none)
 	on("wall.adapt", function() if playing ~= "" then restrip() end end)
 	local tkey = ""
-	every(1000, function()
+	local function theme_check()
 		local f = function(n) return tostring(fact[n]) end
 		local k = table.concat({ f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
 		if k ~= tkey then
@@ -102,11 +162,14 @@ return function()
 			tkey = k
 			if not first and playing ~= "" then restrip() end
 		end
-	end)
+	end
+	theme_check()
+	bus.heard({ "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, theme_check)
 
 	-- paused under a maximized or fullscreen window (the scene says when)
 	on("wall.pause", function(v)
+		paused = (tonumber(v) or 0) == 1
 		if playing == "" then return end
-		if (tonumber(v) or 0) == 1 then call("video.pause") else call("video.play") end
+		if paused then call("video.pause") else call("video.play") end
 	end)
 end

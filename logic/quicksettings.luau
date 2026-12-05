@@ -179,10 +179,24 @@ return function()
 	on("qs.mic_mute", function() pcall(sys.call, "audio.input_mute") end)
 	-- is something recording? (tools/mic-watch.py: volume.js _maybeShowInput)
 	local mic_home = sys.ask("env", "HOME") or ""
-	local mic_ok, mic_err = pcall(spawn, "python3", { mic_home .. "/.config/pleamar/wm/tools/mic-watch.py" }, function(line)
-		fact["mic.rec"] = (line or ""):match("^1") ~= nil
-	end, function(_, code) log("mic-watch ended", tostring(code)) end)
-	if not mic_ok then log("mic-watch:", mic_err) end
+	-- (it ends when the sound server goes away, a restart of PipeWire say:
+	-- started again, a little later each time, a few times)
+	local mic_tries = 0
+	local function mic_watch()
+		local started = os.time()
+		local mic_ok, mic_err = pcall(spawn, "python3", { mic_home .. "/.config/pleamar/wm/tools/mic-watch.py" }, function(line)
+			fact["mic.rec"] = (line or ""):match("^1") ~= nil
+		end, function(_, code)
+			log("mic-watch ended", tostring(code))
+			fact["mic.rec"] = false
+			-- (one that ran for a while starts the count again)
+			if os.time() - started > 60 then mic_tries = 0 end
+			mic_tries = mic_tries + 1
+			if mic_tries <= 6 then after(5000 * mic_tries, mic_watch) end
+		end)
+		if not mic_ok then log("mic-watch:", mic_err) end
+	end
+	mic_watch()
 	-- qs.brightness: logic/osd.luau (it sets it through logind when pleamar cannot)
 	on("qs.wifi", function() sys.call("network.wifi", not wifi) end)
 	on("qs.bluetooth", function() sys.call("bluetooth.power", not bt) end)

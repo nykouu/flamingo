@@ -172,6 +172,7 @@ hidden. Opened by Super+L, the Lock button, and before Suspend.
 | Title bars for programs that ask the WM for one: libadwaita header bar (46 px, bold title, round close button, backdrop at 50 %) | libadwaita `_header-bar.scss` | ✅ · 🟡 mutter gives Wayland programs none; pleamar-wm does not tell X11 from Wayland |
 | Window shadow for those | mutter shadows | 🟡 approximate |
 | Edge tiling: drag to the top (maximize) or a side (half), tile preview in the accent; Super+Left/Right | mutter, `windowManager.js` TilePreview | ✅ (untested by hand) |
+| Quarter tiling: a window dragged near a screen corner (an eighth of the shorter side along either edge, the bottom edge included) takes that quarter, with the same preview; moving from one zone to the next slides the preview across. GNOME 51 has halves only: this is KDE's quick-tiling corners in GNOME's look | KWin quick tiling (`QuickTileFlag` corners) | ✅ top-left and bottom-right checked headless (preview and release) · 🟡 a quarter window is not resized together with its neighbours |
 | Minimize animation | `windowManager.js` _minimizeWindow / _unminimizeWindow (MINIMIZE_WINDOW_ANIMATION_TIME 400, EASE_OUT_EXPO) | ✅ no icon geometry (as GNOME's dash): shrinks to the monitor's top-left corner and fades; maximized / fullscreen only fade; restoring runs it back. Measured headless: 1 → 0 in ~415 ms (sampled every ~50 ms) · 🟡 the curve is bezier(0.19, 1, 0.22, 1), easings.net's ease-out-expo |
 | Modal dialogs attached to their parent | mutter | ❌ (pleamar-wm does not say a dialog's parent) |
 | Icons for windows no .desktop file names (Proton games `steam_app_N`, anything with only `application-x-executable`) | GNOME shows the generic icon; KWin uses `_NET_WM_ICON` | ✅ goes past GNOME on purpose: `tools/window-icon.py`, run by `logic/wm.luau`, tries Steam's installed `steam_icon_N`, then the window's `_NET_WM_ICON` (written as a PNG in `~/.cache/flamingo/icons`), then Steam's library cache. Checked headless: alacritty under an unknown class shows its own icon in the overview and dash |
@@ -948,6 +949,13 @@ Corrections to the round above:
   Tested headless: turning it on moved a terminal to workspace 2; a
   terminal started fullscreen went to the Immersive Workspace and it was
   shown; the overview showed the glow.
+- **No window effects there** (2026-12-04): Blur / Liquid Glass is not
+  drawn for windows on the Immersive Workspace (no glass frame or glass
+  behind a self-drawn window), and while it is shown (the overview apart)
+  the shell's glass (Blur Shell) and a Blurred top bar are dropped, the bar
+  drawn opaque: each glass is a blur pass of what is behind it, redone for
+  every frame the game draws. `pleamar --check` passes; not yet tried with
+  a game.
 - **Game Mode** (Quick Settings, redesigned flyouts): Feral's GameMode for
   the whole desktop (`gamemoded -r` held while on). The Immersive Workspace
   turns it on going in and off coming out, unless it was turned on by hand.
@@ -1238,3 +1246,57 @@ All the owner's design (GNOME 51 has none of these), in GNOME's look:
   (the strip's place); the overview's workspace thumbnails, the lock screen,
   the screen-blank curtain and the login screen show the still frame (they
   showed mpv's window before; the lock and curtain blur it at radius 90).
+
+## Sweep of 2026-12-04 (night)
+
+Checked: the live session's log since login (no error after the last
+reload); `pleamar --check` on every scene; every logic file with
+luau-analyze (pleamar's globals declared); every tool with pyflakes and
+py_compile; the shell scripts with shellcheck; every fact, text, model and
+event the logic names against the scenes' declarations, and what Settings
+tells the shell (`say wm`) and keys.conf binds against the shell's; a
+headless walk through Settings' sixteen pages and the shell's menus,
+overview, app grid, switcher, tiling keys and run dialog (no runtime error,
+no cut drawing). `go vet` of the installer only in part (its TUI modules
+cannot be fetched here).
+
+Fixed:
+
+- **Processes left behind, and no sound after a while.** tools/mic-watch.py
+  starts `pactl subscribe`; the shell ends the script each time its logic
+  starts again (a reload, a saved file, a headless look) and pactl stayed,
+  holding one of the sound server's 64 places: 58 had gathered in one
+  session, new programs were refused a connection ("Connection reset by
+  peer") and the microphone indicator had stopped. pactl now ends with the
+  script (PR_SET_PDEATHSIG), the watcher is started again when it ends, and
+  the 58 were ended. tools/hold-power-key.py likewise took a new inhibitor
+  (systemd-inhibit, its polkit agent and a watcher) at each start of the
+  logic, 20 of them: now one for each shell (a lock), without the agent.
+  tools/hotkeys.py told its session by the socket's name, which the next
+  session takes again: by the socket itself now.
+- **Settings written together, one lost.** tools/flamingo-conf.py (and
+  session-conf.py) read the file, change a key and write it whole; two at
+  once (Auto Arrange turning Align to Grid on, a dialog's rows) could write
+  back what the other had just changed. One writer at a time now (a lock).
+  The desktop icons' kept places the same way: files dropped together with
+  Align Icons to Grid off kept one place of all; the places are written by
+  the same run that takes the files in, before they arrive.
+  desktop-cells.json and desktop-order.json follow XDG_CONFIG_HOME like the
+  rest (a test with its own config folder wrote the user's).
+- **VPN split tunneling.** Leaving Only These Apps left the VPN off the
+  default route (IPv4 by its switch, IPv6 for good): Exclude Apps then
+  excluded everything. Both are put back. The root helper replaced its
+  rules by taking them all away first, so each change of the list (an app
+  starting) let the marked apps out the wrong way for an instant: the
+  nftables table is now replaced in one transaction and the routes in
+  place. A family the chosen way cannot carry (a VPN without IPv6) is made
+  unreachable for the listed apps instead of going around. Not tried with a
+  VPN: checked against a recording of the commands it runs. Root's copy is
+  renewed by `flamingo update`.
+- Game Mode's "off" checks the process is still gamemoded before
+  interrupting it (a number reused by another program).
+
+Known, not changed: an app listed for split tunneling is marked up to 2 s
+after it starts (the helper looks every 2 s); the bisect leftovers at the
+project's root (`bisect-max*.plm`, `zz-bisect-*.plm`) are empty parts
+nothing includes, to delete by hand.

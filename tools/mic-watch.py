@@ -11,6 +11,8 @@ it) are not a microphone and do not count.
 """
 import json
 import subprocess
+import os
+import signal
 import sys
 
 SKIP = {"org.gnome.VolumeControl", "org.PulseAudio.pavucontrol"}
@@ -48,8 +50,28 @@ def report():
         print(now, flush=True)
 
 
+def with_me():
+    """pactl ends when this does (PR_SET_PDEATHSIG): the shell kills this
+    script when its logic starts again, and pactl ignores the closed pipe, so
+    every one stayed, each holding one of the sound server's 64 places for a
+    client; when they were all taken nothing new could play a sound."""
+    try:
+        import ctypes
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM)   # PR_SET_PDEATHSIG
+    except Exception:
+        pass
+    if os.getppid() != ME:      # (gone already, before the line above)
+        os._exit(0)
+
+
+ME = os.getpid()
 report()
-p = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, text=True)
-for line in p.stdout:
-    if "source" in line:
-        report()
+p = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, text=True, preexec_fn=with_me)
+try:
+    for line in p.stdout:
+        if "source" in line:
+            report()
+except (BrokenPipeError, KeyboardInterrupt):
+    pass                         # (the shell is gone: nobody to tell)
+finally:
+    p.terminate()

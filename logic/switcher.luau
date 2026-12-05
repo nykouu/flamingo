@@ -31,7 +31,13 @@ return function()
 		end)
 	end
 	read_conf()
-	on("text:sw.reload", function(v) if v and v ~= "" then text["sw.reload"] = ""; read_conf() end end)
+	-- Settings › Multitasking › App Switching: the choice itself ("1" the
+	-- current workspace only, "0" all of them). (The value is the message: a
+	-- fixed "reload" word was heard once only, as the logic clearing it does
+	-- not reach the scene, so the same word again was no change.)
+	on("text:sw.here", function(v)
+		if v == "1" then current_only = true elseif v == "0" then current_only = false end
+	end)
 
 	local function now(kind, name)
 		local ok, v = pcall(function() return (kind == "text" and text or fact)[name] end)

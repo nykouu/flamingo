@@ -22,7 +22,7 @@ return function()
 		end)
 	end
 	pp_read()
-	every(10000, pp_read)
+	every(60000, pp_read)
 	on("qs.pp_pick", function(k)
 		local n = PP[tonumber(k) or 1]
 		if n then
@@ -147,7 +147,7 @@ return function()
 		end)
 	end
 	kb_read()
-	every(15000, kb_read)
+	every(60000, kb_read)
 	on("qs.kb_set", function(lv)
 		lv = tonumber(lv) or 0
 		if lv > 0 then kb_saved = lv end
@@ -165,7 +165,12 @@ return function()
 		run("python3", { TOOL, "air-get" }, function(out) fact["air.on"] = (out or ""):match("^1") ~= nil end)
 	end
 	air_read()
-	every(5000, air_read)
+	every(60000, air_read)
+	-- (looked at slowly, as the top bar shows them: each look starts python3;
+	-- and again whenever Quick Settings opens, where they are shown)
+	on("fact:menu.open", function()
+		if fact["menu.open"] == "quick" then pp_read(); kb_read(); air_read() end
+	end)
 	on("qs.air_toggle", function()
 		local on = not (fact["air.on"] == true)
 		run("python3", { TOOL, "air-set", on and "on" or "off" }, function() air_read() end)
