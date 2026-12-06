@@ -28,6 +28,7 @@ return function()
 		run("python3", { CONF, "get-all" }, function(out, code)
 			if code ~= 0 then return end
 			current_only = (out or ""):match("app_switch_current_workspace=1") ~= nil
+			fact["ui.sw_here"] = current_only
 		end)
 	end
 	read_conf()
@@ -37,6 +38,7 @@ return function()
 	-- not reach the scene, so the same word again was no change.)
 	on("text:sw.here", function(v)
 		if v == "1" then current_only = true elseif v == "0" then current_only = false end
+		fact["ui.sw_here"] = current_only
 	end)
 
 	local function now(kind, name)

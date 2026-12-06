@@ -1,0 +1,79 @@
+// The workspace switcher popup (gnome-shell 51: js/ui/workspaceSwitcherPopup.js,
+// windowManager.js _showWorkspaceSwitcher; widgets/_workspace-switcher.scss).
+//
+// Shown when the keys switch workspace or carry a window to another one,
+// never while the overview is open: a row of dots, one per workspace, at the
+// bottom middle of the primary monitor (margin-bottom 4em, as the OSD).
+// .workspace-switcher: %osd_panel (OSD colours, a 1 px border of the OSD's
+// foreground at 2 %, round ends), padding 12 × 18, spacing 12.
+// .ws-switcher-indicator: a 32 px cell; its dot is 32/6 across in the OSD's
+// foreground at 50 %, the active one 32/3 across and solid.
+// It fades in over 100 ms (ANIMATION_TIME, EASE_OUT_QUAD) when it was not
+// shown, at once when it already was, and fades out over 100 ms once 2 s
+// pass with no further switch. (The source on main says DISPLAY_TIMEOUT
+// 600 ms; a real GNOME session shows it for about 2 s, which is followed.)
+//
+// Needs before it: ws.n, win.shown.0, win.focus, imm.ws, ov.open and the
+// workspace events (parts/wm/state.plm), the palette.
+
+part WorkspaceSwitcherPopup {
+    fact wso.on = false
+    fact wso.at = 1                       // the workspace switched to (from 1)
+    fact wso.k = 0                        // counts the switches, so the 2 s start again
+    pose wso.t = 0
+    gesture wso.in asked {
+        0ms { wso.t: 0 }
+        100ms out_quad { wso.t: 1 }
+    }
+    gesture wso.now asked {
+        0ms { wso.t: 1 }
+    }
+    gesture wso.out asked {
+        100ms out_quad { wso.t: 0 }
+    }
+    // (a switch steps wso.k; the popup answers the step)
+    on change wso.k while wso.t < 0.01 { wso.on = true; play wso.in }
+    on change wso.k while wso.t >= 0.01 { wso.on = true; play wso.now }
+    on still wso.k for 2000ms while wso.on { wso.on = false; play wso.out }
+
+    // what shows it: the same keys.conf actions parts/wm/state.plm carries out,
+    // with the same limits (a workspace past the last does nothing at all)
+    let wso.can = screen.index == 0 and not ov.open and ws.n > 1
+    on workspace(v) while wso.can and v >= 1 and v <= ws.n { wso.at = v; wso.k = wso.k + 1 }
+    on workspace(v) while wso.can and v == 0 and imm.ws > 0 { wso.at = imm.ws; wso.k = wso.k + 1 }
+    on workspace_next while wso.can { wso.at = min(win.shown.0 + 1, ws.n); wso.k = wso.k + 1 }
+    on workspace_previous while wso.can { wso.at = max(win.shown.0 - 1, 1); wso.k = wso.k + 1 }
+    on move_to_workspace(v) while wso.can and win.focus >= 0 and v >= 1 and v <= ws.n and v != imm.ws and win.shown.0 != imm.ws { wso.at = v; wso.k = wso.k + 1 }
+    on move_to_workspace_next while wso.can and win.focus >= 0 and win.shown.0 < ws.n and win.shown.0 != imm.ws and win.shown.0 + 1 != imm.ws { wso.at = win.shown.0 + 1; wso.k = wso.k + 1 }
+    on move_to_workspace_previous while wso.can and win.focus >= 0 and win.shown.0 > 1 and win.shown.0 != imm.ws and win.shown.0 - 1 != imm.ws { wso.at = win.shown.0 - 1; wso.k = wso.k + 1 }
+
+    let wso.cell = 32                              // $ws_indicator_height
+    let wso.gap = shell.padding * 2                // spacing: $base_padding * 2
+    let wso.px = shell.padding * 3                 // padding: $base_padding * 2 $base_padding * 3
+    let wso.py = shell.padding * 2
+    let wso.bd = 1                                 // %osd_panel's border
+    let wso.n = clamp(ws.n, 1, 16)
+    let wso.w = 2 * (wso.px + wso.bd) + wso.n * wso.cell + (wso.n - 1) * wso.gap
+    let wso.h = 2 * (wso.py + wso.bd) + wso.cell
+    let wso.x = round(screen.width / 2 - wso.w / 2)
+    let wso.y = round(screen.height - 4 * font.base - wso.h)
+    let wso.cy = wso.y + wso.bd + wso.py + wso.cell / 2
+
+    group {
+        z: 1000001
+        show: wso.t > 0.005 and screen.index == 0 and not ov.open
+        opacity: wso.t
+        body {
+            color: shell.osd_bg_color
+            shadow: 0, 2, 6, shell.shadow_a
+            box { from: wso.x, wso.y; size: wso.w, wso.h; corner: wso.h / 2 }
+        }
+        box { from: wso.x + 0.5, wso.y + 0.5; size: wso.w - 1, wso.h - 1; corner: (wso.h - 1) / 2; stroke: wso.bd; color: shell.osd_fg_color; opacity: 0.02 }
+        repeat k in 0..16 {
+            let cur = k + 1 == wso.at
+            let d = if(cur, wso.cell / 3, wso.cell / 6)
+            let cx = wso.x + wso.bd + wso.px + k * (wso.cell + wso.gap) + wso.cell / 2
+            ellipse { at: cx, wso.cy; radius: d / 2; color: shell.osd_fg_color; opacity: if(cur, 1, 0.5); show: k < wso.n }
+        }
+    }
+}

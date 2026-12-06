@@ -251,6 +251,9 @@ part Windows {
         // fades, and grows back from there; a monitor-sized one (maximized,
         // fullscreen) only fades. wm.mz runs 1 → 0 (and back); wm.mzon keeps
         // a window drawn while it goes.
+        // With the Taskbar layout (Dash to Panel sets the icon geometry, as
+        // Windows' taskbar does): every window, maximized ones too, shrinks
+        // into its program's button on the bar and grows back out of it.
         pose wm.mz.$i = 1
         gesture wm.min.$i reflex {
             0ms { wm.mz.$i: 1 }
@@ -264,7 +267,14 @@ part Windows {
         on change win.$i.minimized while win.$i.minimized and win.$i.open { wm.mzon.$i: 1 ~0ms; wm.mzon.$i: 0 after 400ms; play wm.min.$i }
         on change win.$i.minimized while not win.$i.minimized and win.$i.open { play wm.unmin.$i }
         let mmv = if(wm.mzon.$i > 0.5 or not win.$i.minimized, wm.mz.$i, 1)
-        let mms = if(edge or full, 1, mmv)
+        let mms = if(lay.tb, mmv, if(edge or full, 1, mmv))
+        // where it shrinks to: its taskbar button's middle (parts/taskbar/
+        // taskbar.plm: buttons as wide as the bar is thick, after the start
+        // button; their place among those shown, logic/dockfilter.luau), or
+        // the monitor's top-left corner
+        let mk = max(win.$i.dockat, 0)
+        let mtx = if(lay.tb, lay.tbh + 4 + if(ui.sw_here, dk.hp[mk], mk) * lay.tbh + lay.tbh / 2, 0)
+        let mty = if(lay.tb, lay.bar_y + lay.bar_h / 2, 0)
         let alpha = wm.map.$i * (1 - wm.gone.$i) * mmv
         // square only maximized or fullscreen: tiled windows (the layout, or a
         // half of the screen) keep their corners
@@ -314,8 +324,9 @@ part Windows {
           group {
             pivot: x + w / 2, py
             scale: if(wm.map.$i > 0.999 and wm.gone.$i < 0.001 and mms > 0.999, 1, sx * mms), if(wm.map.$i > 0.999 and wm.gone.$i < 0.001 and mms > 0.999, 1, sy * mms)
-            // (towards the monitor's corner: the pivot's own shift undone)
-            move: -(x + w / 2) * (1 - mms), -py * (1 - mms)
+            // (towards the taskbar button, or the monitor's corner: the
+            // pivot's own shift undone)
+            move: (mtx - (x + w / 2)) * (1 - mms), (mty - py) * (1 - mms)
             opacity: alpha
 
             // Blur / Liquid Glass, but not on the Immersive Workspace: a game

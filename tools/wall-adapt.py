@@ -14,6 +14,9 @@ changed, so there is nothing to restore.
                               copy (made if missing), or PATH itself when the
                               option is off, no theme is on, PATH is not a
                               picture, or lutgen is not installed
+  wall-adapt.py thumb PATH    as show, for a small picture (Settings' Layout
+                              tiles: the wallpaper's thumbnail, a video's frame),
+                              kept in a cache of its own
   wall-adapt.py lut           prints a colour lookup table (.cube) of the theme,
                               or nothing when the option is off or no theme is on
   wall-adapt.py strip         prints that table made small (12 x 12 x 12) and laid
@@ -95,7 +98,7 @@ def palette():
     return cols or None
 
 
-def show(path):
+def show(path, cache=CACHE, keep=KEEP):
     if not path or not os.path.isfile(path) or not path.lower().endswith(PICTURES):
         return path
     if not is_on():
@@ -108,11 +111,11 @@ def show(path):
         return path
     st = os.stat(path)
     key = hashlib.sha1(json.dumps([os.path.abspath(path), st.st_mtime_ns, st.st_size, cols]).encode()).hexdigest()[:20]
-    out = os.path.join(CACHE, key + ".png")
+    out = os.path.join(cache, key + ".png")
     if os.path.isfile(out):
         os.utime(out)                      # (the newest kept)
         return out
-    os.makedirs(CACHE, exist_ok=True)
+    os.makedirs(cache, exist_ok=True)
     tmp = out + ".part.png"
     r = subprocess.run([lg, "apply", "-o", tmp, path, "--", *cols], capture_output=True, text=True, timeout=300)
     if r.returncode != 0 or not os.path.isfile(tmp):
@@ -124,9 +127,9 @@ def show(path):
         return path
     os.replace(tmp, out)
     # the oldest copies go
-    olds = sorted((os.path.join(CACHE, f) for f in os.listdir(CACHE) if f.endswith(".png") and ".part" not in f),
+    olds = sorted((os.path.join(cache, f) for f in os.listdir(cache) if f.endswith(".png") and ".part" not in f),
                   key=os.path.getmtime, reverse=True)
-    for f in olds[KEEP:]:
+    for f in olds[keep:]:
         try:
             os.remove(f)
         except OSError:
@@ -292,6 +295,11 @@ def main(a):
         return 2
     if a[0] == "show":
         print(show(a[1] if len(a) > 1 else ""))
+    elif a[0] == "thumb":
+        # a small picture (Settings' thumbnail of the wallpaper, a video's
+        # frame) in the theme's colours, kept apart so it never pushes the
+        # shell's full-size copies out of the cache
+        print(show(a[1] if len(a) > 1 else "", os.path.join(CACHE, "thumbs"), 24))
     elif a[0] == "lut":
         print(lut())
     elif a[0] == "strip":

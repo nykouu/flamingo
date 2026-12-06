@@ -1,0 +1,56 @@
+// Flamingo Lite: the windows, as the taskbar and the dock read them. In the
+// window manager's scene these are pleamar-wm's own (`windows win`); here
+// the logic fills them from the desktop's compositor (logic/litewin.luau:
+// KWin through tools/lite-kwin.py, others through pleamar's `window`
+// service). Same names, so parts/taskbar/taskbar.plm is the same file.
+part LiteWindows {
+    fact win.focus = -1
+    fact win.docks.0 = 0
+    repeat k in 0..12 {
+        fact win.dock.0.$k.windows = 0
+        fact win.dock.0.$k.focused = false
+        fact win.dock.0.$k.pinned = false
+        text dk.ic.$k = ""
+        text dk.nm.$k = ""
+        text dk.id.$k = ""
+        image dki.$k = from dk.ic.$k, 64, 64
+        // (App Switching's current workspace only is the desktop's own to do)
+        fact dk.hn.$k = 0
+        fact dk.hv.$k = false
+        fact dk.hp.$k = 0
+        fact dk.best.$k = -1
+        fact dk.oc.$k = 0
+        fact dk.ow.$k = -1
+        fact dk.tot.$k = 0
+    }
+    // (the taskbar's logic-owned running list is the window manager's: here
+    // the desktop's own list is shown as it is)
+    fact dk.own = false
+    let dk.allx = false
+    let dk.pinned = 0
+    let dk.all = min(win.docks.0, 12)
+    let dk.nat = dk.all
+    let dk.n = dk.all
+    fact dk.xn = 0
+    fact dk.goto = -1
+    repeat j in 0..10 {
+        fact dk.xw.$j = -1
+        fact dk.xc.$j = 0
+        fact dk.xk.$j = -1
+        fact dk.xf.$j = false
+        text dk.xic.$j = ""
+        text dk.xnm.$j = ""
+        image dkxi.$j = from dk.xic.$j, 64, 64
+    }
+    // (no window previews or item menus yet: mainline's draw pleamar-wm's windows)
+    fact hp.k = -1
+    fact hp.ax = 0
+    fact hp.ay = 0
+    fact hp.side = 0
+    let hp.on = false
+    fact apm.open = -1
+    fact apm.ax = 0
+    fact apm.ay = 0
+    fact apm.side = 0
+    event apm.build ->
+}

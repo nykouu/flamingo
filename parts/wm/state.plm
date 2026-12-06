@@ -226,7 +226,9 @@ part State {
     event move_to_workspace
     event workspace_next
     event workspace_previous
-    on workspace(v) while v >= 1 { workspace v on 0 }
+    // (a number past the last workspace does nothing, as in GNOME: no
+    // workspace is made for it; windowManager.js _showWorkspaceSwitcher)
+    on workspace(v) while v >= 1 and v <= ws.n { workspace v on 0 }
     // `workspace 0` (Super+0): the Immersive Workspace, while there is one
     on workspace(v) while v == 0 and imm.ws > 0 { workspace imm.ws on 0 }
     // Switched from the keys (or a swipe): the window used last on the
@@ -236,7 +238,7 @@ part State {
     // switches; meanwhile the stacking does not follow the focus (Windows)
     // and, once there, the right one is focused.
     fact ws.switching = false
-    on workspace(v) while v != win.shown.0 and v >= 1 { ws.switching = true }
+    on workspace(v) while v != win.shown.0 and v >= 1 and v <= ws.n { ws.switching = true }
     // Moving the focused window to a workspace takes you there with it
     // (windowManager.js actionMoveWindow: workspace.activate_with_focus): the
     // workspaces slide, the window stays where it is on the screen (wm.carry,
@@ -281,7 +283,7 @@ part State {
     event move_to_workspace_next
     event move_to_workspace_previous
     // (never into the Immersive Workspace, nor out of it: parts/wm/immersive.plm)
-    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 and v >= 1 and v != imm.ws and win.shown.0 != imm.ws {
+    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 and v >= 1 and v <= ws.n and v != imm.ws and win.shown.0 != imm.ws {
         send win(win.focus) to workspace v on 0
         wm.carry = win.focus
         wm.goto = v

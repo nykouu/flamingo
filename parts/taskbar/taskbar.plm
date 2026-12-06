@@ -10,6 +10,12 @@
 // Needs before it: tb.* (TopBar), dk.* and the dock's icons (OverviewChrome).
 
 part Taskbar {
+    // what a press asks for: said as events, so the same bar serves the
+    // window manager's scene (parts/taskbar/wmacts.plm does it) and
+    // Flamingo Lite (logic/litewin.luau asks the desktop's own compositor)
+    event tk.go ->                       // item k: its window, or its program started
+    event tk.new ->                      // item k: a new window
+    event tk.minf ->                     // the window with the keyboard: put away
     let tk.bw = lay.tbh                                  // square buttons, as thick as the bar
     let tk.is = round(lay.tbh * 2 / 3)                   // their icons: 32 in a 48 px bar
     let tk.dots = lay.ind == 1
@@ -26,18 +32,22 @@ part Taskbar {
         image iw_view_app_grid_64 { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: not sm.has_start or sm.icon == 1 }
         zone box tkst { from: 0, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk; label: "Start"; role: button; checked: menu.open == start }
         repeat k in 0..12 {
-            let x = tk.x0 + k * tk.bw
+            let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)
+            let oc = if(ui.sw_here, 0, dk.oc.$k)
+            let vis = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))
+            let run = if(dk.allx, dk.tot.$k > 0, wn > 0 or oc > 0)
+            let x = tk.x0 + if(ui.sw_here, dk.hp.$k, k) * tk.bw
             let foc = win.dock.0.$k.focused
             group {
-                show: k < dk.n
+                show: vis
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkz.$k.hover + if(foc, 0.14, 0) + 0.06 * tkz.$k.pressed + if(apm.open == k, 0.2, 0) }
                 image dki.$k { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tb.h - 5; size: if(foc, 18, 8), 3; corner: 1.5
-                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: win.dock.0.$k.windows > 0 and not tk.dots }
+                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: run and not tk.dots }
                 ellipse { at: x + tk.bw / 2, tb.h - 4.5; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
-                          show: win.dock.0.$k.windows > 0 and tk.dots }
-                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and k < dk.n; label: "{dk.nm.$k}"; role: button }
+                          show: run and tk.dots }
+                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and vis; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
                     opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k)
@@ -47,13 +57,52 @@ part Taskbar {
                     text dk.nm.$k { at: x + tk.bw / 2, -23; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: tkl.$k }
                 }
             }
-            on press tkz.$k while foc and win.dock.0.$k.windows == 1 and win.focus >= 0 { minimize win(win.focus); hp.k = -1 }
-            on press tkz.$k while not (foc and win.dock.0.$k.windows == 1 and win.focus >= 0) { dock k on 0; menu.open = none; ov.open = false; hp.k = -1 }
+            on press tkz.$k while foc and wn == 1 and win.focus >= 0 { emit tk.minf; hp.k = -1 }
+            on press tkz.$k while not ui.sw_here and not (foc and wn == 1 and win.focus >= 0) and not (wn == 0 and oc > 0) { emit tk.go(k); menu.open = none; ov.open = false; hp.k = -1 }
+            on press tkz.$k while not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; menu.open = none; ov.open = false; hp.k = -1 }
+            // (current workspace only: its window here, or a new one)
+            on press tkz.$k while ui.sw_here and dk.hn.$k == 0 { emit tk.new(k); menu.open = none; ov.open = false; hp.k = -1 }
+            on press tkz.$k while ui.sw_here and dk.hn.$k > 0 and not (foc and dk.hn.$k == 1 and win.focus >= 0) { dk.goto = dk.best.$k; menu.open = none; ov.open = false; hp.k = -1 }
             // window previews (parts/taskbar/previews.plm)
-            on hover tkz.$k for 500ms while hp.on and win.dock.0.$k.windows > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
-            on enter tkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows == 0 { hp.k = -1 }
-            on enter tkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
+            on hover tkz.$k for 500ms while hp.on and wn > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
+            on enter tkz.$k while hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
+            on enter tkz.$k while hp.on and hp.k >= 0 and wn > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
             on press right tkz.$k while screen.index == 0 { apm.ax = x + tk.bw / 2; apm.ay = lay.bar_y; apm.side = 0; emit apm.build(k) }
+        }
+        // the running programs that are not pinned (all workspaces), after the
+        // rest: the logic's list, which does not change with the workspace
+        // (parts/overview/chrome.plm, logic/dockfilter.luau)
+        repeat j in 0..10 {
+            let x = tk.x0 + (dk.nat + j) * tk.bw
+            let xv = not ui.sw_here and j < dk.xn
+            let xk = dk.xk.$j
+            let foc = dk.xf.$j
+            group {
+                show: xv
+                box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
+                      opacity: 0.10 * tkxz.$j.hover + if(foc, 0.14, 0) + 0.06 * tkxz.$j.pressed + if(xk >= 0 and apm.open == xk, 0.2, 0) }
+                image dkxi.$j { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
+                box { from: x + tk.bw / 2 - if(foc, 9, 4), tb.h - 5; size: if(foc, 18, 8), 3; corner: 1.5
+                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: not tk.dots }
+                ellipse { at: x + tk.bw / 2, tb.h - 4.5; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: tk.dots }
+                zone box tkxz.$j { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and xv; label: "{dk.xnm.$j}"; role: button }
+                group {
+                    opacity: tkxz.$j.hover * (apm.open < 0) * (xk < 0 or hp.k != xk)
+                    measure tkxl.$j
+                    let lw = tkxl.$j.width + 2 * shell.padding * 2
+                    box { from: x + tk.bw / 2 - lw / 2, -38; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
+                    text dk.xnm.$j { at: x + tk.bw / 2, -23; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: tkxl.$j }
+                }
+            }
+            // the one with the keyboard and a single window: put away; with
+            // windows here, its item's own click; only elsewhere: the last one used
+            on press tkxz.$j while xv and foc and dk.xc.$j == 1 and win.focus >= 0 { emit tk.minf; hp.k = -1 }
+            on press tkxz.$j while xv and xk >= 0 and not (foc and dk.xc.$j == 1 and win.focus >= 0) { emit tk.go(xk); menu.open = none; ov.open = false; hp.k = -1 }
+            on press tkxz.$j while xv and xk < 0 { dk.goto = dk.xw.$j; menu.open = none; ov.open = false; hp.k = -1 }
+            on hover tkxz.$j for 500ms while hp.on and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
+            on enter tkxz.$j while hp.on and hp.k >= 0 and xk < 0 { hp.k = -1 }
+            on enter tkxz.$j while hp.on and hp.k >= 0 and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = lay.bar_y; hp.side = 0 }
+            on press right tkxz.$j while screen.index == 0 and xk >= 0 { apm.ax = x + tk.bw / 2; apm.ay = lay.bar_y; apm.side = 0; emit apm.build(xk) }
         }
     }
     on press tkst { menu.open = if(menu.open == start, none, start) }

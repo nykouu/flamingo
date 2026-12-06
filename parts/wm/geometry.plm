@@ -37,6 +37,7 @@ part WmGeometry {
     // the shell's own glass (Blur Shell): only with a Window Effect on; more of
     // its colour kept than a window's, for the words on it
     // (and none over the Immersive Workspace's game, the overview apart)
+    let sh.can = true                   // (false in Flamingo Lite: parts/lite/compat.plm)
     let sh.glass = if(ui.bshell and ui.fx > 0 and not (imm.here and not ov.open), 100%, 0%)
     let sh.tint = 60%
     // and no rim of light around it, nor GNOME's 1 px border (the owner's

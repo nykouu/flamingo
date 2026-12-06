@@ -884,3 +884,37 @@ missing ("Choose Flamingo again to show your colors").
   kept in `~/.cache/flamingo/wall-adapted/KEY.mp4` (about 25 MB for a
   1080p loop; the newest two are kept). The shell plays it instead of
   mapping each frame with the shader. Nothing to install (ffmpeg is there).
+
+## 45. Flamingo Lite (the shell on another desktop)
+
+Installer: the "Which Flamingo?" question (Flamingo, Flamingo Lite, Both) and,
+with KDE Plasma installed, "Let Flamingo Lite replace Plasma's shell?"
+(installer/lite.go). Not done on this machine.
+
+- **Starts with the desktop:** `~/.config/autostart/flamingo-lite.desktop`
+  running `sh ~/.config/pleamar/shells/flamingo/tools/flamingo-lite.sh`
+  (`NotShowIn=pleamar;`: pleamar-wm's own session has Flamingo as its window
+  manager). Compositors that run no XDG autostart need their own line
+  (Hyprland: `exec-once = sh …/tools/flamingo-lite.sh`).
+- **`~/.config/pleamar/wm` must link to the Flamingo folder** for Lite too
+  (the shared logic reaches its tools through it); stepFlamingo makes it.
+- **KDE Plasma, when chosen** (all for the user, no root):
+  - `systemctl --user mask plasma-plasmashell.service plasma-polkit-agent.service`
+    (those that exist), and `Hidden=true` overrides of
+    `org.kde.plasmashell.desktop` and
+    `polkit-kde-authentication-agent-1.desktop` in `~/.config/autostart`
+    (for a Plasma started without systemd's units): Lite draws the bar, dock
+    and notifications and is the polkit agent. Never two agents at once.
+  - `kwriteconfig6 --file kwinrc --group ModifierOnlyShortcuts --key Meta
+    "org.flamingo.Lite,/Lite,org.flamingo.Lite,Super"`, then KWin
+    `reconfigure`: Super on its own goes to Lite (tools/lite-windows.py owns
+    that bus name while Lite runs). Meta+Space is bound by Lite's KWin script.
+  - What was changed is kept in `~/.config/flamingo/lite-plasma.json`.
+- **Uninstall** (`u` on the installer's first screen when Lite is installed,
+  or `installer.sh --uninstall-lite`): Lite stopped, its autostart entry
+  removed, the units unmasked, the overrides that carry the installer's
+  marker removed, kwinrc's Meta put back (or deleted), from that file.
+- `~/.config/flamingo/lite-wallpaper` (empty, the user's): Lite draws the
+  wallpaper on a desktop whose shell was not replaced.
+- Needs on the desktop: python3-gobject (Gio, for the KWin bridge), `gio`,
+  `loginctl`; on wlr compositors, wlr-foreign-toplevel for the window list.

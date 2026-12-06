@@ -1,8 +1,10 @@
 -- The login screen in your colours (tools/greeter-sync.py; SDDM's Flamingo
--- theme, sddm/flamingo): told the style, the accent, a palette theme's
--- colours and the wallpaper shown, once they have been still for 3 s (told:
--- session.luau's bus); the tool does nothing when the login screen isn't
--- installed.
+-- theme, sddm/flamingo): made again whenever the style, the accent, a
+-- palette theme's colours, the wallpaper shown or your picture changes,
+-- once they have been still for 3 s (told: session.luau's bus; the picture:
+-- Settings › Users says greeter.sync); and once at each login, which
+-- catches a picture changed elsewhere. The tool does nothing when the login
+-- screen isn't installed.
 return function(bus)
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/greeter-sync.py"
 	local function hex(n)
@@ -35,14 +37,19 @@ return function(bus)
 			if code ~= 0 then log("greeter-sync:", out) end
 		end, { errors = true })
 	end
-	local function check()
-		local k = key()
-		if k == last then return end
-		last = k
+	local function soon()
 		gen = gen + 1
 		local mine = gen
 		after(3000, function() if mine == gen then sync() end end)
 	end
+	local function check()
+		local k = key()
+		if k == last then return end
+		last = k
+		soon()
+	end
+	-- your picture (nothing in the key: AccountsService has it): every time
+	on("greeter.sync", soon)
 	bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, check)
 	check()
 end

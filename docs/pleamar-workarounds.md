@@ -264,3 +264,38 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   needs a session that leases (Plasma). *Fix:* `wp_drm_lease_device_v1`
   offering non-desktop connectors, and those connectors left out of the
   desktop; Settings › Displays then leaves them out as GNOME does.
+
+## No `wm` socket some logins (2026-12-04)
+
+pleamar-wm 0.6.42 links the scene's socket as `wm.sock` in
+`$XDG_RUNTIME_DIR/pleamar-$WAYLAND_DISPLAY` and gives the programs it starts
+`PLEAMAR_SOCKETS` pointing there, but only while its list of monitors is
+filled (nest.rs). One login it was empty when programs started: no
+`wm.sock`, Settings and Alacritty without `PLEAMAR_SOCKETS`, and every
+`say wm` from Settings (a wallpaper, an accent, App Switching) was lost; the
+shell itself answered only as `session` in `$XDG_RUNTIME_DIR/pleamar`.
+Flamingo puts the link back itself on every `shown` (tools/wm-link.py, from
+session.luau): in the session's folder and beside the scene's socket, where
+a program started without `PLEAMAR_SOCKETS` looks. Drop it once pleamar-wm
+always makes the link.
+
+## `dock programs` makes the shell compile for a minute (2026-12-04)
+
+`windows win max 16 … dock programs` (the dock of every program running,
+wherever its windows are) took session.plm's `--check` from under a second
+to about 57 s (pass 1 30 s, pass 2 19 s, rules 6 s), at every login and
+every reload. Without it, pleamar-wm's dock is the pinned programs and those
+with windows on the workspace shown. For App Switching's "Include
+applications from all workspaces", Flamingo adds the programs whose windows
+are all on other workspaces after it itself (logic/dockfilter.luau, the dk.x*
+facts, parts/overview/chrome.plm and parts/taskbar/taskbar.plm). Their
+window previews and right-click menu are not there yet. Drop the extra
+items and use `dock programs` once it compiles quickly.
+
+## A `spin` ran once per monitor copy (until 2026-12-04)
+
+With `screens: each max 4`, a `spin` stepped its clock in each copy, four
+times as fast as written. Quick Settings' edit-mode wiggle was tuned by eye
+at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
+1600 now. The media card's clock (qs.mclk) and the lock screen's spinner
+(lk.spin) now run at the speed written.

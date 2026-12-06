@@ -71,10 +71,6 @@ part Icons {
     image iw_system_lock_screen = file "w/system-lock-screen-symbolic.svg", 16, 16
     image iw_system_shutdown = file "w/system-shutdown-symbolic.svg", 16, 16
     image iw_edit_undo = file "w/edit-undo-symbolic.svg", 16, 16
-    image lay_gnome = file "layouts/gnome.svg", 120, 80
-    image lay_taskbar = file "layouts/taskbar.svg", 120, 80
-    image lay_dock = file "layouts/dock.svg", 120, 80
-    image lay_ubuntu = file "layouts/ubuntu.svg", 120, 80
     image iw_list_drag_handle = file "w/list-drag-handle-symbolic.svg", 16, 16
     image iw_window_close = file "w/window-close-symbolic.svg", 16, 16
     image iw_window_maximize = file "w/window-maximize-symbolic.svg", 16, 16

@@ -17,6 +17,9 @@ part Layout {
     // Settings, calendar and search (true), or the redesigned ones (GNOME
     // Design Dreams concepts, false: the default). logic/prefs.luau reads it.
     fact ui.legacy = false
+    // Settings › Multitasking › App Switching: the current workspace's
+    // applications only (Alt+Tab, the dock and the taskbar); logic/switcher.luau
+    fact ui.sw_here = false
     // Settings › Appearance: Window Controls (Rewaita's styles, for our own
     // title bars too: 0 Default, 1 Colored, 2 MacOS, 3 Breeze, 4 Mint,
     // 5 Hidden) and the windows' effect (0 none, 1 Blur, 2 Liquid Glass)

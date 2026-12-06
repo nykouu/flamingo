@@ -200,6 +200,25 @@ Checked against headless screenshots, 2026-11-28. Panel by panel coverage is in
 | Appearance: style previews, accent buttons, wallpaper flowbox with the selected check | `cc-background-panel.blp`, `style.css` | ✅ (see settings-map.md for what is left out) |
 | Content scrolls with the wheel | `GtkScrolledWindow`, libadwaita `_scrolling.scss` | ✅ the overlay scroll bar (widgets.plm SScroll): 3 px, 4 px from the edge, fg 20 %, 40 px at least, trough margins 9; hovered 8 px wide, 8 px in, trough 10 %; 200 ms; shown while scrolling (gone a second after) or hovered; dragged, it scrolls. On every scrolling page · ❌ the slider's 1 px outline, undershoot shadows · seen headless while scrolling (the hover state not) |
 
+## Workspace switcher popup (`parts/osd/wsswitch.plm`)
+
+Reference: gnome-shell main (51) `js/ui/workspaceSwitcherPopup.js`,
+`js/ui/windowManager.js` `_showWorkspaceSwitcher`,
+`widgets/_workspace-switcher.scss`, `_colors.scss` (read 2026-12-06).
+
+- Matches by the source: one dot per workspace in an OSD pill at the bottom
+  middle (margin-bottom 4em), padding 12 × 18, spacing 12, 32 px cells, dots
+  32/6 (50 % of the OSD foreground) and 32/3 for the active one, a 1 px border
+  of the OSD foreground at 2 %; fades in 100 ms ease-out-quad (at once when
+  already shown), out 100 ms after 2 s (the source on main says 600 ms,
+  `DISPLAY_TIMEOUT`; a real GNOME session was seen to keep it about 2 s, and
+  that is followed); not in the overview; shown by the
+  keys' switches and moves only.
+- Super+N past the last workspace does nothing (no workspace made, no popup),
+  as `_showWorkspaceSwitcher` returns there.
+- Not measured with `--record`; not compared with a GNOME 51 screenshot.
+  The shadow is the OSD's (as `osd.plm`), not from the sass.
+
 ## On-screen display (`parts/osd/osd.plm`, `logic/osd.luau`)
 
 | Thing | GNOME 51 source | Status |
@@ -1300,3 +1319,44 @@ Known, not changed: an app listed for split tunneling is marked up to 2 s
 after it starts (the helper looks every 2 s); the bisect leftovers at the
 project's root (`bisect-max*.plm`, `zz-bisect-*.plm`) are empty parts
 nothing includes, to delete by hand.
+
+## Layout pictures drawn in the style (2026-12-04)
+
+Settings › Appearance › Layout's four tiles are drawn in the scene now, as
+Multitasking's Hot Corner / Hot Edge / Window Resize pictures are, instead
+of the fixed SVGs (icons/layouts/, no longer loaded): the desktop in the
+overview's base touched with the accent, the bars and docks in the shell's
+panel and dock colours, a window in the style's view, header bar and text
+colours, the active app marked in the accent. They follow the style and
+accent chosen at once; hovered, the window rises and the active mark grows.
+Checked headless in a dark palette theme (Catppuccin); a light style not
+tried (it would change the desktop's real theme).
+
+## The dock and taskbar follow App Switching (2026-12-04)
+
+Settings › Multitasking › App Switching now decides the dock's and the
+taskbar's items too, as it does Alt+Tab's. With "Include applications from
+all workspaces", the programs whose windows are all on other workspaces come
+after the rest, with a running dot; a click goes to the window that last had
+the keyboard, on its workspace. With "the current workspace only", items with
+no window on the workspace shown are left out (pinned ones stay), a click
+never goes to another workspace (no window here: a new one), and the window
+previews show only this workspace's windows. Checked headless: a terminal on
+workspace 2 was added in "all" mode and left out in "current only".
+A pinned program whose windows are all on other workspaces keeps its own
+item (a running dot; a click goes to its last window, there) instead of a
+second icon after the rest: items and windows are matched by any of their
+names (pleamar-wm's, the .desktop file's id or Name), as a Firefox window
+(org.mozilla.firefox) under a dock item named Firefox. Checked with a
+simulated set of windows; not with a real pinned program on another
+workspace.
+2026-12-06: with "all workspaces" the icons no longer flash for a frame on a
+workspace switch. pleamar-wm's list of the unpinned programs changes the very
+frame the workspace does, before the logic can answer; now the pinned items
+are pleamar-wm's (they never change with the workspace) and every running
+unpinned program is the logic's list, in window-slot order, the same on every
+workspace (logic/dockfilter.luau; up to 10). A program with windows here
+keeps its item's click, right-click menu and previews; one only elsewhere
+goes to its last window there (no menu or previews yet). Checked headless: a
+terminal moved to workspace 2 and back kept its place in the list on both
+(dk.xn 1 throughout); the frame itself was not recorded.

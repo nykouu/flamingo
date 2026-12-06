@@ -1,0 +1,131 @@
+// Flamingo Lite: Flamingo's desktop shell on someone else's desktop (KDE
+// Plasma's KWin, Hyprland, Sway, niri…), as a plain pleamar scene on
+// layer-shell: the top bar or taskbar, the dock, Quick Settings, the
+// calendar, notifications, the polkit dialog, the OSDs and the search. No
+// windows of its own, so nothing of pleamar-wm's: no overview, app grid,
+// workspaces, window frames or lock screen (the desktop's own stay).
+//
+// The same files as mainline: every part included here is session.plm's
+// (parts/, theme/, icons/, logic/), so a change there is a change here.
+// Only parts/lite/ is Lite's own: what the shared parts read from the
+// window manager (compat.plm), the windows as the desktop's compositor
+// tells them (windows.plm) and the dock (dock.plm).
+// Started as `pleamar --scene lite.plm --no-hud --answer-as wm`: Flamingo
+// Settings talks to the shell as `wm`, here too.
+// Project rules: CLAUDE.md. docs/lite.md says what is and is not there.
+
+language 0.15
+scene FlamingoLite {
+    // the top bar's surface: as tall as the monitor (the bar and what opens
+    // from it), keeping the bar's room at the top; over the windows while
+    // something of it is open. lite-taskbar.plm is this file for the Taskbar
+    // layout (the bottom edge, 48 px: a surface's edge and room are fixed
+    // numbers), written from it by tools/lite-entry.py: edit this one.
+    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while menu.open != none or sq.on or pk.pending or na.open
+              screens: each max 1; keyboard: exclusive while menu.open == start or sq.on or pk.pending or na.open }
+    permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "window", "window.*"; run: "gsettings", "id", "getent", "python3", "paplay", "loginctl", "sh" }
+
+    include "theme/palette.plm"
+    include "icons/icons.plm"
+    include "parts/system.plm"
+    include "lib/panel-button.plm"
+    include "parts/layout.plm"
+    include "parts/lite/compat.plm"
+    include "parts/lite/windows.plm"
+
+    // Super on its own (the desktop's compositor says it: tools/lite-kwin.py
+    // on Plasma, a binding of yours elsewhere, `pleamar --say wm "emit
+    // lite_super"`): the start menu with the Taskbar layout, as mainline;
+    // the search with the others (GNOME, Top Bar & Dock, Ubuntu)
+    event lite_super
+    on lite_super while lay.tb and sm.super == 0 { sq.on = false; menu.open = if(menu.open == start, none, start) }
+    on lite_super while not (lay.tb and sm.super == 0) { emit search_open }
+
+    text tb.clock = ""
+    fact clk.h24 = true                 // clock-format (logic/clock.luau): the lock screen's clock too
+    event clock.reload ->               // Settings › Date & Time changed the clock's keys
+    let tb.ov = ov.t
+    let tb.ov_open = ov.open
+    let tb.ws_n = ws.n
+    let tb.ws_pos = ws.pos
+    let tb.qs_open = menu.open == quick
+    let tb.dm_open = menu.open == date
+    let tb.net_kind = sys.net_kind
+    let tb.net_strength = sys.net_strength
+    let tb.vol = sys.vol
+    let tb.muted = sys.muted
+    let tb.has_audio = sys.has_audio
+    let tb.bat_present = sys.bat_present
+    let tb.bat_percent = sys.bat_percent
+    let tb.bat_charging = sys.bat_charging
+    let tb.bat_full = sys.bat_full
+    // Over a fullscreen window the bar hides; the pointer at the screen's top
+    // edge slides it down over the window, and it goes again 400 ms after
+    // the pointer leaves it (not GNOME's: mutter keeps it hidden; Flamingo
+    // shows it, as macOS and KDE's autohiding panels do)
+    fact tb.revealed = false
+    prop tb.rev = 0 ~200ms
+    follow tb.rev = if(tb.revealed, 1, 0)
+    let tb.edge = false                 // (no fullscreen reveal: the compositor covers the bar itself)
+    let tb.inside = true
+    on change tb.edge while tb.edge { tb.revealed = true }
+    on still tb.inside for 400ms while tb.revealed and not tb.inside and menu.open == none { tb.revealed = false }
+    on change menu.open while menu.open == none and tb.revealed and not tb.inside { tb.revealed = false }
+    on change wm.fs_here while wm.fs_here < 0.5 { tb.revealed = false }
+    // the start menu opened over a fullscreen window (Super) brings the taskbar
+    // up with it, as Windows does; it goes again with the menu
+    on change menu.open while menu.open == start and wm.fs_here > 0.5 and screen.index == 0 { tb.revealed = true }
+    // (the overview always has it, as GNOME's does: it slides back in with it)
+    // The taskbar layout's bar is a top bar in the overview (GNOME's, with its
+    // Activities, clock and indicators): it fades out at the bottom over the
+    // overview's first half and in at the top over the second (tb.tk: the
+    // bar is the taskbar)
+    let tb.tk = lay.tb and ov.t < 0.5
+    let tb.dy = if(wm.fs_here > 0.5, if(tb.tk, lay.bar_h, -shell.panel_h) * (1 - max(tb.rev, ov.t)), 0) + if(tb.tk, lay.bar_y, 0)
+    // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
+    let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)
+    let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
+    include "parts/topbar/topbar.plm"
+    include "parts/modals/endsession.plm"
+    include "parts/modals/netauth.plm"
+    include "parts/modals/polkit.plm"
+    include "parts/quicksettings/quicksettings.plm"
+    include "parts/topbar/indicators.plm"
+    include "parts/topbar/appindicators.plm"
+    include "parts/topbar/activities.plm"
+    include "parts/notifications/message.plm"
+    include "parts/datemenu/datemenu.plm"
+    include "parts/quicksettings/qsnotes.plm"
+    include "parts/notifications/banner.plm"
+    include "parts/overview/appgrid.plm"
+    include "parts/overview/quicksearch.plm"
+    include "parts/taskbar/taskbar.plm"
+    include "parts/taskbar/startmenu.plm"
+    include "parts/lite/dock.plm"
+    include "parts/osd/osd.plm"
+    include "parts/power/power.plm"
+    // Activities: there is no overview; the search
+    on tb.activities { emit lite_super }
+    on tb.datemenu { menu.open = if(menu.open == date, none, date) }
+    on tb.quicksettings { menu.open = if(menu.open == quick, none, quick) }
+    // Dark Style's change (parts/wm/transition.plm waits for a picture of
+    // the screen that nobody takes here: a theme's toggle goes at once)
+    include "parts/wm/transition.plm"
+    on still sty.pend for 300ms while sty.pend and th.on and screen.index == 0 { emit sty.go }
+    include "parts/nightlight.plm"
+
+    // The wallpaper, where Lite is the desktop's shell (Plasma's own is off:
+    // logic/litemain.luau sets lite.wall): Flamingo's picture, in the theme's
+    // colours when that is on (wall.shown), under every window. Still
+    // pictures only: a video wallpaper shows nothing here yet.
+    fact lite.wall = false
+    surface lwall {
+        size: full, full; anchor: top; level: background; screens: each max 1
+        open: lite.wall
+        image lwp = from wall.shown, 0, 0
+        box { from: 0, 0; size: lwall.width, lwall.height; color: shell.system_bg_color }
+        image lwp { at: 0, 0; size: lwall.width, lwall.height; fit: cover; show: wall.fit == 0 }
+        image lwp { at: 0, 0; size: lwall.width, lwall.height; fit: contain; show: wall.fit == 1 }
+        image lwp { at: 0, 0; size: lwall.width, lwall.height; fit: fill; show: wall.fit == 2 }
+    }
+}

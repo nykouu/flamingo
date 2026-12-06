@@ -51,12 +51,40 @@ return function()
 		end
 		return cell
 	end
+	-- a band's selection, by file (the listing can come again in another
+	-- order): the scene says which icons the band took (dsk.pick), and it
+	-- ends when the band does (dsk.bs false: a press elsewhere)
+	local picked, shown_pk = {}, {}
+	local function pickfacts()
+		for i = 1, 64 do
+			local it = items[i]
+			local v = it ~= nil and it.path ~= nil and picked[it.path] == true
+			if shown_pk[i] ~= v then
+				shown_pk[i] = v
+				fact["dsk.pk." .. (i - 1)] = v
+			end
+		end
+	end
+	on("dsk.pick", function(i)
+		local it = items[(tonumber(i) or -1) + 1]
+		if not it or not it.path then return end
+		picked[it.path] = true
+		pickfacts()
+		fact["dsk.pkd"] = true
+	end)
+	on("fact:dsk.bs", function(v)
+		if v == true then return end
+		picked = {}
+		pickfacts()
+		fact["dsk.pkd"] = false
+	end)
 	local function show()
 		local rows, cell = {}, layout()
 		for i, it in ipairs(items) do
 			rows[i] = { name = it.name or "", icon = it.icon or "text-x-generic", px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
 		end
 		model["desk"] = rows
+		pickfacts()
 	end
 	on("dsk.grid", function(n)
 		n = tonumber(n) or 0
@@ -122,6 +150,83 @@ return function()
 		run("python3", { TOOL, "cells", json.encode(ch) }, function(out, code)
 			if code ~= 0 then log("desktop icons: cells", out) end
 		end, { errors = true })
+	end)
+	-- a band carried in the grid: put down as one block where the bar was,
+	-- in the order its icons stood (down each column), the icons already
+	-- there making room as for one (Auto Arrange: the run, with the block
+	-- in it). The carried icon says where (dsk.gcell), the others say
+	-- themselves (dsk.gm) a frame after: gathered for a moment.
+	local group = nil
+	local function put_group()
+		local g = group
+		group = nil
+		if not g or nrows < 1 then return end
+		local cell = layout()
+		local members, isin = {}, {}
+		for j in pairs(g.m) do
+			if items[j] then members[#members + 1] = j; isin[j] = true end
+		end
+		table.sort(members, function(a, b) return cell[a] < cell[b] end)
+		local want = g.c * nrows + g.r
+		if fact["dsk.auto"] == true then
+			local order, rest = auto_order(), {}
+			-- (the place among the others: those before the bar's cell)
+			local before = 0
+			for _, j in ipairs(order) do
+				if not isin[j] then
+					rest[#rest + 1] = j
+					if cell[j] < want then before = before + 1 end
+				end
+			end
+			for n, j in ipairs(members) do table.insert(rest, before + n, j) end
+			local names = {}
+			for k, j in ipairs(rest) do items[j].ord = k - 1; names[k] = items[j].path end
+			show()
+			run("python3", { TOOL, "order", json.encode(names) }, function(out, code)
+				if code ~= 0 then log("desktop icons: order", out) end
+			end, { errors = true })
+			return
+		end
+		local at = {}                                          -- cell → item index (the others)
+		for j = 1, #items do if not isin[j] then at[cell[j]] = j end end
+		-- each of the block in turn: the icons from its cell on (as far as an
+		-- empty one) make room one cell on, as for one icon
+		for n, j in ipairs(members) do
+			local s = want + n - 1
+			if at[s] then
+				local e = s
+				while at[e] do e = e + 1 end
+				for q = e, s + 1, -1 do at[q] = at[q - 1] end
+			end
+			at[s] = j
+		end
+		local new = {}
+		for cl, j in pairs(at) do new[j] = cl end
+		local ch = {}
+		for j, other in ipairs(items) do
+			if new[j] then
+				local cc, cr = math.floor(new[j] / nrows), new[j] % nrows
+				if tonumber(other.cc) ~= cc or tonumber(other.cr) ~= cr then
+					other.cc, other.cr = cc, cr
+					ch[other.path] = { cc, cr }
+				end
+			end
+		end
+		show()
+		run("python3", { TOOL, "cells", json.encode(ch) }, function(out, code)
+			if code ~= 0 then log("desktop icons: cells", out) end
+		end, { errors = true })
+	end
+	on("dsk.gcell", function(v)
+		v = tonumber(v) or -1
+		local i = math.floor(v / 100000)
+		local rest = v - i * 100000
+		group = { c = math.floor(rest / 100), r = rest % 100, m = { [i + 1] = true } }
+		after(80, put_group)
+	end)
+	on("dsk.gm", function(i)
+		i = tonumber(i) or -1
+		if group and i >= 0 then group.m[i + 1] = true end
 	end)
 	-- files dropped from a program (text/uri-list): into the Desktop folder,
 	-- or into the folder whose icon they were dropped on; with Free

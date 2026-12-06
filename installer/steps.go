@@ -74,6 +74,12 @@ func (x *Install) Steps() []Step {
 	var st []Step
 	add := func(t string, f func(context.Context, *Install, Reporter) error) { st = append(st, Step{t, f}) }
 	update := x.Mode == "update"
+	// Uninstall Flamingo Lite (the first screen, --uninstall-lite): that alone
+	if x.Mode == "uninstall-lite" {
+		add("Uninstall Flamingo Lite", stepLiteUninstall)
+		return st
+	}
+	lite := x.C["edition"] == "lite" || x.C["edition"] == "both"
 
 	if !update && x.C.Yes("pleamar") {
 		add("pleamar and pleamar-wm", stepPleamar)
@@ -89,6 +95,10 @@ func (x *Install) Steps() []Step {
 	// tools, the brightness keys, pkexec, the login screen, the flamingo
 	// command. Each part that fails is a warning; the install goes on.
 	add("Dependencies", stepDeps)
+	// (an update keeps Lite as it was installed: its entry and Plasma's parts again)
+	if (!update && lite) || (update && liteInstalled(x)) {
+		add("Flamingo Lite", stepLite)
+	}
 	if update {
 		return st
 	}
@@ -988,7 +998,7 @@ func sudoKeepAlive(ctx context.Context) {
 }
 
 func (x *Install) NeedsSudo() bool {
-	if x.Sys.Family == "" {
+	if x.Sys.Family == "" || x.Mode == "uninstall-lite" {
 		return false
 	}
 	if x.Mode != "update" {

@@ -1,0 +1,66 @@
+// Flamingo Lite's dock (Top Bar & Dock: floating at the bottom's middle;
+// Ubuntu: down the left side), drawn as mainline's (parts/overview/
+// chrome.plm, whose sizes these are) from the same items the taskbar reads
+// (parts/lite/windows.plm). A press says tk.go, as the taskbar's does.
+// It lies over the windows: one surface keeps room at one edge only (the
+// top bar's).
+part LiteDock {
+    let dk.vert = lay.left
+    let dk.isz = lay.di
+    let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5
+    let dk.tile = dk.isz + 2 * shell.padding
+    let dk.sa = lay.sab
+    let dk.line = lay.ind == 2
+    let dk.content = dk.n * dk.item + if(dk.sa, dk.item, 0)
+    let dk.bw = if(dk.vert, lay.dthick, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5))
+    let dk.bh = if(dk.vert, ov.H - lay.reserve_top, 2 * shell.padding * 2 + dk.isz + 2 * shell.padding)
+    let dk.bx = if(dk.vert, 0, round(ov.W / 2 - dk.bw / 2))
+    let dk.by = if(dk.vert, lay.reserve_top, ov.H - shell.margin * 3 - dk.bh)
+    let dk.x0 = round(ov.W / 2 - dk.content / 2)
+    let dk.y0 = dk.by + lay.dpad
+    let dk.ty = dk.by + shell.padding * 2
+    let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
+    group {
+        z: 999989
+        show: lay.dock and screen.index == 0
+        box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color; opacity: lay.op }
+        repeat k in 0..12 {
+            let along = k * dk.item + shell.margin * 0.5
+            let ix = if(dk.vert, dk.vx, dk.x0 + along)
+            let iy = if(dk.vert, dk.y0 + along, dk.ty)
+            let wn = win.dock.0.$k.windows
+            group {
+                show: k < dk.n
+                box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
+                      color: if(ldz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: ldz.$k.hover }
+                image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
+                ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
+                          color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: wn > 0 and not dk.line }
+                box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
+                      color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.line }
+                zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: lay.dock and k < dk.n
+                                  label: "{dk.nm.$k}"; role: button }
+                group {
+                    opacity: ldz.$k.hover
+                    measure ldl.$k
+                    let lw = ldl.$k.width + 2 * shell.padding * 2
+                    let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
+                    let ly = if(dk.vert, iy + dk.tile / 2 - 15, dk.by - shell.margin * 2 - 30)
+                    box { from: lx, ly; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
+                    text dk.nm.$k { at: lx + lw / 2, ly + 15; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: ldl.$k }
+                }
+            }
+            on press ldz.$k { emit tk.go(k) }
+        }
+        // Show Apps: the search (there is no app grid here)
+        let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.n * dk.item + shell.margin * 0.5)
+        let sa.y = if(dk.vert, dk.by + dk.bh - lay.dpad - dk.tile, dk.ty)
+        group {
+            show: dk.sa
+            box { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; color: shell.dash_hover; opacity: lsa.hover }
+            image iw_view_app_grid_64 { at: sa.x + shell.padding, sa.y + shell.padding; size: dk.isz, dk.isz; tint: shell.system_fg_color }
+            zone box lsa { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: lay.dock and dk.sa; label: "Search"; role: button }
+        }
+        on press lsa { emit lite_super }
+    }
+}

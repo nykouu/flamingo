@@ -8,6 +8,7 @@ say-settings.py, and the shell's st.raise); otherwise one is started on it
 
   python3 open-settings.py               Settings as it opens
   python3 open-settings.py update        System › System Update
+  python3 open-settings.py N             panel N (settings/frame.plm pg.*)
 """
 import os
 import subprocess
@@ -42,7 +43,10 @@ def raise_settings():
 def main(a):
     page, sub, emit = PAGES.get(a[0] if a else "", (None, None, None))
     told = []
-    if page is not None:
+    if a and a[0].isdigit():                 # a panel by its number (Flamingo Lite's logic)
+        page, sub = a[0], ""
+        told = ["fact st.page " + page, "fact st.sub false"]
+    elif page is not None:
         told = ["fact st.page " + page, "fact st.sub false", emit]
     running = subprocess.run([sys.executable, os.path.join(HERE, "say-settings.py")] + (told or ["get st.page"]),
                              capture_output=True, timeout=10).returncode == 0
@@ -52,7 +56,8 @@ def main(a):
     env = dict(os.environ)
     if page is not None:
         env["FLAMINGO_SETTINGS_PANEL"] = page
-        env["FLAMINGO_SETTINGS_SUB"] = sub
+        if sub:
+            env["FLAMINGO_SETTINGS_SUB"] = sub
     os.execvpe("pleamar", ["pleamar", "--scene", SCENE, "--no-hud", "--answer-as", "flamingo-settings"], env)
 
 

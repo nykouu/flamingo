@@ -501,3 +501,17 @@ What Flamingo works around and could drop once pleamar has it is kept in
   (flamingo-conf.py, session-conf.py, desktop-icons.py) take a lock in
   $XDG_RUNTIME_DIR: the logic runs several at once, and the last to write
   put back what it had read. A new writer of that kind does the same.
+- `say wm` depends on a `wm.sock` link pleamar-wm does not always make (one
+  login it did not, and nothing Settings said reached the shell).
+  tools/wm-link.py, run by session.luau on `shown`, puts it back; if Settings
+  changes seem ignored, check `$XDG_RUNTIME_DIR/pleamar/wm.sock` first
+  (docs/pleamar-workarounds.md).
+
+## Flamingo Lite (docs/lite.md)
+`lite.plm` is the shell on other desktops, built from the same parts and
+logic. After changing a shared part or `session.plm`'s top-bar block, check
+`lite.plm` too (the devloop does): a new name of the window manager's read
+by a shared part goes in `parts/lite/compat.plm`; a new compositor action
+(`dock`, `focus win`, `launch`, `workspace`) in a shared part becomes an
+event, done in `parts/taskbar/wmacts.plm`. Edit `lite.plm`, never
+`lite-taskbar.plm` (`python3 tools/lite-entry.py` writes it).

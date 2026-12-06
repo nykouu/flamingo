@@ -1,0 +1,175 @@
+-- The dock and taskbar follow Settings › Multitasking › App Switching
+-- (ui.sw_here). pleamar-wm's dock lists the pinned programs and those with
+-- windows on the workspace shown (`dock programs`, every program wherever
+-- its windows are, made the shell take a minute to compile). So:
+--   all workspaces: the pinned items are pleamar-wm's; every running
+--     program that is not pinned is this list, wherever its windows are, in
+--     the order of their window slots, so it does not change when the
+--     workspace does (pleamar-wm's own list changes that very frame, before
+--     the logic can answer, and the icons flashed). dk.xn of them; dk.xw.J
+--     the window to go to, the one that had the keyboard last; dk.xc.J its
+--     windows; dk.xk.J its item in pleamar-wm's dock here (−1: none);
+--     dk.xf.J it has the keyboard; dk.xic.J / dk.xnm.J its icon and name,
+--     logic/wm.luau's wm.ic / wm.nm. dk.tot.K: pinned item K's windows anywhere;
+--   current workspace only: the items with no window here are left out
+--     (pinned ones stay). Counted here, not in the scene: 16 windows by 12
+--     items of lets made the shell's compile far longer.
+--   dk.hn.K    item K's windows here        dk.hv.K   it is shown (pinned, or windows here)
+--   dk.hp.K    its place among those shown  dk.best.K the window here that had the keyboard last
+--   dk.hnn     how many are shown           hp.turn.I window I's turn among its item's windows here
+return function()
+	local function get(n)
+		local ok, v = pcall(function() return fact[n] end)
+		return ok and v or nil
+	end
+	local function num(n) return tonumber(get(n)) or 0 end
+	-- a yes/no the compositor reports: some come as true/false, some as 1/0
+	-- (win.dock.0.K.pinned is 1), so both count
+	local function yes(n)
+		local v = get(n)
+		return v == true or (type(v) == "number" and v ~= 0)
+	end
+	local last, lastt = {}, {}
+	local function set(n, v)
+		if last[n] ~= v then last[n] = v; pcall(function() fact[n] = v end) end
+	end
+	local function count()
+		local here = num("win.shown.0")
+		local items = math.min(num("win.docks.0"), 12)
+		local hn, best, bst, turn = {}, {}, {}, {}
+		for k = 0, 11 do hn[k] = 0; best[k] = -1; bst[k] = -1 end
+		for i = 0, 15 do
+			local k = num("win." .. i .. ".dockat")
+			local ok = yes("win." .. i .. ".open") and not yes("win." .. i .. ".aside")
+				and num("win." .. i .. ".screen") == 0 and num("win." .. i .. ".workspace") == here and k >= 0 and k < 12
+			turn[i] = 0
+			if ok then
+				turn[i] = hn[k]
+				hn[k] = hn[k] + 1
+				local s = num("wm.stamp." .. i)
+				if s > bst[k] then bst[k] = s; best[k] = i end
+			end
+		end
+		local pos = 0
+		for k = 0, 11 do
+			local vis = k < items and (yes("win.dock.0." .. k .. ".pinned") or hn[k] > 0)
+			set("dk.hn." .. k, hn[k])
+			set("dk.best." .. k, best[k])
+			set("dk.hp." .. k, pos)
+			set("dk.hv." .. k, vis)
+			if vis then pos = pos + 1 end
+		end
+		set("dk.hnn", pos)
+		for i = 0, 15 do set("hp.turn." .. i, turn[i]) end
+		-- all workspaces: a window elsewhere of a program in pleamar-wm's dock
+		-- (a pinned one) goes with that item (dk.oc.K its windows elsewhere,
+		-- dk.ow.K the one to go to); the other programs are added after it.
+		-- An item and a window are the same program by any of their names:
+		-- pleamar-wm's, the .desktop file's id or its Name (logic/wm.luau)
+		local function txt(n)
+			local ok, v = pcall(function() return text[n] end)
+			return (ok and v or ""):lower()
+		end
+		local function keys(list)
+			local out = {}
+			for _, v in ipairs(list) do
+				if v ~= "" then
+					out[v] = true
+					out[(v:gsub("%.desktop$", ""))] = true
+				end
+			end
+			return out
+		end
+		local item_of = {}               -- a name -> the item
+		for k = 0, items - 1 do
+			for key in pairs(keys({ txt("win.dock.0." .. k .. ".name"), txt("dk.id." .. k), txt("dk.nm." .. k) })) do
+				if item_of[key] == nil then item_of[key] = k end
+			end
+		end
+		local oc, ow, os_, tot = {}, {}, {}, {}
+		for k = 0, 11 do oc[k] = 0; ow[k] = -1; os_[k] = -1; tot[k] = 0 end
+		local groups, order = {}, {}
+		local all = get("ui.sw_here") ~= true
+		local MAXX = 10
+		if all then
+			local function pinned(k) return k ~= nil and k < items and yes("win.dock.0." .. k .. ".pinned") end
+			for i = 0, 15 do
+				local app = txt("win." .. i .. ".app")
+				if yes("win." .. i .. ".open") and not yes("win." .. i .. ".aside")
+					and num("win." .. i .. ".screen") == 0 and num("win." .. i .. ".workspace") > 0 then
+					local at = num("win." .. i .. ".dockat")
+					local k = (at >= 0 and at < 12) and at or nil
+					if not k and app ~= "" then
+						for key in pairs(keys({ app, txt("wm.nm." .. i) })) do
+							if item_of[key] then k = item_of[key]; break end
+						end
+					end
+					local s = num("wm.stamp." .. i)
+					if pinned(k) then
+						tot[k] = tot[k] + 1
+						if at < 0 then
+							oc[k] = oc[k] + 1
+							if s > os_[k] then os_[k] = s; ow[k] = i end
+						end
+					else
+						local key = app ~= "" and app or ("#" .. i)
+						if k then key = "item:" .. k end
+						local g = groups[key]
+						if not g then g = { w = i, s = -1, n = 0, k = -1, f = false }; groups[key] = g; order[#order + 1] = g end
+						g.n = g.n + 1
+						if s > g.s then g.s = s; g.w = i end
+						if at >= 0 then g.k = at end
+						if yes("win." .. i .. ".focused") then g.f = true end
+					end
+				end
+			end
+		end
+		for k = 0, 11 do
+			set("dk.oc." .. k, oc[k])
+			set("dk.ow." .. k, ow[k])
+			set("dk.tot." .. k, tot[k])
+		end
+		set("dk.xn", math.min(#order, MAXX))
+		for j = 0, MAXX - 1 do
+			local g = order[j + 1]
+			set("dk.xw." .. j, g and g.w or -1)
+			set("dk.xc." .. j, g and g.n or 0)
+			set("dk.xk." .. j, g and g.k or -1)
+			set("dk.xf." .. j, g ~= nil and g.f)
+			local ic, nm = "", ""
+			if g then
+				local ok1, a = pcall(function() return text["wm.ic." .. g.w] end)
+				local ok2, b = pcall(function() return text["wm.nm." .. g.w] end)
+				local ok3, c = pcall(function() return text["win." .. g.w .. ".app"] end)
+				ic = ok1 and a or ""
+				nm = (ok2 and b and b ~= "") and b or (ok3 and c or "")
+			end
+			if lastt["dk.xic." .. j] ~= ic then lastt["dk.xic." .. j] = ic; pcall(function() text["dk.xic." .. j] = ic end) end
+			if lastt["dk.xnm." .. j] ~= nm then lastt["dk.xnm." .. j] = nm; pcall(function() text["dk.xnm." .. j] = nm end) end
+		end
+	end
+	-- once a burst of changes is over (a window moving changes several at once)
+	local queued = false
+	local function soon()
+		if queued then return end
+		queued = true
+		after(16, function() queued = false; count() end)
+		-- (and once more a little later: a new window's icon and name come
+		-- from logic/wm.luau a moment after it opens, unheard here)
+		after(1500, count)
+	end
+	local names = { "fact:win.shown.0", "fact:win.docks.0", "fact:ui.sw_here" }
+	for i = 0, 15 do
+		for _, f in ipairs({ "open", "aside", "screen", "workspace", "dockat", "focused" }) do
+			names[#names + 1] = "fact:win." .. i .. "." .. f
+		end
+		names[#names + 1] = "fact:wm.stamp." .. i
+	end
+	for k = 0, 11 do
+		names[#names + 1] = "fact:win.dock.0." .. k .. ".pinned"
+		names[#names + 1] = "text:win.dock.0." .. k .. ".name"
+	end
+	for i = 0, 15 do names[#names + 1] = "text:win." .. i .. ".app" end
+	for _, n in ipairs(names) do pcall(on, n, soon) end
+	count()
+end

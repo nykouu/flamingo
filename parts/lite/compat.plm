@@ -1,0 +1,103 @@
+// Flamingo Lite: what the shared parts read from the window manager's scene
+// (parts/wm/state.plm, geometry.plm, overview/layout.plm, lock/lock.plm),
+// given here as it is on someone else's desktop: no overview, no lock
+// screen, no workspaces of our own, no glass (the compositor's blur is its
+// own business). Keep the names as mainline has them: the parts are the
+// same files.
+part LiteCompat {
+    fact menu.open: none | quick | date | tray | start | kbd | a11y = none
+    fact dnd = false                    // Do Not Disturb (logic/notifications.luau)
+    // (Quick Settings' Tiling toggle is pleamar-wm's: off here)
+    fact tl.on = false
+    fact tl.mode = 0
+    fact ov.open = false
+    let ov.t = 0
+    fact ov.app = false
+    let ov.at = 0
+    fact ov.searching = false
+    prop ov.sr = 0 ~200ms
+    fact sq.on = false
+    prop sq.t = 0 ~150ms
+    follow sq.t = if(sq.on, 1, 0)
+    follow ov.sr = if(sq.on and ov.searching, 1, 0)
+    text ov.query = ""
+    fact sup.used = false
+    fact lk.open = false
+    text lk.user = ""
+    let imm.here = false
+    let imm.ws = 0
+    event th.reload ->
+    // what the shared logic writes for the window manager's parts that are
+    // not here (logic/prefs.luau, apps.luau, notifications.luau): kept as
+    // names, read by nothing
+    fact wl.0 = 0
+    fact wl.1 = 0
+    fact wl.2 = 0
+    fact wr.0 = 3
+    fact wr.1 = 0
+    fact wr.2 = 0
+    fact hc.on = true
+    fact he.on = false
+    fact ov.login = true
+    fact ov.super_key = true
+    fact tl.bon = false
+    fact tl.bw = 2
+    fact tl.gap = 8
+    fact wm.edge_tile = true
+    fact wm.ffm = 0
+    fact ws.count = 4
+    fact ws.dynamic = true
+    text term.cmd = "xterm"
+    event bl.reload ->
+    event swipe_left                    // (the app grid's pages: pleamar-wm's gestures)
+    event swipe_right
+    event apm.pick ->
+    fact apm.do = 0
+    fact apm.it = -1
+    fact apm.n = 0
+    fact apm.w = -1
+    repeat j in 0..24 {
+        fact apm.k.$j = 0
+        text apm.l.$j = ""
+    }
+    model lknt max 6 { icon: image 32, 32; app: text; many: number }
+    // Lock (Quick Settings, the start menu): the desktop's own lock screen (logic/lite.luau)
+    event lock ->
+    // (no glass: a layer surface cannot see the windows under it)
+    let sh.can = false
+    let sh.glass = 0%
+    let sh.tint = 60%
+    let sh.hi = 0%
+    let wm.fx_tint = ui.fx_tint
+    let wm.fx_frost = 100%
+    let wm.fx_refr = 0%
+    let wm.fx_disp = 0%
+    let wm.fx_hi = 25%
+    let wm.fx_shx = screen.width / 2
+    let wm.fx_shy = -screen.height
+    let wm.fs_here = 0
+    let wm.fs_cover = false
+    let wm.top = lay.reserve_top
+    let ov.W = max(screen.width, 1)
+    let ov.H = max(screen.height, 1)
+    let ov.top = max(wm.top, if(lay.tb and screen.index == 0, shell.panel_h, 0))
+    let ov.entry_h = 2 * shell.padding * 1.5 + round(font.base * 1.25)
+    let ov.icon = 64
+    // (the search panel's room, parts/overview/appgrid.plm: the overview's own
+    // sizes, parts/overview/layout.plm; its app grid never opens here)
+    let ov.box_h = ov.H - ov.top
+    let ov.spacing = round(ov.box_h * 0.02)
+    let ov.search_h = shell.padding * 2 + ov.entry_h + shell.padding
+    let ov.small_h = round(ov.box_h * 0.15)
+    let ov.dash_h = 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3
+    // one workspace as far as the bar's pill goes (the desktop's own are its own)
+    let ws.n = 1
+    let ws.pos = 0
+    // the wallpaper (logic/prefs.luau, logic/walladapt.luau)
+    fact wall.fit = 0
+    text wall.path = ""
+    text wall.shown = ""
+    event wall.adapt ->
+    event wall.reload ->
+    event greeter.sync ->
+}

@@ -72,6 +72,11 @@ part Background {
     fact dsk.ppx = 0                     // the pointer while it carries one
     fact dsk.ppy = 0
     event dsk.grid ->
+    // a band carried in the grid: the carried icon says where (dsk.gcell, as
+    // dsk.cell), the band's others say themselves (dsk.gm), and the logic
+    // puts them down together, as one block (logic/desktop.luau)
+    event dsk.gcell ->
+    event dsk.gm ->
     fact dsk.dg = -1                     // the icon being dragged
     fact dsk.ddx = 0
     fact dsk.ddy = 0
@@ -93,6 +98,13 @@ part Background {
     let dsk.bt = min(dsk.by0, dsk.by1)
     let dsk.bb = max(dsk.by0, dsk.by1)
     fact dsk.dropn = 0
+    // a band's selection, once let go: which icons it took, kept by the logic
+    // by file (logic/desktop.luau), so it stays with them when they are
+    // carried somewhere else; the band's own rectangle only while it is drawn
+    // and until the logic has them (dsk.pkd)
+    repeat k in 0..64 { fact dsk.pk.$k = false }
+    fact dsk.pkd = false
+    event dsk.pick ->
     fact dsk.lddx = 0
     fact dsk.lddy = 0
     fact dsk.ldg = -1
@@ -317,11 +329,14 @@ part Background {
                 let by = if(free, d.py, wm.y0 + dsk.pad + row * dsk.ch)
                 // in the rubber band (being drawn, or the last one drawn)
                 let inr = (dsk.band or dsk.bs) and bx + 4 < dsk.br and bx + dsk.cw - 4 > dsk.bl and by + 2 < dsk.bb and by + dsk.ch - 2 > dsk.bt
+                // in the selection: the band being drawn, then what it took
+                let ins = (dsk.band and inr) or (dsk.bs and ((dsk.pkd and dsk.pk[i]) or (not dsk.pkd and inr)))
+                on change dsk.bs while dsk.bs and inr and screen.index == 0 { emit dsk.pick(i) }
                 // (the band's icons move together when one of them is carried)
-                let carried = dsk.dg == i or (dsk.gdrag and inr and dsk.dg >= 0)
+                let carried = dsk.dg == i or (dsk.gdrag and ins and dsk.dg >= 0)
                 let x = bx + if(carried, dsk.ddx, 0)
                 let y = by + if(carried, dsk.ddy, 0)
-                let sel = dsk.sel == i or inr
+                let sel = dsk.sel == i or ins
                 // a folder the carried icon is over (not one of those carried)
                 let over = dsk.moving and d.dir and not carried and dsk.cx > bx + 4 and dsk.cx < bx + dsk.cw - 4 and dsk.cy > by + 2 and dsk.cy < by + dsk.ch - 2
                 on change over while over { dsk.into = i }
@@ -335,13 +350,13 @@ part Background {
                 on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
                 on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
                 // one of the band's: carried with the others; any other ends the band
-                on press dsz while inr and dsk.bs { dsk.gdrag = true }
-                on press dsz while not inr { dsk.gdrag = false; dsk.bs = false }
+                on press dsz while ins and dsk.bs { dsk.gdrag = true }
+                on press dsz while not ins { dsk.gdrag = false; dsk.bs = false }
                 // Copy on one of the band's icons copies the whole band
                 // (logic/desktop.luau steps dsk.cpn; each says itself)
-                on change dsk.cpn while inr and dsk.bs and screen.index == 0 { emit dsk.cp(i) }
+                on change dsk.cpn while ins and dsk.bs and screen.index == 0 { emit dsk.cp(i) }
                 on drop dsz { dsk.dropto = i; dsk.dropx = pointer.x; dsk.dropy = pointer.y }
-                on press right dsz { dsk.inband = inr and dsk.bs; dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
+                on press right dsz { dsk.inband = ins and dsk.bs; dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
                 // carried by the left button: kept where it is let go (Free
                 // Movement), or in the grid's cell under it
                 on drag dsz { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy; dsk.ppx = pointer.x; dsk.ppy = pointer.y }
@@ -357,7 +372,13 @@ part Background {
                     dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
                     dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
                 }
-                on release dsz while not dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
+                on release dsz while not dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 and dsk.gdrag {
+                    dsk.lin = -1
+                    emit dsk.gcell(i * 100000 + dsk.tc * 100 + dsk.tr)
+                    dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
+                    dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+                }
+                on release dsz while not dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 and not dsk.gdrag {
                     dsk.lin = -1
                     emit dsk.cell(i * 100000 + dsk.tc * 100 + dsk.tr)
                     dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
@@ -365,14 +386,14 @@ part Background {
                 }
                 on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
                 // the band's other icons, put down where the carried one took them
-                on change dsk.dropn while dsk.gdrag and inr and dsk.ldg != i and dsk.lin >= 0 and dsk.lin != i and screen.index == 0 {
+                on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin >= 0 and dsk.lin != i and screen.index == 0 {
                     emit dsk.move(i * 1000 + dsk.lin)
                 }
-                on change dsk.dropn while dsk.gdrag and inr and dsk.ldg != i and dsk.lin < 0 and dsk.free and screen.index == 0 {
+                on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and dsk.free and screen.index == 0 {
                     emit dsk.place(i * 100000000 + clamp(round(bx + dsk.lddx), 0, ov.W - dsk.cw) * 10000 + clamp(round(by + dsk.lddy), wm.y0, ov.H - dsk.ch))
                 }
-                on change dsk.dropn while dsk.gdrag and inr and dsk.ldg != i and dsk.lin < 0 and not dsk.free and screen.index == 0 {
-                    emit dsk.cell(i * 100000 + clamp(round((bx + dsk.lddx - wm.x0 - dsk.pad) / dsk.cw), 0, dsk.cols - 1) * 100 + clamp(round((by + dsk.lddy - wm.y0 - dsk.pad) / dsk.ch), 0, dsk.rows - 1))
+                on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and not dsk.free and screen.index == 0 {
+                    emit dsk.gm(i)
                 }
             }
         }
@@ -415,8 +436,9 @@ part Background {
     on drag bg.desk while screen.index == 0 and not ov.open and dsk.show and not dsk.busy { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
     on change dsk.busy while dsk.busy { dsk.band = false }
     on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
-    // (after a group was put down, the band is let go: its icons moved away from it)
-    on change dsk.dropn while dsk.gdrag { dsk.bs = false; dsk.gdrag = false }
+    // (after a group was put down it stays selected, as in a file manager:
+    // the selection is the icons the band took, not its rectangle)
+    on change dsk.dropn while dsk.gdrag { dsk.gdrag = false }
     on press right bg.desk while screen.index == 0 and not (imm.ws > 0 and win.shown.0 == imm.ws) { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
     on press ov.bgz { ov.open = false }
 

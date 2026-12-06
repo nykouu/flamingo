@@ -18,6 +18,9 @@ scene Flamingo {
     // workspaces do), so an empty second workspace can be gone to with no
     // windows open (tide pools never go past the one empty after the last
     // with windows)
+    // (not `dock programs`: with it the shell took a minute to compile, at
+    // every login and reload; the programs on other workspaces are added to
+    // the dock by Flamingo itself: parts/overview/chrome.plm)
     windows win max 16 placement manual workspaces kept
     permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "thumbnails", "thumbnails.*", "gamepad", "video", "video.*"; run: "gsettings", "id", "getent", "xprop", "python3", "paplay" }
 
@@ -69,6 +72,9 @@ scene Flamingo {
     fact wv.ld = 0
     on change wv.loaded while wv.loaded and screen.index == 0 { wv.ld = wv.ld + 1 }
     event wall.reload ->
+    // Settings changed your picture: the login screen's copy is made again
+    // (logic/greeter.luau, with the style and wallpaper it already follows)
+    event greeter.sync ->
     // Paused while a maximized or fullscreen window on the workspace shown
     // covers it (and the overview and lock screen, which show it, are shut)
     event wall.pause ->
@@ -167,6 +173,7 @@ scene Flamingo {
     include "parts/overview/quicksearch.plm"
     include "parts/overview/chrome.plm"
     include "parts/taskbar/taskbar.plm"
+    include "parts/taskbar/wmacts.plm"
     include "parts/taskbar/startmenu.plm"
     include "parts/taskbar/previews.plm"
     include "parts/screenshot/screenshot.plm"
@@ -177,6 +184,7 @@ scene Flamingo {
     include "parts/wm/switcher-dream.plm"
     include "parts/wm/transition.plm"
     include "parts/osd/osd.plm"
+    include "parts/osd/wsswitch.plm"
     include "parts/power/power.plm"
     on tb.activities { toggle ov.open }
     on tb.datemenu { menu.open = if(menu.open == date, none, date) }

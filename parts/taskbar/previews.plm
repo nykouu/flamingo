@@ -24,11 +24,14 @@ part Previews {
     let hp.th = 112
     let hp.pad = shell.padding
     let hp.lh = round(font.base * 1.4)
-    let hp.n = max(if(hp.k >= 0, win.dock.0[hp.k].windows, 1), 1)
+    let hp.n = max(if(hp.k >= 0, if(ui.sw_here, dk.hn[hp.k], win.dock.0[hp.k].windows), 1), 1)
     let hp.w = hp.n * hp.tw + (hp.n - 1) * hp.pad + 2 * hp.pad
     let hp.h = hp.pad + hp.lh + hp.pad / 2 + hp.th + hp.pad
     let hp.x = if(hp.side == 1, hp.ax + shell.margin * 2, clamp(round(hp.ax - hp.w / 2), 4, ov.W - 4 - hp.w))
     let hp.y = if(hp.side == 1, clamp(round(hp.ay - hp.h / 2), 4, ov.H - 4 - hp.h), hp.ay - shell.margin * 2 - hp.h)
+    // (current workspace only: each window's turn among its item's windows
+    // here, from the logic: logic/dockfilter.luau)
+    repeat i in 0..16 { fact hp.turn.$i = 0 }
     prop hp.t = 0 ~150ms
     follow hp.t = if(hp.k >= 0 and hp.on, 1, 0)
 
@@ -44,8 +47,10 @@ part Previews {
         box { from: hp.x + 0.5, hp.y + 0.5; size: hp.w - 1, hp.h - 1; corner: shell.radius * 1.5 + hp.pad; stroke: 1; color: shell.outer_borders_color }
         zone box hp.z { from: hp.x, hp.y; size: hp.w, hp.h; active: hp.k >= 0; label: "Window previews"; role: list }
         repeat i in 0..16 {
-            let mine = win.$i.open and not win.$i.aside and win.$i.screen == 0 and win.$i.dockat == hp.k and hp.k >= 0
-            let tx = hp.x + hp.pad + win.$i.dockturn * (hp.tw + hp.pad)
+            let mine = win.$i.open and not win.$i.aside and win.$i.screen == 0 and win.$i.dockat == hp.k and hp.k >= 0 and (not ui.sw_here or win.$i.workspace == win.shown.0)
+            // its turn among those shown (current workspace only: here)
+            let turn = if(ui.sw_here, hp.turn.$i, win.$i.dockturn)
+            let tx = hp.x + hp.pad + turn * (hp.tw + hp.pad)
             let ty = hp.y + hp.pad
             let s = min(hp.tw / max(win.$i.width, 1), hp.th / max(win.$i.height, 1))
             let pw = win.$i.width * s

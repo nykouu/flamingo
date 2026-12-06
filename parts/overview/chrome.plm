@@ -84,12 +84,74 @@ part OverviewChrome {
     let dk.pers = lay.dock and oc.primary
     let dk.vert = lay.left
     let dk.isz = if(lay.dock, lay.di, ov.icon)
-    let dk.n = min(win.docks.0, 12)
-    let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5     // tile + its margins
+    // the dock's items follow Settings › Multitasking › App Switching: with
+    // all workspaces, pleamar-wm's (the pinned programs and those with
+    // windows on the workspace shown) and after them the programs whose
+    // windows are all on other workspaces (dk.x*: up to six; a click goes to
+    // the window that had the keyboard last, on its workspace); with the
+    // current workspace only, the pinned ones and those with a window here.
+    // The logic works them out (logic/dockfilter.luau; counted in the scene,
+    // 16 windows by 12 items made the shell's compile far longer):
+    // dk.hn, an item's windows here; dk.hv, shown; dk.hp, its place among
+    // those shown; dk.best, the window here that had the keyboard last (a
+    // click goes there); dk.hnn, how many are shown.
+    let dk.all = min(win.docks.0, 12)
+    fact dk.hnn = 0
+    repeat k in 0..12 {
+        fact dk.hn.$k = 0
+        fact dk.hv.$k = false
+        fact dk.hp.$k = 0
+        fact dk.best.$k = -1
+        fact dk.oc.$k = 0                // (all workspaces) its windows on other workspaces
+        fact dk.ow.$k = -1               // and the one to go to
+    }
+    // (each item's own, in the repeats that draw them: a `let` inside a
+    // repeat is that repeat's) wn: the windows it shows (its dots); vis:
+    // shown; pos: its place among those shown
+    // All workspaces: the pinned items are pleamar-wm's (they never change
+    // with the workspace), and every running program that is not pinned is
+    // the logic's list (dk.x*), wherever its windows are. pleamar-wm's own
+    // list of the others changes the frame the workspace does, before the
+    // logic can answer, and that frame flashed the icons; the logic's list
+    // does not change with the workspace at all. dk.xk.J: the program's item
+    // in pleamar-wm's dock on this workspace (−1: none), for its clicks,
+    // menu and previews; dk.tot.K: a pinned item's windows anywhere (its dot).
+    // (Flamingo Lite's taskbar keeps the old way: dk.own is false there)
     let dk.pinned = 0
     repeat k in 0..12 {
-        dk.pinned += (k < dk.n) * win.dock.0.$k.pinned
+        dk.pinned += (k < dk.all) * win.dock.0.$k.pinned
     }
+    fact dk.own = true
+    let dk.allx = not ui.sw_here and dk.own
+    repeat k in 0..12 {
+        fact dk.tot.$k = 0
+    }
+    let dk.nat = if(ui.sw_here, dk.hnn, if(dk.allx, dk.pinned, dk.all))
+    // the programs only on other workspaces (all workspaces): their window
+    // to go to, how many windows they have, their icon and name
+    fact dk.xn = 0
+    repeat j in 0..10 {
+        fact dk.xw.$j = -1
+        fact dk.xc.$j = 0
+        fact dk.xk.$j = -1
+        fact dk.xf.$j = false
+        text dk.xic.$j = ""
+        text dk.xnm.$j = ""
+        image dkxi.$j = from dk.xic.$j, 64, 64
+    }
+    let dk.n = dk.nat + if(ui.sw_here, 0, min(dk.xn, 10))
+    // a click on an item: that window, on its workspace (the dock and the taskbar)
+    fact dk.goto = -1
+    repeat i in 0..16 {
+        on change dk.goto while dk.goto == i and screen.index == 0 { workspace win.$i.workspace on 0; focus win.$i; dk.goto = -1 }
+    }
+    // a click on a running program's icon (all workspaces) that has an item
+    // in pleamar-wm's dock here: that item's own click
+    fact dk.dgo = -1
+    repeat k in 0..12 {
+        on change dk.dgo while dk.dgo == k and screen.index == 0 { dock k on 0; dk.dgo = -1 }
+    }
+    let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5     // tile + its margins
     let dk.sep = if(dk.pinned > 0 and dk.n > dk.pinned, 1 + 2 * shell.margin, 0)
     let dk.sa = not lay.dock or lay.sab                                   // Show Apps (the overview's dash always has it)
     let dk.ext = lay.ext and lay.mode == 2
@@ -118,20 +180,25 @@ part OverviewChrome {
                 text dk.nm.$k = ""
                 text dk.id.$k = ""
                 image dki.$k = from dk.ic.$k, 64, 64
-                let along = k * dk.item + if(k >= dk.pinned, dk.sep, 0) + shell.margin * 0.5
+                let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)
+                let oc = if(ui.sw_here, 0, dk.oc.$k)
+                let vis = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))
+                let pos = if(ui.sw_here, dk.hp.$k, k)
+                let run = if(dk.allx, dk.tot.$k > 0, wn > 0 or oc > 0)
+                let along = pos * dk.item + if(k >= dk.pinned, dk.sep, 0) + shell.margin * 0.5
                 let ix = if(dk.vert, dk.vx, dk.x0 + along)
                 let iy = if(dk.vert, dk.y0 + along, dk.ty)
                 group {
-                    show: k < dk.n
+                    show: vis
                     box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
                           color: if(dkz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(dkz.$k.hover * (apm.open < 0), apm.open == k) }
                     image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
                     // .app-grid-running-dot: 5 px, below the icon (at its left on a left dock)
                     ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
-                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 and not dk.line }
+                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: run and not dk.line }
                     box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
-                          color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: win.dock.0.$k.windows > 0 and dk.line }
-                    zone box dkz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (ov.open or dk.pers) and k < dk.n
+                          color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: run and dk.line }
+                    zone box dkz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (ov.open or dk.pers) and vis
                                       label: "{dk.nm.$k}"; role: button }
                     // the name, as a tooltip above it (.dash-label, 8 px from the dash), or beside a left dock
                     group {
@@ -145,16 +212,22 @@ part OverviewChrome {
                                                   family: font.ui; color: #ffffff; measure: dkl.$k }
                     }
                 }
-                on press dkz.$k { dock k on 0; ov.open = false; hp.k = -1 }
+                // (current workspace only: its window here, or a new one; never
+                // a window on another workspace)
+                on press dkz.$k while not ui.sw_here and not (wn == 0 and oc > 0) { dock k on 0; ov.open = false; hp.k = -1 }
+                // (its windows all on other workspaces: the last one used, there)
+                on press dkz.$k while not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; ov.open = false; hp.k = -1 }
+                on press dkz.$k while ui.sw_here and dk.hn.$k == 0 { dock k on 0 new; ov.open = false; hp.k = -1 }
+                on press dkz.$k while ui.sw_here and dk.hn.$k > 0 { dk.goto = dk.best.$k; ov.open = false; hp.k = -1 }
                 // window previews (parts/taskbar/previews.plm): a dock's, not the overview's dash
-                on hover dkz.$k for 500ms while hp.on and dk.pers and win.dock.0.$k.windows > 0 {
+                on hover dkz.$k for 500ms while hp.on and dk.pers and wn > 0 {
                     hp.k = k
                     hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
                     hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     hp.side = if(dk.vert, 1, 0)
                 }
-                on enter dkz.$k while hp.on and hp.k >= 0 and win.dock.0.$k.windows == 0 { hp.k = -1 }
-                on enter dkz.$k while hp.on and dk.pers and hp.k >= 0 and win.dock.0.$k.windows > 0 {
+                on enter dkz.$k while hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
+                on enter dkz.$k while hp.on and dk.pers and hp.k >= 0 and wn > 0 {
                     hp.k = k
                     hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
                     hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
@@ -166,6 +239,60 @@ part OverviewChrome {
                     apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     apm.side = if(dk.vert, 1, 0)
                     emit apm.build(k)
+                }
+            }
+            // the running programs that are not pinned (all workspaces), after the rest
+            repeat j in 0..10 {
+                let along = (dk.nat + j) * dk.item + dk.sep + shell.margin * 0.5
+                let ix = if(dk.vert, dk.vx, dk.x0 + along)
+                let iy = if(dk.vert, dk.y0 + along, dk.ty)
+                let xv = not ui.sw_here and j < dk.xn
+                let xk = dk.xk.$j
+                group {
+                    show: xv
+                    box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
+                          color: if(dkxz.$j.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(dkxz.$j.hover * (apm.open < 0), xk >= 0 and apm.open == xk) }
+                    image dkxi.$j { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
+                    ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
+                              color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: not dk.line }
+                    box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
+                          color: if(dk.xf.$j, accent_bg_color, shell.system_fg_color); show: dk.line }
+                    zone box dkxz.$j { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (ov.open or dk.pers) and xv
+                                       label: "{dk.xnm.$j}"; role: button }
+                    group {
+                        opacity: dkxz.$j.hover * (apm.open < 0) * (xk < 0 or hp.k != xk)
+                        measure dkxl.$j
+                        let lw = dkxl.$j.width + 2 * shell.padding * 2
+                        let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
+                        let ly = if(dk.vert, iy + dk.tile / 2 - 15, dk.by - shell.margin * 2 - 30)
+                        box { from: lx, ly; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
+                        text dk.xnm.$j { at: lx + lw / 2, ly + 15; anchor: center; size: font.base; weight: 400
+                                         family: font.ui; color: #ffffff; measure: dkxl.$j }
+                    }
+                }
+                // with windows here: its item's own click (the next window here,
+                // brought back if put away); only elsewhere: the last one used, there
+                on press dkxz.$j while xv and xk >= 0 { dk.dgo = xk; ov.open = false; hp.k = -1 }
+                on press dkxz.$j while xv and xk < 0 { dk.goto = dk.xw.$j; ov.open = false; hp.k = -1 }
+                // its menu and previews: its item's, while it has one here
+                on press right dkxz.$j while screen.index == 0 and xk >= 0 {
+                    apm.ax = ix + dk.tile / 2
+                    apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    apm.side = if(dk.vert, 1, 0)
+                    emit apm.build(xk)
+                }
+                on hover dkxz.$j for 500ms while hp.on and dk.pers and xk >= 0 {
+                    hp.k = xk
+                    hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
+                    hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    hp.side = if(dk.vert, 1, 0)
+                }
+                on enter dkxz.$j while hp.on and hp.k >= 0 and xk < 0 { hp.k = -1 }
+                on enter dkxz.$j while hp.on and dk.pers and hp.k >= 0 and xk >= 0 {
+                    hp.k = xk
+                    hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
+                    hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                    hp.side = if(dk.vert, 1, 0)
                 }
             }
             // the separator between pinned and running

@@ -106,27 +106,29 @@ type note struct {
 }
 
 type model struct {
-	x       *Install
-	qs      []Question
-	q       int   // the question on screen
-	sel     []int // each question's highlighted option
-	sc      screen
-	steps   []Step
-	st      []stepState
-	cur     int
-	bar     progress.Model
-	overall progress.Model
-	spin    spinner.Model
-	width   int
-	height  int
-	warns   []string
-	err     error
-	stop    context.CancelFunc
-	asking  bool // "stop the installation?"
-	quit    bool
-	pulse   int
-	started time.Time
-	prog    *tea.Program
+	x   *Install
+	qs  []Question
+	q   int   // the question on screen
+	sel []int // each question's highlighted option
+	sc  screen
+	// Uninstall Flamingo Lite was chosen on the first screen (main.go does it)
+	uninstall bool
+	steps     []Step
+	st        []stepState
+	cur       int
+	bar       progress.Model
+	overall   progress.Model
+	spin      spinner.Model
+	width     int
+	height    int
+	warns     []string
+	err       error
+	stop      context.CancelFunc
+	asking    bool // "stop the installation?"
+	quit      bool
+	pulse     int
+	started   time.Time
+	prog      *tea.Program
 }
 
 func newModel(x *Install, qs []Question) *model {
@@ -366,6 +368,12 @@ func (m *model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.sc = scQuestion
 			}
+		case "u":
+			if liteInstalled(m.x) {
+				m.uninstall = true
+				m.quit = true
+				return m, tea.Quit
+			}
 		case "q", "esc":
 			m.quit = true
 			return m, tea.Quit
@@ -519,7 +527,11 @@ func (m *model) content() string {
 		b.WriteString(fmt.Sprintf("%s          %s\n\n", sDim.Render("Log"), tilde(m.x.Log.Path)))
 		b.WriteString(m.wrap("This installs pleamar and pleamar-wm, the Flamingo shell, and the extras you choose next, one question at a time. Nothing is changed until you confirm at the end. It asks for your password (sudo) for packages and system files.") + "\n\n")
 		b.WriteString(sChosen.Render("Start") + "\n\n")
-		b.WriteString(sKeyHelp.Render("enter start · q quit"))
+		if liteInstalled(m.x) {
+			b.WriteString(sKeyHelp.Render("enter start · u uninstall Flamingo Lite (restores Plasma's shell) · q quit"))
+		} else {
+			b.WriteString(sKeyHelp.Render("enter start · q quit"))
+		}
 	case scUnsupported:
 		b.WriteString(m.header("") + "\n\n")
 		b.WriteString(sWarn.Render("Continue anyway?") + "\n\n")

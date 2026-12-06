@@ -92,6 +92,14 @@ func TestScreens(t *testing.T) {
 	press(m, "enter") // its default
 	show(t, "darkly", m)
 	press(m, "enter", "y") // darkly no, walls yes
+	if qs[m.q].Key != "edition" {
+		t.Fatalf("expected the edition question, got %s", qs[m.q].Key)
+	}
+	show(t, "edition", m)
+	press(m, "enter") // Flamingo, the whole desktop
+	if hasPlasma() {
+		press(m, "enter") // Plasma's shell: its default
+	}
 	if m.sc != scSummary {
 		t.Fatalf("expected the summary, got screen %d (question %s)", m.sc, qs[m.q].Key)
 	}

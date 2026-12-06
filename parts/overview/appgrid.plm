@@ -229,8 +229,7 @@ part AppGrid {
     // them it moves the workspaces (State)
     on swipe_left while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = min(ag.pg + 1, ag.pages - 1) }
     on swipe_right while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = max(ag.pg - 1, 0) }
-    on swipe_left while not (ov.open and ov.app and ag.scroll.hover > 0.5) and not (tl.on and tl.mode == 1 and not ov.open) and screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
-    on swipe_right while not (ov.open and ov.app and ag.scroll.hover > 0.5) and not (tl.on and tl.mode == 1 and not ov.open) and screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
+    // (off the grid, a swipe changes workspace: the window manager's, parts/taskbar/wmacts.plm)
     on key Page_Down while ov.app { ag.pg = min(ag.pg + 1, ag.pages - 1) }
     on key Page_Up while ov.app { ag.pg = max(ag.pg - 1, 0) }
 

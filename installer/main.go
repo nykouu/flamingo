@@ -25,6 +25,7 @@ import (
 func main() {
 	defaults := flag.Bool("defaults", false, "no questions: the default answers")
 	update := flag.Bool("update", false, "what `flamingo update` runs")
+	uninstallLite := flag.Bool("uninstall-lite", false, "removes Flamingo Lite's autostart and puts KDE Plasma's shell back")
 	plain := flag.Bool("plain", false, "plain lines instead of the screens")
 	source := flag.String("source", "", "a checkout of Flamingo to use (installer.sh passes it)")
 	flag.Usage = func() {
@@ -95,6 +96,14 @@ Ubuntu 24.04+ and their derivatives). See docs/deploy.md.
 	x.C = defaultChoices(qs)
 	if x.Mode == "update" {
 		x.C = Choices{"command": "yes", "icons": "keep", "cursor": "keep"}
+		// (Plasma's parts stay Lite's if they were: lite.go keeps what it changed)
+		if _, ok := x.readLiteState(); ok {
+			x.C["plasma"] = "yes"
+		}
+	}
+	if *uninstallLite {
+		x.Mode = "uninstall-lite"
+		os.Exit(runPlain(x))
 	}
 
 	// dark until the terminal says otherwise (the screens ask it: tui.go)
@@ -111,6 +120,11 @@ Ubuntu 24.04+ and their derivatives). See docs/deploy.md.
 	}
 	if m.stop != nil {
 		m.stop()
+	}
+	// Uninstall Flamingo Lite, chosen on the first screen: said in plain lines
+	if m.uninstall {
+		x.Mode = "uninstall-lite"
+		os.Exit(runPlain(x))
 	}
 	// what stays on the terminal once the screens are gone
 	switch {

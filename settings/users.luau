@@ -76,8 +76,14 @@ return function(env)
 		if code ~= 0 and not (out or ""):match("cancelled") then log("users:", what, out) end
 		U.read(env.rebuild)
 		-- the login screen's copy of the picture (tools/greeter-sync.py: SDDM
-		-- can't read AccountsService's stock pictures where they are)
-		if what == "avatar" and code == 0 then run("python3", { TOOLS .. "greeter-sync.py" }, function() end) end
+		-- can't read AccountsService's stock pictures where they are). The
+		-- shell makes it, with the palette theme and the wallpaper as shown:
+		-- run from here alone it went back to plain Adwaita's colours and the
+		-- original wallpaper. Without a shell to hear it, from here after all.
+		if what == "avatar" and code == 0 then
+			local ok = pcall(sys.call, "say", "wm", "emit greeter.sync")
+			if not ok then run("python3", { TOOLS .. "greeter-sync.py" }, function() end) end
+		end
 	end
 
 	-- ---- the rows (cc-user-page.blp)

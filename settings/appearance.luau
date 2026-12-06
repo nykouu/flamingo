@@ -76,12 +76,17 @@ return function()
 	-- the wallpapers themselves are megapixels each, and loading 48 of them
 	-- held the rest of the window up for seconds
 	local thumb_of, asked_thumb = {}, {}
+	local wthumb_update         -- the Layout tiles' wallpaper (below)
 	local THUMBS = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/thumbs.py"
 	local show_walls
 	local function want_thumbs()
 		local list = {}
 		for _, p in ipairs(walls) do
 			if thumb_of[p] == nil and not asked_thumb[p] then asked_thumb[p] = true; list[#list + 1] = p end
+		end
+		-- (the one in use, for the Layout tiles, though it is not in the list)
+		if current ~= "" and thumb_of[current] == nil and not asked_thumb[current] then
+			asked_thumb[current] = true; list[#list + 1] = current
 		end
 		if #list == 0 then return end
 		local args = { THUMBS }
@@ -101,7 +106,35 @@ return function()
 			rows[i] = { thumb = thumb_of[p] or "", chosen = (p == current), added = added_flags[i] == true }
 		end
 		model["ap.walls"] = rows
+		wthumb_update()
 		want_thumbs()
+	end
+
+	-- the Layout tiles' desktops: the wallpaper in use, as the shell shows it
+	-- (in the theme's colours with Adapt to Theme Colors: tools/wall-adapt.py
+	-- thumb maps the thumbnail, or gives it back as it is when the option is
+	-- off or no theme is on). Again when the wallpaper, the theme or the
+	-- option changes.
+	local ADAPT_TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/wall-adapt.py"
+	local wt_gen, wt_src = 0, nil
+	local function wt_set(t)
+		if text["ap.wthumb"] ~= t then text["ap.wthumb"] = t end
+		fact["ap.has_wthumb"] = t ~= ""
+	end
+	wthumb_update = function(force)
+		local t = thumb_of[current] or ""
+		if t == "" then wt_src = nil; wt_set(""); return end
+		if t == wt_src and not force then return end
+		wt_src = t
+		wt_gen = wt_gen + 1
+		local mine = wt_gen
+		-- (the plain one at once if nothing is shown yet)
+		if text["ap.wthumb"] == "" then wt_set(t) end
+		run("python3", { ADAPT_TOOL, "thumb", t }, function(out, code)
+			if mine ~= wt_gen then return end
+			local p = (out or ""):gsub("%s+$", "")
+			wt_set((code == 0 and p ~= "") and p or t)
+		end)
 	end
 
 	-- what is set now
@@ -286,6 +319,7 @@ return function()
 		cur = st
 		if tostring(st.id):sub(1, 8) == "adaptive" then shot = shot + 1 end
 		theme_facts(st)
+		wthumb_update(true)
 		show_themes()
 		tell_shell("emit th.reload")
 		return true
@@ -560,6 +594,7 @@ return function()
 			run("python3", { ADAPT, "set", fact["ap.adapt"] == true and "on" or "off" }, function(out, code)
 				if code ~= 0 then log("appearance: adapt:", out) end
 				tell_shell("emit wall.adapt")
+				wthumb_update(true)
 			end)
 		end)
 	end)

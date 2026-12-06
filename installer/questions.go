@@ -72,7 +72,33 @@ func questions(s *System) []Question {
 	default:
 		loginBody += "\n\nIt replaces " + dm + " as the login manager from the next boot (" + dm + " stays installed: `sudo systemctl enable --force " + dm + "` brings it back)."
 	}
-	return []Question{
+	// which Flamingo: the whole desktop, its shell on the desktops already
+	// here (Flamingo Lite), or both (one folder, one Settings)
+	hosts := liteDesktops()
+	liteBody := "Flamingo is a whole desktop: pleamar-wm with Flamingo as its window manager and shell, chosen on the login screen.\n\n" +
+		"Flamingo Lite is the shell alone (top bar or taskbar, dock, Quick Settings, calendar, notifications, polkit dialog, search) on a desktop you already have. " +
+		"No overview, app grid or window effects: those are the window manager's. Both share the same files and the same Settings."
+	if len(hosts) > 0 {
+		liteBody += "\n\nFound here for Flamingo Lite: " + strings.Join(hosts, ", ") + "."
+	} else {
+		liteBody += "\n\nNo desktop Flamingo Lite runs on was found here (KDE Plasma, Hyprland, Sway, niri…)."
+	}
+	qs := []Question{
+		{Key: "edition", Title: "Which Flamingo?", Body: liteBody,
+			Opts: []Option{
+				{"full", "Flamingo", "the whole desktop, on pleamar-wm"},
+				{"lite", "Flamingo Lite", "the shell, on your other desktops"},
+				{"both", "Both", ""},
+			}, Def: 0},
+	}
+	if hasPlasma() {
+		qs = append(qs, Question{Key: "plasma", Title: "Let Flamingo Lite replace Plasma's shell?",
+			Body: "Only with Flamingo Lite. Plasma's panels, desktop, notifications and password dialog are turned off for your user (plasmashell and its polkit agent), and Flamingo Lite takes their place; the Super key opens Flamingo's search or start menu. " +
+				"KWin, KDE's services and its programs stay. Uninstall on this installer's first screen puts everything back.",
+			Opts: yesNo, Def: 0})
+	}
+	// (asked last: the screens before it are the same for both)
+	return append([]Question{
 		{Key: "pleamar", Title: "Build pleamar and pleamar-wm?", Body: pleamarBody, Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
 			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",
@@ -94,7 +120,7 @@ func questions(s *System) []Question {
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",
 			Opts: yesNo, Def: 1},
-	}
+	}, qs...)
 }
 
 func defaultChoices(qs []Question) Choices {
