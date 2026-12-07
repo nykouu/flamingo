@@ -74,12 +74,19 @@ func (x *Install) Steps() []Step {
 	var st []Step
 	add := func(t string, f func(context.Context, *Install, Reporter) error) { st = append(st, Step{t, f}) }
 	update := x.Mode == "update"
-	// Uninstall Flamingo Lite (the first screen, --uninstall-lite): that alone
-	if x.Mode == "uninstall-lite" {
-		add("Uninstall Flamingo Lite", stepLiteUninstall)
+	// Uninstall Flamingo Plasma and Flamingo Lite (the first screen;
+	// --uninstall-plasma, --uninstall-lite: one of them): that alone
+	switch x.Mode {
+	case "uninstall-shells":
+		add("Uninstall Flamingo Plasma and Flamingo Lite", stepUninstallShells)
+		return st
+	case "uninstall-plasma":
+		add("Uninstall Flamingo Plasma", stepUninstallShells)
+		return st
+	case "uninstall-lite":
+		add("Uninstall Flamingo Lite", stepUninstallShells)
 		return st
 	}
-	lite := x.C["edition"] == "lite" || x.C["edition"] == "both"
 
 	if !update && x.C.Yes("pleamar") {
 		add("pleamar and pleamar-wm", stepPleamar)
@@ -94,11 +101,10 @@ func (x *Install) Steps() []Step {
 	// everything Flamingo needs to work, in one stage: the packages, the theme
 	// tools, the brightness keys, pkexec, the login screen, the flamingo
 	// command. Each part that fails is a warning; the install goes on.
+	// Flamingo Plasma and Flamingo Lite are set up in it too (KWin's effects
+	// and Plasma's own shell replaced; the shell's autostart), and again on
+	// an update where they are installed.
 	add("Dependencies", stepDeps)
-	// (an update keeps Lite as it was installed: its entry and Plasma's parts again)
-	if (!update && lite) || (update && liteInstalled(x)) {
-		add("Flamingo Lite", stepLite)
-	}
 	if update {
 		return st
 	}
@@ -123,12 +129,13 @@ func (x *Install) Steps() []Step {
 // ── Dependencies: one stage, each part a share of its bar ──────────
 
 func stepDeps(ctx context.Context, x *Install, r Reporter) error {
-	parts := []struct {
+	type part struct {
 		share  float64
 		detail string
 		run    func(context.Context, *Install, Reporter) error
 		always bool // also on `flamingo update`
-	}{
+	}
+	parts := []part{
 		{0.40, "Flamingo's packages", stepPackages, true},
 		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
 		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
@@ -139,11 +146,22 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.02, "the login screen's theme", stepLoginTheme, true},
 		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
 	}
+	if x.wants("plasma") {
+		parts = append(parts, part{0.04, "Flamingo Plasma: KWin's effects, Plasma's own shell replaced", stepPlasma, true})
+	}
+	if x.wants("lite") {
+		parts = append(parts, part{0.02, "Flamingo Lite: the shell started with your desktops", stepLite, true})
+	}
+	total := 0.0
+	for _, p := range parts {
+		total += p.share
+	}
 	at := 0.0
 	for _, p := range parts {
 		if x.Mode == "update" && !p.always {
 			continue
 		}
+		p.share /= total
 		r.Detail(p.detail)
 		s := sub{r, at, at + p.share}
 		if err := p.run(ctx, x, s); err != nil {
@@ -163,6 +181,13 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 
 func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 	pk := x.Sys.pkgsCore()
+	// Flamingo Plasma, chosen where KDE Plasma is not installed yet: KWin and
+	// Plasma's session (not its applications)
+	if x.Mode != "update" && x.wants("plasma") && !hasPlasma() {
+		pk = append(pk, x.Sys.pkgsPlasma()...)
+	} else if x.wants("plasma") && hasPlasma() && !auroraeInstalled() {
+		pk = append(pk, x.Sys.pkgsAurorae()...)
+	}
 	if x.Mode != "update" && x.C.Yes("extras") {
 		pk = append(pk, x.Sys.pkgsExtra()...)
 		pk = append(pk, x.Sys.pkgsVideoDecode()...)
@@ -998,7 +1023,7 @@ func sudoKeepAlive(ctx context.Context) {
 }
 
 func (x *Install) NeedsSudo() bool {
-	if x.Sys.Family == "" || x.Mode == "uninstall-lite" {
+	if x.Sys.Family == "" || strings.HasPrefix(x.Mode, "uninstall-") {
 		return false
 	}
 	if x.Mode != "update" {

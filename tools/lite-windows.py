@@ -1,21 +1,36 @@
 #!/usr/bin/env python3
-"""Flamingo Lite: the desktop's windows, where pleamar cannot see them itself.
+"""Flamingo Plasma and Flamingo Lite: the shell's side of KWin.
 
 pleamar's `window` service lists the windows of compositors that speak
 wlr-foreign-toplevel (Hyprland, Sway, niri…); KWin does not. On KDE Plasma
 this asks KWin through its own scripting: a small KWin script (written to
 $XDG_RUNTIME_DIR, loaded over D-Bus, unloaded when this ends) reports the
-windows to this program, which owns org.flamingo.Lite on the session bus.
-The same name takes the Super key: KWin's own "Meta alone" shortcut
-(kwinrc [ModifierOnlyShortcuts] Meta, set by the installer) calls Super
-here, and the script binds Meta+Space to Search.
+windows and the workspaces to this program, which owns org.flamingo.Lite on
+the session bus. The same name takes the Super key: KWin's own "Meta alone"
+shortcut (kwinrc [ModifierOnlyShortcuts] Meta, set by the installer) calls
+Super here, and the script binds Meta+Space to Search.
+
+Flamingo Plasma's KWin effect (kwin/effects/flamingo-overview) talks to the
+shell through the same name: State gives it what the shell knows (the
+dock's items, the colours, the wallpaper: the last `state` line the shell
+wrote here), Apps the app grid's apps and folders (the last `apps` line),
+and DockActivate, DockMenu, AppLaunch, SearchText and BarClick say back what was done
+in the overview that is the shell's to do.
 
   lite-windows.py watch       a JSON line now and at each change, until stopped:
-                                {"backend": "kwin" | "none"}       (first)
+                                {"backend": "kwin" | "none", "overview": bool}  (first;
+                                  overview: KWin has Flamingo's overview effect loaded)
                                 {"windows": [{"id", "app", "title", "active", "minimized"}]}
+                                {"desks": {"n", "cur"}}
                                 {"super": true}   {"search": true}
+                                {"dock": "K"}  {"launch": "K" | "K/J"}  {"type": "text"}  {"barclick": "x/width"}
                               and takes a line at a time on its input:
                                 activate ID · minimize ID · close ID
+                                state JSON        what State answers the effect
+                                apps JSON         what Apps answers it
+                                overview          Flamingo's overview, opened or closed
+                                appgrid           its app grid, opened or closed
+                                conf GROUP KEY VALUE   a key of kwinrc, and KWin told to read it again
   lite-windows.py resolve APP…  what each app id or window class is, as JSON:
                               [{"app", "id", "name", "icon", "exec"}] (the .desktop
                               file found for it, its Name and its Icon as a file)
@@ -24,13 +39,41 @@ here, and the script binds Meta+Space to Search.
 import configparser
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RUN = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 BUS, PATH, IFACE = "org.flamingo.Lite", "/Lite", "org.flamingo.Lite"
 SCRIPT = "flamingo-lite-windows"
+
+# The keyboard's own keys on Flamingo Plasma, as mainline's keys.conf binds
+# them (vol_up…: parts/osd/osd.plm's events, done by logic/osd.luau and shown
+# by the OSD). Plasma's own handlers of them were its shell (plasma-pa, the
+# media controls, both off here) and powerdevil (brightness: it changes the
+# level and shows its OSD through Plasma's shell, so nothing was shown).
+# KWin's global shortcuts take them (registered by the script below, named
+# FlamingoKey_<event>), and Key("vol_up") here hands them to the shell.
+# (event, label, Qt's name of the key, Qt's code)
+KEYS = [
+    ("vol_up", "Volume up", "Volume Up", 0x01000072),
+    ("vol_down", "Volume down", "Volume Down", 0x01000070),
+    ("vol_mute", "Mute", "Volume Mute", 0x01000071),
+    ("mic_mute", "Microphone mute", "Microphone Mute", 0x01000113),
+    ("bri_up", "Brightness up", "Monitor Brightness Up", 0x010000b2),
+    ("bri_down", "Brightness down", "Monitor Brightness Down", 0x010000b3),
+    ("play_pause", "Play or pause", "Media Play", 0x01000080),
+    ("media_next", "Next track", "Media Next", 0x01000083),
+    ("media_prev", "Previous track", "Media Previous", 0x01000082),
+]
+KEY_NAMES = {k[0] for k in KEYS}
+KEYS_JS = "".join(
+    'registerShortcut("FlamingoKey_%s", "Flamingo: %s", "%s", function () {\n'
+    '    callDBus("%%(bus)s", "%%(path)s", "%%(iface)s", "Key", "%s");\n});\n' % (e, label, key, e)
+    for e, label, key, _ in KEYS)
 
 WATCH_JS = r"""
 // Flamingo Lite (tools/lite-windows.py): the windows, told as they change.
@@ -42,22 +85,68 @@ function send() {
     for (var i = 0; i < l.length; i++) {
         var w = l[i];
         if (!w.normalWindow || w.skipTaskbar) continue;
+        // (cover: maximized or fullscreen, on the workspace shown: it hides
+        // the wallpaper, whose video then pauses)
+        var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(workspace.currentDesktop) !== -1;
         out.push({ id: String(w.internalId), app: String(w.desktopFileName || w.resourceClass || ""),
-                   title: String(w.caption || ""), active: w === a, minimized: !!w.minimized });
+                   title: String(w.caption || ""), active: w === a, minimized: !!w.minimized,
+                   cover: here && !w.minimized && (!!w.fullScreen || w.maximizeMode === 3) });
     }
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Windows", JSON.stringify(out));
 }
 function hook(w) {
     if (w.captionChanged) w.captionChanged.connect(send);
     if (w.minimizedChanged) w.minimizedChanged.connect(send);
+    if (w.fullScreenChanged) w.fullScreenChanged.connect(send);
+    if (w.maximizedChanged) w.maximizedChanged.connect(send);
 }
 (workspace.windowAdded || workspace.clientAdded).connect(function (w) { hook(w); send(); });
 (workspace.windowRemoved || workspace.clientRemoved).connect(send);
 (workspace.windowActivated || workspace.clientActivated).connect(send);
 all().forEach(hook);
+// the workspaces: how many, and which is shown (Plasma 5: numbers from 1)
+function desks() {
+    var n, cur;
+    if (typeof workspace.desktops === "number") { n = workspace.desktops; cur = workspace.currentDesktop - 1; }
+    else { n = workspace.desktops.length; cur = workspace.desktops.indexOf(workspace.currentDesktop); }
+    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Desktops", JSON.stringify({ n: n, cur: cur }));
+}
+// the monitors' scales and sizes (System Settings › Display): the shell is
+// started again when they change (a layer surface keeps the scale it opened at)
+function screens() {
+    var l = workspace.screens || [], out = [];
+    for (var i = 0; i < l.length; i++) {
+        var o = l[i];
+        out.push(String(o.name) + ":" + (o.scale !== undefined ? o.scale : o.devicePixelRatio) + ":" + o.geometry.width + "x" + o.geometry.height);
+    }
+    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Screens", out.join(","));
+}
+function hookScreens() {
+    var l = workspace.screens || [];
+    for (var i = 0; i < l.length; i++) {
+        if (l[i].scaleChanged) l[i].scaleChanged.connect(screens);
+        if (l[i].geometryChanged) l[i].geometryChanged.connect(screens);
+    }
+    screens();
+}
+if (workspace.screensChanged) workspace.screensChanged.connect(hookScreens);
+hookScreens();
+workspace.currentDesktopChanged.connect(desks);
+workspace.currentDesktopChanged.connect(send);
+if (workspace.desktopsChanged) workspace.desktopsChanged.connect(desks);
+else if (workspace.numberDesktopsChanged) workspace.numberDesktopsChanged.connect(desks);
+desks();
 registerShortcut("FlamingoLiteSearch", "Flamingo: Search", "Meta+Space", function () {
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Search");
 });
+// Super on its own (KWin 6's global shortcuts take a modifier alone: kwinrc's
+// [ModifierOnlyShortcuts] is no longer read). Flamingo Plasma frees it from
+// Plasma's launcher first (take_keys); elsewhere it stays the launcher's and
+// this one has no key.
+registerShortcut("FlamingoLiteSuper", "Flamingo: Activities and the start menu", "Meta", function () {
+    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Super");
+});
+%(keys)s
 send();
 """
 
@@ -141,6 +230,31 @@ def find(app):
     return None
 
 
+def kind(app):
+    """What kind of program a window is, for the Immersive Workspace (as
+    mainline's logic/wm.luau kind_of): 1 a game (Categories Game, or a Steam
+    game), 2 another program, 3 a terminal, 0 unknown (no .desktop file:
+    games started by launchers often have none)."""
+    a = (app or "").lower()
+    if re.fullmatch(r"steam_app_\d+", a):
+        return 1
+    did = find(app) if app else None
+    if not did:
+        return 0
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        c.read(entries()[did][0], encoding="utf-8")
+        e = c["Desktop Entry"]
+    except Exception:
+        return 2
+    cats = ";" + e.get("Categories", "") + ";"
+    if ";TerminalEmulator;" in cats or e.get("Terminal", "false").lower() == "true":
+        return 3
+    if ";Game;" in cats:
+        return 1
+    return 2
+
+
 def resolve(apps):
     out, names = [], []
     for app in apps:
@@ -204,8 +318,58 @@ def watch_kwin():
     node = Gio.DBusNodeInfo.new_for_xml(
         "<node><interface name='%s'>"
         "<method name='Windows'><arg type='s' direction='in'/></method>"
+        "<method name='Desktops'><arg type='s' direction='in'/></method>"
         "<method name='Super'/><method name='Search'/>"
+        "<method name='State'><arg type='s' direction='out'/></method>"
+        "<method name='DockActivate'><arg type='s' direction='in'/></method>"
+        "<method name='DockMenu'><arg type='s' direction='in'/></method>"
+        "<method name='Overview'><arg type='s' direction='in'/></method>"
+        "<method name='Slide'><arg type='s' direction='in'/></method>"
+        "<method name='Screens'><arg type='s' direction='in'/></method>"
+        "<method name='SearchQuery'><arg type='s' direction='in'/></method>"
+        "<method name='SearchResults'><arg type='s' direction='out'/></method>"
+        "<method name='SearchActivate'><arg type='s' direction='in'/></method>"
+        "<method name='Kind'><arg type='s' direction='in'/><arg type='i' direction='out'/></method>"
+        "<method name='Apps'><arg type='s' direction='out'/></method>"
+        "<method name='AppLaunch'><arg type='s' direction='in'/></method>"
+        "<method name='SearchText'><arg type='s' direction='in'/></method>"
+        "<method name='BarClick'><arg type='s' direction='in'/></method>"
+        "<method name='Key'><arg type='s' direction='in'/></method>"
+        "<method name='FolderEdit'><arg type='s' direction='in'/></method>"
+        "<method name='FolderOpen'><arg type='s' direction='out'/></method>"
         "</interface></node>" % IFACE)
+    # what the shell last said of itself (`state …`), for the overview effect;
+    # its process is the one that started this (the shell's own surfaces are
+    # found by it)
+    shell = {"json": "{}", "apps": "[]", "open": "", "results": "{}", "kov": False, "kov_t": 0.0, "super_open": 0.0}
+
+    def invoke(name):
+        # (asynchronous: this may be answering KWin itself)
+        bus.call("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut",
+                 GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None, None, None)
+
+    def super_fast():
+        try:
+            st = json.loads(shell["json"])
+        except ValueError:
+            return False
+        if not isinstance(st, dict) or "layout" not in st:
+            return False                    # (the shell has not said itself yet)
+        if st.get("super_key") is False:
+            return True                     # (Settings: Super does nothing)
+        if st.get("layout") == 1 and st.get("super_menu", True):
+            return False                    # the Taskbar's start menu: the shell's
+        # a second press within 400 ms of one that opened it (a double tap,
+        # GTK's double-click time), or while it is still coming up: the grid
+        now = time.monotonic()
+        opening = shell["kov"] and (now - shell["super_open"] < 0.4 or now - shell["kov_t"] < 0.25)
+        if opening:
+            shell["super_open"] = 0.0
+            invoke("Flamingo App Grid")
+        else:
+            shell["super_open"] = now if not shell["kov"] else 0.0
+            invoke("Flamingo Overview")
+        return True
 
     def called(conn, sender, path, iface, method, params, inv):
         if method == "Windows":
@@ -213,40 +377,298 @@ def watch_kwin():
                 say({"windows": json.loads(params.unpack()[0])})
             except ValueError:
                 pass
+        elif method == "Desktops":
+            try:
+                say({"desks": json.loads(params.unpack()[0])})
+            except ValueError:
+                pass
+        elif method == "Super" and time.monotonic() - shell.get("super_in", 0.0) < 0.15:
+            # (one press heard twice: KWin's own modifier-only shortcut
+            # (kwinrc [ModifierOnlyShortcuts] Meta, which a KWin started
+            # again reads) and Flamingo's global Meta shortcut both call here)
+            print("lite-windows: Super heard twice, once taken", file=sys.stderr)
         elif method == "Super":
-            say({"super": True})
+            shell["super_in"] = time.monotonic()
+            print("lite-windows: Super", file=sys.stderr)
+            # Super on its own: straight to KWin's overview when that is all
+            # it does here (no start menu to open), without the round trip
+            # through the shell; the shell hears the overview open (its
+            # menus close then: lite.plm). Pressed again while it is still
+            # opening, its app grid (as lite.plm's double tap).
+            if not super_fast():
+                say({"super": True})
         elif method == "Search":
             say({"search": True})
+        elif method == "State":
+            try:
+                st = json.loads(shell["json"])
+            except ValueError:
+                st = {}
+            st["pid"] = os.getppid()
+            inv.return_value(GLib.Variant("(s)", (json.dumps(st),)))
+            return
+        elif method == "DockActivate":
+            say({"dock": params.unpack()[0]})
+        elif method == "SearchQuery":
+            # typed in the overview's search entry: the shell searches, and
+            # says its results as they come (`results …`, SearchResults)
+            say({"query": params.unpack()[0]})
+        elif method == "SearchResults":
+            inv.return_value(GLib.Variant("(s)", (shell["results"],)))
+            return
+        elif method == "SearchActivate":
+            try:
+                c = json.loads(params.unpack()[0])
+                if isinstance(c, dict) and c.get("k") in ("app", "res", "more") and isinstance(c.get("i"), int):
+                    say({"sact": {"k": c["k"], "i": c["i"]}})
+            except ValueError:
+                pass
+        elif method == "Kind":
+            # (kwin/scripts/flamingo-wm: may this window have the Immersive Workspace)
+            try:
+                k = kind(params.unpack()[0])
+            except Exception:
+                k = 0
+            inv.return_value(GLib.Variant("(i)", (k,)))
+            return
+        elif method == "Screens":
+            # a monitor's scale or size changed (not the first word of them):
+            # the shell is started again at the new scale (logic/litewin.luau)
+            v = params.unpack()[0]
+            if shell.get("screens") is not None and v != shell["screens"]:
+                say({"rescale": v})
+            shell["screens"] = v
+        elif method == "Slide":
+            # the overview effect slides the workspaces itself (KWin's slide
+            # effect off): the shell's wallpaper surface keeps still
+            say({"kslide": params.unpack()[0] == "1"})
+        elif method == "Overview":
+            shell["kov"] = params.unpack()[0] == "1"
+            shell["kov_t"] = time.monotonic()
+            # the overview opening ("1") or closing ("0"): the shell's desktop
+            # icons fade with it, its wallpaper holds still under it
+            say({"kov": params.unpack()[0] == "1"})
+        elif method == "DockMenu":
+            # a row of a dash item's menu (Dash.qml): {"k": item, "j": row},
+            # the shell's to do (logic/litewin.luau, logic/apps.luau)
+            try:
+                c = json.loads(params.unpack()[0])
+                if isinstance(c, dict) and isinstance(c.get("k"), int) and isinstance(c.get("j"), int):
+                    say({"dockmenu": {"k": c["k"], "j": c["j"]}})
+            except ValueError:
+                pass
+        elif method == "Apps":
+            inv.return_value(GLib.Variant("(s)", (shell["apps"],)))
+            return
+        elif method == "AppLaunch":
+            say({"launch": params.unpack()[0]})
+        elif method == "SearchText":
+            say({"type": params.unpack()[0]})
+        elif method == "BarClick":
+            say({"barclick": params.unpack()[0]})
+        elif method == "FolderEdit":
+            # the app grid's folders edited in KWin's overview: the shell does it
+            # (logic/apps.luau bus.apps.edit); a folder it made to be named is
+            # told back (`open K`) for FolderOpen
+            try:
+                c = json.loads(params.unpack()[0])
+                if isinstance(c, dict):
+                    shell["open"] = ""
+                    say({"edit": c})
+            except ValueError:
+                pass
+        elif method == "FolderOpen":
+            v, shell["open"] = shell["open"], ""
+            inv.return_value(GLib.Variant("(s)", (v,)))
+            return
+        elif method == "Key":
+            # as keys.conf's bindings reach mainline: an event said to the
+            # shell, which its scene (the OSD) and its logic (the volume, the
+            # brightness, the player) both hear; one the logic emitted itself
+            # it would not hear
+            ev = params.unpack()[0]
+            if ev in KEY_NAMES:
+                env = dict(os.environ, PLEAMAR_SOCKETS=os.path.join(RUN, "pleamar"))
+                subprocess.Popen(["pleamar", "--say", "wm", "emit " + ev], env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         inv.return_value(None)
 
     bus.register_object(PATH, node.interfaces[0], called, None, None)
     loop = GLib.MainLoop()
     names = {"bus": BUS, "path": PATH, "iface": IFACE}
+    names["keys"] = KEYS_JS % names
+
+    # Super alone and the keyboard's own keys, for Flamingo Plasma (KWin has
+    # its overview). KWin 6's global shortcuts (kglobalacceld, in KWin) take
+    # a modifier on its own as a key (Meta is Qt::Key_Meta there). Plasma's
+    # handlers had these keys: its launcher Meta (with Alt+F1), plasma-pa and
+    # the media controls (in its shell, which is off here), powerdevil the
+    # brightness. Each key is taken from whatever action holds it and given to
+    # Flamingo's, unless the user has given Flamingo's other keys; the actions
+    # taken from are kept in ~/.config/flamingo/plasma-keys.json, and
+    # Uninstall gives them their defaults back (installer/lite.go).
+    OURS = [("FlamingoLiteSuper", "Flamingo: Activities and the start menu", 0x01000022)] + \
+        [("FlamingoKey_" + e, "Flamingo: " + label, code) for e, label, _, code in KEYS]
+    TAKEN = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "plasma-keys.json")
+
+    def accel(method, args, sig):
+        return bus.call_sync("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", method,
+                             GLib.Variant(sig, args), None, Gio.DBusCallFlags.NONE, 3000, None)
+
+    def take_keys():
+        try:
+            taken = json.load(open(TAKEN))
+        except (OSError, ValueError):
+            taken = []
+        for name, label, code in OURS:
+            mine = ["kwin", name, "KWin", label]
+            try:
+                who = list(accel("action", (code,), "(i)").unpack()[0])
+                if len(who) >= 2 and not (who[0] == "kwin" and who[1] == name):
+                    keys = list(accel("shortcut", (who,), "(as)").unpack()[0])
+                    accel("setForeignShortcut", (who, [k for k in keys if k != code]), "(asai)")
+                    if who[:2] not in [t[:2] for t in taken]:
+                        taken.append(who)
+                if not [k for k in accel("shortcut", (mine,), "(as)").unpack()[0] if k]:
+                    accel("setForeignShortcut", (mine, [code]), "(asai)")
+            except GLib.Error as e:
+                print("lite-windows: the key for", name, "could not be given to Flamingo:", e.message, file=sys.stderr)
+        try:
+            os.makedirs(os.path.dirname(TAKEN), exist_ok=True)
+            with open(TAKEN, "w") as f:
+                json.dump(taken, f, indent=1)
+        except OSError:
+            pass
 
     def acquired(*_):
         try:
             load(SCRIPT, WATCH_JS % names, True)
         except GLib.Error as e:
             print("lite-windows: KWin would not load the script:", e.message, file=sys.stderr)
+        if overview_loaded():
+            take_keys()
 
     Gio.bus_own_name_on_connection(bus, BUS, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                                    acquired, lambda *_: loop.quit())
 
-    def command(src, cond):
-        line = sys.stdin.readline()
-        if not line:
-            loop.quit()
-            return False
+    def word(v):
+        return v != "" and v.replace("-", "").replace("_", "").replace(".", "").isalnum()
+
+    pending = {"reconf": 0}
+
+    def reconfigure():
+        pending["reconf"] = 0
+        try:
+            kwin("/KWin", "org.kde.KWin", "reconfigure")
+        except GLib.Error as e:
+            print("lite-windows:", e.message, file=sys.stderr)
+        return False
+
+    def handle(line):
+        if line.startswith("state "):
+            shell["json"] = line[6:].strip()
+            return
+        if line.startswith("apps "):
+            shell["apps"] = line[5:].strip()
+            return
+        if line.startswith("results "):
+            shell["results"] = line[8:].strip()
+            return
         f = line.split()
+        if len(f) == 2 and f[0] == "open" and f[1].isdigit():
+            shell["open"] = f[1]
+            return
         if len(f) == 2 and f[0] in ("activate", "minimize", "close") and f[1].replace("-", "").replace("{", "").replace("}", "").isalnum():
             try:
                 load("flamingo-lite-act", ACT_JS % {"id": f[1], "what": f[0]}, False)
             except GLib.Error as e:
                 print("lite-windows:", e.message, file=sys.stderr)
+        elif f == ["overview"] or f == ["appgrid"]:
+            # the effect's own shortcuts, through KDE's global shortcuts
+            name = "Flamingo Overview" if f == ["overview"] else "Flamingo App Grid"
+            try:
+                bus.call_sync("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut",
+                              GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None)
+            except GLib.Error as e:
+                print("lite-windows: the overview's shortcut:", e.message, file=sys.stderr)
+        elif len(f) == 2 and f[0] == "nightlight" and f[1].isdigit():
+            # Night Light (logic/litewin.luau): KWin's own, constant at the
+            # temperature the shell's schedule says (0: off); --notify, which
+            # KWin's night light listens for
+            tool = next((t for t in ("kwriteconfig6", "kwriteconfig5") if shutil.which(t)), None)
+            if tool:
+                k = int(f[1])
+                keys = [("Active", "false")] if k == 0 else [("Mode", "Constant"), ("NightTemperature", str(k)), ("Active", "true")]
+                for key, value in keys:
+                    subprocess.run([tool, "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", key, value],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        elif len(f) == 3 and f[0] == "minimize" and re.fullmatch(r"-?\d+(,-?\d+){5}", f[1]) \
+                and re.fullmatch(r"-|[\w.,;-]+", f[2]):
+            # where the taskbar's or dock's items are (logic/litewin.luau, from
+            # the scene): for kwin/effects/flamingo-windows' minimize, which
+            # reads them as its settings; only that effect is told
+            tool = next((t for t in ("kwriteconfig6", "kwriteconfig5") if shutil.which(t)), None)
+            if tool:
+                for key, value in (("Icons", f[1]), ("Apps", "" if f[2] == "-" else f[2])):
+                    subprocess.run([tool, "--file", "kwinrc", "--group", "Effect-flamingo-windows", "--key", key, value],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                try:
+                    kwin("/Effects", "org.kde.kwin.Effects", "reconfigureEffect", ("flamingo-windows",), "(s)")
+                except GLib.Error as e:
+                    print("lite-windows: the minimize effect:", e.message, file=sys.stderr)
+        elif len(f) == 4 and f[0] == "conf" and all(word(v) for v in f[1:]):
+            tool = next((t for t in ("kwriteconfig6", "kwriteconfig5") if shutil.which(t)), None)
+            if tool:
+                subprocess.run([tool, "--file", "kwinrc", "--group", f[1], "--key", f[2], f[3]],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                # (once for a burst of keys)
+                if not pending["reconf"]:
+                    pending["reconf"] = GLib.timeout_add(150, reconfigure)
+
+    # the shell's lines, every one that has arrived (several come at once:
+    # a line at a time through Python's own buffer would leave the rest
+    # waiting for the next to come)
+    fd = sys.stdin.fileno()
+    os.set_blocking(fd, False)
+    waiting = {"data": b""}
+
+    def command(src, cond):
+        try:
+            chunk = os.read(fd, 65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            chunk = b""
+        if not chunk:
+            loop.quit()
+            return False
+        waiting["data"] += chunk
+        while b"\n" in waiting["data"]:
+            line, waiting["data"] = waiting["data"].split(b"\n", 1)
+            try:
+                handle(line.decode("utf-8", "replace"))
+            except Exception as e:                 # one bad line never ends the bridge
+                print("lite-windows:", e, file=sys.stderr)
         return True
 
-    GLib.io_add_watch(sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, command)
-    say({"backend": "kwin"})
+    def overview_loaded():
+        try:
+            return bool(kwin("/Effects", "org.kde.kwin.Effects", "isEffectLoaded", ("flamingo-overview",), "(s)").unpack()[0])
+        except GLib.Error:
+            return False
+
+    def slide_loaded():
+        try:
+            return bool(kwin("/Effects", "org.kde.kwin.Effects", "isEffectLoaded", ("slide",), "(s)").unpack()[0])
+        except GLib.Error:
+            return True
+
+    GLib.io_add_watch(fd, GLib.IO_IN | GLib.IO_HUP, command)
+    ov = overview_loaded()
+    say({"backend": "kwin", "overview": ov})
+    # (whether the overview effect slides the workspaces: told again by it at
+    # each change; known here from the start)
+    say({"kslide": ov and not slide_loaded()})
     try:
         loop.run()
     finally:

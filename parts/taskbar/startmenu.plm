@@ -13,6 +13,9 @@ part StartMenu {
     model smcats max 12 { name: text; icon: image 32, 32 }
     model smapps max 200 { name: text; icon: image 32, 32 }
     event sm.cat ->
+    // its Overview button: the includer opens its overview (session.plm:
+    // mainline's; lite.plm: KWin's on Flamingo Plasma)
+    event sm.overview
     event sm.launch ->
     event sm.place ->
     event sm.opened ->
@@ -209,7 +212,7 @@ part StartMenu {
     on press sm.qz { focus sm.q }
     on press smbk { sm.view = 0; sm.scroll = 0; sm.kf = -1 }
     on press smpl.8 { menu.open = none; emit st.open(-1) }
-    on press smpl.9 { menu.open = none; ov.open = true }
+    on press smpl.9 { menu.open = none; emit sm.overview }
     on press smpw.0 { menu.open = none; es.kind = logout; es.open = true }
     on press smpw.1 { menu.open = none; emit lock }
     on press smpw.2 { menu.open = none; es.kind = restart; es.open = true }

@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Flamingo"
+            }
+        ],
+        "Category": "Window Open/Close Animation",
+        "Description": "Flamingo Plasma: windows open, close and minimize as in GNOME",
+        "EnabledByDefault": false,
+        "Id": "flamingo-windows",
+        "License": "GPL-3.0-or-later",
+        "Name": "Flamingo Window Animations"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "toplevel-open-close-animation",
+    "X-Plasma-API": "javascript"
+}

@@ -8,7 +8,18 @@
 -- A press on one (tk.go): its window (the next, if one of them has the
 -- keyboard), or its program started; tk.new a new window; tk.minf puts the
 -- window with the keyboard away.
-return function()
+--
+-- Flamingo Plasma (KWin with Flamingo's overview effect loaded,
+-- kwin/effects/flamingo-overview: the helper says so, lite.plasma): the
+-- overview is KWin's to draw and the dock's items, the colours and the
+-- wallpaper are the shell's to tell (a `state` line to the helper, which
+-- answers the effect), and so are the app grid's apps and folders
+-- (logic/apps.luau's, an `apps` line); what is pressed there comes back
+-- (dock, launch, type, barclick). Quick Settings' Tiling, dynamic workspaces, the hot corner and
+-- where a minimized window goes are kwinrc keys of Flamingo's KWin script
+-- and effects (kwin/), written through the helper. The workspaces KWin
+-- tells are the bar's pill and the switcher popup's.
+return function(bus)
 	local HOME = sys.ask("env", "HOME") or ""
 	local TOOL = HOME .. "/.config/pleamar/wm/tools/lite-windows.py"
 	local CONF = HOME .. "/.config/pleamar/wm/tools/flamingo-conf.py"
@@ -19,6 +30,239 @@ return function()
 	local items = {}         -- what is shown: { key, pinned, wins = {} }
 	local helper = nil       -- tools/lite-windows.py watch (KWin)
 	local service = false    -- pleamar's `window` service answers
+	local plasma = false     -- KWin has Flamingo's overview: Flamingo Plasma
+	local ws_known = false   -- the workspace shown has been told once (no popup for the first)
+
+	-- ---- what the overview effect is told (State)
+	local ACCENT = { blue = "#3584e4", teal = "#2190a4", green = "#3a944a", yellow = "#c88800", orange = "#ed5b00",
+		red = "#e62d42", pink = "#d56199", purple = "#9141ac", slate = "#6f8396" }   -- theme/palette.plm accent_bg_color
+	local function col(n)
+		return { tonumber(fact["th." .. n .. ".r"]) or 0, tonumber(fact["th." .. n .. ".g"]) or 0, tonumber(fact["th." .. n .. ".b"]) or 0 }
+	end
+	local function mixc(a, b, t) return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t } end
+	local function hex(c)
+		local f = function(v) return string.format("%02x", math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)) end
+		return "#" .. f(c[1]) .. f(c[2]) .. f(c[3])
+	end
+	-- the overview's colours, as theme/palette.plm works them out (a palette
+	-- theme's; without one the effect has gnome-shell's own, and only the
+	-- accent and the entry, lighter with the light style, are said)
+	local function palette()
+		if fact["th.on"] == true then
+			local bg, fg, card = col("bg"), col("fg"), col("card")
+			local dark = fact["th.dark"] == true
+			return { base = hex(dark and col("dk") or bg), bg = hex(mixc(bg, fg, 0.05)), fg = hex(fg),
+				dash = fact["th.yaru"] == true and "#2c001e" or hex(card),
+				dash_hover = hex(mixc(card, fg, 0.07)), dash_active = hex(mixc(card, fg, 0.1)), entry = hex(mixc(bg, fg, 0.1)),
+				close = hex(mixc(card, fg, 0.12)), close_hover = hex(mixc(card, fg, 0.2)), thumb = hex(card), overlay = hex(card),
+				accent = hex(col("acc")),
+				-- a popup menu's (the app grid's): shell.bg_color, fg_color,
+				-- outer_borders_color, menuitem_hover, shadow_a
+				menu = hex(col("pop")), menu_fg = hex(fg), menu_border = hex(mixc(col("pop"), fg, 0.08)),
+				menu_hover = hex(mixc(col("pop"), fg, 0.07)), menu_shadow = dark and 0.2 or 0.05, borders_a = dark and 0.1 or 0.15,
+				-- the switcher popup's (shell.osd_bg_color, osd_fg_color)
+				osd = hex(col("pop")), osd_fg = hex(fg) }
+		end
+		-- (sdk: light only with the light style, or the system's light scheme)
+		local style = tostring(fact["style"])
+		local light = style == "light" or (style ~= "dark" and style ~= "default" and tonumber(fact["color.scheme"]) == 2)
+		return { accent = ACCENT[tostring(fact["accent"])] or ACCENT.blue, entry = style == "light" and "#46464b" or "#404045",
+			menu = light and "#fafafb" or "#36363a", menu_fg = light and "#222226" or "#ffffff",
+			menu_border = light and "#e6e6eb" or "#424247", menu_hover = light and "#ececf0" or "#424247",
+			menu_shadow = light and 0.05 or 0.2, borders_a = light and 0.15 or 0.1, osd = "#2e2e33", osd_fg = "#ffffff" }
+	end
+	-- KWin's title bars (Flamingo Plasma): GNOME's, in theme/palette.plm's
+	-- colours (adw.sidebar_bg_color, its backdrop colour, headerbar_fg,
+	-- headerbar_shade_a), the Window Controls style (ui.wc) and button-layout
+	-- (wl / wr): tools/plasma-deco.py writes them as KWin's Aurorae theme.
+	-- Said again only when something in it changed.
+	local DECO = HOME .. "/.config/pleamar/wm/tools/plasma-deco.py"
+	local last_deco = ""
+	local NAMES = { "minimize", "maximize", "close" }
+	local function deco()
+		if not (helper and plasma) then return end
+		local style = tostring(fact["style"])
+		local th = fact["th.on"] == true
+		-- dk: the programs are dark (theme/palette.plm)
+		local dk = th and fact["th.dark"] == true
+			or (not th and (style == "dark" or (style ~= "light" and style ~= "default" and tonumber(fact["color.scheme"]) == 1)))
+		local function side(pre)
+			local out = {}
+			for k = 0, 2 do
+				local v = tonumber(fact[pre .. k]) or 0
+				if NAMES[v] then out[#out + 1] = NAMES[v] end
+			end
+			return table.concat(out, ",")
+		end
+		local d = { dark = dk, wc = tonumber(fact["ui.wc"]) or 0, left = side("wl."), right = side("wr.") }
+		if th then
+			d.bg, d.bg_b = hex(col("side")), hex(col("side"))
+			d.fg, d.fg_a = hex(col("hbfg")), 1
+			d.accent, d.accent_fg = hex(col("acc")), hex(col("accfg"))
+			d.red, d.yellow, d.green = hex(col("red")), hex(col("yellow")), hex(col("green"))
+		else
+			d.bg = dk and "#2e2e32" or "#ebebed"
+			d.bg_b = dk and "#28282c" or "#f2f2f4"
+			d.fg, d.fg_a = dk and "#ffffff" or "#000006", dk and 1 or 0.8
+			d.accent = ACCENT[tostring(fact["accent"])] or ACCENT.blue
+		end
+		d.shade_a = dk and 0.36 or 0.12
+		local ok, js = pcall(json.encode, d)
+		if not ok or js == last_deco then return end
+		last_deco = js
+		run("python3", { DECO, "apply" }, function(out, code)
+			if code ~= 0 then log("lite: title bars:", out); last_deco = "" end
+		end, { input = js })
+	end
+
+	-- KWin's minimize animation (Flamingo Plasma: kwin/effects/flamingo-windows)
+	-- goes to the window's item on the taskbar or the dock: the scene says
+	-- where the first item is and the step to the next (lm.geo, from
+	-- parts/lite/dock.plm), passed on as it is, with each item's program
+	-- (its id and .desktop id, which the effect matches to a window's class)
+	local geo = nil
+	local last_min = ""
+	local function minimize_targets()
+		if not (helper and plasma and geo) then return end
+		local apps = {}
+		for k = 1, math.min(#items, 12) do
+			local it = items[k]
+			local i = info[it.app]
+			local names = {}
+			for _, n in ipairs({ tostring(it.app or ""), tostring(i and i.id or "") }) do
+				n = n:gsub("%.desktop$", ""):lower()
+				if n:match("^[%w%._%-]+$") then names[#names + 1] = n end
+			end
+			apps[#apps + 1] = table.concat(names, ",")
+		end
+		local nums = {}
+		for _, n in ipairs({ "x", "y", "sx", "sy", "s", "on" }) do nums[#nums + 1] = tostring(math.floor((tonumber(geo[n]) or 0) + 0.5)) end
+		local line = "minimize " .. table.concat(nums, ",") .. " " .. (#apps > 0 and table.concat(apps, ";") or "-")
+		if line == last_min then return end
+		last_min = line
+		write(helper, line .. "\n")
+	end
+	on("lm.geo", function(g)
+		if type(g) == "table" then geo = g; minimize_targets() end
+	end)
+
+	-- Night Light (logic/qsmore.luau: Flamingo's schedule and temperature,
+	-- eased in and out): on Flamingo Plasma KWin's own night light shows it
+	-- (its constant mode, the eased temperature), which warms the windows;
+	-- the scene's overlay (parts/nightlight.plm) would warm only the shell
+	local last_night = -1
+	local function night(k, t)
+		if not (helper and plasma) then return end
+		fact["nl.ext"] = true
+		local kelvin = 0
+		if (tonumber(k) or 0) > 0 then
+			local full = math.max(1000, math.min(6500, tonumber(t) or 2700))
+			kelvin = math.floor((6500 - (6500 - full) * k) / 50 + 0.5) * 50
+		end
+		if kelvin == last_night then return end
+		last_night = kelvin
+		write(helper, "nightlight " .. tostring(kelvin) .. "\n")
+	end
+	if bus then bus.night = night end
+
+	local last_state = ""
+	local function push()
+		if not (helper and plasma) then return end
+		local mode = tonumber(fact["lay.mode"]) or 0
+		local dock = {}
+		for k = 1, math.min(#items, 12) do
+			local it = items[k]
+			local i = info[it.app]
+			local foc = false
+			for _, w in ipairs(it.wins) do if w.active then foc = true end end
+			dock[k] = { name = (i and i.name) or it.app, icon = (i and i.icon) or "", pinned = it.pinned == true, running = #it.wins, focused = foc,
+				-- its right-click menu (logic/apps.luau's rows: Dash.qml draws them, DockMenu says the one chosen)
+				menu = (bus and bus.apps and bus.apps.menu) and bus.apps.menu(k - 1) or nil }
+		end
+		-- for the app switcher (kwin/tabbox/flamingo-switcher, KWin's Alt+Tab
+		-- showing one window per program): each window's program name, and
+		-- how many windows that program has (its arrow)
+		local sw = {}
+		for _, it in ipairs(items) do
+			local i = info[it.app]
+			for _, w in ipairs(it.wins) do
+				sw[string.lower((w.id or ""):gsub("[{}]", ""))] = { name = (i and i.name) or it.app, n = #it.wins }
+			end
+		end
+		local wall = text["wall.shown"] or ""
+		if wall == "" then wall = text["wall.path"] or "" end
+		local st = { layout = mode, bar = { h = mode == 1 and (tonumber(fact["lay.tbh"]) or 48) or 32, bottom = mode == 1 },
+			dock = dock, sw = sw,
+			-- Settings › Appearance › More › Static Workspace: the overview's
+			-- windows stay where they are, scaled into their card
+			static = fact["ui.static"] == true,
+			-- Settings › Appearance › More › Legacy Flyouts: GNOME 51's search
+			-- results, else the redesigned one-panel ones (Search.qml)
+			legacy = fact["ui.legacy"] == true,
+			-- what Super on its own does (the bridge opens KWin's overview
+			-- itself unless the start menu is Super's: tools/lite-windows.py)
+			super_menu = (tonumber(fact["sm.super"]) or 0) == 0,
+			super_key = fact["ov.super_key"] ~= false,
+			dock_icon = tonumber(fact["lay.di"]) or 48, show_apps = fact["lay.sab"] ~= false,
+			dock_line = tonumber(fact["lay.ind"]) == 2, dock_op = tonumber(fact["lay.op"]) or 1,
+			wall = wall, wall_fit = tonumber(fact["wall.fit"]) or 0, pal = palette(), font = "Adwaita Sans" }
+		local ok, js = pcall(json.encode, st)
+		if not ok or js == last_state then return end
+		last_state = js
+		write(helper, "state " .. js .. "\n")
+	end
+	-- the app grid's apps and folders, as logic/apps.luau has them
+	local last_apps = ""
+	local function push_apps()
+		if not (helper and plasma and bus and bus.apps) then return end
+		local ok, js = pcall(json.encode, bus.apps.grid())
+		if not ok or js == last_apps then return end
+		last_apps = js
+		write(helper, "apps " .. js .. "\n")
+	end
+	if bus then
+		-- (once a burst of changes is over: the icons are found a moment after the list)
+		local waiting = false
+		bus.apps_changed = function()
+			if waiting then return end
+			waiting = true
+			after(300, function() waiting = false; push_apps() end)
+		end
+	end
+	-- ---- kwinrc's keys of Flamingo's script and effects
+	local sent = {}
+	local function conf(group, key, value)
+		local k = group .. "/" .. key
+		if sent[k] == value then return end
+		sent[k] = value
+		write(helper, "conf " .. group .. " " .. key .. " " .. value .. "\n")
+	end
+	local function sync()
+		if not (helper and plasma) then return end
+		local mode = tonumber(fact["lay.mode"]) or 0
+		conf("Script-flamingo-wm", "Tiling", tostring(fact["tl.on"] == true))
+		conf("Script-flamingo-wm", "TilingMode", tostring(math.floor(tonumber(fact["tl.mode"]) or 0)))
+		conf("Script-flamingo-wm", "Gap", tostring(math.floor(tonumber(fact["tl.gap"]) or 8)))
+		conf("Script-flamingo-wm", "Dynamic", tostring(fact["ws.dynamic"] ~= false))
+		-- (Settings › Multitasking › Fixed Number of Workspaces: GNOME's num-workspaces)
+		conf("Script-flamingo-wm", "Count", tostring(math.max(1, math.min(20, math.floor(tonumber(fact["ws.count"]) or 4)))))
+		conf("Effect-flamingo-overview", "HotCorner", tostring(fact["hc.on"] ~= false))
+		-- Hot Edge (Flamingo's own): the bottom edge, not with the taskbar there
+		conf("Effect-flamingo-overview", "HotEdge", tostring(fact["he.on"] == true and mode ~= 1))
+		-- where a minimized window goes: the taskbar or dock's edge, or GNOME's corner
+		conf("Effect-flamingo-windows", "Target", mode == 3 and "left" or (mode == 0 and "corner" or "bottom"))
+		-- Settings › Multitasking › App Switching: KWin's Alt+Tab (Flamingo's
+		-- switcher, kwin/tabbox) shows the current workspace's programs only
+		-- (TabBox DesktopMode 1) or all of them (0)
+		conf("TabBox", "DesktopMode", fact["ui.sw_here"] == true and "1" or "0")
+		-- Settings › Multitasking › More › Immersive Workspace (kwin/scripts/flamingo-wm)
+		conf("Script-flamingo-wm", "Immersive", tostring(fact["imm.on"] == true))
+	end
+	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
+	on("text:sw.here", function(v)
+		fact["ui.sw_here"] = v == "1"
+		sync()
+	end)
 
 	local function key_of(app)
 		local i = info[app]
@@ -60,6 +304,7 @@ return function()
 		end
 		fact["win.focus"] = focus
 		fact["win.docks.0"] = math.min(#items, 12)
+		if minimize_targets then minimize_targets() end
 		for k = 0, 11 do
 			local it = items[k + 1]
 			local i = it and info[it.app]
@@ -73,15 +318,45 @@ return function()
 			text["dk.id." .. k] = it and it.key or ""
 		end
 		resolve()
+		push()
 	end
 	local function took(list)
 		wins = {}
+		local cover = false
 		for _, w in ipairs(list or {}) do
+			if w.cover == true then cover = true end
 			wins[#wins + 1] = { id = tostring(w.id), app = tostring(w.app or w.class or ""), title = w.title or "",
 				active = w.active == true, minimized = w.minimized == true }
 		end
+		-- (a video wallpaper pauses behind it: lite.plm)
+		if fact["lite.wcov"] ~= cover then fact["lite.wcov"] = cover end
 		show()
 	end
+
+	-- The search in KWin's overview (Flamingo Plasma: Search.qml): the same
+	-- as the shell's own (logic/apps.luau's apps, logic/searchprov.luau's
+	-- providers), its results told back (`results` to the helper, which the
+	-- effect reads: SearchResults) as they come
+	local search_q, search_apps, search = "", {}, nil
+	local last_results = ""
+	local function results()
+		if not helper then return end
+		local secs, done = {}, true
+		if bus and bus.sp then secs, done = bus.sp.sections() end
+		local r = { q = search_q, apps = search_apps, secs = secs, done = done }
+		local ok, js = pcall(json.encode, r)
+		if ok and js ~= last_results then
+			last_results = js
+			write(helper, "results " .. js .. "\n")
+		end
+	end
+	search = function(q)
+		search_q = q or ""
+		search_apps = (bus and bus.apps and bus.apps.search) and bus.apps.search(search_q) or {}
+		if bus and bus.sp then bus.sp.query(search_q) end
+		results()
+	end
+	if bus then bus.sp_changed = results end
 
 	-- what a press asks for
 	local function act(what, id)
@@ -93,14 +368,15 @@ return function()
 			if code ~= 0 then log("lite: could not start", it.key, out) end
 		end, { errors = true })
 	end
-	on("tk.go", function(k)
+	local function go(k)
 		local it = items[(tonumber(k) or -1) + 1]
 		if not it then return end
 		if #it.wins == 0 then launch(it) return end
 		local n = 1
 		for j, w in ipairs(it.wins) do if w.active then n = j % #it.wins + 1 end end
 		act("activate", it.wins[n].id)
-	end)
+	end
+	on("tk.go", go)
 	on("tk.new", function(k)
 		local it = items[(tonumber(k) or -1) + 1]
 		if it then launch(it) end
@@ -109,9 +385,52 @@ return function()
 		for _, w in ipairs(wins) do if w.active then act("minimize", w.id) end end
 	end)
 
+	-- An item's menu (logic/apps.luau builds it, for the dock and the taskbar
+	-- here, parts/overview/appmenu.plm, and for KWin's dash): its windows,
+	-- and what its rows ask that is the desktop's compositor's to do. Pin to
+	-- Dash and Unpin change settings.conf dock_pins (the .desktop ids).
+	local function save_pins()
+		run("python3", { CONF, "set", "dock_pins", table.concat(pins, ",") }, function(out, code)
+			if code ~= 0 then log("lite: dock_pins not saved:", out) end
+		end)
+	end
+	if bus then
+		bus.item_windows = function(k)
+			local it = items[(tonumber(k) or -1) + 1]
+			local list = {}
+			if it then for _, w in ipairs(it.wins) do list[#list + 1] = { id = w.id, title = w.title or "" } end end
+			return list
+		end
+		bus.item_act = function(k, what, arg)
+			local it = items[(tonumber(k) or -1) + 1]
+			if not it then return end
+			if what == "window" and arg then act("activate", tostring(arg))
+			elseif what == "new" then launch(it)
+			elseif what == "quit" then for _, w in ipairs(it.wins) do act("close", w.id) end
+			elseif what == "pin" then
+				local id = it.key
+				for _, p in ipairs(pins) do if key_of(p) == id then return end end
+				pins[#pins + 1] = id
+				save_pins()
+				show()
+			elseif what == "unpin" then
+				local keep = {}
+				for _, p in ipairs(pins) do if key_of(p) ~= it.key then keep[#keep + 1] = p end end
+				pins = keep
+				save_pins()
+				show()
+			end
+		end
+	end
+
 	-- the pinned programs
 	run("python3", { CONF, "get-all" }, function(out, code)
 		if code ~= 0 then return end
+		-- Settings › Multitasking › App Switching: KWin's Alt+Tab shows the
+		-- current workspace's programs only (TabBox DesktopMode 1) or all (0)
+		fact["ui.sw_here"] = (out or ""):match("app_switch_current_workspace=([^\n]*)") == "1"
+		fact["imm.on"] = (out or ""):match("immersive_workspace=1") ~= nil
+		sync()
 		local v = (out or ""):match("dock_pins=([^\n]*)") or ""
 		pins = {}
 		for p in v:gmatch("[^,%s]+") do pins[#pins + 1] = p end
@@ -124,14 +443,139 @@ return function()
 		service = ok and has ~= false
 		if not service then log("lite: this desktop does not list its windows (no KWin, no wlr-foreign-toplevel): the taskbar and dock show the pinned programs only") end
 	end
+	-- The overview at login (logic/prefs.luau asks): on Plasma KWin's, its
+	-- window picker (GNOME's startup shows the workspaces; ov.open is Show
+	-- Apps here, parts/lite/apps.plm); elsewhere Lite's own, the app grid.
+	-- Until the helper has said which it is, the ask waits.
+	local backend_known, login_wanted = false, false
+	local function login_overview()
+		if not backend_known then login_wanted = true
+		elseif plasma and helper then write(helper, "overview\n")
+		else fact["ov.open"] = true end
+	end
+	local function backend()
+		backend_known = true
+		if login_wanted then
+			login_wanted = false
+			-- (after the state is pushed: the overview asks for it as it opens)
+			after(600, login_overview)
+		end
+	end
+	if bus then bus.login_overview = login_overview end
 	local ok, id = pcall(spawn, "python3", { TOOL, "watch" }, function(line)
 		local okj, v = pcall(json.decode, line or "")
 		if not okj or type(v) ~= "table" then return end
-		if v.backend == "none" then helper = nil; own_service()
+		if v.backend == "none" then helper = nil; own_service(); backend()
+		elseif v.backend == "kwin" then
+			plasma = v.overview == true
+			fact["lite.plasma"] = plasma
+			after(300, function() push(); push_apps(); sync() end)
+			-- (where the taskbar's items are: the scene says, lm.geo)
+			if plasma then after(1200, function() emit("lm.ask") end) end
+			backend()
 		elseif v.windows then took(v.windows)
+		elseif v.desks then
+			-- the workspaces: the bar's pill, and the switcher popup when the
+			-- one shown changes (parts/osd/wsswitch.plm)
+			local n, cur = tonumber(v.desks.n) or 1, tonumber(v.desks.cur) or 0
+			local was = tonumber(fact["lite.ws_cur"]) or 0
+			fact["lite.ws_n"] = math.max(n, 1)
+			fact["lite.ws_cur"] = cur
+			fact["win.shown.0"] = cur + 1
+			if cur ~= was and ws_known then
+				fact["wso.at"] = cur + 1
+				fact["wso.k"] = (tonumber(fact["wso.k"]) or 0) + 1
+			end
+			ws_known = true
+			-- (from now on a change slides the wallpaper: parts/lite/compat.plm)
+			if fact["lite.ws_seen"] ~= true then fact["lite.ws_seen"] = true end
 		elseif v.super then emit("lite_super")
-		elseif v.search then emit("search_open") end
-	end, function(_, code) helper = nil end, { stdin = "open" })
-	if ok then helper = id else own_service() end
+		elseif v.search then emit("search_open")
+		-- pressed in KWin's overview (Flamingo Plasma)
+		elseif v.dock ~= nil then go(tonumber(v.dock))
+		elseif v.kov ~= nil then
+			-- KWin's overview opening or closing (Core.qml): lite.plm
+			fact["lite.kov"] = v.kov == true
+			-- (its search ends with it)
+			if v.kov ~= true and search_q ~= "" then search("") end
+		elseif v.rescale ~= nil then
+			-- a monitor's scale or size changed (System Settings › Display):
+			-- the shell starts again, as tools/plasma-reload.sh does it (a
+			-- service of its own; flamingo-lite.sh start stops this one), its
+			-- surfaces then made at the new scale
+			log("lite: the monitors changed (" .. tostring(v.rescale) .. "): the shell starts again")
+			after(800, function()
+				run("sh", { "-c", 'systemd-run --user --collect --quiet -p ExitType=cgroup --unit "flamingo-shell-rescale-$(date +%s)" sh "$HOME/.config/pleamar/wm/tools/flamingo-lite.sh" start' },
+					function(out, code) if code ~= 0 then log("lite: could not start the shell again:", out) end end, { errors = true })
+			end)
+		elseif v.kslide ~= nil then
+			-- the workspaces slide in KWin's effect (Core.qml): lite.plm
+			fact["lite.kslide"] = v.kslide == true
+		elseif v.query ~= nil then
+			-- typed in KWin's overview's search entry (Search.qml)
+			search(tostring(v.query))
+		elseif type(v.sact) == "table" then
+			-- a result chosen there: an app (its place), a provider's result, or a provider's own search
+			local k, i = tostring(v.sact.k), tonumber(v.sact.i)
+			if k == "app" and bus.apps.launch_found then bus.apps.launch_found(i)
+			elseif k == "res" and bus.sp then bus.sp.act(i)
+			elseif k == "more" and bus.sp then bus.sp.launch(i) end
+		elseif type(v.dockmenu) == "table" then
+			-- a row of an item's menu there (Dash.qml)
+			if bus and bus.apps and bus.apps.menu_pick then bus.apps.menu_pick(tonumber(v.dockmenu.k), tonumber(v.dockmenu.j)) end
+		elseif v.launch ~= nil then
+			-- an app of the grid there ("K"), or one of folder K's ("K/J")
+			local k, j = tostring(v.launch):match("^(%d+)/?(%d*)$")
+			if k and bus and bus.apps then bus.apps.launch(tonumber(k), j ~= "" and tonumber(j) or nil) end
+		elseif type(v.edit) == "table" then
+			-- a folder edited there (AppGrid.qml): the grid's own edits
+			-- (logic/apps.luau); a folder made to be named is opened there
+			if bus and bus.apps and bus.apps.edit then
+				local k = bus.apps.edit(v.edit)
+				if k and helper then write(helper, "open " .. tostring(k) .. "\n") end
+			end
+		elseif v.type ~= nil then
+			-- typed there: the search panel, with what was typed (said from
+			-- outside, so the search hears it as it hears a key)
+			emit("search_open")
+			local t = tostring(v.type)
+			if t:match("^[%w]+$") then
+				after(80, function() run("sh", { "-c", 'pleamar --say wm "text ov.query $1"', "sh", t }, function() end) end)
+			end
+		elseif v.barclick ~= nil then
+			-- a press on the bar's picture there (x/width): the clock's menu
+			-- in the middle of a top bar, Quick Settings at its right end
+			local x, w = tostring(v.barclick):match("^(%d+)/(%d+)$")
+			local f = (tonumber(x) or 0) / math.max(tonumber(w) or 1, 1)
+			-- (the Taskbar layout's bar is GNOME's top bar in the overview: lite.plm)
+			local tb = (tonumber(fact["lay.mode"]) or 0) == 1 and fact["lite.kov"] ~= true
+			if f > 0.85 then emit("tb.quicksettings")
+			elseif not tb and f > 0.4 and f < 0.6 then emit("tb.datemenu") end
+		end
+	end, function(_, code) helper = nil; if not backend_known then backend() end end, { stdin = "open" })
+	if ok then helper = id else own_service(); backend() end
+	-- Flamingo Plasma: the overview (Super, Activities), and its settings kept in step
+	on("lite.overview", function() if helper then write(helper, "overview\n") end end)
+	-- Show Apps (the dock, the start menu): the overview's app grid
+	on("lite.apps", function() if helper then write(helper, "appgrid\n") end end)
+	on("tl.changed", sync)
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode" }) do
+		on(n, function() sync(); push() end)
+	end
+	for _, n in ipairs({ "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
+	if bus then
+		bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.on", "fact:th.dark",
+			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b" }, push)
+		bus.heard({ "fact:style", "fact:accent", "fact:th.on", "fact:th.dark", "fact:th.side.r", "fact:th.side.g",
+			"fact:th.side.b", "fact:th.hbfg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:color.scheme" }, deco)
+	end
+	-- (Settings: the Window Controls style; button-layout, read again by
+	-- logic/prefs.luau after bl.reload)
+	on("fact:ui.wc", deco)
+	on("bl.reload", function() after(1500, deco) end)
+	-- (what the logic's own files set at start, the layout and the tiling
+	-- from settings.conf, is not told: once they have)
+	after(2500, function() sync(); push(); push_apps(); deco() end)
+	after(8000, function() sync(); push(); push_apps(); deco() end)
 	show()
 end

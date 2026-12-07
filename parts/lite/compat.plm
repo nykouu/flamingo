@@ -1,29 +1,50 @@
-// Flamingo Lite: what the shared parts read from the window manager's scene
-// (parts/wm/state.plm, geometry.plm, overview/layout.plm, lock/lock.plm),
-// given here as it is on someone else's desktop: no overview, no lock
-// screen, no workspaces of our own, no glass (the compositor's blur is its
-// own business). Keep the names as mainline has them: the parts are the
-// same files.
+// Flamingo Plasma and Flamingo Lite: what the shared parts read from the
+// window manager's scene (parts/wm/state.plm, geometry.plm,
+// overview/layout.plm, lock/lock.plm), given here as it is on someone
+// else's desktop: no lock screen, no windows of our own, no glass (the
+// compositor's blur is its own business). The overview here is the app
+// grid alone (parts/lite/apps.plm): the windows' side of it is the
+// desktop's (on Flamingo Plasma, KWin's effect kwin/effects/flamingo-overview).
+// The workspaces are the desktop's, told by the logic where it knows them
+// (KWin: logic/litewin.luau). Keep the names as mainline has them: the
+// parts are the same files.
 part LiteCompat {
     fact menu.open: none | quick | date | tray | start | kbd | a11y = none
     fact dnd = false                    // Do Not Disturb (logic/notifications.luau)
     // (Quick Settings' Tiling toggle is pleamar-wm's: off here)
     fact tl.on = false
     fact tl.mode = 0
+    // (KWin has Flamingo's overview effect: Flamingo Plasma; logic/litewin.luau)
+    fact lite.plasma = false
+    // KWin's overview open (Flamingo Plasma: the effect says it; logic/litewin.luau),
+    // and its 250 ms (ANIMATION_TIME): the desktop icons fade with it
+    fact lite.kov = false
+    // the workspaces slide in KWin's overview effect (Flamingo Plasma, KWin's
+    // slide effect off): the wallpaper surface stays still, drawn there
+    fact lite.kslide = false
+    prop lite.kovt = 0 ~250ms
+    follow lite.kovt = if(lite.kov, 1, 0)
+    // the overview here: the app grid over everything (ov.t, ANIMATION_TIME
+    // 250 ms; ov.at, the grid's share of it, is all of it)
     fact ov.open = false
-    let ov.t = 0
+    prop ov.t = 0 ~250ms
+    follow ov.t = if(ov.open, 1, 0)
     fact ov.app = false
-    let ov.at = 0
+    let ov.at = ov.t
     fact ov.searching = false
     prop ov.sr = 0 ~200ms
     fact sq.on = false
     prop sq.t = 0 ~150ms
     follow sq.t = if(sq.on, 1, 0)
-    follow ov.sr = if(sq.on and ov.searching, 1, 0)
+    follow ov.sr = if((sq.on or ov.open) and ov.searching, 1, 0)
     text ov.query = ""
     fact sup.used = false
     fact lk.open = false
     text lk.user = ""
+    // Settings › Multitasking › More › Immersive Workspace (Settings says it
+    // here as mainline's: on Flamingo Plasma, KWin's script makes it,
+    // logic/litewin.luau)
+    fact imm.on = false
     let imm.here = false
     let imm.ws = 0
     event th.reload ->
@@ -45,21 +66,13 @@ part LiteCompat {
     fact tl.gap = 8
     fact wm.edge_tile = true
     fact wm.ffm = 0
+    text sw.here = ""                   // Settings › Multitasking › App Switching (logic/litewin.luau: KWin's Alt+Tab)
     fact ws.count = 4
     fact ws.dynamic = true
     text term.cmd = "xterm"
     event bl.reload ->
     event swipe_left                    // (the app grid's pages: pleamar-wm's gestures)
     event swipe_right
-    event apm.pick ->
-    fact apm.do = 0
-    fact apm.it = -1
-    fact apm.n = 0
-    fact apm.w = -1
-    repeat j in 0..24 {
-        fact apm.k.$j = 0
-        text apm.l.$j = ""
-    }
     model lknt max 6 { icon: image 32, 32; app: text; many: number }
     // Lock (Quick Settings, the start menu): the desktop's own lock screen (logic/lite.luau)
     event lock ->
@@ -90,9 +103,26 @@ part LiteCompat {
     let ov.search_h = shell.padding * 2 + ov.entry_h + shell.padding
     let ov.small_h = round(ov.box_h * 0.15)
     let ov.dash_h = 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3
-    // one workspace as far as the bar's pill goes (the desktop's own are its own)
-    let ws.n = 1
-    let ws.pos = 0
+    // the workspaces: the desktop's, where the logic is told them (KWin);
+    // one, as far as the bar's pill goes, anywhere else. The switcher popup
+    // (parts/osd/wsswitch.plm) is shown by the logic when the one shown
+    // changes; the window manager's own actions it listens to are never said here.
+    fact lite.ws_n = 1
+    fact lite.ws_cur = 0
+    let ws.n = lite.ws_n
+    prop ws.pos = 0 ~250ms
+    follow ws.pos = lite.ws_cur
+    // (the first workspace KWin tells is where it starts, not a slide to it:
+    // the wallpaper slides with ws.pos, lite.plm)
+    fact lite.ws_seen = false
+    // (logic/litewin.luau sets lite.ws_seen with the first; the rule reads it as it was)
+    on change lite.ws_cur while not lite.ws_seen { ws.pos: lite.ws_cur ~0ms }
+    event workspace
+    event workspace_next
+    event workspace_previous
+    event move_to_workspace
+    event move_to_workspace_next
+    event move_to_workspace_previous
     // the wallpaper (logic/prefs.luau, logic/walladapt.luau)
     fact wall.fit = 0
     text wall.path = ""

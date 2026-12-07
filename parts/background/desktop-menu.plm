@@ -1,0 +1,60 @@
+// The desktop's menus (desktop.plm says what it reads: dsk.W, dsk.H,
+// dsk.ovopen), drawn over everything of its surface: an icon's and the
+// desktop's.
+part DesktopMenu {
+    // ---- the desktop's menus: an icon's (Open, Copy, Move to Trash), the
+    // desktop's (New Folder, Paste, Open Desktop in Files, Change
+    // Background…, then the icons' options). Copy puts the file (or the
+    // band's files) on the clipboard as files, Paste brings the clipboard's
+    // files to the desktop, as Desktop Icons NG's do: the way to hand a
+    // desktop file to another program, while pleamar-wm cannot start a drag
+    // from its own scene (docs/pleamar-workarounds.md)
+    on change dsk.ovopen while dsk.ovopen { dsk.menu = -3 }
+    on key Escape while dsk.menu > -3 { dsk.menu = -3 }
+    let dsk.n = if(dsk.menu >= 0, 3, 7)
+    let dsk.ih = 36
+    let dsk.w = round(17 * font.base)
+    let dsk.sep = if(dsk.menu == -2, 9, 0)                // a separator before the icons' options
+    let dsk.h = dsk.n * dsk.ih + 14 + dsk.sep
+    let dsk.px = clamp(dsk.mx, 6, dsk.W - 6 - dsk.w)
+    let dsk.py = clamp(dsk.my, 6, dsk.H - 6 - dsk.h)
+    group {
+        z: 1000001
+        show: dsk.menu > -3 and screen.index == 0
+        zone box dsk.catch { from: 0, 0; size: dsk.W, dsk.H; label: "Close menu"; role: region }
+        body {
+            color: shell.bg_color
+            shadow: 0, 2, 4, shell.shadow_a
+            box { from: dsk.px, dsk.py; size: dsk.w, dsk.h; corner: shell.modal_radius * 1.25 }
+        }
+        box { from: dsk.px + 0.5, dsk.py + 0.5; size: dsk.w - 1, dsk.h - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
+        zone box dsk.body { from: dsk.px, dsk.py; size: dsk.w, dsk.h; corner: shell.modal_radius * 1.25; label: "Desktop menu"; role: region }
+        box { from: dsk.px + 7 + 12, dsk.py + 7 + 4 * dsk.ih + 4; size: dsk.w - 14 - 24, 1; color: shell.fg_color; opacity: 0.1; show: dsk.menu == -2 }
+        repeat j in 0..7 {
+            let ry = dsk.py + 7 + j * dsk.ih + if(j >= 4, dsk.sep, 0)
+            let lb = if(dsk.menu >= 0, j, if(j == 4 and not dsk.show, 10, 3 + j))
+            group {
+                show: j < dsk.n
+                box { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: dsm.$j.hover }
+                text pick(lb, "Open", "Copy", "Move to Trash", "New Folder", "Paste", "Open Desktop in Files", "Change Background…", "Hide Desktop Icons", "Align Icons to Grid", "Auto Arrange Icons", "Show Desktop Icons") {
+                     at: dsk.px + 7 + 12, ry + dsk.ih / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                // Align Icons to Grid and Auto Arrange Icons: a check mark at
+                // the end while on, as a menu's toggle item has in Adwaita
+                // (object-select-symbolic in the item's colour, no box)
+                image iw_object_select { at: dsk.px + dsk.w - 7 - 12 - 16, ry + dsk.ih / 2 - 8; size: 16, 16; tint: shell.fg_color
+                                         show: dsk.menu == -2 and ((j == 5 and not dsk.free) or (j == 6 and dsk.auto)) }
+                zone box dsm.$j { from: dsk.px + 7, ry; size: dsk.w - 14, dsk.ih; corner: shell.radius * 1.5; active: j < dsk.n
+                                  label: pick(lb, "Open", "Copy", "Move to Trash", "New Folder", "Paste", "Open Desktop in Files", "Change Background…", "Hide Desktop Icons", "Align Icons to Grid", "Auto Arrange Icons", "Show Desktop Icons"); role: button }
+            }
+            // an icon's: 0 Open, 2 Copy, 1 Move to Trash; the desktop's: 10 New
+            // Folder, 16 Paste, 11 Open Desktop in Files, (Change Background…),
+            // 13 Hide Desktop Icons, 14 Align Icons to Grid, 15 Auto Arrange Icons
+            on press dsm.$j while dsk.menu >= 0 { emit dsk.act(pick(j, 0, 2, 1)) }
+            on press dsm.$j while dsk.menu == -2 and j == 3 { dsk.menu = -3; emit st.open(5) }
+            on press dsm.$j while dsk.menu == -2 and j < 3 { emit dsk.act(pick(j, 10, 16, 11)) }
+            on press dsm.$j while dsk.menu == -2 and j >= 4 { dsk.menu = -3; emit dsk.act(9 + j) }
+        }
+    }
+    on press dsk.catch { dsk.menu = -3 }
+    on press right dsk.catch { dsk.menu = -3 }
+}

@@ -1,0 +1,23 @@
+// The desktop icons' picture alone (no zones, no rules), for a second copy
+// of them: Flamingo Lite's wallpaper draws the going and the coming
+// workspace as workspaces slide (lite.plm), and each carries its icons, so
+// they move with their wallpaper instead of fading across the middle (the
+// one copy mainline can afford). The includer says, besides desktop.plm's
+// names, dsk.ghost (its sideways move) and dsk.gon (whether it shows).
+part DesktopIconsGhost {
+    group {
+        show: dsk.gon and dsk.here and dsk.ovt < 0.999 and dsk.show
+        opacity: 1 - dsk.ovt
+        move: dsk.ghost, 0
+        for d in desk {
+            let col = floor(d.gc / dsk.rows)
+            let row = d.gc - col * dsk.rows
+            let free = dsk.free and d.px >= 0
+            let bx = if(free, d.px, dsk.x0 + dsk.pad + col * dsk.cw)
+            let by = if(free, d.py, dsk.y0 + dsk.pad + row * dsk.ch)
+            image d.icon { at: bx + dsk.cw / 2 - 24, by + 8; size: 48, 48 }
+            text d.name { at: bx + dsk.cw / 2, by + 8 + 48 + 6; anchor: center top; width: dsk.cw - 12; lines: 2; align: center
+                          size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; shadow: 0, 1, 3, 0.8 }
+        }
+    }
+}

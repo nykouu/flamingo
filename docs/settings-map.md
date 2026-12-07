@@ -36,3 +36,10 @@ gnome-control-center 51's sidebar, in its order (shell/cc-panel-list.c
 | Background: the installed wallpapers | ✅ lists `/usr/share/backgrounds` and `/usr/share/wallpapers` (png, jpg, webp, and animated GIF / APNG / WebP, which play; GNOME's .jxl and XML slideshows cannot be drawn by pleamar and are left out); writes `picture-uri` and `picture-uri-dark`; the shell's `wall.path` is told |
 | Background: light/dark pairs from GNOME's XML | ❌ (no XML reading) |
 | Add Picture… | ✅ the desktop portal's FileChooser (`tools/pick-image.sh`, gdbus), so whichever chooser xdg-desktop-portal is configured for; the picture is copied into `~/.local/share/backgrounds` as GNOME does, listed first, with the remove button · ❌ no Undo toast after removing · ❌ video wallpapers (pleamar draws no video) |
+
+**Flamingo Plasma:** Displays, Mouse & Touchpad and Keyboard are adapted to
+pleamar-wm's session.conf and keys.conf, which KWin does not read, so under
+Plasma their sidebar rows open KDE's own modules in System Settings
+(kcm_kscreen, kcm_mouse, kcm_keyboard; settings/frame.plm `st.plasma`,
+settings/panels.luau). Multitasking's fixed workspace count reaches KWin
+through the flamingo-wm script (docs/plasma.md).

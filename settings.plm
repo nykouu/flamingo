@@ -21,7 +21,7 @@ scene FlamingoSettings {
     // its own header bars, so no frame of the window manager's; the
     // monitor's pace while used, 30 a second once left alone for 2 s
     surface { size: 980, 640; min_size: 360, 200; kind: window; decorations: none; rate: 480, 30 while input.idle > 2; title: "Settings"; app_id: "org.flamingo.Settings"; keyboard: on_demand }
-    permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id" }
+    permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id", "systemsettings" }
 
     include "theme/palette.plm"
     include "icons/icons.plm"

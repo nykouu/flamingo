@@ -2,7 +2,7 @@
 -- Power Mode (power-profiles-daemon), Night Light, Keyboard (UPower's
 -- keyboard backlight), Airplane Mode (rfkill), and the sound devices' menus.
 -- tools/qs-system.py speaks D-Bus for the first three.
-return function()
+return function(bus)
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/qs-system.py"
 	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
@@ -84,6 +84,8 @@ return function()
 		if previewing then k = 1 end
 		fact["nl.k"] = math.max(0, math.min(1, k))
 		fact["nl.act"] = k > 0
+		-- (Flamingo Plasma: KWin's own night light does it, logic/litewin.luau)
+		if bus and bus.night then bus.night(math.max(0, math.min(1, k)), temp) end
 		-- a new day: today's sunset and sunrise
 		if sun_day ~= t.yday then
 			sun_day = t.yday

@@ -69,13 +69,43 @@ func TestScreens(t *testing.T) {
 	if m.sc != scQuestion || m.q != 0 {
 		t.Fatalf("after welcome: screen %d question %d", m.sc, m.q)
 	}
-	show(t, "question 1 (yes/no)", m)
+	// the first question: which Flamingo, several at once
+	if !qs[0].Multi || qs[0].Key != "editions" || len(qs[0].Opts) != 3 ||
+		qs[0].Opts[0].Label != "Flamingo Desktop" || qs[0].Opts[1].Label != "Flamingo Plasma" || qs[0].Opts[2].Label != "Flamingo Lite" {
+		t.Fatalf("the first question is not the three editions: %+v", qs[0])
+	}
+	show(t, "editions (check boxes)", m)
+	if got := m.choices()["editions"]; got != "desktop" {
+		t.Fatalf("editions to begin with: %q, want desktop", got)
+	}
+	press(m, "down", " ", "down", " ") // Plasma and Lite too
+	if got := m.choices()["editions"]; got != "desktop,plasma,lite" {
+		t.Fatalf("all three ticked: %q", got)
+	}
+	out0 := show(t, "editions (all three)", m)
+	if !strings.Contains(out0, "[✓] Flamingo Lite") {
+		t.Errorf("a ticked option is not drawn ticked")
+	}
+	press(m, "3", "2", "1") // none
+	press(m, "enter")
+	if m.q != 0 || !m.none {
+		t.Fatalf("enter with none chosen went on")
+	}
+	press(m, "1", "3") // Desktop and Lite
+	if c := m.choices(); !c.Has("editions", "desktop") || c.Has("editions", "plasma") || !c.Has("editions", "lite") {
+		t.Fatalf("Desktop and Lite: %q", c["editions"])
+	}
+	press(m, "enter")
+	if qs[m.q].Key != "pleamar" {
+		t.Fatalf("expected the pleamar question, got %s", qs[m.q].Key)
+	}
+	show(t, "question 2 (yes/no)", m)
 	press(m, "n") // pleamar: no
 	if m.choices()["pleamar"] != "no" {
 		t.Fatalf("n did not answer no")
 	}
-	press(m, "esc") // back to question 1
-	if m.q != 0 {
+	press(m, "esc") // back to it
+	if m.q != 1 {
 		t.Fatalf("esc did not go back")
 	}
 	press(m, "y", "enter") // to the icons
@@ -92,22 +122,14 @@ func TestScreens(t *testing.T) {
 	press(m, "enter") // its default
 	show(t, "darkly", m)
 	press(m, "enter", "y") // darkly no, walls yes
-	if qs[m.q].Key != "edition" {
-		t.Fatalf("expected the edition question, got %s", qs[m.q].Key)
-	}
-	show(t, "edition", m)
-	press(m, "enter") // Flamingo, the whole desktop
-	if hasPlasma() {
-		press(m, "enter") // Plasma's shell: its default
-	}
 	if m.sc != scSummary {
 		t.Fatalf("expected the summary, got screen %d (question %s)", m.sc, qs[m.q].Key)
 	}
 	out := show(t, "summary", m)
 	c := m.choices()
-	want := Choices{"pleamar": "yes", "extras": "yes",
+	want := Choices{"editions": "desktop,lite", "pleamar": "yes", "extras": "yes",
 		"icons": "adwair", "cursor": "bibata", "darkly": "no", "walls": "yes",
-		"sddm": qs[4].Opts[qs[4].Def].Key}
+		"sddm": qs[5].Opts[qs[5].Def].Key}
 	for k, v := range want {
 		if c[k] != v {
 			t.Errorf("%s: %s, want %s", k, c[k], v)

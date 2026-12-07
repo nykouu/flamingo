@@ -515,3 +515,53 @@ by a shared part goes in `parts/lite/compat.plm`; a new compositor action
 (`dock`, `focus win`, `launch`, `workspace`) in a shared part becomes an
 event, done in `parts/taskbar/wmacts.plm`. Edit `lite.plm`, never
 `lite-taskbar.plm` (`python3 tools/lite-entry.py` writes it).
+
+## Flamingo Plasma (docs/plasma.md)
+The three editions are Flamingo Desktop (pleamar-wm, `session.plm`),
+Flamingo Plasma (KDE Plasma: `lite.plm` and KWin's packages in `kwin/`) and
+Flamingo Lite (`lite.plm` on any other desktop). `kwin/` is QML and
+JavaScript for KWin 6, not pleamar: its sizes and colours are copied from
+`theme/palette.plm` and `parts/overview/*.plm` into the effect's `theme`
+object and `layout.js`, each with a comment naming where it is from, so a
+change to the overview's look in mainline has to be made there too. Check
+KWin's API in its source (github.com/KDE/kwin: `src/scripting/`,
+`src/plugins/overview`) before using a name, as with pleamar's. The shell
+and KWin talk through `tools/lite-windows.py` (`org.flamingo.Lite`):
+arguments from QML are strings. No KWin runs on this machine, so after
+changing the overview effect run `sh kwin/tests/run.sh` (the effect's QML in
+Qt's `qml` program with stand-ins for KWin's types in `kwin/tests/stubs`:
+"ALL OK", or what failed; `run.sh look DIR` for pictures) and add a check to
+`kwin/tests/states.qml` for a new state. Names QML's own Item already has
+(`top`, `data`, `on`, `transient`) cannot be a component's properties: the
+run says so, `qmlformat` does not. `node --check` for the scripts.
+The overview's `main.qml` only makes `Core.qml` (the effect itself), from
+the folder kwinrc's `Live` names when there is one: KWin keeps every QML
+file it has read, so `tools/plasma-reload.sh` (run in the Plasma session:
+overview, windows, wm, shell) loads a change from a new copy. Keep
+`main.qml` that small, and put the effect's state in `Core.qml`.
+A look.request script runs on the real session's bus: when that session is
+Plasma, `gdbus` reaches the user's KWin and `tools/plasma-reload.sh` acts
+on their desktop. **The owner's standing request (2026-12-06): after every
+change, run `tools/plasma-reload.sh` on their Plasma session** through
+`.status/reload.sh PARTS` (a look; it writes `.status/reload.txt`, read it
+and report what failed). Name only the parts the change touched, so their
+shell is not restarted for nothing: `kwin/effects/flamingo-overview` →
+`overview`; `kwin/effects/flamingo-windows` → `windows`; `kwin/scripts` →
+`wm`; `tools/lite-windows.py`, `lite.plm`'s logic entry or anything the
+shell reads only at its start → `shell` (a saved `.plm` or `.luau` reloads
+itself). Skip it when nothing Plasma uses changed, or when the session is
+not Plasma (reload.txt says so). Nothing else calls KWin from a look.
+To see the effects in a real KWin without touching the owner's session:
+`sh kwin/tests/virtual.sh` (from a look: `.status/kwintest.sh`) runs a private
+`kwin_wayland --virtual` on a private bus with a copy of their kwinrc and the
+shell's current state, opens test windows, toggles the overview and the app
+grid, and writes pictures to `.status/kt/`. Use it after changing `kwin/`,
+and read the pictures before saying a change works there.
+`tools/check.sh` runs all of that and the installer's vet and tests, a line
+each (`tools/check.sh scenes` adds `pleamar --check` on the scenes). None of
+that is KWin, and docs/plasma.md must keep saying what has never been run
+there.
+The installer builds and tests here with its modules fetched from GitHub
+instead of the Go proxy (a copy with `go mod edit -replace
+charm.land/…=github.com/charmbracelet/…`, `golang.org/x/…=github.com/golang/…`,
+`GOPROXY=direct GOSUMDB=off GOFLAGS=-mod=mod`): `go vet ./... && go test ./...`.

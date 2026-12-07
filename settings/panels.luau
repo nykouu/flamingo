@@ -10,6 +10,19 @@ return function()
 	local home = sys.ask("env", "HOME") or ""
 	local TOOLS = home .. "/.config/pleamar/wm/tools/"
 	local PG_WIFI, PG_BT, PG_SOUND, PG_POWER = 0, 1, 2, 3
+
+	-- Flamingo Plasma: KDE's own settings where KWin reads its own (Displays,
+	-- Mouse & Touchpad, Keyboard: settings/frame.plm st.kcm), in System
+	-- Settings at that module
+	local KCM = { [7] = "kcm_mouse", [8] = "kcm_keyboard", [15] = "kcm_kscreen" }
+	run("sh", { "-c", 'case "$XDG_CURRENT_DESKTOP" in *KDE*) test -e "${XDG_CONFIG_HOME:-$HOME/.config}/flamingo/plasma.json";; *) false;; esac' },
+		function(_, code) fact["st.plasma"] = code == 0 end)
+	on("st.kcm", function(k)
+		local m = KCM[tonumber(k) or -1]
+		if m then run("systemsettings", { m }, function(out, code)
+			if code ~= 0 then log("settings: System Settings:", out) end
+		end) end
+	end)
 	local page = 0
 	local function sub(title)
 		text["st.sub_title"] = title or ""

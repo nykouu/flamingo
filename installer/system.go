@@ -123,6 +123,34 @@ func (s *System) pkgsCore() []string {
 	return nil
 }
 
+// Flamingo Plasma where KDE Plasma is missing: KWin and Plasma's session
+// (they bring kglobalaccel, kwriteconfig and Kirigami with them).
+func (s *System) pkgsPlasma() []string {
+	switch s.Family {
+	case "arch", "fedora":
+		return []string{"kwin", "plasma-workspace", "aurorae"}
+	case "suse":
+		return []string{"kwin6", "plasma6-workspace", "aurorae6"}
+	case "debian":
+		return []string{"kwin-wayland", "plasma-workspace", "kwin-style-aurorae"}
+	}
+	return nil
+}
+
+// Flamingo Plasma's title bars (tools/plasma-deco.py): KWin's Aurorae engine,
+// its own package since Plasma 6.3, also where Plasma is installed already
+func (s *System) pkgsAurorae() []string {
+	switch s.Family {
+	case "arch", "fedora":
+		return []string{"aurorae"}
+	case "suse":
+		return []string{"aurorae6"}
+	case "debian":
+		return []string{"kwin-style-aurorae"}
+	}
+	return nil
+}
+
 // Recommended: the Settings pages that need them hide without them.
 func (s *System) pkgsExtra() []string {
 	switch s.Family {

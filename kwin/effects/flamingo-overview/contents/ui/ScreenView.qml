@@ -1,0 +1,792 @@
+/*
+    One monitor of the overview: the workspaces side by side as cards, each
+    with its windows laid out (layout.js), the search entry, the workspace
+    thumbnails, the dash and the shell's bar; and, on the first monitor, the
+    app grid (AppGrid.qml), for which the workspace shrinks to a small card
+    under the search entry (ControlsState.APP_GRID).
+    The geometry is parts/overview/layout.plm's (gnome-shell 51
+    overviewControls.js ControlsManagerLayout, workspacesView.js).
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+import QtQuick
+import QtQuick.Effects
+import org.kde.kwin as KWin
+import "layout.js" as Layout
+
+FocusScope {
+    id: view
+    focus: true
+
+    property var fx
+    readonly property var screen: KWin.SceneView.screen
+    readonly property var th: fx.theme
+    readonly property var shell: fx.shell
+    readonly property real t: fx.t
+    readonly property real sx0: screen ? screen.geometry.x : 0
+    readonly property real sy0: screen ? screen.geometry.y : 0
+    // the dash, the search and the thumbnails are on the first monitor only, as GNOME's
+    readonly property bool primary: {
+        const order = KWin.Workspace.screenOrder;
+        return !order || order.length === 0 || order[0] === view.screen;
+    }
+
+    // ---- the workspaces
+    readonly property var desks: KWin.Workspace.desktops
+    readonly property int curIndex: {
+        const d = view.desks;
+        for (let i = 0; i < d.length; i++) {
+            if (d[i] === KWin.Workspace.currentDesktop) {
+                return i;
+            }
+        }
+        return 0;
+    }
+    // where the view is among them: it slides when the workspace changes
+    // (workspacesView.js WORKSPACE_SWITCH_TIME 250 ms, ease-out-cubic)
+    property real wsPos: curIndex
+    property bool jump: false
+    Behavior on wsPos {
+        // (a slide's view is made as the effect is being shown: sliding already, not yet visible)
+        enabled: (view.fx.visible || view.fx.sliding) && !view.jump
+        NumberAnimation {
+            duration: view.th.time
+            easing.type: Easing.OutCubic
+            // (a slide from the desktop: over, the effect goes)
+            onRunningChanged: if (!running && view.primary && view.fx.sliding && Math.abs(view.wsPos - view.curIndex) < 0.001) view.fx.slideDone()
+        }
+    }
+    // made for a slide (Core startSlide): from the workspace left to the one shown
+    function beginSlide() {
+        if (!fx.sliding || fx.slideFrom < 0) {
+            return;
+        }
+        jump = true;
+        wsPos = fx.slideFrom;
+        jump = false;
+        wsPos = Qt.binding(() => view.curIndex);
+        if (Math.abs(wsPos - curIndex) < 0.001 && primary) {
+            fx.slideDone();
+        }
+    }
+    function go(i) {
+        if (i >= 0 && i < view.desks.length) {
+            KWin.Workspace.currentDesktop = view.desks[i];
+        }
+    }
+
+    // ---- the shell's bar and dock, as it says they are
+    readonly property int layoutMode: shell.layout === undefined ? 0 : shell.layout   // 0 GNOME, 1 Taskbar, 2 Top Bar & Dock, 3 Ubuntu
+    // The Taskbar layout's overview is GNOME's, as mainline's (lite.plm,
+    // topbar.plm tb.tk): the shell's bar is a top bar there ($panel_height,
+    // 2.2 em), its taskbar fading out at the bottom as it comes in at the top
+    readonly property real panelH: Math.round(th.fontBase * 2.2)
+    readonly property var shellBar: shell.bar || ({ h: 32, bottom: false })
+    readonly property var bar: layoutMode === 1 ? ({ h: panelH, bottom: false }) : shellBar
+    readonly property bool dockLeft: layoutMode === 3
+    readonly property bool dockAlways: layoutMode === 2 || layoutMode === 3
+    readonly property int dockIcon: dockAlways && shell.dock_icon ? shell.dock_icon : th.icon
+
+    // ---- parts/overview/layout.plm
+    readonly property real topY: bar.bottom ? 0 : bar.h
+    readonly property real boxH: height - bar.h
+    readonly property real spacing: Math.round(boxH * 0.02)                         // VERTICAL_SPACING_RATIO
+    readonly property real entryH: 2 * th.padding * 1.5 + Math.round(th.fontBase * 1.25)
+    readonly property real searchH: th.padding * 2 + entryH + th.padding
+    readonly property real dashH: 2 * th.padding * 2 + th.icon + 2 * th.padding + th.margin * 3
+    readonly property real dashW: dockLeft && primary ? dockIcon + 2 * th.padding + 2 * th.padding : 0
+    readonly property bool thumbs: primary && desks.length > 2                      // NUM_WORKSPACES_THRESHOLD
+    property real expand: thumbs ? 1 : 0
+    Behavior on expand { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }   // RESCALE_ANIMATION_TIME
+    readonly property real thumbS: 0.05                                             // MAX_THUMBNAIL_SCALE
+    readonly property real thumbH: Math.round(height * thumbS) + 2 * th.padding
+    readonly property real extra: (thumbH + Math.round(spacing * 0.4)) * expand
+    // the window picker's box for the workspace
+    readonly property real wpY: topY + searchH + Math.round(spacing * 0.6) + extra
+    readonly property real wpH: boxH - (dockLeft ? spacing : dashH) - spacing - searchH - Math.round(spacing * 0.6) - extra
+    // the app grid's share of the overview (the first monitor's): the box
+    // shrinks to a small one under the search (SMALL_WORKSPACE_RATIO 0.15)
+    readonly property real at: primary ? fx.at : 0
+    readonly property real smallH: Math.round(boxH * 0.15)
+    readonly property real wbY: mix(wpY, topY + searchH + spacing, at)
+    readonly property real wbH: mix(wpH, smallH, at)
+    // the card: the work area's shape, fitted and centred, in the window
+    // picker (cw0…: the windows' slots are worked out for that one) and as it is now
+    readonly property real areaW: Math.max(width - dashW, 1)
+    readonly property real ar: areaW / Math.max(boxH, 1)
+    readonly property real ch0: Math.max(Math.min(wpH, areaW / ar), 1)
+    readonly property real cw0: ch0 * ar
+    readonly property real cx0: Math.round(dashW + (areaW - cw0) / 2)
+    readonly property real cy0: Math.round(wpY + (wpH - ch0) / 2)
+    readonly property real ccy0: cy0 + ch0 / 2
+    readonly property real ch: Math.max(Math.min(wbH, areaW / ar), 1)
+    readonly property real cw: ch * ar
+    readonly property real cx: Math.round(dashW + (areaW - cw) / 2)
+    readonly property real cy: Math.round(wbY + (wbH - ch) / 2)
+    readonly property real ccx: cx + cw / 2
+    readonly property real ccy: cy + ch / 2
+    // (a slot in the picker's card, as the card is now: scaled about its middle)
+    readonly property real fit: cw / Math.max(cw0, 1)
+    readonly property real gap: Math.max(24, Math.min(80, (areaW - cw) / 2 - 24))   // WORKSPACE_MIN/MAX_SPACING
+    readonly property real step: cw + gap
+    // .window-picker spacing 6 plus the chrome's oversize (the icon, 30 % out, and 5 px of growth)
+    readonly property real winSpacing: th.padding + th.icon * 0.3 + 5
+
+    function mix(a, b, k) {
+        return a + (b - a) * k;
+    }
+    // the Immersive Workspace (kwin/scripts/flamingo-wm names it), and its window
+    function immersive(desk) {
+        return !!desk && desk.name === "Immersive";
+    }
+    function immWindow(desk) {
+        view.rev;
+        const all = view.stack;
+        for (let i = all.length - 1; i >= 0; i--) {
+            if (Layout.wanted(all[i]) && Layout.on(all[i], desk)) {
+                return all[i];
+            }
+        }
+        return null;
+    }
+
+    // ---- the windows: counted again when one comes, goes or moves
+    property int rev: 0
+    // KWin's stacking order, read when the windows change (its property says
+    // nothing when it changes: read in a binding, KWin warns at each open)
+    property var stack: []
+    function restack() {
+        stack = KWin.Workspace.stackingOrder;
+    }
+    onRevChanged: restack()
+    Component.onCompleted: {
+        restack();
+        beginSlide();
+    }
+    KWin.WindowModel {
+        id: allWindows
+    }
+    Connections {
+        target: KWin.Workspace
+        function onWindowAdded(w) { view.rev++; }
+        function onWindowRemoved(w) { view.rev++; }
+        function onDesktopsChanged() { view.rev++; }
+    }
+    function winsOn(desk) {
+        const out = [];
+        const all = view.stack;
+        for (let i = 0; i < all.length; i++) {
+            const w = all[i];
+            if (Layout.wanted(w) && w.output === view.screen && Layout.on(w, desk)) {
+                out.push({ id: String(w.internalId), x: w.x - view.sx0, y: w.y - view.sy0, w: w.width, h: w.height });
+            }
+        }
+        return out;
+    }
+    function activate(w) {
+        KWin.Workspace.activeWindow = w;
+        fx.close();
+    }
+    // a preview let go at p (this view's coordinates): onto a thumbnail, or
+    // the workspace beside, it goes there (workspace.js acceptDrop)
+    property int dragCard: -1
+    function dropTarget(p) {
+        if (view.thumbs && view.at < 0.5 && p.y >= thumbRow.y && p.y <= thumbRow.y + thumbRow.height) {
+            const i = Math.floor((p.x - thumbRow.x) / (thumbRow.tw + view.th.padding));
+            if (i >= 0 && i < view.desks.length && p.x >= thumbRow.x) {
+                return i;
+            }
+        }
+        if (p.y >= view.cy && p.y <= view.cy + view.ch) {
+            if (p.x < view.cx - view.gap / 2) {
+                return view.curIndex - 1;
+            }
+            if (p.x > view.cx + view.cw + view.gap / 2) {
+                return view.curIndex + 1;
+            }
+        }
+        return -1;
+    }
+    function drop(w, p) {
+        const i = dropTarget(p);
+        if (i >= 0 && i < view.desks.length && i !== view.curIndex && !w.onAllDesktops) {
+            w.desktops = [view.desks[i]];
+            view.rev++;
+        }
+    }
+
+    // ---- keys: Escape and the workspaces; anything typed is the shell's search
+    Keys.onPressed: (event) => {
+        const plain = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier));
+        // the search: what is typed goes in its entry (search.js
+        // startSearch), Backspace takes the last letter, Escape empties it
+        // first; while it shows results, the keys move among them
+        if (view.primary && plain && event.text.length > 0 && event.text.charCodeAt(0) > 32) {
+            fx.query += event.text;
+            event.accepted = true;
+            return;
+        }
+        if (view.primary && fx.searching) {
+            if (event.key === Qt.Key_Backspace) {
+                fx.query = (event.modifiers & Qt.ControlModifier) ? "" : fx.query.slice(0, -1);
+            } else if (event.key === Qt.Key_Escape) {
+                fx.query = "";
+            } else if (!searchView.navKey(event.key)) {
+                return;
+            }
+            event.accepted = true;
+            return;
+        }
+        // the app grid's own keys first (its focus: AppGrid.qml navKey)
+        if (fx.grid && view.primary && appGrid.menuFor <= -3 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+                && appGrid.navKey(event.key)) {
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_Escape) {
+            // a menu (the dash's, the grid's), a folder, then the app grid, then the overview (overviewControls.js)
+            if (dashView.menuFor >= 0) {
+                dashView.menuFor = -1;
+            } else if (appGrid.menuFor > -3) {
+                appGrid.menuFor = -3;
+            } else if (appGrid.folder >= 0) {
+                appGrid.folder = -1;
+            } else if (fx.grid && view.primary) {
+                fx.showGrid(false);
+            } else {
+                fx.close();
+            }
+        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_PageUp) {
+            if (fx.grid && view.primary) {
+                appGrid.turn(-1);
+            } else {
+                view.go(view.curIndex - 1);
+            }
+        } else if (event.key === Qt.Key_Right || event.key === Qt.Key_PageDown) {
+            if (fx.grid && view.primary) {
+                appGrid.turn(1);
+            } else {
+                view.go(view.curIndex + 1);
+            }
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            fx.close();
+        } else {
+            return;
+        }
+        event.accepted = true;
+    }
+
+    // #overviewGroup
+    Rectangle {
+        anchors.fill: parent
+        color: view.th.systemBase
+    }
+    // the empty overview: a click leaves it; the wheel changes workspace
+    MouseArea {
+        anchors.fill: parent
+        onClicked: view.fx.close()
+        onWheel: (wheel) => {
+            if (wheel.angleDelta.y > 0 || wheel.angleDelta.x > 0) {
+                view.go(view.curIndex - 1);
+            } else if (wheel.angleDelta.y < 0 || wheel.angleDelta.x < 0) {
+                view.go(view.curIndex + 1);
+            }
+        }
+    }
+
+    // ---- the workspaces: a card each (the wallpaper, round corners in the
+    // overview), the ones beside the shown one at 0.94 (WORKSPACE_INACTIVE_SCALE)
+    Repeater {
+        model: view.desks.length
+        delegate: Item {
+            id: card
+            required property int index
+            readonly property var desk: view.desks[index]
+            readonly property real d: index - view.wsPos
+            readonly property real k: 1 - 0.06 * Math.min(Math.abs(d), 1)
+            readonly property real cardX: view.mix(d * (view.width + view.th.wsSpacing), view.ccx + d * view.step - view.cw * k / 2, view.t)
+            readonly property real cardY: view.mix(0, view.ccy - view.ch * k / 2, view.t)
+            readonly property real cardW: view.mix(view.width, view.cw * k, view.t)
+            readonly property real cardH: view.mix(view.height, view.ch * k, view.t)
+            // its corners (30 px at the overview's full size, scaled with it)
+            readonly property real r: 30 * view.t * cardW / Math.max(view.width, 1)
+            readonly property bool seen: desk !== undefined && Math.abs(d) < (view.t > 0.001 ? 1.6 : 1)
+            // the Immersive Workspace: no wallpaper, a glow of what it shows;
+            // its windows, and every window with Static Workspace on, stay as
+            // they are, scaled into the card (no slots), cut at its edge
+            readonly property bool imm: view.immersive(desk)
+            readonly property bool isStatic: imm || view.shell.static === true
+            // its windows' slots, as if it were the one shown (layout.js)
+            readonly property var slots: {
+                view.rev;
+                if (!card.seen || card.isStatic) {
+                    return ({});
+                }
+                return Layout.compute(view.winsOn(card.desk), { x: view.cx0, y: view.cy0, width: view.cw0, height: view.ch0 },
+                                      view.winSpacing, view.height);
+            }
+            anchors.fill: parent
+            // (GNOME 51's search results take its place: search.js; the
+            // redesigned ones lie over it, the workspace and its windows
+            // still there, as mainline's)
+            readonly property real fade: view.shell.legacy === true ? view.fx.sr : 0
+            visible: seen && fade < 0.999
+            opacity: 1 - fade
+            // (the card a preview is being carried from, over the others)
+            z: view.dragCard === index ? 1 : 0
+
+            // the Immersive Workspace's glow (mainline's ambilight): its window,
+            // stretched to 108 %, blurred, under the card, with the overview
+            Loader {
+                active: card.imm && view.t > 0.01
+                sourceComponent: Item {
+                    readonly property var w: view.immWindow(card.desk)
+                    x: card.cardX - card.cardW * 0.04
+                    y: card.cardY - card.cardH * 0.04
+                    width: card.cardW * 1.08
+                    height: card.cardH * 1.08
+                    opacity: 0.8 * view.t
+                    Item {
+                        id: glowSource
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true
+                        KWin.WindowThumbnail {
+                            anchors.fill: parent
+                            wId: parent.parent.w ? parent.parent.w.internalId : ""
+                            visible: parent.parent.w !== null
+                        }
+                    }
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: glowSource
+                        autoPaddingEnabled: false
+                        paddingRect: Qt.rect(64, 64, 128, 128)
+                        blurEnabled: true
+                        blur: 1
+                        blurMax: 64
+                        saturation: 0.4
+                    }
+                }
+            }
+            Item {
+                x: card.cardX
+                y: card.cardY
+                width: card.cardW
+                height: card.cardH
+
+                // Its shadow (0 4 16, at 20 % with the overview): rings, cheap
+                // to draw each frame as the card shrinks
+                Repeater {
+                    model: view.t > 0.01 ? 5 : 0
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real g: (index + 1) * 3
+                        x: -g
+                        y: 4 * view.t - g
+                        width: parent.width + 2 * g
+                        height: parent.height + 2 * g
+                        radius: card.r + g
+                        color: "black"
+                        opacity: 0.2 * view.t / 5 * (1 - index / 5)
+                    }
+                }
+                // The wallpaper, cut square at the card's edge, and its round
+                // corners drawn over it in the overview's background colour
+                // (no layers or masks: nothing to redraw at a new size each
+                // frame, so the zoom keeps the monitor's pace)
+                Item {
+                    id: cardBack
+                    anchors.fill: parent
+                    clip: true
+                    Rectangle {
+                        anchors.fill: parent
+                        color: card.imm ? view.th.systemBase : view.th.systemBg
+                    }
+                    // the shell's wallpaper surface as it is (its desktop icons,
+                    // fading as the overview opens; a video wallpaper playing),
+                    // or, without it, the picture the shell names
+                    Image {
+                        anchors.fill: parent
+                        visible: view.wallWindow === null && !card.imm
+                        source: Layout.fileUrl(view.shell.wall)
+                        fillMode: view.shell.wall_fit === 1 ? Image.PreserveAspectFit : (view.shell.wall_fit === 2 ? Image.Stretch : Image.PreserveAspectCrop)
+                        asynchronous: false
+                        cache: true
+                        sourceSize.width: view.width
+                        sourceSize.height: view.height
+                    }
+                    // (the monitor's picture covering the card, as the wallpaper's
+                    // `fit: cover`: the card is the work area's shape, not the
+                    // monitor's; the surface where it really is on the monitor,
+                    // so at the overview's start it is exactly the desktop)
+                    // (a Loader with a size of its own would give the picture
+                    // that size, and the thumbnail would fit inside it: bars)
+                    Loader {
+                        x: 0
+                        y: 0
+                        active: view.wallWindow !== null && !card.imm
+                        sourceComponent: KWin.WindowThumbnail {
+                            readonly property real k: Math.max(card.cardW / Math.max(view.width, 1), card.cardH / Math.max(view.height, 1))
+                            x: (card.cardW - view.width * k) / 2 + (view.wallWindow.x - view.sx0) * k
+                            y: (card.cardH - view.height * k) / 2 + (view.wallWindow.y - view.sy0) * k
+                            width: view.wallWindow.width * k
+                            height: view.wallWindow.height * k
+                            wId: view.wallWindow.internalId
+                        }
+                    }
+                }
+                Repeater {
+                    model: card.r > 0.5 ? 4 : 0
+                    delegate: Item {
+                        required property int index
+                        readonly property real cr: card.r
+                        readonly property bool atRight: index === 1 || index === 2
+                        readonly property bool atBottom: index >= 2
+                        x: atRight ? parent.width - cr : 0
+                        y: atBottom ? parent.height - cr : 0
+                        width: cr
+                        height: cr
+                        clip: true
+                        // a ring round the corner's quarter disc, as wide as
+                        // the corner: what is left of the corner outside it
+                        Rectangle {
+                            x: (parent.atRight ? -parent.cr : 0) - parent.cr
+                            y: (parent.atBottom ? -parent.cr : 0) - parent.cr
+                            width: 4 * parent.cr
+                            height: 4 * parent.cr
+                            radius: 2 * parent.cr
+                            color: "transparent"
+                            border.width: parent.cr
+                            border.color: view.th.systemBase
+                            antialiasing: true
+                        }
+                    }
+                }
+                // a workspace beside: a click goes there; the shown one: back to it
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        if (card.index === view.curIndex) {
+                            view.fx.close();
+                        } else {
+                            view.go(card.index);
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                model: KWin.WindowFilterModel {
+                    activity: KWin.Workspace.currentActivity
+                    desktop: card.desk
+                    screenName: view.screen ? view.screen.name : ""
+                    windowModel: allWindows
+                    minimizedWindows: false
+                    windowType: KWin.WindowFilterModel.Normal
+                }
+                delegate: WindowPreview {
+                    sv: view
+                    cardIndex: card.index
+                    desk: card.desk
+                    deskDelta: card.d
+                    deskScale: card.k
+                    slot: card.slots[String(window.internalId)]
+                    current: card.index === view.curIndex
+                    isStatic: card.isStatic
+                    // (a static card's windows are cut at its edge: their
+                    // pictures, not their icon, title or close button)
+                    clipRect: card.isStatic && view.t > 0.001 ? Qt.rect(card.cardX, card.cardY, card.cardW, card.cardH) : null
+                }
+            }
+            // (a static card's corners again, over its windows: a fullscreen
+            // one, as the Immersive Workspace's, fills the card to its corners)
+            Item {
+                x: card.cardX
+                y: card.cardY
+                width: card.cardW
+                height: card.cardH
+                z: 60000
+                visible: card.isStatic && card.r > 0.5
+                Repeater {
+                    model: 4
+                    delegate: Item {
+                        required property int index
+                        readonly property real cr: card.r
+                        readonly property bool atRight: index === 1 || index === 2
+                        readonly property bool atBottom: index >= 2
+                        x: atRight ? parent.width - cr : 0
+                        y: atBottom ? parent.height - cr : 0
+                        width: cr
+                        height: cr
+                        clip: true
+                        Rectangle {
+                            x: (parent.atRight ? -parent.cr : 0) - parent.cr
+                            y: (parent.atBottom ? -parent.cr : 0) - parent.cr
+                            width: 4 * parent.cr
+                            height: 4 * parent.cr
+                            radius: 2 * parent.cr
+                            color: "transparent"
+                            border.width: parent.cr
+                            border.color: view.th.systemBase
+                            antialiasing: true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- the shell's wallpaper surface (lite.plm lwall: the lowest of its
+    // surfaces as large as the monitor), drawn in the cards
+    readonly property var wallWindow: {
+        view.rev;
+        view.shell;
+        const all = view.stack;
+        for (let i = 0; i < all.length; i++) {
+            const w = all[i];
+            if (view.shell.pid && w.pid === view.shell.pid && w.output === view.screen
+                    && w.width >= view.width - 1 && w.height >= view.height - 64) {
+                return w;
+            }
+        }
+        return null;
+    }
+
+    // ---- the shell's own bar, as it is drawn now (its surface is as large
+    // as the monitor: only the bar's strip of it). A press there is the
+    // shell's: it is told where, and the overview leaves.
+    readonly property var shellWindow: {
+        view.rev;
+        view.shell;
+        const all = view.stack;
+        let found = null;
+        for (let i = 0; i < all.length; i++) {
+            const w = all[i];
+            if (view.shell.pid && w.pid === view.shell.pid && w.output === view.screen
+                    && w.width >= view.width - 1 && w.height >= view.bar.h) {
+                found = w;        // (the topmost of them: its wallpaper surface is under every window)
+            }
+        }
+        return found;
+    }
+    // ---- the shell's own surface whole, over the sliding workspaces (its
+    // bar, dock, notifications and popups stay where they are, as mainline's)
+    Loader {
+        active: view.fx.sliding && view.shellWindow !== null
+        sourceComponent: KWin.WindowThumbnail {
+            x: view.shellWindow.x - view.sx0
+            y: view.shellWindow.y - view.sy0
+            width: view.shellWindow.width
+            height: view.shellWindow.height
+            wId: view.shellWindow.internalId
+        }
+    }
+    // (the Taskbar layout's taskbar, at the bottom, while it fades out)
+    Item {
+        x: 0
+        y: view.height - view.shellBar.h
+        width: view.width
+        height: view.shellBar.h
+        clip: true
+        visible: view.shellWindow !== null && view.layoutMode === 1 && !view.fx.sliding
+        Loader {
+            active: parent.visible
+            sourceComponent: KWin.WindowThumbnail {
+                x: view.shellWindow.x - view.sx0
+                y: view.shellWindow.y - view.sy0 - (view.height - view.shellBar.h)
+                width: view.shellWindow.width
+                height: view.shellWindow.height
+                wId: view.shellWindow.internalId
+            }
+        }
+    }
+    Item {
+        id: barStrip
+        x: 0
+        y: view.bar.bottom ? view.height - view.bar.h : 0
+        width: view.width
+        height: view.bar.h
+        clip: true
+        visible: view.shellWindow !== null && !view.fx.sliding
+        Loader {
+            active: view.shellWindow !== null
+            sourceComponent: KWin.WindowThumbnail {
+                x: view.shellWindow.x - view.sx0
+                y: view.shellWindow.y - view.sy0 - barStrip.y
+                width: view.shellWindow.width
+                height: view.shellWindow.height
+                wId: view.shellWindow.internalId
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: (mouse) => {
+                view.fx.tell("BarClick", Math.round(mouse.x) + "/" + Math.round(view.width));
+                view.fx.close();
+            }
+        }
+    }
+
+    // ---- the search entry (search.js, _search-entry.scss): 24em, round.
+    // What is typed goes here (ScreenView's keys: fx.query), the results under it (Search.qml).
+    Item {
+        visible: view.primary
+        opacity: view.t
+        x: Math.round(view.width / 2 - width / 2)
+        y: view.topY + view.th.padding * 2
+        width: Math.round(24 * view.th.fontBase)
+        height: view.entryH
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: view.th.entryBg
+        }
+        Text {
+            visible: !view.fx.searching
+            x: view.th.padding * 1.5 + view.th.margin * 2 + 16 + view.th.padding
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Type to search"
+            color: view.th.systemFg
+            opacity: 0.7
+            font.family: view.th.font
+            font.pixelSize: Math.round(view.th.fontBase)
+        }
+        // what is typed, and the caret after it (kept to the end of the entry)
+        Item {
+            visible: view.fx.searching
+            x: view.th.padding * 1.5 + view.th.margin * 2 + 16 + view.th.padding
+            width: parent.width - x - view.th.padding * 3
+            height: parent.height
+            clip: true
+            Text {
+                id: typed
+                x: Math.min(0, parent.width - implicitWidth - 2)
+                anchors.verticalCenter: parent.verticalCenter
+                text: view.fx.query
+                color: view.th.systemFg
+                font.family: view.th.font
+                font.pixelSize: Math.round(view.th.fontBase)
+            }
+            Rectangle {
+                x: typed.x + typed.implicitWidth + 1
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: Math.round(view.th.fontBase * 1.2)
+                color: view.th.systemFg
+            }
+        }
+        // the find icon (edit-find-symbolic, drawn: a ring and its handle)
+        Item {
+            x: view.th.padding * 1.5 + view.th.margin
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16
+            height: 16
+            opacity: 0.7
+            Rectangle { x: 1; y: 1; width: 11; height: 11; radius: 5.5; color: "transparent"; border.width: 2; border.color: view.th.systemFg }
+            Rectangle { x: 9.5; y: 11; width: 6; height: 2; radius: 1; rotation: 45; color: view.th.systemFg }
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.IBeamCursor
+        }
+    }
+
+    // ---- workspace thumbnails (workspaceThumbnail.js): 5 % of the monitor,
+    // 6 px apart; the shown one framed in the accent (3 px, radius 8)
+    Item {
+        id: thumbRow
+        readonly property real tw: Math.round(view.width * view.thumbS)
+        readonly property real thh: Math.round(view.height * view.thumbS)
+        // (the window picker's: they fade as the app grid comes)
+        visible: (view.thumbs || view.expand > 0.01) && view.at < 0.999 && view.fx.sr < 0.999
+        opacity: view.expand * view.t * (1 - view.at) * (1 - view.fx.sr)
+        width: view.desks.length * tw + (view.desks.length - 1) * view.th.padding
+        height: thh
+        x: Math.round(view.width / 2 - width / 2)
+        y: view.topY + view.searchH + Math.round(view.spacing * 0.6) + view.th.padding
+        Repeater {
+            model: view.desks.length
+            delegate: Item {
+                id: thumb
+                required property int index
+                readonly property var desk: view.desks[index]
+                x: index * (thumbRow.tw + view.th.padding)
+                width: thumbRow.tw
+                height: thumbRow.thh
+                clip: true
+                Rectangle {
+                    anchors.fill: parent
+                    radius: view.th.radius / 2
+                    color: view.th.thumbBg
+                }
+                Image {
+                    anchors.fill: parent
+                    source: Layout.fileUrl(view.shell.wall)
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize.width: 256
+                }
+                Repeater {
+                    model: KWin.WindowFilterModel {
+                        activity: KWin.Workspace.currentActivity
+                        desktop: thumb.desk
+                        screenName: view.screen ? view.screen.name : ""
+                        windowModel: allWindows
+                        minimizedWindows: false
+                        windowType: KWin.WindowFilterModel.Normal
+                    }
+                    delegate: KWin.WindowThumbnail {
+                        required property var window
+                        visible: Layout.wanted(window)
+                        wId: window.internalId
+                        x: (window.x - view.sx0) * view.thumbS
+                        y: (window.y - view.sy0) * view.thumbS
+                        z: window.stackingOrder
+                        width: window.width * view.thumbS
+                        height: window.height * view.thumbS
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: view.go(thumb.index)
+                }
+            }
+        }
+        Rectangle {
+            x: view.wsPos * (thumbRow.tw + view.th.padding) - 1.5
+            y: -1.5
+            width: thumbRow.tw + 3
+            height: thumbRow.thh + 3
+            radius: view.th.radius
+            color: "transparent"
+            border.width: 3
+            border.color: view.th.accent
+        }
+    }
+
+    // ---- the app grid (appDisplay.js): up from below as the overview reaches APP_GRID
+    AppGrid {
+        id: appGrid
+        sv: view
+        visible: view.primary && view.at > 0.01 && view.fx.sr < 0.999 && view.t > 0.01
+        // (it leaves with the overview: an app opened from it, the overview closing)
+        opacity: (1 - view.fx.sr) * Math.min(1, view.t * 2)
+    }
+
+    // ---- the search's results (search.js), in the workspaces' place
+    Search {
+        id: searchView
+        sv: view
+        visible: view.primary && view.fx.sr > 0.01
+    }
+
+    // ---- the dash (dash.js, _dash.scss), or the layout's dock where it has one
+    Dash {
+        id: dashView
+        visible: view.primary && !(view.fx.sliding && view.t < 0.01)
+        sv: view
+        opacity: view.dockAlways ? 1 : view.t
+    }
+}

@@ -17,7 +17,7 @@ return function(opt)
 	start("clock", { weekday = false, date = true, h24 = true, seconds = false })
 	start("quicksettings")
 	start("notifications", bus)
-	start("apps")
+	start("apps", bus)
 	start("polkit")
 	start("prefs", bus)
 	start("osd")
@@ -25,9 +25,9 @@ return function(opt)
 	start("tray")
 	start("startmenu")
 	start("indicators")
-	start("qsmore")
+	start("qsmore", bus)
 	start("endsession")
-	start("litewin")
+	start("litewin", bus)
 	local later = { "today", "adaptapps", "autoupdate", "searchprov", "walladapt", "clipboard", "pomodoro" }
 	local started = false
 	on("shown", function()
@@ -36,13 +36,54 @@ return function(opt)
 		for _, n in ipairs(later) do start(n, bus) end
 	end)
 
-	-- the wallpaper is Lite's where Plasma's shell was replaced by the
-	-- installer (its file of what it changed), or where the user says so
+	-- the wallpaper is the shell's where Plasma's own shell was replaced by
+	-- the installer (Flamingo Plasma: its file of what it changed), or where
+	-- the user says so
 	-- (an empty ~/.config/flamingo/lite-wallpaper): elsewhere the desktop
 	-- has its own
-	run("sh", { "-c", 'd="${XDG_CONFIG_HOME:-$HOME/.config}/flamingo"; test -e "$d/lite-plasma.json" || test -e "$d/lite-wallpaper"' },
-		function(_, code) fact["lite.wall"] = code == 0 end)
+	run("sh", { "-c", 'd="${XDG_CONFIG_HOME:-$HOME/.config}/flamingo"; test -e "$d/plasma.json" || test -e "$d/lite-wallpaper"' },
+		function(_, code)
+			fact["lite.wall"] = code == 0
+			-- and a video one plays there (logic/wallvideo.luau, as mainline's)
+			if code == 0 then start("wallvideo", bus) end
+			-- and the desktop icons on it (parts/background/desktop.plm)
+			if code == 0 then start("desktop") end
+		end)
 
+	-- Quick Settings' Screenshot, Screen Record and Color Picker: the desktop's
+	-- own tools (tools/lite-capture.py: Spectacle, the portal's PickColor)
+	local CAP = TOOLS .. "lite-capture.py"
+	local function capture(what, done)
+		run("python3", { CAP, what }, function(out, code)
+			if code ~= 0 and (out or ""):match("missing") then log("lite: " .. what .. ":", out) end
+			if done then done(out, code) end
+		end)
+	end
+	on("qs.screenshot", function() capture("shot") end)
+	on("qs.rec_toggle", function() capture("record") end)
+	on("lite.pick", function()
+		capture("pick", function(out, code)
+			local c = (out or ""):match("#%x%x%x%x%x%x")
+			if code == 0 and c then
+				text["pick.sub"] = c
+				fact["pick.has"] = true
+			end
+		end)
+	end)
+
+	-- Log Out (the end-session dialog, parts/modals/endsession.plm es.logout):
+	-- the desktop's own, never the shell quitting (it is not the window
+	-- manager here). KDE Plasma's ksmserver (org.kde.Shutdown logout: the
+	-- programs asked to save and close, then the session ends), else
+	-- GNOME's session manager, else logind's own end of the session.
+	on("es.logout", function()
+		run("sh", { "-c", [[
+gdbus call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logout >/dev/null 2>&1 && exit 0
+gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.Logout 1 >/dev/null 2>&1 && exit 0
+loginctl terminate-session "${XDG_SESSION_ID:-}"]] }, function(out, code)
+			if code ~= 0 then log("lite: log out:", out) end
+		end, { errors = true })
+	end)
 	-- Lock (Quick Settings, the start menu): the desktop's own lock screen
 	on("lock", function()
 		run("loginctl", { "lock-session" }, function(out, code)

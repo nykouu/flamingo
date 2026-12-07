@@ -1,7 +1,12 @@
 -- The app grid's launches and the overview's search (search.js: the
 -- applications provider). The scene shows the list the service gives; the
 -- logic keeps the same list to know what to launch and what matches.
-return function()
+-- Given a bus (logic/litemain.luau), it also lends the grid to whoever draws
+-- it elsewhere (Flamingo Plasma: KWin's overview, through logic/litewin.luau):
+-- bus.apps.grid() is the grid as it is, bus.apps.launch(k, j) starts item
+-- k (or, in folder k, its app j), and bus.apps_changed, if set, is called
+-- whenever the grid changes.
+return function(bus)
 	local apps = {}
 	-- Icons: a .desktop file's Icon= found as GTK would (tools/icon-path.py:
 	-- the icon theme, what it inherits, hicolor, Adwaita, pixmaps); one that
@@ -117,6 +122,7 @@ return function()
 		end
 		model.applist = rows
 		if shown_folder then show_folder(shown_folder) end
+		if bus and bus.apps_changed then bus.apps_changed() end
 	end
 	local function find_icons()
 		local want, seen = {}, {}
@@ -225,6 +231,33 @@ return function()
 	local function launch(app)
 		if app and app.exec then sys.call("apps.launch", app.exec) end
 	end
+	if bus then
+		bus.apps = {
+			-- { n = name, i = icon } for an app; { n, k = 1, f = { { n, i }, … } } for a folder
+			grid = function()
+				local out = {}
+				for i, it in ipairs(items) do
+					if it.kind == "app" then
+						out[i] = { n = it.app.local_name or it.app.name or "", i = icon_of(it.app.icon) }
+					else
+						local f = {}
+						for k, a in ipairs(it.members) do f[k] = { n = a.local_name or a.name or "", i = icon_of(a.icon) } end
+						out[i] = { n = it.f.name or "", k = 1, f = f }
+					end
+				end
+				return out
+			end,
+			launch = function(k, j)
+				local it = items[(tonumber(k) or -1) + 1]
+				if not it then return end
+				if it.kind == "app" then
+					launch(it.app)
+				elseif j ~= nil then
+					launch(it.members[(tonumber(j) or -1) + 1])
+				end
+			end,
+		}
+	end
 	on("ag.launch", function(i)
 		local it = items[(tonumber(i) or -1) + 1]
 		if not it then return end
@@ -249,7 +282,7 @@ return function()
 	end)
 	-- dragged in the grid: onto a folder, into it; onto another app, a new
 	-- folder of the two (named after a category they share)
-	on("ag.drop", function(code)
+	local function drop(code)
 		code = tonumber(code) or -1
 		local src, tgt = items[math.floor(code / 1024) + 1], items[(code % 1024) + 1]
 		if type(folders) ~= "table" or not src or src.kind ~= "app" or not tgt or src == tgt or not src.app.id then return end
@@ -274,18 +307,22 @@ return function()
 		prune()
 		save()
 		show_list()
-	end)
+	end
+	on("ag.drop", drop)
 	-- dragged out of a folder's dialog: back to the grid
-	on("fd.out", function(j)
-		local f = shown_folder
-		if not f then return end
+	local function out_of(f, j)
 		local a = members_of(f)[(tonumber(j) or -1) + 1]
-		if not a or not a.id then return end
+		if not a or not a.id then return false end
 		remove(f.apps, a.id)
 		if has_cat(a, f.categories) and not contains(f.excluded, a.id) then
 			f.excluded = f.excluded or {}
 			f.excluded[#f.excluded + 1] = a.id
 		end
+		return true
+	end
+	on("fd.out", function(j)
+		local f = shown_folder
+		if not f or not out_of(f, j) then return end
 		fact["fd.open"] = false
 		shown_folder = nil
 		show_list()
@@ -394,6 +431,61 @@ return function()
 		save()
 		show_list()
 	end)
+	-- The same edits from Flamingo Plasma's app grid (KWin's overview,
+	-- kwin/effects/flamingo-overview/contents/ui/AppGrid.qml), by the grid's
+	-- places (bus.apps.grid's order), through logic/litewin.luau. Returns the
+	-- place of a folder to open to be named (New Folder, Add to New Folder).
+	if bus and bus.apps then
+		local function at(k) return items[(tonumber(k) or -1) + 1] end
+		local function place_of(f)
+			for i, it in ipairs(items) do if it.kind == "folder" and it.f == f then return i - 1 end end
+			return nil
+		end
+		local function changed() show_list(); prune(); save(); show_list() end
+		bus.apps.edit = function(c)
+			if type(folders) ~= "table" or type(c) ~= "table" then return nil end
+			local it = at(c.k)
+			if c.op == "drop" then
+				drop((tonumber(c.k) or -1) * 1024 + (tonumber(c.onto) or -1))
+			elseif c.op == "out" and it and it.kind == "folder" then
+				if shown_folder == it.f then shown_folder = nil end
+				if out_of(it.f, c.j) then changed() end
+			elseif c.op == "rename" and it and it.kind == "folder" then
+				local name = tostring(c.name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+				if name ~= "" then
+					it.f.name = name
+					it.f.new = nil
+					save(); show_list()
+				end
+			elseif c.op == "delete" and it and it.kind == "folder" then
+				local keep = {}
+				for _, x in ipairs(folders) do if x ~= it.f then keep[#keep + 1] = x end end
+				folders = keep
+				if shown_folder == it.f then shown_folder = nil end
+				save(); show_list()
+			elseif c.op == "new" then
+				local f = new_folder({})
+				show_list(); save()
+				return place_of(f)
+			elseif c.op == "newwith" and it and it.kind == "app" and it.app.id then
+				take_out(it.app, nil)
+				local f = new_folder({ it.app.id })
+				show_list(); save()
+				return place_of(f)
+			elseif c.op == "addto" and it and it.kind == "app" and it.app.id then
+				local into = at(c.into)
+				if not (into and into.kind == "folder") then return nil end
+				take_out(it.app, into.f)
+				remove(into.f.excluded, it.app.id)
+				into.f.apps = into.f.apps or {}
+				if not contains(into.f.apps, it.app.id) then into.f.apps[#into.f.apps + 1] = it.app.id end
+				changed()
+			elseif c.op == "desktop" and it and it.kind == "app" and it.app.id then
+				to_desktop(it.app.id)
+			end
+			return nil
+		end
+	end
 	on("fd.new_name", function()
 		-- the rename entry starts empty ("Type new folder name"; an empty
 		-- entry keeps the name it has)
@@ -428,10 +520,11 @@ return function()
 		return nil
 	end
 	local menu = {} -- the rows shown: { kind, label, act, arg }
-	on("apm.build", function(k)
-		k = tonumber(k) or 0
-		-- (in the overview's dash, or a layout's dock or taskbar, always shown)
-		if now("fact", "ov.open") ~= true and (tonumber(now("fact", "lay.mode")) or 0) == 0 then return end
+	-- An item's rows (the scene's menu here, and Flamingo Plasma's KWin
+	-- overview through bus.apps.menu). Its windows: pleamar-wm's (win.N.*),
+	-- or what the desktop's compositor says (bus.item_windows, Flamingo
+	-- Lite: logic/litewin.luau)
+	local function rows_for(k)
 		local pre = "win.dock.0." .. k .. "."
 		-- the .desktop file logic/wm.luau matched to the item's windows, if any
 		local id = now("text", "dk.id." .. k) or ""
@@ -448,6 +541,11 @@ return function()
 		local function add(kind, label, act, arg) rows[#rows + 1] = { kind = kind, label = label or "", act = act, arg = arg } end
 		-- its windows (on the workspace shown, as pleamar-wm's dock counts them)
 		local wins = {}
+		if bus and bus.item_windows then
+			for n, w in ipairs(bus.item_windows(k) or {}) do
+				wins[#wins + 1] = { slot = w.id, title = (w.title ~= "" and w.title) or (app and (app.local_name or app.name)) or name, turn = n }
+			end
+		end
 		for i = 0, 15 do
 			if now("fact", "win." .. i .. ".open") == true and now("fact", "win." .. i .. ".pending") ~= true
 				and tonumber(now("fact", "win." .. i .. ".dockat")) == k then
@@ -479,16 +577,23 @@ return function()
 		add(1)
 		if nwin > 0 then add(0, "Quit", "quit") end
 		-- separators with no item on one side, or doubled, go
-		menu = {}
+		local out = {}
 		for _, r in ipairs(rows) do
 			if r.kind == 1 then
-				local last = menu[#menu]
-				if last and last.kind == 0 then menu[#menu + 1] = r end
+				local last = out[#out]
+				if last and last.kind == 0 then out[#out + 1] = r end
 			else
-				menu[#menu + 1] = r
+				out[#out + 1] = r
 			end
 		end
-		while menu[#menu] and menu[#menu].kind == 1 do menu[#menu] = nil end
+		while out[#out] and out[#out].kind == 1 do out[#out] = nil end
+		return out
+	end
+	on("apm.build", function(k)
+		k = tonumber(k) or 0
+		-- (in the overview's dash, or a layout's dock or taskbar, always shown)
+		if now("fact", "ov.open") ~= true and (tonumber(now("fact", "lay.mode")) or 0) == 0 then return end
+		menu = rows_for(k)
 		for j = 0, 23 do
 			local r = menu[j + 1]
 			text["apm.l." .. j] = (r and r.label) or ""
@@ -497,19 +602,45 @@ return function()
 		fact["apm.n"] = math.min(#menu, 24)
 		fact["apm.open"] = k
 	end)
-	on("apm.pick", function(j)
-		local r = menu[(tonumber(j) or -1) + 1]
-		if not r then return end
-		local k = tonumber(now("fact", "apm.at")) or 0
+	-- a row chosen: what the logic does itself (an action, Add to Desktop),
+	-- or what the desktop's compositor does (bus.item_act, Flamingo Lite),
+	-- or what the scene asks pleamar-wm (apm.do)
+	local function do_row(k, r)
 		if r.act == "desktop" then
 			to_desktop(r.arg)
-			return
+			return true
 		end
 		if r.act == "exec" then
 			pcall(sys.call, "apps.launch", r.arg)
 			fact["ov.open"] = false
-			return
+			return true
 		end
+		if bus and bus.item_act then
+			bus.item_act(k, r.act, r.arg)
+			fact["ov.open"] = false
+			return true
+		end
+		return false
+	end
+	if bus and bus.apps then
+		-- (Flamingo Plasma's dash in KWin's overview: Dash.qml)
+		bus.apps.menu = function(k)
+			local list = {}
+			for _, r in ipairs(rows_for(tonumber(k) or 0)) do
+				list[#list + 1] = { kind = r.kind, label = r.label or "" }
+			end
+			return list
+		end
+		bus.apps.menu_pick = function(k, j)
+			local r = rows_for(tonumber(k) or 0)[(tonumber(j) or -1) + 1]
+			if r and r.kind == 0 then do_row(tonumber(k) or 0, r) end
+		end
+	end
+	on("apm.pick", function(j)
+		local r = menu[(tonumber(j) or -1) + 1]
+		if not r then return end
+		local k = tonumber(now("fact", "apm.at")) or 0
+		if do_row(k, r) then return end
 		local code = ({ new = 1, pin = 2, unpin = 3, quit = 4, window = 10 })[r.act]
 		if not code then return end
 		fact["apm.it"] = k
@@ -597,4 +728,14 @@ return function()
 		fact["ov.searching"] = true
 	end
 	on("text:ov.query", function(value) search(value) end)
+	-- (Flamingo Plasma's KWin overview: its search asks here, logic/litewin.luau)
+	if bus and bus.apps then
+		bus.apps.search = function(q)
+			search(q)
+			local rows = {}
+			for k, app in ipairs(found) do rows[k] = { n = app.local_name or app.name or "", i = icon_of(app.icon) or "" } end
+			return rows
+		end
+		bus.apps.launch_found = function(i) launch(found[(tonumber(i) or -1) + 1]) end
+	end
 end

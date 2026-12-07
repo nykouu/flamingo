@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Flamingo"
+            }
+        ],
+        "Description": "Flamingo Plasma: GNOME's dynamic workspaces and Flamingo's tiling layouts on KWin",
+        "EnabledByDefault": false,
+        "Id": "flamingo-wm",
+        "License": "GPL-3.0-or-later",
+        "Name": "Flamingo Window Management"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

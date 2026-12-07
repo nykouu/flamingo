@@ -310,95 +310,11 @@ part OverviewChrome {
         }
     }
 
-    // ---- An item's menu (AppMenu, opened on the BOTTOM side: above it).
-    // The logic fills the rows: apm.n of them, each apm.l.$j (its words),
-    // apm.k.$j (0 an item, 1 a separator, 2 the "Open Windows" heading); a
-    // row chosen is apm.pick(j), and what the scene must do itself comes back
-    // as apm.do (1 new window, 2 pin, 3 unpin, 4 quit, 10 that window, apm.w)
-    // for item apm.it.
-    event apm.build ->
-    event apm.pick ->
-    fact apm.n = 0
-    fact apm.do = 0
-    fact apm.it = -1
-    fact apm.w = -1
-    prop apm.t = 0 ~150ms
-    follow apm.t = if(apm.open >= 0, 1, 0)
-    fact apm.at = 0                                // the item it was opened on, kept while it closes
-    // where it hangs: the middle of its item's edge (apm.ax, apm.ay), above it
-    // (0) or beside it to the right (1, a left dock)
-    fact apm.ax = 0
-    fact apm.ay = 0
-    fact apm.side = 0
-    on change apm.open while apm.open >= 0 { apm.at = apm.open }
-    let apm.cap = round(font.base * 9 / 11)
-    let apm.ih = round(font.base * 1.2) + 18          // .popup-menu-item: padding 9 12
-    let apm.sh = 19                                   // a separator: 1 px in that padding
-    let apm.hh = round(apm.cap * 1.25) + 18           // the heading (%caption_heading)
-    group {
-        z: 999995
-        show: oc.primary and apm.t > 0.005 and (ov.t > 0.01 or dk.pers or lay.tb)
-        // the menu's grab: a click anywhere else closes it
-        zone box apm.catch { from: 0, 0; size: ov.W, ov.H; active: apm.open >= 0; label: "Close menu"; role: region }
-        // the rows' widths, measured unwrapped
-        repeat j in 0..24 {
-            text apm.l.$j = ""
-            fact apm.k.$j = 0
-            measure apm.m.$j
-            text apm.l.$j { at: -4000, -4000; size: if(apm.k.$j == 2, apm.cap, font.base); weight: if(apm.k.$j == 2, 700, 400); family: font.ui; color: #000000; opacity: 0; measure: apm.m.$j }
-        }
-        let apm.lw = 0
-        let apm.hsum = 0
-        repeat j in 0..24 {
-            apm.lw = max(apm.lw, if(j < apm.n and apm.k.$j != 1, apm.m.$j.width + if(apm.k.$j == 2, 8 + 24, 0), 0))
-            apm.hsum += if(j < apm.n, pick(apm.k.$j, apm.ih, apm.sh, apm.hh), 0)
-        }
-        // .popup-menu: 15em to 27.25em wide; .popup-menu-content: padding 6, 1 px border
-        let apm.w0 = clamp(apm.lw + 24 + 12 + 2, round(15 * font.base), round(27.25 * font.base))
-        let apm.h0 = apm.hsum + 12 + 2
-        let apm.ix = apm.ax
-        let apm.x = if(apm.side == 1, apm.ax + dk.tile / 2 + shell.padding * 2, clamp(round(apm.ix - apm.w0 / 2), 12, ov.W - 12 - apm.w0))
-        let apm.y = if(apm.side == 1, clamp(round(apm.ay - apm.h0 / 2), lay.reserve_top + 6, ov.H - 6 - apm.h0),
-                       apm.ay - shell.padding - apm.h0)      // -arrow-rise: 6 px from the dash
-        group {
-            pivot: apm.ix, apm.y + apm.h0
-            move: 0, 6 * (1 - apm.t)
-            opacity: apm.t
-            body {
-                color: shell.bg_color
-                shadow: 0, 2, 4, shell.shadow_a
-                box { from: apm.x, apm.y; size: apm.w0, apm.h0; corner: shell.modal_radius * 1.25 }
-            }
-            box { from: apm.x + 0.5, apm.y + 0.5; size: apm.w0 - 1, apm.h0 - 1; corner: shell.modal_radius * 1.25; stroke: 1; color: shell.outer_borders_color }
-            // the menu itself takes clicks that hit no row
-            zone box apm.body { from: apm.x, apm.y; size: apm.w0, apm.h0; corner: shell.modal_radius * 1.25; active: apm.open >= 0; label: "App menu"; role: region }
-            let apm.cy = 0
-            repeat j in 0..24 {
-                let kd = apm.k.$j
-                let rx = apm.x + 1 + 6
-                let rw = apm.w0 - 2 - 12
-                let ry = apm.y + 1 + 6 + apm.cy
-                let rh = if(j < apm.n, pick(kd, apm.ih, apm.sh, apm.hh), 0)
-                group {
-                    show: j < apm.n
-                    box { from: rx, ry; size: rw, rh; corner: shell.radius * 1.5; color: shell.menuitem_hover; show: kd == 0
-                          opacity: apmz.$j.hover }
-                    text apm.l.$j { at: rx + 12, ry + rh / 2; anchor: left center; width: rw - 24; lines: 1; size: font.base; weight: 400
-                                    family: font.ui; color: shell.fg_color; show: kd == 0 }
-                    box { from: rx + 12, ry + 9; size: rw - 24, 1; color: shell.fg_color; opacity: shell.borders_a; show: kd == 1 }
-                    text apm.l.$j { at: rx + 12, ry + rh / 2; anchor: left center; size: apm.cap; weight: 700
-                                    family: font.ui; color: shell.fg_color; show: kd == 2 }
-                    box { from: rx + 12 + apm.m.$j.width + 8, ry + round(rh / 2); size: max(rw - 24 - apm.m.$j.width - 8, 0), 1; color: shell.fg_color; opacity: shell.borders_a; show: kd == 2 }
-                    zone box apmz.$j { from: rx, ry; size: rw, rh; corner: shell.radius * 1.5; active: apm.open >= 0 and j < apm.n and kd == 0
-                                       label: "{apm.l.$j}"; role: button }
-                }
-                apm.cy += rh
-                on press apmz.$j while screen.index == 0 { emit apm.pick(j); apm.open = -1 }
-            }
-        }
-    }
-    on press apm.catch { apm.open = -1 }
-    on press right apm.catch { apm.open = -1 }
+    // ---- An item's menu: parts/overview/appmenu.plm (shared with Flamingo
+    // Lite's dock and taskbar), shown on the primary monitor with the
+    // overview, a dock always shown or the taskbar
+    let apm.here = oc.primary and (ov.t > 0.01 or dk.pers or lay.tb)
+    include "appmenu.plm"
     // what the rows ask of the compositor
     repeat k in 0..12 {
         on change apm.do while apm.do == 1 and apm.it == k and screen.index == 0 { dock k on 0 new; apm.do = 0; ov.open = false }

@@ -1,0 +1,79 @@
+// Desktop icons' state (desktop.plm draws them): the scene's own names,
+// declared where the scene's are (outside any group or surface, which keep
+// what is declared in them to themselves). logic/desktop.luau fills desk.
+part DesktopIconsState {
+    model desk max 64 { name: text; icon: image 48, 48; px: number; py: number; gc: number; dir: bool }
+    // the desktop's menu: Hide Desktop Icons, Align Icons to Grid (checked
+    // by default: the icons stay in the grid; off, they are dragged anywhere
+    // and kept there; settings.conf desktop_free_movement=1 is off) and Auto
+    // Arrange Icons (Windows': the icons in one run down the columns, no
+    // gaps, in the order they were put in; it aligns them to the grid too;
+    // desktop_auto_arrange). logic/desktop.luau
+    fact dsk.show = true
+    fact dsk.free = false
+    fact dsk.auto = false
+    event dsk.place ->                   // (index · 10⁸ + x · 10⁴ + y): where an icon was let go
+    // Align Icons to Grid: dragged in the grid, it goes in as Windows' Auto
+    // Arrange does: a bar in the accent shows the place, above the icon it
+    // lands before (or under a column's last), and the icons from there on
+    // move one cell down the column order, as far as the first empty cell
+    // (index · 10⁵ + column · 100 + row, the row 0 to rows: logic/desktop.luau).
+    // The logic lays the cells out (desk.gc), told how many rows fit (dsk.grid)
+    event dsk.cell ->
+    // Let go over a folder (either mode), it moves into that folder
+    // (index · 1000 + the folder's index): Desktop Icons NG's and Windows' drop
+    event dsk.move ->
+    fact dsk.into = -1                   // the folder the carried icon is over
+    fact dsk.lin = -1                    // (the folder of the last drop, for a band's other icons)
+    fact dsk.ppx = 0                     // the pointer while it carries one
+    fact dsk.ppy = 0
+    event dsk.grid ->
+    // a band carried in the grid: the carried icon says where (dsk.gcell, as
+    // dsk.cell), the band's others say themselves (dsk.gm), and the logic
+    // puts them down together, as one block (logic/desktop.luau)
+    event dsk.gcell ->
+    event dsk.gm ->
+    fact dsk.dg = -1                     // the icon being dragged
+    fact dsk.ddx = 0
+    fact dsk.ddy = 0
+    event dsk.open ->
+    event dsk.act ->
+    fact dsk.sel = -1
+    // the rubber band (from where it was pressed to the pointer), whether one
+    // holds a selection, and a carried selection's last move (dsk.dropn counts
+    // the drops, so the band's other icons follow the carried one)
+    fact dsk.band = false
+    fact dsk.bs = false
+    fact dsk.gdrag = false
+    fact dsk.bx0 = 0
+    fact dsk.by0 = 0
+    fact dsk.bx1 = 0
+    fact dsk.by1 = 0
+    fact dsk.dropn = 0
+    // a band's selection, once let go: which icons it took, kept by the logic
+    // by file (logic/desktop.luau), so it stays with them when they are
+    // carried somewhere else; the band's own rectangle only while it is drawn
+    // and until the logic has them (dsk.pkd)
+    repeat k in 0..64 { fact dsk.pk.$k = false }
+    fact dsk.pkd = false
+    event dsk.pick ->
+    fact dsk.lddx = 0
+    fact dsk.lddy = 0
+    fact dsk.ldg = -1
+    fact dsk.menu = -3                   // an icon's menu (its index), the desktop's (-2), none (-3)
+    fact dsk.mx = 0
+    fact dsk.my = 0
+    prop dsk.clk = 0 ~0ms                // 1 for a moment after a click: a second click opens
+    // Files dragged from a program (a file manager) and dropped on the
+    // desktop: into the Desktop folder, as Desktop Icons NG takes them
+    // (logic/desktop.luau; where it was let go, for Free Movement); on a
+    // folder's icon, into that folder
+    fact dsk.dropx = 0
+    fact dsk.dropy = 0
+    fact dsk.dropto = -1
+    fact dsk.cpn = 0                     // Copy over a band: its icons say themselves (dsk.cp)
+    fact dsk.inband = false              // the right-clicked icon is one of the band's
+    event dsk.cp ->
+    // (a press on a window is the window's: dsk.onwin)
+    fact dsk.pwin = false
+}

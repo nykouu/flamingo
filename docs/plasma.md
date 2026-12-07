@@ -1,0 +1,554 @@
+# Flamingo Plasma
+
+KDE Plasma's session with Flamingo in the place of Plasma's own shell. KWin
+stays the window manager; what Flamingo's own window manager does on
+pleamar-wm is done here by KWin, in Flamingo's look, through three packages
+of KWin's own kind in `kwin/` and the shell's scene (`lite.plm`, the same one
+Flamingo Lite runs).
+
+**Nothing here has run on a real KWin yet.** No Plasma is installed on the
+machine this was written on. What has been done instead:
+
+- The API was read from KWin's source (master, 6.8.80: `src/scripting/`,
+  `src/effect/quickeffect.h`, `src/plugins/overview`, `scale`, `squash`,
+  the `examples/quick-effect` package).
+- The overview effect's QML **runs outside KWin** with KWin's and
+  Kirigami's types stood in for (`kwin/tests/run.sh`: Qt's own `qml`
+  program, drawn in memory). It loads without errors; its states are
+  checked (open and close, the app grid, each swipe followed, let go and
+  cancelled, a window carried to the workspace beside, the layouts), and
+  `run.sh look DIR` writes pictures of the window picker, the app grid and a
+  folder. That found and fixed two faults a parse does not show. It says
+  nothing of KWin itself: thumbnails, input, real gestures, the shell's bar.
+- The scripts parse (`node --check`); the layout algorithm was run on
+  sample windows; the bridge (`tools/lite-windows.py`) was run against a
+  stand-in KWin on a private bus; the installer's steps were tested with
+  KDE's tools stood in for (`installer/lite_test.go`).
+
+`sh tools/check.sh` runs all of these but the bridge's, a line each.
+
+The first run on Plasma should be in a spare user or a virtual machine.
+
+## Seeing a change in the session that is running
+
+`sh tools/plasma-reload.sh` (in a terminal inside the Plasma session) loads
+what was changed again without logging out: `overview`, `windows`, `wm`,
+`shell`, or all four with no word. It runs that part's checks first and does
+not load a part that fails them (`--no-check`, `--force`), says `ok` or
+`FAIL` for each, and ends with what KWin wrote to the journal meanwhile.
+
+| Part | How it is loaded again |
+|---|---|
+| `overview` | its `contents/ui` copied to `$XDG_RUNTIME_DIR/flamingo-overview/<stamp>/`, that folder written to kwinrc `[Effect-flamingo-overview] Live`, KWin's `reconfigure`, then `unloadEffect` and `loadEffect` |
+| `windows` | `unloadEffect`, `loadEffect` (a script: read anew each time) |
+| `wm` | `unloadScript`, then `Scripting.start` (which loads the enabled scripts that are not) |
+| `shell` | `tools/flamingo-lite.sh restart`: the scene reloads itself on a save, its logic and `tools/lite-windows.py` only start with it |
+
+Why the copy: KWin loads every declarative effect with one QML engine and
+never empties its cache, so a file read once is that file until KWin ends.
+`main.qml` is therefore only a few lines that make the effect, `Core.qml`,
+from the `Live` folder (or from beside itself when there is none, or it
+cannot be read: after a login the folder is gone and the installed files
+are used, which by then are the same). `main.qml`, `metadata.json` and the
+config's `main.xml` are still read once: the tool says when one is newer
+than KWin. Each reload leaves the last one's types in KWin's memory until
+the next login; uninstalling removes the `Live` key.
+
+The tool was run against a stand-in KWin on a private bus (the calls it
+makes, in order, and a load that fails), and the `Live` path of `main.qml`
+is one of `kwin/tests`' checks.
+
+On a real KWin (6.8.3, Qt 6.12, 2026-12-06) it has run once, by accident,
+from a headless look inside a Plasma session. What that showed:
+
+- `flamingo-windows` and `flamingo-wm` load again (`isEffectLoaded`,
+  `isScriptLoaded` true afterwards).
+- The cache is real, and keeps faults too: the `main.qml` KWin had read at
+  its start (the one before `Core.qml`, with a `ScreenView.qml` that named a
+  property Qt 6.12's Item keeps for itself) failed again, word for word,
+  after `unloadEffect`/`loadEffect` with both files long since changed. A
+  `main.qml` that failed at login stays failed until the next login; the
+  tool says so when KWin names that file.
+- Started from a terminal whose `WAYLAND_DISPLAY` is another compositor's,
+  the shell lands there: the tool starts it as a service of the user's
+  systemd (`systemd-run --user`), whose environment is the session's.
+- Never restart the shell's autostart unit
+  (`app-flamingo\x2dplasma@autostart.service`): programs launched from the
+  dock or the app grid (`gio launch`, pleamar's `apps.launch`) stay in that
+  unit's cgroup, and `systemctl --user restart` ended them all (the owner's
+  terminals and what ran in them). Plasma's own launcher puts each program
+  in an `app-….scope` of its own; Flamingo's does not yet.
+
+After the next login (KWin started 14:55) the whole tool ran there: the
+overview loaded **from the `Live` copy** (KWin's warnings name
+`$XDG_RUNTIME_DIR/flamingo-overview/<stamp>/ScreenView.qml`), the window
+animations and the script loaded again, and the shell came back on KWin in
+its own `flamingo-shell-…` service. KWin warns that two bindings in
+`ScreenView.qml` (a card's `slots`, `shellWindow`) read window properties
+that have no change signal (`pid`, `output`…); both are refreshed through
+`view.rev` instead, so the warning is noise.
+
+### A private KWin
+
+`sh kwin/tests/virtual.sh [OUT]` runs the packages in KWin itself, away from
+the session: `kwin_wayland --virtual` (no screen) on a private session bus,
+with a copy of the user's kwinrc (its `Live` key removed). It reads the
+running shell's state and apps from its bridge and serves them there
+(`virtual-lite.py`), opens three test windows (`virtual-window.qml`), toggles
+the overview and the app grid through their shortcuts and takes a picture of
+each step with spectacle. First run, 2026-12-06 (KWin 6.8.3): the overview,
+its search entry, the dash with the shell's favourites and running dots, the
+next workspace's edge, the app grid with its folders and the workspace
+strip above it all draw. Two faults it showed, both one cause, fixed the
+same day: each card had a wide white frame, and the windows seemed to
+overflow it. The card's shadow was a MultiEffect over the corners' mask
+(white), padded for its blur, and the rounded wallpaper a second padded
+MultiEffect, drawn about 28 px smaller each side: the windows were laid out
+in the card (the white), not the wallpaper. Now the wallpaper is rounded
+first (no padding) and the shadow taken from that (`ScreenView.qml`).
+
+**At login** the overview opens on its window picker, as GNOME's start-up
+does: `logic/prefs.luau` asks `bus.login_overview` (`logic/litewin.luau`),
+which on Plasma has the helper invoke "Flamingo Overview" once it knows
+KWin has the effect; on other desktops it is Lite's app grid, as before.
+(`ov.open` alone is Show Apps on Plasma, `parts/lite/apps.plm`.) Whether
+it has already opened this login is kept per display in
+`$XDG_RUNTIME_DIR/flamingo-started-<display>`, naming the compositor's
+Wayland socket, so restarting the shell does not open it again. Not yet
+seen at a real login.
+
+It cannot make touchpad gestures, and it runs no shell (its polkit agent
+would be a second one in the session), so the bar strip is not seen there.
+
+## The pieces
+
+| Where | What |
+|---|---|
+| `kwin/effects/flamingo-overview` | a KWin effect in QML (`SceneEffect`): GNOME 51's overview, both views (the window picker and the app grid) |
+| `kwin/tests` | the effect run outside KWin (`run.sh`), with stand-ins for KWin's types |
+| `kwin/effects/flamingo-windows` | a scripted KWin effect: windows open, close and minimize with GNOME's numbers |
+| `kwin/scripts/flamingo-wm` | a KWin script: dynamic workspaces, Quick Settings' Tiling |
+| `tools/lite-windows.py` | the shell's side: owns `org.flamingo.Lite` on the session bus, loads the script that tells the windows and workspaces, answers the effect, writes kwinrc |
+| `logic/litewin.luau` | the shell's logic: the dock's items, the colours and the wallpaper told to the effect; what is pressed there done; the settings kept in step |
+| `logic/apps.luau` | the app grid's apps and folders, lent to the effect through the logic's bus |
+| `installer/lite.go` | `stepPlasma`, `stepUninstallShells` |
+
+The installer links the three packages into `~/.local/share/kwin/` (links,
+so `flamingo update` updates them), turns them on in `kwinrc`, turns off
+plasmashell and Plasma's polkit agent for the user, hands Super on its own
+to the shell, and starts the shell with Plasma. What it changed is in
+`~/.config/flamingo/plasma.json`; Uninstall puts back exactly that
+(`docs/deploy.md` §45).
+
+## How the overview is shared out
+
+A full-screen KWin effect draws nothing but its own scene and takes every
+key and press, so the shell's surfaces cannot be used while it is up. So:
+
+- **KWin's effect draws** the workspaces as cards (the wallpaper, round
+  corners, the neighbours at 0.94 peeking in), the windows flown into their
+  slots (`layout.js`: gnome-shell's `UnalignedLayoutStrategy`, as
+  `parts/overview/layout.plm` has it), each with its icon, its title pill
+  and close button on hover; the workspace thumbnails with more than two
+  workspaces; the search entry; the dash; and the shell's bar as a live
+  picture of the shell's own surface.
+- **The shell tells it** (`State`, asked when it opens): the dock's items
+  and their icons, the layout, the colours of the palette theme, the
+  wallpaper's file.
+- **The shell does** what is pressed there that is its own: an item of the
+  dash (`DockActivate`), Show Apps (`ShowApps`: the shell's app grid opens
+  as the effect leaves), a letter typed (`SearchText`: the shell's search
+  panel opens with it), a press on the bar (`BarClick`: the clock's menu or
+  Quick Settings opens as the effect leaves).
+
+Opened by Super and Activities (the shell asks KDE's global shortcuts for
+the effect's "Flamingo Overview"), the hot corner, and a three-finger swipe
+up that follows the fingers; swipe down, Escape, Super, or a click on the
+empty overview closes it. The app grid: Show Apps on the dash (and on the
+shell's own dock and start menu, which ask for "Flamingo App Grid"), or a
+second swipe up, which it follows; Show Apps again, a swipe down or Escape
+goes back to the window picker.
+
+## What matches GNOME 51 / mainline, by the source
+
+- The overview's geometry (search, thumbnails, workspace, dash, 2 % spacing)
+  and the window layout: the same formulas as `parts/overview/layout.plm`.
+- Open and close 250 ms ease-out-quad; workspace change 250 ms; previews
+  glide 200 ms when a window goes; hover growth 5 px, overlay fade 200 ms;
+  drag: 8 px threshold, 100/255 opacity, 256 px at most.
+- Window animations: map 150 ms ease-out-expo from the bottom centre
+  (0.01 × 0.05), destroy 150 ms to 0.8, dialogs 100 ms, minimize 400 ms
+  ease-out-expo.
+- Dynamic workspaces: one empty after the last used, never fewer than two.
+
+## Known differences (before any testing)
+
+- **The search** is the shell's panel over the desktop, not results inside
+  the overview: typing closes the overview and opens it.
+- **The app grid** edits folders as mainline's does (2026-12-06): an app
+  dragged onto a folder or another app, out of a folder's card, a folder's
+  Rename and Delete buttons, the right-click menus (Add to New Folder, Add
+  to Desktop, Add to a folder; Rename Folder, Delete Folder; New Folder,
+  opened to be named). The shell makes each edit (`FolderEdit`,
+  `logic/apps.luau` `bus.apps.edit`, the same folders file) and the grid
+  reads the apps again 700 ms later; a new folder's place comes back through
+  `FolderOpen`. Checked outside KWin (`kwin/tests/states.qml`: the menus'
+  rows, what is told, renaming, an empty name, the drop target, New Folder
+  opened); not yet done by hand in KWin. Not there: reordering by dragging
+  (the grid is alphabetical, as mainline's), moving between apps with the
+  arrow keys (Left and Right turn its pages). Its icons are drawn by Kirigami
+  from the files the shell found.
+- **The bar in the overview** is a picture: a press on it closes the
+  overview and opens the clock's menu (middle) or Quick Settings (right end).
+  With the Taskbar layout the taskbar stays at the bottom (mainline shows a
+  top bar there).
+- **The dash** has no separator between pinned and running, no right-click
+  menu and no drag to reorder; its icons are the shell's (files), and
+  windows' icons are KWin's.
+- **Minimize** goes to the window's item on the taskbar or the dock
+  (2026-12-06): KWin takes icon places only from a panel speaking Plasma's
+  window management, which the shell's surface cannot, so the scene says
+  where the first item is and the step to the next (`lm.geo`,
+  `parts/lite/dock.plm`), the logic passes it on with each item's program
+  ids (`logic/litewin.luau`), the bridge writes them as
+  `[Effect-flamingo-windows] Icons` / `Apps` and reconfigures that effect
+  alone, and the effect matches the window's class to an item. A program
+  not on the bar, and GNOME's layout (no taskbar, no dock), keep the
+  monitor's top left corner, as GNOME with no icon. The bar is taken to be
+  on KWin's first monitor; the Taskbar's "current workspace only" order is
+  not followed (the slot is the item's place among all). Checked: the
+  effect's matching and places (node, outside KWin), the values written on
+  the owner's session; not yet seen minimizing there (their layout is
+  GNOME's).
+- **Tiling › Scrolling** is columns sharing the monitor's width; pleamar-wm's
+  strip scrolls past the edge. No keys to move or resize inside the layout
+  yet (KWin's own Meta+arrows still quick-tile); Meta+Alt+F floats a window.
+  A tiled window has no title bar; taken out (Meta+Alt+F) or with tiling
+  turned off, it goes back to where it was, its size, maximized if it was,
+  with its title bar (seen in the private KWin, 2026-12-06). The script keeps
+  what it changed only while it runs: reloaded or ended while tiling is on
+  (`tools/plasma-reload.sh wm`, KWin's script list), tiled windows keep no
+  title bar and their tiled place until tiling is turned off and on again.
+- **Workspaces**: Settings' fixed number of workspaces is not applied to
+  KWin (only Dynamic Workspaces on or off).
+- **Not there**: the Immersive Workspace, window previews on the taskbar,
+  the app switcher's redesign (KWin's own Alt+Tab stays), Flamingo's lock
+  screen (Plasma's own locks), quarter-tiling's own keys (KWin has its
+  own).
+- **Colours without a palette theme**: the overview is gnome-shell's dark
+  one; with the Light style only the search entry differs.
+- The shell's surfaces are found by the shell's process id; if KWin does
+  not report it for layer-shell surfaces, the bar's picture is left out.
+
+## The keyboard's own keys and the OSDs
+
+Plasma's handlers of the volume, microphone and media keys live in its
+shell (plasma-pa, the media controls), which is off here, so they did
+nothing; powerdevil changes the brightness but shows its OSD through that
+shell. Now the bridge's KWin script registers `FlamingoKey_<event>` actions
+(Volume Up / Down / Mute, Microphone Mute, Monitor Brightness Up / Down,
+Media Play / Next / Previous), and on Flamingo Plasma takes each key from
+the action that held it (kmix, org_kde_powerdevil, mediacontrol: listed in
+`~/.config/flamingo/plasma-keys.json`, given their defaults back by
+Uninstall). A key calls `Key(event)`; the bridge says `emit vol_up…` to the
+shell (`pleamar --say wm`), as keys.conf's bindings reach mainline: the OSD
+(`parts/osd/osd.plm`) shows and `logic/osd.luau` does it, with GNOME's
+steps. Checked on the owner's session: every key belongs to Flamingo's
+action, and `Key vol_up` / `vol_down` showed the speaker OSD and hid it
+1.5 s later. The workspace switcher popup was already there. Not there:
+Plasma's keyboard layout OSD (KWin sends it to Plasma's shell; mainline has
+no input-source switcher yet either), keyboard backlight keys (powerdevil's,
+no OSD).
+
+## Video wallpapers
+
+As mainline's: `lite.plm` has the `video` service and `wv.*`, and
+`logic/wallvideo.luau` runs where Lite draws the wallpaper (Flamingo
+Plasma, or `lite-wallpaper`). It plays on the `lwall` surface, looping and
+silent, with Adapt to Theme Colors' lookup table; its still frame is
+`wall.path`, which the overview's cards show. Paused while a maximized or
+fullscreen window on the workspace shown covers it: the bridge's window
+list says which (`cover`), `lite.wcov`. The scenes pass their check; not
+yet seen playing (no video wallpaper is set on this machine).
+
+## Title bars
+
+The programs that ask KWin for a frame (Qt and KDE programs, X11 ones; GTK
+and libadwaita ones draw their own) get mainline's title bar
+(`parts/wm/windows.plm`): 46 px in the sidebar colour (its backdrop colour
+in the back), a 1 px shade under it, 15 px top corners, the title centred
+in Adwaita Sans Bold 11, round 24 px buttons 34 px apart in the Window
+Controls style chosen (Default, Colored, MacOS, Breeze, Mint, Hidden) on the
+sides button-layout puts them, title and buttons at half opacity in the
+back, and a shadow (mutter's, roughly). It is KWin's Aurorae engine, v2
+(SVG): `tools/plasma-deco.py` writes the theme (`decoration.svg`, one SVG a
+button with its active, hover, pressed and backdrop faces, the rc) from what
+the shell says (`logic/litewin.luau` deco(): theme/palette.plm's roles from
+the facts, ui.wc, wl / wr), at its start and whenever the theme, style,
+accent, Window Controls or button layout change. Aurorae keeps a theme while
+windows use it, so each change goes to the other of two folders
+(`~/.local/share/aurorae/themes/Flamingo-A`, `-B`, both named Flamingo),
+KWin is switched to it (kwinrc `[org.kde.kdecoration2] theme`,
+`ButtonsOnLeft` / `ButtonsOnRight`) and reconfigured, and the old one is
+removed. Only while the decoration in use is Flamingo's: one chosen by hand
+in System Settings stays.
+
+The installer chooses it once (library `org.kde.kwin.aurorae.v2`, the
+theme, BorderSize None: no side borders, KWin's invisible resize edges as
+mutter's) and sets KDE's title-bar font (kdeglobals `[WM] activeFont`),
+each as it was kept in plasma.json for Uninstall; after that the theme and
+the button sides are the shell's (an update leaves them).
+
+Seen in the private KWin (`kwin/tests/virtual.sh`, which takes the copy the
+shell wrote, or `DECO_JSON`): the owner's palette theme's colours, Light
+with the MacOS dots, the backdrop windows dimmed; on the owner's session
+the theme chosen and the switch from one copy to the other. Not like GNOME:
+the bottom corners are square (Aurorae cannot round a window's own
+corners), the title is centred between the buttons, not on the window, a
+hover has no 100 ms fade (Aurorae's Animation is off), and the font is
+KDE's title-bar font for every decoration.
+
+## Updating
+
+`flamingo update` re-runs the Plasma step (KWin's packages are links into
+Flamingo's folder, so the new files are there with the update; kwinrc's
+keys), and in a Plasma session runs `tools/plasma-reload.sh --no-check`:
+the new overview, window animations, script and shell at once. A changed
+`main.qml`, `metadata.json` or `main.xml` still needs the next login (it says
+so). Outside Plasma, the next login loads them.
+
+## Flamingo's keys on KWin
+
+`tools/plasma-shortcuts.py apply` (the installer's Plasma step, again on
+each update) gives KWin's own actions Flamingo's bindings
+(`tools/keys-flamingo.conf`, GNOME's): Super+A the app grid, Super+Left /
+Right quick tile, Super+Up maximize, Super+Down restore (FlamingoUnmaximize,
+`kwin/scripts/flamingo-wm`: mutter's unmaximize, which KWin has no action
+for), Super+H minimize, Super+Page Up / Down the workspace before / after,
+with Shift the window to it, Super+1…9 workspace N, with Shift the window
+there. Each key is taken from the action that held it (KWin's Meta+PgUp
+maximize, Meta+Up / Down quick tile top / bottom, Plasma's task manager
+entries on Meta+1…9); what every action changed had is kept in
+`~/.config/flamingo/plasma-shortcuts.json`, and `restore` (Uninstall) puts it
+all back. An action is given its key once: one changed in System Settings
+since stays the user's. Through KWin's kglobalaccel while KWin runs, else
+kglobalshortcutsrc. Not mapped: Print (Spectacle stays), Alt+F2 (KRunner),
+Super+Return (Lite has no terminal action); Alt+F4, Super+L are KWin's and
+KDE's already; the gestures are KWin's (three fingers: the overview effect;
+four: the workspaces). Tested against a stand-in kglobalaccel (apply, again,
+restore to the same state) and on the owner's session (the keys read back
+from KWin).
+
+## Super on its own
+
+KWin 6.8 no longer reads kwinrc's `[ModifierOnlyShortcuts]` (the installer
+still writes it, for older KWins): a modifier alone is an ordinary global
+shortcut in KWin's own kglobalacceld, the key `Qt::Key_Meta` (16777250,
+"Meta" in kglobalshortcutsrc). Plasma's launcher ("activate application
+launcher": Meta, Alt+F1) had it, with its shell off, so Super did nothing
+(2026-12-06). Now the bridge's KWin script registers "Flamingo: Activities
+and the start menu" (`FlamingoLiteSuper`, default Meta, calling `Super`),
+and on Flamingo Plasma (the overview effect loaded) the bridge takes Meta
+from the launcher (Alt+F1 stays) and gives it to that action if it has no
+key of the user's (`take_meta`, through kglobalaccel's `setForeignShortcut`).
+Uninstall releases the action and gives the launcher its default keys back
+(`restoreLauncherMeta`, or kglobalshortcutsrc when no KWin runs). Checked on
+the owner's KWin: Meta belongs to `kwin/FlamingoLiteSuper` afterwards; a
+real press is the owner's to try.
+
+
+## Quick Settings and Settings on Plasma (2026-12-06)
+
+- **Night Light** drives KWin's own (it is KWin that tints the screen there):
+  logic/qsmore.luau works out the strength as on pleamar-wm and hands it to
+  `bus.night` (logic/litewin.luau), which sends the bridge `nightlight K`;
+  tools/lite-windows.py writes kwinrc's `[NightColor]` (Active, Mode
+  Constant, NightTemperature, 6500 K down to Settings' temperature) with
+  `kwriteconfig6 --notify`. The shell's own tint (parts/nightlight.plm) stays
+  off while KWin's is used (`nl.ext`). The installer records the user's
+  NightColor keys and puts them back on uninstall. Not yet turned on in the
+  owner's session (it would tint their screen).
+- **Screenshot, Screen Record and Color Picker** go through
+  tools/lite-capture.py: Spectacle (region shot, region recording), else
+  Flameshot or GNOME Screenshot; the colour picker uses the desktop portal's
+  PickColor and copies `#rrggbb` with wl-copy. Not run in the session yet.
+- **Workspaces:** with Dynamic Workspaces off, the flamingo-wm script keeps
+  Settings' fixed number (kwinrc `[Script-flamingo-wm] Count`, from GNOME's
+  `num-workspaces`), adding or removing desktops at the end.
+- **Flamingo Settings:** Displays, Mouse & Touchpad and Keyboard write
+  pleamar-wm's session.conf and keys.conf, which KWin never reads. On Plasma
+  (XDG_CURRENT_DESKTOP has KDE and ~/.config/flamingo/plasma.json exists)
+  their sidebar rows open KDE's modules in System Settings (kcm_kscreen,
+  kcm_mouse, kcm_keyboard) instead.
+
+## Alt+Tab, the dash's menus and desktop icons (2026-12-06)
+
+- **Alt+Tab and Super+Tab** are KWin's TabBox, shown by
+  `kwin/tabbox/flamingo-switcher`: GNOME 51's app switcher as mainline's
+  `parts/wm/switcher.plm` draws it (one item per program, its icon and
+  name, an arrow under one with several windows, the chosen one in the
+  accent, shown after 150 ms, fading in 100 ms). KWin keeps the list and
+  the keys; the installer sets `[TabBox] LayoutName=flamingo-switcher`,
+  `ApplicationsMode=1` (one window per program), `HighlightWindows=false`,
+  links the package into `~/.local/share/kwin/tabbox/`, and
+  tools/plasma-shortcuts.py gives KWin's Walk Through Windows Alt+Tab and
+  Meta+Tab (with Shift, backwards). The names, the window counts and the
+  colours come from the shell's state (`sw`, `pal.osd`); App Switching's
+  current workspace only is `[TabBox] DesktopMode` (logic/litewin.luau).
+  Not there: the windows' previews under a program (ThumbnailSwitcher).
+  Checked outside KWin only (`kwin/tests/run.sh switcher`: its states and
+  a picture); never run in a real KWin yet (the private KWin cannot hold
+  Alt). KWin reads the layout each time it opens it, after
+  `reconfigure`.
+- **The dash's item menus** in KWin's overview (right button: Dash.qml,
+  with PopupMenu.qml, which the app grid's menus use too): the rows are
+  the shell's (logic/apps.luau `bus.apps.menu`, each dock item's `menu` in
+  the state: its open windows, New Window, its actions, Pin to Dash /
+  Unpin, Add to Desktop, Quit); the one chosen is told back (`DockMenu`
+  `{"k", "j"}`) and done by the shell (logic/litewin.luau `bus.item_act`:
+  KWin activates or closes windows; pins are settings.conf `dock_pins`).
+  The shell's own dock and taskbar have the same menu
+  (parts/overview/appmenu.plm, shared with mainline).
+- **Desktop icons** on the shell's wallpaper surface (Plasma's desktop is
+  off): mainline's (parts/background/desktop.plm and its state and menu
+  files, shared; logic/desktop.luau). A press on them is never a window's
+  there (KWin's windows are above that surface).
+- **The wallpaper and the desktop icons slide with the workspaces**
+  (2026-12-06), as mainline's: KWin's slide effect moves the windows, and
+  the shell's wallpaper surface (on every workspace, so KWin never moves
+  it) draws the going and the coming workspace's wallpaper from `ws.pos`,
+  KWin's current workspace as a 250 ms spring (KWin's own slide is a spring
+  too: constant 300, damping 1.1). The gap between them is GNOME's 100 px,
+  KWin's `[Effect-slide] HorizontalGap` (the installer sets it; KWin's
+  default is 45). It follows a key or a click, not a touchpad swipe's
+  fingers (KWin does not tell the shell how far a swipe has gone), and it
+  starts when the shell hears of the change, a few frames after KWin's.
+
+## Search, keys, layouts and workspaces in the overview (2026-12-06)
+
+- **The overview's search** (Search.qml): what is typed goes in the
+  overview's own entry (Backspace, Escape empties it first) and the
+  results take the workspaces' place, in GNOME 51's look (mainline's
+  legacy one: the apps found in a card, then a card per search provider).
+  They are the shell's (logic/apps.luau `bus.apps.search`,
+  logic/searchprov.luau `bus.sp`): SearchQuery, then SearchResults read
+  until every provider has answered; Enter or a click opens one
+  (SearchActivate). The arrows, Tab and Enter move among them. Not here:
+  the redesigned flyouts' one-panel results (mainline's default).
+- **The app grid's keys** (AppGrid.qml navKey, as parts/overview/
+  appgrid.plm): Down or Tab focuses the page's first app; the arrows move
+  among them and across pages; Up from the top row goes back; Enter opens
+  an app or a folder; in a folder, the arrows among its apps.
+- **Super, double-tapped** (lite.plm, as parts/wm/state.plm): pressed
+  again while KWin's overview is still opening, its app grid; with the
+  Taskbar's start menu, a second tap within 400 ms the overview. The start
+  menu's Overview button opens KWin's overview.
+- **The Taskbar layout's overview is GNOME's**: the effect keeps a top
+  bar's room ($panel_height) and draws the shell's top strip, the shell
+  turning its taskbar into GNOME's top bar while KWin's overview is open
+  (lite.kov, told by the effect: Overview "1"/"0"), its taskbar fading out
+  at the bottom.
+- **Desktop icons fade** as KWin's overview opens and closes: its cards
+  draw the shell's wallpaper surface (a thumbnail: the icons, a video
+  wallpaper), and the shell fades the icons over 250 ms as it is told the
+  overview opens (lite.kovt); the wallpaper holds still under it.
+- **Static Workspace** (Appearance › More): the cards' windows are not laid
+  out, each where it is on the monitor, scaled into the card and cut at its
+  edge (a square cut, not the card's rounded one).
+- **Immersive Workspace** (Multitasking › More; kwin/scripts/flamingo-wm):
+  a game, or a program with no .desktop file, fullscreen in its first 10 s
+  (another program only when it opens fullscreen; never a terminal: the
+  bridge's Kind) gets a workspace of its own at the end, named "Immersive",
+  and you go with it; Meta+0 goes back; nothing moves in or out; closing it
+  closes the workspace and takes you to the first. In the overview its card
+  has no wallpaper and glows with its window (stretched to 108 %, blurred).
+  Not there yet: Game Mode with it, the bar's own changes over it, the
+  shell's wallpaper still drawn under it.
+- **Move to Workspace** (Super+Shift+1…9, Super+Shift+Page Up/Down): the
+  window and the screen go together, the window held still while the
+  workspaces slide (the script steps KWin's own "Window to Next Desktop",
+  which its slide effect carries). Given to those keys by
+  tools/plasma-shortcuts.py at the next `flamingo update`.
+- Checked: `kwin/tests/run.sh` (the keys, the search, the Taskbar layout's
+  bar, the shell told the overview opens and closes) and its pictures; the
+  effect in the private KWin. Not yet seen in the owner's session: the
+  search with real providers, the Immersive Workspace with a game.
+
+## Fixes, 2026-12-06 (evening)
+
+- **The wallpaper surface covers the whole monitor**: KWin had placed it
+  under the bar's room (1035 of 1067 px), so the wallpaper sat 32 px low and
+  the overview's cards did not match it. A margin as large as the bar's room
+  takes it back (lite.plm; tools/lite-entry.py writes the Taskbar file's
+  bottom one); the cards draw the surface where it really is.
+- **Between sliding workspaces** the overview's background colour
+  (shell.system_base_color), as mainline's.
+- **Desktop icons slide with their wallpaper**: two copies, one with each
+  workspace (parts/background/desktop-ghost.plm draws the second), instead
+  of one that faded across the middle.
+- **Minimizing** shrinks the window to its icon's size (to nothing at the
+  corner) with no fading, as GNOME's _minimizeWindow; the fade at
+  ease-out-expo had hidden it within a few frames. Not yet seen in KWin.
+- **The tiling keys** (parts/wm/tilekeys.plm's set): Meta+Left/Right/Up/
+  Down focus the window beside, Meta+Shift+arrows swap with it, Meta+Ctrl+
+  Left/Right make the master narrower or wider, Meta+Shift+F floats; the
+  same keys do the floating set's work when the active window is not tiled
+  (kwin/scripts/flamingo-wm, tools/plasma-shortcuts.py). A tiled window let
+  go over another (Meta and the left button, or its title) swaps places with it.
+- **Super responds sooner**: the bridge opens KWin's overview itself
+  (or its app grid, pressed again while it opens) unless Super opens the
+  start menu, instead of a round trip through the shell; the app grid's
+  tiles are made when the grid comes, not with every overview; the effect
+  no longer reads KWin's stacking order in bindings (it warned at each open).
+- **Installer**: KDE's fonts are Adwaita Sans 11 (and 9, Adwaita Mono 11 for
+  fixed width), Plasma's splash screen off (ksplashrc Engine none); both put
+  back on Uninstall.
+
+## Fixes, 2026-12-06 (night)
+
+- The overview's search uses the redesigned one-panel results (mainline's
+  default; GNOME 51's cards with Legacy Flyouts on: the shell's `legacy`).
+- The wallpaper fills each workspace card (the thumbnail's Loader had a
+  size of its own, which the thumbnail then fitted inside: bars at the sides).
+- The cards' layers are drawn into textures of a fixed size (the monitor's)
+  instead of new ones each frame as they shrink: a smoother zoom.
+- The app grid fades out with the overview (an app opened from it).
+- The overview asked for while KWin turns it down (the workspaces sliding,
+  Super+2 then Super+1 then Super) is asked again until shown, or given up
+  on: it was left wanted and unseen, the shell hiding its icons and bar for
+  an overview that was not there.
+- Installer: no launch feedback cursor (klaunchrc).
+- The overview asked for while the workspaces slide (any workspace change:
+  KWin's slide effect holds the screen, and an overview shown then was never
+  drawn) is queued and opens when the slide is over (Core.qml queue; a
+  second press soon after makes it the app grid). Checked in kwin/tests.
+- Settings › Multitasking's screen edge: the switch off turns both off; Hot
+  Edge is the bottom edge (KWin's edge handler: it opens, never closes; not
+  with the Taskbar layout), Hot Corner the top-left one (kwinrc
+  [Effect-flamingo-overview] HotEdge / HotCorner, from the shell).
+- **The workspaces slide in Flamingo's overview effect** (Core.qml
+  startSlide, ScreenView at t 0: 250 ms ease-out-cubic, workspaceAnimation.js),
+  not KWin's slide effect (the installer turns it off: two full-screen effects
+  at once left the overview undrawn): the windows, the shell's wallpaper
+  surface (its desktop icons) and the gap move as one, the shell's own
+  surface (bar, dock, popups) drawn still over them. The shell keeps its
+  wallpaper still meanwhile (lite.kslide, told by the effect and the bridge).
+  A touchpad swipe between workspaces is not followed by it yet (KWin's
+  gesture switches at once without its slide effect).
+- Static Workspace: each window sits on the wallpaper where it is (the
+  monitor covering the card, as the wallpaper does), its picture cut at the
+  card's edge but not its icon, title or close button; a fullscreen window
+  fills the card; a hovered window comes over its neighbours.
+- The redesigned search panel lies over the overview (the workspace and its
+  windows stay, their icons and titles fade), as mainline's; GNOME 51's
+  results (Legacy Flyouts) take the workspace's place.
+- The cards' round corners and shadow are drawn without layers or masks
+  (corners in the overview's background colour over a square cut; the
+  shadow as rings): nothing redrawn into textures as a card shrinks.
+- The effect reads the shell's state again at each workspace change: after
+  a change of layout the shell runs again (another entry file, another pid)
+  and its surfaces were not found during slides.
+- Log Out on Flamingo Lite / Plasma is the desktop's own (ksmserver's
+  org.kde.Shutdown logout; GNOME's session manager; logind), not the shell
+  quitting (parts/modals/endsession.plm es.logout; mainline still quits the
+  window manager).

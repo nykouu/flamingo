@@ -1,0 +1,154 @@
+// Desktop icons (Flamingo's; GNOME's Desktop Icons NG extension's look):
+// the Desktop folder (logic/desktop.luau fills desk), in columns from the
+// top left of the work area; a click selects, a second one opens; the
+// right button opens a menu (desktop-menu.plm, included after it).
+//
+// Shared by mainline (parts/background/background.plm, inside the
+// workspaces' background) and Flamingo Lite / Plasma (lite.plm, on its
+// wallpaper surface). Their state (facts, the model, events) is
+// desktop-state.plm, included where the scene's names are declared; the
+// includer says, before including this one and desktop-menu.plm:
+//   dsk.W, dsk.H          the area (the screen)
+//   dsk.x0, dsk.y0, dsk.aw, dsk.ah   the work area the icons fill
+//   dsk.ovt, dsk.ovopen   the overview over it (fades them out, turns them off)
+//   dsk.here              whether this copy shows them at all
+//   dsk.fade, dsk.slide   a fade and a sideways move (workspaces sliding)
+//   dsk.onwin             a press there is a window's, not the desktop's
+//   dsk.others            something else is being dragged (no band then)
+//   dsk.rok               the desktop's menu may open
+part DesktopIcons {
+    let dsk.bl = min(dsk.bx0, dsk.bx1)
+    let dsk.br = max(dsk.bx0, dsk.bx1)
+    let dsk.bt = min(dsk.by0, dsk.by1)
+    let dsk.bb = max(dsk.by0, dsk.by1)
+    let dsk.cw = 96
+    let dsk.ch = 104
+    let dsk.pad = 12
+    let dsk.rows = max(floor((dsk.ah - 2 * dsk.pad) / dsk.ch), 1)
+    let dsk.cols = max(floor((dsk.aw - 2 * dsk.pad) / dsk.cw), 1)
+    on change dsk.rows + desk.count while screen.index == 0 { emit dsk.grid(dsk.rows) }
+    // the pointer carrying it (what Windows goes by), and the place the bar
+    // shows: its column, and the row boundary it is nearest (0, above the
+    // column's first, to rows, under its last)
+    let dsk.cx = dsk.ppx
+    let dsk.cy = dsk.ppy
+    let dsk.tc = clamp(floor((dsk.cx - dsk.x0 - dsk.pad) / dsk.cw), 0, dsk.cols - 1)
+    let dsk.tr = clamp(round((dsk.cy - dsk.y0 - dsk.pad) / dsk.ch), 0, dsk.rows)
+    let dsk.moving = dsk.dg >= 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4
+    // (Auto Arrange: no place after the last icon; the bar stays under it)
+    let dsk.ti = dsk.tc * dsk.rows + dsk.tr
+    let dsk.tend = dsk.ti > desk.count
+    let dsk.bc = if(dsk.auto and dsk.tend, floor(max(desk.count - 1, 0) / dsk.rows), dsk.tc)
+    let dsk.barr = if(dsk.auto and dsk.tend, desk.count - dsk.bc * dsk.rows, dsk.tr)
+
+    // the desktop itself takes the pointer (desktop icons are drawn here)
+    zone box bg.desk { from: 0, 0; size: dsk.W, dsk.H; active: not dsk.ovopen; label: "Desktop"; role: region; agent: hidden }
+
+    // the icons (dsk.slide and dsk.fade: mainline's workspaces sliding)
+    group {
+        show: dsk.here and dsk.ovt < 0.999 and dsk.show
+        opacity: (1 - dsk.ovt) * dsk.fade
+        move: dsk.slide, 0
+        for d in desk {
+            let i = d.index
+            let col = floor(d.gc / dsk.rows)
+            let row = d.gc - col * dsk.rows
+            let free = dsk.free and d.px >= 0
+            let bx = if(free, d.px, dsk.x0 + dsk.pad + col * dsk.cw)
+            let by = if(free, d.py, dsk.y0 + dsk.pad + row * dsk.ch)
+            // in the rubber band (being drawn, or the last one drawn)
+            let inr = (dsk.band or dsk.bs) and bx + 4 < dsk.br and bx + dsk.cw - 4 > dsk.bl and by + 2 < dsk.bb and by + dsk.ch - 2 > dsk.bt
+            // in the selection: the band being drawn, then what it took
+            let ins = (dsk.band and inr) or (dsk.bs and ((dsk.pkd and dsk.pk[i]) or (not dsk.pkd and inr)))
+            on change dsk.bs while dsk.bs and inr and screen.index == 0 { emit dsk.pick(i) }
+            // (the band's icons move together when one of them is carried)
+            let carried = dsk.dg == i or (dsk.gdrag and ins and dsk.dg >= 0)
+            let x = bx + if(carried, dsk.ddx, 0)
+            let y = by + if(carried, dsk.ddy, 0)
+            let sel = dsk.sel == i or ins
+            // a folder the carried icon is over (not one of those carried)
+            let over = dsk.moving and d.dir and not carried and dsk.cx > bx + 4 and dsk.cx < bx + dsk.cw - 4 and dsk.cy > by + 2 and dsk.cy < by + dsk.ch - 2
+            on change over while over { dsk.into = i }
+            on change over while not over and dsk.into == i { dsk.into = -1 }
+            box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel or over, accent_bg_color, shell.system_fg_color)
+                  opacity: if(sel or over, 0.45, 0.12 * dsz.hover) }
+            image d.icon { at: x + dsk.cw / 2 - 24, y + 8; size: 48, 48 }
+            text d.name { at: x + dsk.cw / 2, y + 8 + 48 + 6; anchor: center top; width: dsk.cw - 12; lines: 2; align: center
+                          size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; shadow: 0, 1, 3, 0.8 }
+            zone box dsz { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; active: not dsk.ovopen; label: "{d.name}"; role: item; selected: sel }
+            on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
+            on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
+            // one of the band's: carried with the others; any other ends the band
+            on press dsz while ins and dsk.bs { dsk.gdrag = true }
+            on press dsz while not ins { dsk.gdrag = false; dsk.bs = false }
+            // Copy on one of the band's icons copies the whole band
+            // (logic/desktop.luau steps dsk.cpn; each says itself)
+            on change dsk.cpn while ins and dsk.bs and screen.index == 0 { emit dsk.cp(i) }
+            on drop dsz { dsk.dropto = i; dsk.dropx = pointer.x; dsk.dropy = pointer.y }
+            on press right dsz { dsk.inband = ins and dsk.bs; dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
+            // carried by the left button: kept where it is let go (Free
+            // Movement), or in the grid's cell under it
+            on drag dsz { dsk.dg = i; dsk.ddx = drag.dx; dsk.ddy = drag.dy; dsk.ppx = pointer.x; dsk.ppy = pointer.y }
+            // let go over a folder: into it (and the band's others with it)
+            on release dsz while dsk.dg == i and dsk.into >= 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
+                emit dsk.move(i * 1000 + dsk.into)
+                dsk.lin = dsk.into; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
+                dsk.into = -1; dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+            }
+            on release dsz while dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 {
+                dsk.lin = -1
+                emit dsk.place(i * 100000000 + clamp(round(x), 0, dsk.W - dsk.cw) * 10000 + clamp(round(y), dsk.y0, dsk.H - dsk.ch))
+                dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
+                dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+            }
+            on release dsz while not dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 and dsk.gdrag {
+                dsk.lin = -1
+                emit dsk.gcell(i * 100000 + dsk.tc * 100 + dsk.tr)
+                dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
+                dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+            }
+            on release dsz while not dsk.free and dsk.dg == i and dsk.into < 0 and abs(dsk.ddx) + abs(dsk.ddy) > 4 and not dsk.gdrag {
+                dsk.lin = -1
+                emit dsk.cell(i * 100000 + dsk.tc * 100 + dsk.tr)
+                dsk.lddx = dsk.ddx; dsk.lddy = dsk.ddy; dsk.ldg = i; dsk.dropn = dsk.dropn + 1
+                dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0
+            }
+            on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
+            // the band's other icons, put down where the carried one took them
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin >= 0 and dsk.lin != i and screen.index == 0 {
+                emit dsk.move(i * 1000 + dsk.lin)
+            }
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and dsk.free and screen.index == 0 {
+                emit dsk.place(i * 100000000 + clamp(round(bx + dsk.lddx), 0, dsk.W - dsk.cw) * 10000 + clamp(round(by + dsk.lddy), dsk.y0, dsk.H - dsk.ch))
+            }
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and not dsk.free and screen.index == 0 {
+                emit dsk.gm(i)
+            }
+        }
+    }
+    // Auto Arrange's bar: where the carried icon goes in (not over a folder)
+    group {
+        show: dsk.moving and not dsk.free and dsk.into < 0 and screen.index == 0 and not dsk.ovopen and dsk.show
+        box { from: dsk.x0 + dsk.pad + dsk.bc * dsk.cw + 8, dsk.y0 + dsk.pad + dsk.barr * dsk.ch - 1.5; size: dsk.cw - 16, 3; corner: 1.5; color: accent_bg_color }
+    }
+    // the rubber band, dragged out from the empty desktop (Desktop Icons NG's,
+    // in the accent): the icons it touches are selected
+    group {
+        show: dsk.band and screen.index == 0 and not dsk.ovopen
+        box { from: dsk.bl, dsk.bt; size: dsk.br - dsk.bl, dsk.bb - dsk.bt; corner: shell.radius / 2; color: accent_bg_color; opacity: 0.2 }
+        box { from: dsk.bl + 0.5, dsk.bt + 0.5; size: max(dsk.br - dsk.bl - 1, 0), max(dsk.bb - dsk.bt - 1, 0); corner: shell.radius / 2; stroke: 1; color: accent_bg_color }
+    }
+    on drop bg.desk { dsk.dropx = pointer.x; dsk.dropy = pointer.y; dsk.dropto = -1 }
+    on press bg.desk while dsk.onwin { dsk.pwin = true }
+    on press bg.desk while not dsk.onwin { dsk.pwin = false; dsk.sel = -1; dsk.menu = -3; dsk.bs = false; dsk.gdrag = false; dsk.bx0 = pointer.x; dsk.by0 = pointer.y; dsk.bx1 = pointer.x; dsk.by1 = pointer.y }
+    // No band while something else is being dragged: an icon carried, or
+    // what the includer says (dsk.others: a window carried or stretched)
+    let dsk.busy = dsk.pwin or dsk.others or dsk.dg >= 0
+    on drag bg.desk while screen.index == 0 and not dsk.ovopen and dsk.show and not dsk.busy { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    on change dsk.busy while dsk.busy { dsk.band = false }
+    on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
+    // (after a group was put down it stays selected, as in a file manager:
+    // the selection is the icons the band took, not its rectangle)
+    on change dsk.dropn while dsk.gdrag { dsk.gdrag = false }
+    on press right bg.desk while dsk.rok { dsk.sel = -1; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = -2 }
+}

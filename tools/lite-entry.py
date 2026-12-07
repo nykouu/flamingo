@@ -15,14 +15,16 @@ import sys
 HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SRC, DST = os.path.join(HERE, "lite.plm"), os.path.join(HERE, "lite-taskbar.plm")
 OLD, NEW = "anchor: top; reserve: 32;", "anchor: bottom; reserve: 48;"
+# (the wallpaper's surface takes the bar's room back: lite.plm lwall)
+WOLD, WNEW = "anchor: top; margin: -32, 0, 0, 0;", "anchor: top; margin: 0, 0, -48, 0;"
 
 
 def main():
     s = open(SRC).read()
-    if s.count(OLD) != 1:
-        sys.exit("lite-entry: lite.plm's surface line is not as expected (%s)" % OLD)
+    if s.count(OLD) != 1 or s.count(WOLD) != 1:
+        sys.exit("lite-entry: lite.plm's surface lines are not as expected (%s; %s)" % (OLD, WOLD))
     out = ("// WRITTEN BY tools/lite-entry.py FROM lite.plm (the Taskbar layout's edge\n"
-           "// and room): edit lite.plm, not this file.\n" + s.replace(OLD, NEW))
+           "// and room): edit lite.plm, not this file.\n" + s.replace(OLD, NEW).replace(WOLD, WNEW))
     try:
         same = open(DST).read() == out
     except OSError:

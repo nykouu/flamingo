@@ -4,7 +4,9 @@
 -- logic/apps.luau; the scene draws both (parts/overview/appgrid.plm).
 -- Settings › Search sets which providers and in what order; it says
 -- `emit sp.reload` when they change.
-return function()
+-- Flamingo Plasma's KWin overview searches through bus.sp (logic/litewin.luau):
+-- the same query, its sections told back through bus.sp_changed.
+return function(bus)
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/search-providers.py"
 	local proc = nil
@@ -32,6 +34,7 @@ return function()
 		for _, s in ipairs(secs) do for _, r in ipairs(s.results) do results[#results + 1] = { p = s.provider, id = r.id } end end
 		model["spsec"] = srows
 		model["spres"] = rrows
+		if bus and bus.sp_changed then bus.sp_changed() end
 	end
 
 	local function send(obj)
@@ -55,7 +58,7 @@ return function()
 
 	-- the providers answer in their own time; each section is put in its
 	-- provider's place in Settings' order (rank)
-	on("text:ov.query", function(q)
+	local function query(q)
 		n = n + 1
 		secs = {}
 		show()
@@ -64,7 +67,8 @@ return function()
 		if #terms == 0 then fact["sp.done"] = true; return end
 		fact["sp.done"] = false
 		send({ q = q, n = n })
-	end)
+	end
+	on("text:ov.query", query)
 	on("sp.act", function(i)
 		local r = results[(tonumber(i) or -1) + 1]
 		if r then send({ act = r.p, rid = r.id, terms = terms }) end
@@ -74,4 +78,28 @@ return function()
 		if s then send({ launch = s.provider, terms = terms }) end
 	end)
 	on("sp.reload", function() send({ reload = true }) end)
+	if bus then
+		bus.sp = {
+			query = query,
+			-- the sections as they stand: { name, icon, more, rows = { { t, d, i } } }, and whether all answered
+			sections = function()
+				local out = {}
+				for _, s in ipairs(secs) do
+					local rows = {}
+					for _, r in ipairs(s.results) do rows[#rows + 1] = { t = r.name or "", d = r.description or "", i = r.icon or "" } end
+					out[#out + 1] = { name = s.name or "", icon = s.icon or "", more = s.more or 0, rows = rows,
+						calc = (s.provider or ""):find("Calculator", 1, true) ~= nil }
+				end
+				return out, fact["sp.done"] == true
+			end,
+			act = function(i)
+				local r = results[(tonumber(i) or -1) + 1]
+				if r then send({ act = r.p, rid = r.id, terms = terms }) end
+			end,
+			launch = function(k)
+				local s = secs[(tonumber(k) or -1) + 1]
+				if s then send({ launch = s.provider, terms = terms }) end
+			end,
+		}
+	end
 end

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+    <kcfgfile name=""/>
+    <group name="">
+        <!-- Settings › Multitasking › Hot Corner (kwinrc [Effect-flamingo-overview]) -->
+        <entry name="HotCorner" type="Bool">
+            <default>true</default>
+        </entry>
+        <!-- Settings › Multitasking › Hot Edge (Flamingo's own: the bottom edge opens it) -->
+        <entry name="HotEdge" type="Bool">
+            <default>false</default>
+        </entry>
+        <!-- a folder with a newer copy of contents/ui, for this session
+             (tools/plasma-reload.sh; main.qml says why) -->
+        <entry name="Live" type="String">
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

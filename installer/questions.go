@@ -19,6 +19,10 @@ type Question struct {
 	Opts  []Option
 	Def   int // the option chosen when nothing is changed (and in --defaults)
 	Skip  bool
+	// several options can be chosen (a check box each): the answer is their
+	// keys with commas between, and DefSet the ones chosen to begin with
+	Multi  bool
+	DefSet []int
 }
 
 var yesNo = []Option{{Key: "yes", Label: "Yes"}, {Key: "no", Label: "No"}}
@@ -34,6 +38,16 @@ func yes(def bool) int {
 type Choices map[string]string
 
 func (c Choices) Yes(k string) bool { return c[k] == "yes" }
+
+// Has: v is one of the options chosen for a question that takes several.
+func (c Choices) Has(k, v string) bool {
+	for _, e := range strings.Split(c[k], ",") {
+		if e == v {
+			return true
+		}
+	}
+	return false
+}
 
 func questions(s *System) []Question {
 	pleamarNow := ""
@@ -72,33 +86,32 @@ func questions(s *System) []Question {
 	default:
 		loginBody += "\n\nIt replaces " + dm + " as the login manager from the next boot (" + dm + " stays installed: `sudo systemctl enable --force " + dm + "` brings it back)."
 	}
-	// which Flamingo: the whole desktop, its shell on the desktops already
-	// here (Flamingo Lite), or both (one folder, one Settings)
-	hosts := liteDesktops()
-	liteBody := "Flamingo is a whole desktop: pleamar-wm with Flamingo as its window manager and shell, chosen on the login screen.\n\n" +
-		"Flamingo Lite is the shell alone (top bar or taskbar, dock, Quick Settings, calendar, notifications, polkit dialog, search) on a desktop you already have. " +
-		"No overview, app grid or window effects: those are the window manager's. Both share the same files and the same Settings."
-	if len(hosts) > 0 {
-		liteBody += "\n\nFound here for Flamingo Lite: " + strings.Join(hosts, ", ") + "."
+	// which Flamingo, asked first: any of the three, together or alone (one
+	// folder, one Settings)
+	here := "KDE Plasma is installed"
+	if !hasPlasma() {
+		here = "KDE Plasma is not installed (Flamingo Plasma would install KWin and Plasma's session)"
+	}
+	if hosts := liteDesktops(); len(hosts) > 0 {
+		here += "; for Flamingo Lite there is " + strings.Join(hosts, ", ")
 	} else {
-		liteBody += "\n\nNo desktop Flamingo Lite runs on was found here (KDE Plasma, Hyprland, Sway, niri…)."
+		here += "; no desktop Flamingo Lite knows was found"
 	}
-	qs := []Question{
-		{Key: "edition", Title: "Which Flamingo?", Body: liteBody,
-			Opts: []Option{
-				{"full", "Flamingo", "the whole desktop, on pleamar-wm"},
-				{"lite", "Flamingo Lite", "the shell, on your other desktops"},
-				{"both", "Both", ""},
-			}, Def: 0},
-	}
-	if hasPlasma() {
-		qs = append(qs, Question{Key: "plasma", Title: "Let Flamingo Lite replace Plasma's shell?",
-			Body: "Only with Flamingo Lite. Plasma's panels, desktop, notifications and password dialog are turned off for your user (plasmashell and its polkit agent), and Flamingo Lite takes their place; the Super key opens Flamingo's search or start menu. " +
-				"KWin, KDE's services and its programs stay. Uninstall on this installer's first screen puts everything back.",
-			Opts: yesNo, Def: 0})
-	}
-	// (asked last: the screens before it are the same for both)
-	return append([]Question{
+	editionsBody := "Flamingo Desktop is the whole desktop: pleamar-wm with Flamingo as its window manager and shell, chosen on the login screen.\n\n" +
+		"Flamingo Plasma is KDE Plasma's session with Flamingo in the place of Plasma's own shell: the bar, the dock, Quick Settings, notifications and the password dialog are Flamingo's, " +
+		"and KWin gets Flamingo's overview, window animations, dynamic workspaces and tiling as its own effects. Plasma's shell is turned off for your user; " +
+		"Uninstall on this installer's first screen puts it back.\n\n" +
+		"Flamingo Lite is the shell alone (bar or taskbar, dock, Quick Settings, calendar, notifications, password dialog, search, app grid) on another desktop " +
+		"such as Hyprland, Sway or niri, whose windows and workspaces stay its own.\n\n" +
+		"All three share the same files and the same Settings. On this computer: " + here + "."
+	editions := Question{Key: "editions", Title: "Which Flamingo?", Body: editionsBody, Multi: true, DefSet: []int{0},
+		Opts: []Option{
+			{"desktop", "Flamingo Desktop", "the whole desktop, on pleamar-wm"},
+			{"plasma", "Flamingo Plasma", "on KDE Plasma, with KWin"},
+			{"lite", "Flamingo Lite", "the shell alone, on another desktop"},
+		}}
+	return []Question{
+		editions,
 		{Key: "pleamar", Title: "Build pleamar and pleamar-wm?", Body: pleamarBody, Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
 			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",
@@ -120,12 +133,20 @@ func questions(s *System) []Question {
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",
 			Opts: yesNo, Def: 1},
-	}, qs...)
+	}
 }
 
 func defaultChoices(qs []Question) Choices {
 	c := Choices{}
 	for _, q := range qs {
+		if q.Multi {
+			var keys []string
+			for _, i := range q.DefSet {
+				keys = append(keys, q.Opts[i].Key)
+			}
+			c[q.Key] = strings.Join(keys, ",")
+			continue
+		}
 		c[q.Key] = q.Opts[q.Def].Key
 	}
 	return c

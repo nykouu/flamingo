@@ -71,6 +71,12 @@ part SettingsFrame {
     // pleamar-wm reads session.conf when the session starts: after a change
     // there, an AdwBanner on those panels says so
     fact st.relogin = false
+    // Flamingo Plasma (settings/panels.luau says): Displays, Mouse & Touchpad
+    // and Keyboard are KDE's there (KWin reads its own settings, not
+    // pleamar-wm's session.conf and keys.conf), so their sidebar rows open
+    // KDE's modules in System Settings (st.kcm) instead of Flamingo's pages
+    fact st.plasma = false
+    event st.kcm ->
     let st.ban = if(st.relogin and (st.page == pg.mouse or st.page == pg.keyboard) and not st.sub, 46, 0)
     let st.free = not st.modal
     text st.sub_title = ""
@@ -199,7 +205,8 @@ part SettingsFrame {
             text f.desc { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) + 3; anchor: left top; width: st.sbw - 12 - 50; lines: 1
                           size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
             zone box stf { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon; label: "{f.name}"; role: tab; selected: st.page == f.k }
-            on press stf { st.page = f.k; st.showc = true }
+            on press stf while not (st.plasma and (f.k == pg.mouse or f.k == pg.keyboard or f.k == pg.displays)) { st.page = f.k; st.showc = true }
+            on press stf while st.plasma and (f.k == pg.mouse or f.k == pg.keyboard or f.k == pg.displays) { emit st.kcm(f.k) }
         }
         // AdwStatusPage.compact: No Results Found
         group {
@@ -246,7 +253,8 @@ part SettingsFrame {
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         zone box str.$d { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
                           label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays"); role: tab; selected: st.page == k }
-        on press str.$d { st.page = k; st.showc = true }
+        on press str.$d while not (st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays)) { st.page = k; st.showc = true }
+        on press str.$d while st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays) { emit st.kcm(k) }
         on scroll str.$d { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
     }
     }

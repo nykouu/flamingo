@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Flamingo"
+            }
+        ],
+        "Description": "Flamingo Plasma: GNOME's app switcher (Alt+Tab, Super+Tab), one item per program",
+        "Icon": "preferences-system-windows-switcher-big-icons",
+        "Id": "flamingo-switcher",
+        "License": "GPL-3.0-or-later",
+        "Name": "Flamingo App Switcher"
+    }
+}

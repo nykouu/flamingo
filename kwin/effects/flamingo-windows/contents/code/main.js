@@ -1,0 +1,282 @@
+/*
+    Flamingo Plasma: windows open, close and minimize as in GNOME.
+
+    gnome-shell 51 js/ui/windowManager.js (the same numbers Flamingo's own
+    window manager scene uses, parts/wm/windows.plm):
+      _mapWindow      a window grows from its bottom centre (0.01 × 0.05 to
+                      its size) as it fades in, 150 ms, ease-out-expo; a
+                      dialog unfolds from its middle, 100 ms, ease-out-quad
+      _destroyWindow  a window shrinks to 0.8 about its middle as it fades,
+                      150 ms, ease-out-quad; a dialog folds, 100 ms
+      _minimizeWindow 400 ms, ease-out-expo, into its icon's place. The
+                      taskbar and the dock are the shell's, not a panel KWin
+                      can ask, so the shell says where they are (kwinrc
+                      [Effect-flamingo-windows], logic/litewin.luau from
+                      parts/lite/dock.plm): Icons, the first item's box and
+                      the step to the next ("x,y,sx,sy,size,on"), and Apps,
+                      each item's program ids ("a,b;c;…"), matched to the
+                      window's class; the window goes to its item. Without
+                      one (GNOME's layout, a program not there): by Target,
+                      the monitor's top left corner (GNOME's with no icon
+                      geometry), or a taskbar's or dock's middle.
+
+    Shaped after KWin's own scale and squash effects (the same calls).
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+"use strict";
+
+const SHOW_TIME = 150;              // SHOW_WINDOW_ANIMATION_TIME
+const DIALOG_SHOW_TIME = 100;       // DIALOG_SHOW_WINDOW_ANIMATION_TIME
+const DESTROY_TIME = 150;           // DESTROY_WINDOW_ANIMATION_TIME
+const DIALOG_DESTROY_TIME = 100;    // DIALOG_DESTROY_WINDOW_ANIMATION_TIME
+const MINIMIZE_TIME = 400;          // MINIMIZE_WINDOW_ANIMATION_TIME
+
+class FlamingoWindows {
+    constructor() {
+        effect.configChanged.connect(this.loadConfig.bind(this));
+        effect.animationEnded.connect(this.ended.bind(this));
+        effects.windowAdded.connect(this.added.bind(this));
+        effects.windowClosed.connect(this.closed.bind(this));
+        effects.windowDataChanged.connect(this.dataChanged.bind(this));
+        for (const window of effects.stackingOrder) {
+            this.watch(window);
+        }
+        this.loadConfig();
+    }
+
+    loadConfig() {
+        this.target = String(effect.readConfig("Target", "corner"));
+        const n = String(effect.readConfig("Icons", "")).split(",").map(Number);
+        this.icons = n.length === 6 && n.every((v) => !isNaN(v)) && n[5] > 0
+            ? { x: n[0], y: n[1], sx: n[2], sy: n[3], size: n[4] } : null;
+        this.apps = String(effect.readConfig("Apps", "")).split(";").map((a) => a.split(",").filter((x) => x !== ""));
+    }
+
+    // the item of the taskbar or dock a window belongs to: its class (the
+    // program's id on Wayland, "name class" on X11) among the items' ids,
+    // whole or by their last part (org.kde.dolphin, dolphin)
+    item(window) {
+        const tail = (v) => v.substring(v.lastIndexOf(".") + 1);
+        const own = String(window.windowClass || "").toLowerCase().split(" ").filter((x) => x !== "");
+        for (let k = 0; k < this.apps.length; k++) {
+            for (const name of this.apps[k]) {
+                for (const c of own) {
+                    if (c === name || tail(c) === tail(name)) {
+                        return k;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    // a program's own window or dialog: not the shell's surfaces, menus, tooltips
+    ours(window) {
+        if (window.canBeAnimatedByToplevelOpenCloseEffect === false) {
+            return false;
+        }
+        return window.managed !== false && (window.normalWindow || window.dialog) && !window.skipSwitcher
+            && !window.popupWindow && !window.lockScreen;
+    }
+
+    ended(window) {
+        window.setData(Effect.WindowForceBlurRole, null);
+    }
+
+    watch(window) {
+        window.minimizedChanged.connect(() => {
+            if (window.minimized) {
+                this.minimized(window);
+            } else {
+                this.unminimized(window);
+            }
+        });
+    }
+
+    added(window) {
+        this.watch(window);
+        if (effects.hasActiveFullScreenEffect || effect.isGrabbed(window, Effect.WindowAddedGrabRole)) {
+            return;
+        }
+        if (!this.ours(window) || !window.visible) {
+            return;
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
+        const h = window.geometry.height;
+        if (window.dialog || window.modal) {
+            window.flamingoIn = animate({
+                window: window,
+                curve: QEasingCurve.OutQuad,
+                duration: animationTime(DIALOG_SHOW_TIME),
+                animations: [
+                    { type: Effect.Scale, from: { value1: 1, value2: 0 } },
+                    { type: Effect.Opacity, from: 0 }
+                ]
+            });
+            return;
+        }
+        window.flamingoIn = animate({
+            window: window,
+            curve: QEasingCurve.OutExpo,
+            duration: animationTime(SHOW_TIME),
+            animations: [
+                { type: Effect.Scale, from: { value1: 0.01, value2: 0.05 } },
+                // (the scale is about its middle: moved down by what it lost
+                // below, so its bottom edge stays where it is)
+                { type: Effect.Translation, from: { value1: 0, value2: h * (1 - 0.05) / 2 }, to: { value1: 0, value2: 0 } },
+                { type: Effect.Opacity, from: 0 }
+            ]
+        });
+    }
+
+    closed(window) {
+        if (effects.hasActiveFullScreenEffect || effect.isGrabbed(window, Effect.WindowClosedGrabRole)) {
+            return;
+        }
+        if (!this.ours(window) || !window.visible || window.skipsCloseAnimation) {
+            return;
+        }
+        if (window.flamingoIn) {
+            cancel(window.flamingoIn);
+            delete window.flamingoIn;
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
+        if (window.dialog || window.modal) {
+            window.flamingoOut = animate({
+                window: window,
+                curve: QEasingCurve.OutQuad,
+                duration: animationTime(DIALOG_DESTROY_TIME),
+                animations: [
+                    { type: Effect.Scale, to: { value1: 1, value2: 0 } },
+                    { type: Effect.Opacity, to: 0 }
+                ]
+            });
+            return;
+        }
+        window.flamingoOut = animate({
+            window: window,
+            curve: QEasingCurve.OutQuad,
+            duration: animationTime(DESTROY_TIME),
+            animations: [
+                { type: Effect.Scale, to: 0.8 },
+                { type: Effect.Opacity, to: 0 }
+            ]
+        });
+    }
+
+    dataChanged(window, role) {
+        if (role == Effect.WindowAddedGrabRole && window.flamingoIn && effect.isGrabbed(window, role)) {
+            cancel(window.flamingoIn);
+            delete window.flamingoIn;
+            this.ended(window);
+        } else if (role == Effect.WindowClosedGrabRole && window.flamingoOut && effect.isGrabbed(window, role)) {
+            cancel(window.flamingoOut);
+            delete window.flamingoOut;
+            this.ended(window);
+        }
+    }
+
+    // where a minimized window goes: its icon, when a taskbar told KWin;
+    // else by the shell's layout
+    place(window) {
+        const icon = window.iconGeometry;
+        if (icon && icon.width != 0 && icon.height != 0) {
+            return { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, w: icon.width, h: icon.height };
+        }
+        // its item on the shell's taskbar or dock (which is on the first monitor)
+        const k = this.icons ? this.item(window) : -1;
+        if (k >= 0) {
+            // (effects.screens: a list, not a function, in KWin 6)
+            const screens = typeof effects.screens === "function" ? effects.screens() : effects.screens;
+            const origin = screens && screens.length ? screens[0].geometry : { x: 0, y: 0 };
+            const i = this.icons;
+            return { x: origin.x + i.x + k * i.sx + i.size / 2, y: origin.y + i.y + k * i.sy + i.size / 2, w: i.size, h: i.size };
+        }
+        const screen = window.screen ? window.screen.geometry : window.geometry;
+        if (this.target === "bottom") {
+            return { x: screen.x + screen.width / 2, y: screen.y + screen.height };
+        }
+        if (this.target === "left") {
+            return { x: screen.x, y: screen.y + screen.height / 2 };
+        }
+        return { x: screen.x, y: screen.y };
+    }
+
+    // GNOME's _minimizeWindow: scaled to its icon's size (to nothing in the
+    // corner), its middle onto the icon's, ease-out-expo; no fading
+    moves(window, to) {
+        const rect = window.geometry;
+        return {
+            size: { value1: rect.width, value2: rect.height },
+            small: { value1: to.w || 0, value2: to.h || 0 },
+            // (a size animation is about the window's middle: moved so
+            // that its middle ends on the place)
+            shift: { value1: to.x - rect.x - rect.width / 2, value2: to.y - rect.y - rect.height / 2 }
+        };
+    }
+
+    minimized(window) {
+        if (effects.hasActiveFullScreenEffect || !this.ours(window)) {
+            return;
+        }
+        if (window.flamingoUnmin) {
+            if (redirect(window.flamingoUnmin, Effect.Backward)) {
+                return;
+            }
+            cancel(window.flamingoUnmin);
+            delete window.flamingoUnmin;
+        }
+        if (window.flamingoMin) {
+            if (redirect(window.flamingoMin, Effect.Forward)) {
+                return;
+            }
+            cancel(window.flamingoMin);
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
+        const m = this.moves(window, this.place(window));
+        window.flamingoMin = animate({
+            window: window,
+            curve: QEasingCurve.OutExpo,
+            duration: animationTime(MINIMIZE_TIME),
+            keepAlive: false,
+            animations: [
+                { type: Effect.Size, from: m.size, to: m.small },
+                { type: Effect.Translation, from: { value1: 0, value2: 0 }, to: m.shift }
+            ]
+        });
+    }
+
+    unminimized(window) {
+        if (effects.hasActiveFullScreenEffect || !this.ours(window)) {
+            return;
+        }
+        if (window.flamingoMin) {
+            if (redirect(window.flamingoMin, Effect.Backward)) {
+                return;
+            }
+            cancel(window.flamingoMin);
+            delete window.flamingoMin;
+        }
+        if (window.flamingoUnmin) {
+            if (redirect(window.flamingoUnmin, Effect.Forward)) {
+                return;
+            }
+            cancel(window.flamingoUnmin);
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
+        const m = this.moves(window, this.place(window));
+        window.flamingoUnmin = animate({
+            window: window,
+            curve: QEasingCurve.OutExpo,
+            duration: animationTime(MINIMIZE_TIME),
+            keepAlive: false,
+            animations: [
+                { type: Effect.Size, from: m.small, to: m.size },
+                { type: Effect.Translation, from: m.shift, to: { value1: 0, value2: 0 } }
+            ]
+        });
+    }
+}
+
+new FlamingoWindows();

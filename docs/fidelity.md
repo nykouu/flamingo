@@ -1360,3 +1360,33 @@ keeps its item's click, right-click menu and previews; one only elsewhere
 goes to its last window there (no menu or previews yet). Checked headless: a
 terminal moved to workspace 2 and back kept its place in the list on both
 (dk.xn 1 throughout); the frame itself was not recorded.
+
+## Flamingo Plasma and Flamingo Lite's app grid (2026-12-06)
+
+Flamingo Plasma (docs/plasma.md) is GNOME 51's overview, window animations
+and dynamic workspaces on KWin, as KWin's own effects and script (`kwin/`).
+Reference: gnome-shell 51 (the same files as the overview's parts here) and
+KWin's source (master, 6.8.80) for its API. **Never run on KWin**: the
+files parse, the window layout was run on sample windows (no overlaps, all
+inside the card), and docs/plasma.md lists what is known to differ (the
+search and the app grid are the shell's, opened as the overview leaves; the
+bar there is a picture; no separator or menus in the dash; minimize goes to
+an edge, not a button). No screenshot comparison, no measured durations.
+
+The overview's second view, the app grid, is in KWin's effect too
+(`AppGrid.qml`, 2026-12-06): the geometry of parts/overview/appgrid.plm
+(modes, icon sizes, spacing, page dots, the folder dialog), the workspace
+small above it, 250 ms between the views and 300 ms between pages, by the
+source. Run outside KWin with stand-ins (kwin/tests): its picture has the
+tiles, dots, card and dash where Flamingo Lite's real grid has them at
+1920 × 1080. Missing there: dragging, folder editing, the menu, arrow-key
+focus.
+
+Flamingo Lite's app grid (`parts/lite/apps.plm`; on Flamingo Plasma KWin's is used instead):
+mainline's grid, folders and results (parts/overview/appgrid.plm) with the
+overview's APP_GRID surroundings: the opaque overview background, the
+search entry, the workspace small above the grid (the wallpaper only: the
+windows are the desktop's) and the dash. Checked headless under pleamar-wm
+(a screenshot of it open). It fades in over 250 ms (ov.t); GNOME's slides
+the grid up from below as the window picker shrinks, which mainline does
+and this does not show (there is no window picker under it).

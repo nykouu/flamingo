@@ -1,0 +1,79 @@
+// Flamingo Plasma and Flamingo Lite: the app grid (Show Apps), the one part
+// of GNOME's overview that is the shell's own on someone else's desktop.
+// The grid, its folders and the search results are mainline's
+// (parts/overview/appgrid.plm); this is what is around them in the
+// overview's APP_GRID state (gnome-shell 51 overviewControls.js): the
+// overview's background over the desktop, the search entry
+// (parts/overview/chrome.plm's), the workspace small above the grid
+// (SMALL_WORKSPACE_RATIO; here the wallpaper's picture, the windows are the
+// desktop's) and the dash (parts/lite/dock.plm).
+// Opened by Show Apps (the dock, the start menu); Escape, a press outside or
+// on the small workspace, or an app started, closes it.
+// On Flamingo Plasma (lite.plasma) the app grid is the second view of KWin's
+// overview (kwin/effects/flamingo-overview AppGrid.qml, with this grid's
+// apps): Show Apps asks for that one, and this one never opens.
+//
+// Needs before it: ov.* (parts/lite/compat.plm), the palette, the image lwp
+// (lite.plm). Before AppGrid: its zones are over this one's.
+
+part LiteApps {
+    on change ov.open while ov.open and not lite.plasma { ov.app = true; sq.on = false; menu.open = none; focus ov.query }
+    on change ov.open while ov.open and lite.plasma { ov.open = false; sq.on = false; menu.open = none; emit lite.apps }
+    on change ov.open while not ov.open { ov.app = false; ov.query = ""; ov.searching = false; blur }
+    on key Escape while ov.open and not fd.open and agm.open < -2 and ov.searching { ov.query = ""; ov.searching = false }
+    on key Escape while ov.open and not fd.open and agm.open < -2 and not ov.searching { ov.open = false }
+    // an app or a result started: done
+    on ag.launch { ov.open = false }
+    on fd.launch { ov.open = false }
+
+    group {
+        z: 999970
+        show: ov.t > 0.01 and screen.index == 0
+        opacity: ov.t
+        box { from: 0, 0; size: ov.W, ov.H; color: shell.system_base_color }
+        zone box la.out { from: 0, 0; size: ov.W, ov.H; active: ov.open; label: "Close the app grid"; role: region }
+
+        // the workspace, small: the work area's shape, the wallpaper in it
+        let la.ch = ov.small_h
+        let la.cw = round(la.ch * ov.W / max(ov.box_h, 1))
+        let la.cx = round(ov.W / 2 - la.cw / 2)
+        let la.cy = ov.top + ov.search_h + ov.spacing
+        let la.r = 30 * la.cw / ov.W
+        group {
+            opacity: 1 - ov.sr
+            body {
+                color: shell.thumbnail_bg
+                shadow: 0, 4, 20, shell.shadow_a
+                box { from: la.cx, la.cy; size: la.cw, la.ch; corner: la.r }
+            }
+            group {
+                clip box { from: la.cx, la.cy; size: la.cw, la.ch; corner: la.r }
+                image lwp { at: la.cx, la.cy; size: la.cw, la.ch; fit: cover }
+            }
+        }
+        zone box la.ws { from: la.cx, la.cy; size: la.cw, la.ch; corner: la.r; cursor: pointer; active: ov.open and not ov.searching; label: "Back to the desktop"; role: button }
+
+        // the search entry: 24em, round, %system_entry
+        let la.sw = round(24 * font.base)
+        let la.sx = round(ov.W / 2 - la.sw / 2)
+        let la.sy = ov.top + shell.padding * 2
+        box { from: la.sx, la.sy; size: la.sw, ov.entry_h; corner: ov.entry_h / 2; color: shell.system_entry_bg }
+        zone box la.se { from: la.sx, la.sy; size: la.sw, ov.entry_h; corner: ov.entry_h / 2; cursor: text; active: ov.open; label: "Search"; role: region }
+        image iw_edit_find { at: la.sx + shell.padding * 1.5 + shell.margin, la.sy + ov.entry_h / 2 - 8 + 1; size: 16, 16; tint: shell.system_fg_color; opacity: 0.7 }
+        // (two of it: with results it is passive, so the arrows reach them)
+        group {
+            show: ov.open and not sr.knav
+            input ov.query { at: la.sx + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, la.sy + ov.entry_h / 2 - font.base * 0.65; width: la.sw - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                             size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search" }
+        }
+        group {
+            show: ov.open and sr.knav
+            input ov.query { at: la.sx + shell.padding * 1.5 + shell.margin * 2 + 16 + shell.padding, la.sy + ov.entry_h / 2 - font.base * 0.65; width: la.sw - 2 * shell.padding * 1.5 - shell.margin * 2 - 16 - shell.padding
+                             size: 14.667; family: font.ui; color: shell.system_fg_color; placeholder: "Type to search"; label: "Search"
+                             passive: true }
+        }
+    }
+    on press la.out { ov.open = false }
+    on press la.ws { ov.open = false }
+    on press la.se { focus ov.query }
+}

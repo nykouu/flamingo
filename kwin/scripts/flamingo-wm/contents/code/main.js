@@ -1,0 +1,585 @@
+/*
+    Flamingo Plasma: what Flamingo's own window manager does that KWin does
+    not do by itself.
+
+    Dynamic workspaces (gnome-shell 51 js/ui/windowManager.js
+    WorkspaceTracker._checkWorkspaces): there is always one empty workspace
+    after the last one with windows; an empty one that is neither the last
+    nor the one shown goes, and the ones after it move up; never fewer than
+    two (MIN_NUM_WORKSPACES).
+
+    Tiling (Flamingo's Quick Settings › Tiling; parts/wm/tilekeys.plm): the
+    windows of the workspace shown on each monitor are laid out, floating
+    ones left alone.
+      Tiling     the first window on the left half (the master), the others
+                 stacked on the right, top to bottom
+      Scrolling  columns side by side, a window each. (pleamar-wm's strip
+                 scrolls past the monitor's edge; here they share its width.)
+    Meta+Alt+F takes the window with the keyboard out of the layout, or
+    puts it back. A tiled window has no title bar (as pleamar-wm's tiling);
+    taken out, or with tiling turned off, a window goes back to where it was,
+    the size it was and maximized if it was, with its title bar.
+
+    Without Dynamic Workspaces, Settings' fixed number of them (Count).
+
+    The Immersive Workspace (Settings › Multitasking › More; mainline's
+    parts/wm/immersive.plm): a game, or a program with no .desktop file,
+    that goes fullscreen in its first 10 s (another program only when it
+    opens fullscreen, in 2 s; a terminal never: the shell's bridge says
+    which, org.flamingo.Lite Kind) gets a new workspace at the end, named
+    "Immersive" (the overview effect knows it by that), and you go with it;
+    Meta+0 goes back to it. Nothing else goes in or out of it. When the
+    window closes, the workspace closes too (anything left in it goes to the
+    one before) and, if it was shown, you are taken to the first one. While
+    it is there, the empty workspace is kept before it, none after it.
+
+    Its settings are kwinrc's [Script-flamingo-wm] (Dynamic, Count, Tiling,
+    TilingMode, Gap, Immersive), written by the shell and read again whenever KWin is
+    told to reconfigure.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+"use strict";
+
+let conf = { dynamic: true, tiling: false, mode: 0, gap: 8, count: 4, immersive: false };
+// the layout's order: windows as they came (the first is the master)
+const order = [];
+const floating = new Set();
+// each tiled window as it was before: { geometry, noBorder, maximize }
+const before = new Map();
+let busy = false;
+
+function loadConfig() {
+    conf = {
+        dynamic: readConfig("Dynamic", true) !== false && String(readConfig("Dynamic", true)) !== "false",
+        tiling: String(readConfig("Tiling", false)) === "true",
+        mode: Number(readConfig("TilingMode", 0)) || 0,
+        gap: Number(readConfig("Gap", 8)) || 0,
+        count: Math.max(1, Math.min(20, Number(readConfig("Count", 4)) || 4)),
+        immersive: String(readConfig("Immersive", false)) === "true"
+    };
+}
+
+// a program's own window (not the shell's surfaces, docks, dialogs, menus)
+function ours(w) {
+    return w && w.normalWindow && !w.skipTaskbar && !w.skipSwitcher && !w.deleted;
+}
+
+function onDesktop(w, desk) {
+    if (w.onAllDesktops || !w.desktops || w.desktops.length === 0) {
+        return true;
+    }
+    return w.desktops.indexOf(desk) !== -1;
+}
+
+// ---------------------------------------------------------------- workspaces
+
+// the Immersive Workspace: its window and its workspace while it is there
+const IMMERSIVE = "Immersive";
+let imm = { win: null, desk: null };
+function immDesk() {
+    return imm.desk && workspace.desktops.indexOf(imm.desk) !== -1 ? imm.desk : null;
+}
+// the workspaces that are not it (it is always the last)
+function plainDesks() {
+    const d = immDesk();
+    return workspace.desktops.filter((x) => x !== d);
+}
+
+// Dynamic Workspaces off: Settings' fixed number (GNOME's num-workspaces),
+// made or taken from the end (KWin moves the windows of one taken away)
+function fixedWorkspaces() {
+    if (busy) {
+        return;
+    }
+    busy = true;
+    try {
+        while (plainDesks().length < conf.count) {
+            workspace.createDesktop(plainDesks().length, "");
+        }
+        while (plainDesks().length > conf.count) {
+            const p = plainDesks();
+            workspace.removeDesktop(p[p.length - 1]);
+        }
+    } finally {
+        busy = false;
+    }
+}
+
+function checkWorkspaces() {
+    if (!conf.dynamic) {
+        fixedWorkspaces();
+        return;
+    }
+    if (busy) {
+        return;
+    }
+    busy = true;
+    try {
+        const windows = workspace.windowList().filter(ours);
+        const used = (desk) => windows.some((w) => !w.onAllDesktops && w.desktops.indexOf(desk) !== -1);
+        // an empty one that is neither shown nor the last: gone (from the
+        // end, so the numbers before it stay)
+        // (the Immersive Workspace, last, counts for none of this: the
+        // empty one is kept before it)
+        let desks = plainDesks();
+        for (let i = desks.length - 2; i >= 0 && desks.length > 2; i--) {
+            if (!used(desks[i]) && desks[i] !== workspace.currentDesktop) {
+                workspace.removeDesktop(desks[i]);
+                desks = plainDesks();
+            }
+        }
+        // one empty after the last with windows, and never fewer than two
+        desks = plainDesks();
+        if (used(desks[desks.length - 1])) {
+            workspace.createDesktop(desks.length, "");
+        }
+        while (plainDesks().length < 2) {
+            workspace.createDesktop(plainDesks().length, "");
+        }
+        // more than one empty at the end (the windows of the last ones went): one
+        desks = plainDesks();
+        while (desks.length > 2 && !used(desks[desks.length - 1]) && !used(desks[desks.length - 2])
+               && desks[desks.length - 1] !== workspace.currentDesktop) {
+            workspace.removeDesktop(desks[desks.length - 1]);
+            desks = plainDesks();
+        }
+    } finally {
+        busy = false;
+    }
+}
+
+// ---------------------------------------------------------------- the Immersive Workspace
+
+const born = new Map();             // a window -> when it came (ms)
+function goImmersive(w) {
+    if (!conf.immersive || immDesk() || !ours(w) || !w.fullScreen || w.deleted) {
+        return;
+    }
+    busy = true;
+    try {
+        workspace.createDesktop(workspace.desktops.length, IMMERSIVE);
+        const d = workspace.desktops[workspace.desktops.length - 1];
+        imm = { win: w, desk: d };
+        w.desktops = [d];
+        workspace.currentDesktop = d;
+    } finally {
+        busy = false;
+    }
+    changed();
+}
+function leaveImmersive() {
+    const d = immDesk();
+    const w = imm.win;
+    imm = { win: null, desk: null };
+    if (!d) {
+        return;
+    }
+    busy = true;
+    try {
+        const desks = workspace.desktops;
+        const before = desks[Math.max(desks.indexOf(d) - 1, 0)];
+        workspace.windowList().forEach((x) => {
+            if (x !== w && !x.deleted && !x.onAllDesktops && x.desktops.indexOf(d) !== -1) {
+                x.desktops = [before];
+            }
+        });
+        if (workspace.currentDesktop === d) {
+            workspace.currentDesktop = desks[0];
+        }
+        workspace.removeDesktop(d);
+    } finally {
+        busy = false;
+    }
+    changed();
+}
+// fullscreen: may it go there? (the shell's bridge knows what program it is)
+function fullscreenCame(w) {
+    if (!conf.immersive || immDesk() || !ours(w) || !w.fullScreen) {
+        return;
+    }
+    const age = Date.now() - (born.get(w) || 0);
+    if (age > 10000) {
+        return;
+    }
+    const app = String(w.desktopFileName || w.resourceClass || "");
+    callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "Kind", app, (k) => {
+        const kind = Number(k);
+        if (kind === 1 || kind === 0 || (kind === 2 && age <= 2000)) {
+            goImmersive(w);
+        }
+    });
+}
+// nothing in or out: its window sent back, another sent to the one before
+function guardImmersive(w) {
+    const d = immDesk();
+    if (!d || busy || w.deleted) {
+        return;
+    }
+    if (w === imm.win && (w.onAllDesktops || w.desktops.length !== 1 || w.desktops[0] !== d)) {
+        w.desktops = [d];
+    } else if (w !== imm.win && ours(w) && !w.onAllDesktops && w.desktops.indexOf(d) !== -1) {
+        const desks = workspace.desktops;
+        w.desktops = [desks[Math.max(desks.indexOf(d) - 1, 0)]];
+    }
+}
+registerShortcut("FlamingoImmersive", "Flamingo: Go to the Immersive Workspace", "Meta+0", () => {
+    const d = immDesk();
+    if (d) {
+        workspace.currentDesktop = d;
+    }
+});
+
+// ---------------------------------------------------------------- tiling
+
+function tiled(w) {
+    return ours(w) && !w.minimized && !w.fullScreen && !w.transient && !floating.has(w)
+        && w.moveable !== false && w.resizeable !== false;
+}
+
+function place(w, x, y, width, height) {
+    const g = Object.assign({}, w.frameGeometry);
+    if (Math.abs(g.x - x) < 1 && Math.abs(g.y - y) < 1 && Math.abs(g.width - width) < 1 && Math.abs(g.height - height) < 1) {
+        return;
+    }
+    g.x = Math.round(x);
+    g.y = Math.round(y);
+    g.width = Math.round(width);
+    g.height = Math.round(height);
+    w.frameGeometry = g;
+}
+
+// into the layout: what it was is kept, its title bar goes, and it is
+// unmaximized (the layout sets its size)
+function take(w) {
+    if (before.has(w)) {
+        return;
+    }
+    before.set(w, {
+        geometry: Object.assign({}, w.frameGeometry),
+        noBorder: w.noBorder,
+        maximize: Number(w.maximizeMode) || 0
+    });
+    if (w.maximizeMode) {
+        w.setMaximize(false, false);
+    }
+    w.noBorder = true;
+}
+
+// out of it: as it was
+function release(w) {
+    const was = before.get(w);
+    if (!was) {
+        return;
+    }
+    before.delete(w);
+    if (w.deleted) {
+        return;
+    }
+    w.noBorder = was.noBorder;
+    w.frameGeometry = was.geometry;
+    if (was.maximize) {
+        // (MaximizeMode: 1 vertical, 2 horizontal, 3 both)
+        w.setMaximize((was.maximize & 1) !== 0, (was.maximize & 2) !== 0);
+    }
+}
+
+function releaseAll() {
+    Array.from(before.keys()).forEach(release);
+}
+
+// the master's share of the width (Tiling: Meta+Ctrl+Left / Right, 5 % a
+// step, a quarter to three quarters: parts/wm/tilekeys.plm tl_narrower)
+let ratio = 0.5;
+
+// the layout's windows beside the active one: on its monitor and workspace,
+// in the layout's order (Tiling: the master first, then the stack, top to
+// bottom; Scrolling: the columns, left to right)
+function layoutOf(w) {
+    return order.filter((x) => tiled(x) && x.output === w.output && onDesktop(x, workspace.currentDesktop));
+}
+// the place each key aims at from place p (-1: none)
+function aim(p, dir) {
+    if (conf.mode === 1) {
+        return dir === "left" ? p - 1 : (dir === "right" ? p + 1 : -1);
+    }
+    if (dir === "left") return p > 0 ? 0 : -1;
+    if (dir === "right") return p === 0 ? 1 : -1;
+    if (dir === "up") return p > 1 ? p - 1 : -1;
+    return p >= 1 ? p + 1 : -1;
+}
+function tilingActive() {
+    const w = workspace.activeWindow;
+    return conf.tiling && tiled(w) ? w : null;
+}
+function focusTo(dir) {
+    const w = tilingActive();
+    const list = w ? layoutOf(w) : [];
+    const q = aim(list.indexOf(w), dir);
+    if (q >= 0 && q < list.length) {
+        workspace.activeWindow = list[q];
+    }
+}
+function swap(a, b) {
+    const i = order.indexOf(a), j = order.indexOf(b);
+    if (i !== -1 && j !== -1 && i !== j) {
+        order[i] = b;
+        order[j] = a;
+        arrange();
+    }
+}
+function moveTo(dir) {
+    const w = tilingActive();
+    const list = w ? layoutOf(w) : [];
+    const q = aim(list.indexOf(w), dir);
+    if (q >= 0 && q < list.length) {
+        swap(w, list[q]);
+    }
+}
+// carried by hand (Meta and the left button, or its title) and let go over
+// another of the layout's windows: the two change places, as pleamar-wm's
+// tiling does; anywhere else it goes back to its own
+function dropped(w) {
+    if (!conf.tiling || !tiled(w)) {
+        return;
+    }
+    const p = workspace.cursorPos;
+    const onto = order.filter((x) => x !== w && tiled(x) && onDesktop(x, workspace.currentDesktop)).filter((x) => {
+        const g = x.frameGeometry;
+        return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height;
+    })[0];
+    if (onto) {
+        swap(w, onto);
+    }
+}
+
+function arrange() {
+    if (!conf.tiling) {
+        releaseAll();
+        return;
+    }
+    // taken out by hand (Meta+Alt+F): back as it was
+    Array.from(before.keys()).filter((w) => floating.has(w)).forEach(release);
+    const desk = workspace.currentDesktop;
+    const screens = workspace.screens;
+    for (let s = 0; s < screens.length; s++) {
+        const screen = screens[s];
+        const list = order.filter((w) => tiled(w) && w.output === screen && onDesktop(w, desk));
+        if (list.length === 0) {
+            continue;
+        }
+        list.forEach(take);
+        const area = workspace.clientArea(KWin.MaximizeArea, screen, desk);
+        const gap = conf.gap;
+        const x0 = area.x + gap, y0 = area.y + gap;
+        const fullW = area.width - 2 * gap, fullH = area.height - 2 * gap;
+        if (list.length === 1) {
+            place(list[0], x0, y0, fullW, fullH);
+        } else if (conf.mode === 1) {
+            const colW = (fullW - (list.length - 1) * gap) / list.length;
+            list.forEach((w, i) => place(w, x0 + i * (colW + gap), y0, colW, fullH));
+        } else {
+            const masterW = (fullW - gap) * ratio;
+            const stack = list.length - 1;
+            const rowH = (fullH - (stack - 1) * gap) / stack;
+            place(list[0], x0, y0, masterW, fullH);
+            for (let i = 1; i < list.length; i++) {
+                place(list[i], x0 + masterW + gap, y0 + (i - 1) * (rowH + gap), fullW - masterW - gap, rowH);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- windows
+
+function changed() {
+    checkWorkspaces();
+    arrange();
+}
+
+function watch(w) {
+    if (!ours(w)) {
+        return;
+    }
+    if (order.indexOf(w) === -1) {
+        order.push(w);
+    }
+    if (!born.has(w)) {
+        born.set(w, Date.now());
+    }
+    w.desktopsChanged.connect(() => { guardImmersive(w); changed(); });
+    w.fullScreenChanged.connect(() => fullscreenCame(w));
+    // (one that opens fullscreen)
+    if (w.fullScreen) {
+        fullscreenCame(w);
+    }
+    w.minimizedChanged.connect(arrange);
+    w.fullScreenChanged.connect(arrange);
+    w.outputChanged.connect(arrange);
+    // let go after being carried or stretched by hand: back into its place
+    if (w.interactiveMoveResizeFinished) {
+        w.interactiveMoveResizeFinished.connect(() => { dropped(w); arrange(); });
+    }
+}
+
+function forget(w) {
+    born.delete(w);
+    if (w === imm.win) {
+        leaveImmersive();
+    }
+    const i = order.indexOf(w);
+    if (i !== -1) {
+        order.splice(i, 1);
+    }
+    floating.delete(w);
+    before.delete(w);
+    changed();
+}
+
+workspace.windowAdded.connect((w) => { watch(w); changed(); });
+workspace.windowRemoved.connect(forget);
+workspace.currentDesktopChanged.connect(changed);
+workspace.desktopsChanged.connect(arrange);
+workspace.screensChanged.connect(arrange);
+options.configChanged.connect(() => { loadConfig(); changed(); });
+
+// Super+Down: mutter's unmaximize (a maximized window back to its size;
+// KWin has no action of its own for it). Its key is given by the installer
+// (tools/plasma-shortcuts.py), taken from KWin's quick tile to the bottom.
+registerShortcut("FlamingoUnmaximize", "Flamingo: Restore Window", "Meta+Down", () => {
+    if (tilingActive()) {
+        focusTo("down");
+        return;
+    }
+    const w = workspace.activeWindow;
+    if (ours(w) && w.maximizeMode) {
+        w.setMaximize(false, false);
+    }
+});
+
+// The tiling set (mainline's parts/wm/tilekeys.plm, keys.conf's tl_*): the
+// same keys as the floating set, acting on the layout while the active
+// window is in it, and as the floating set (or KWin's own) otherwise.
+//   Meta+Left/Right/Up/Down          the keyboard to the window beside it
+//                                    (floating: quick tile left / right, maximize)
+//   Meta+Shift+Left/Right/Up/Down    swapped with the window beside it
+//                                    (floating: to the monitor on that side)
+//   Meta+Ctrl+Left / Right           the master narrower / wider
+//                                    (floating: the workspace on that side)
+// The installer gives them their keys (tools/plasma-shortcuts.py).
+registerShortcut("FlamingoSuperLeft", "Flamingo: Tile Left or Focus Left", "Meta+Left", () => {
+    if (tilingActive()) focusTo("left"); else workspace.slotWindowQuickTileLeft();
+});
+registerShortcut("FlamingoSuperRight", "Flamingo: Tile Right or Focus Right", "Meta+Right", () => {
+    if (tilingActive()) focusTo("right"); else workspace.slotWindowQuickTileRight();
+});
+registerShortcut("FlamingoSuperUp", "Flamingo: Maximize or Focus Up", "Meta+Up", () => {
+    if (tilingActive()) {
+        focusTo("up");
+        return;
+    }
+    const w = workspace.activeWindow;
+    if (ours(w)) {
+        w.setMaximize(true, true);
+    }
+});
+registerShortcut("FlamingoMoveLeft", "Flamingo: Move Window Left", "Meta+Shift+Left", () => {
+    if (tilingActive()) moveTo("left"); else workspace.slotWindowToLeftScreen();
+});
+registerShortcut("FlamingoMoveRight", "Flamingo: Move Window Right", "Meta+Shift+Right", () => {
+    if (tilingActive()) moveTo("right"); else workspace.slotWindowToRightScreen();
+});
+registerShortcut("FlamingoMoveUp", "Flamingo: Move Window Up", "Meta+Shift+Up", () => {
+    if (tilingActive()) moveTo("up"); else workspace.slotWindowToAboveScreen();
+});
+registerShortcut("FlamingoMoveDown", "Flamingo: Move Window Down", "Meta+Shift+Down", () => {
+    if (tilingActive()) moveTo("down"); else workspace.slotWindowToBelowScreen();
+});
+registerShortcut("FlamingoNarrower", "Flamingo: Main Area Narrower", "Meta+Ctrl+Left", () => {
+    if (tilingActive()) {
+        ratio = Math.max(0.25, Math.round((ratio - 0.05) * 100) / 100);
+        arrange();
+    } else {
+        workspace.slotSwitchDesktopLeft();
+    }
+});
+registerShortcut("FlamingoWider", "Flamingo: Main Area Wider", "Meta+Ctrl+Right", () => {
+    if (tilingActive()) {
+        ratio = Math.min(0.75, Math.round((ratio + 0.05) * 100) / 100);
+        arrange();
+    } else {
+        workspace.slotSwitchDesktopRight();
+    }
+});
+
+// move_to_workspace N (keys.conf, mutter's Super+Shift+N): the window to
+// that workspace, and the screen with it, the window held still while the
+// workspaces slide (KWin's slide effect carries the window KWin's own
+// "Window to Next Desktop" carries, one step at a time). KWin's "Window to
+// Desktop N" sends it alone, the screen staying.
+function carryTo(index) {
+    const w = workspace.activeWindow;
+    if (!ours(w) || w.onAllDesktops) {
+        return;
+    }
+    const desks = workspace.desktops;
+    let cur = desks.indexOf(workspace.currentDesktop);
+    // (with dynamic workspaces, no further than the empty one at the end;
+    // never into or out of the Immersive Workspace)
+    if (w === imm.win || workspace.currentDesktop === immDesk()) {
+        return;
+    }
+    const target = Math.max(0, Math.min(index, plainDesks().length - 1));
+    let guard = desks.length;
+    while (cur !== target && guard-- > 0) {
+        if (target > cur) {
+            workspace.slotWindowToNextDesktop();
+            cur++;
+        } else {
+            workspace.slotWindowToPreviousDesktop();
+            cur--;
+        }
+    }
+}
+for (let n = 1; n <= 9; n++) {
+    registerShortcut("FlamingoWindowToWorkspace" + n, "Flamingo: Move Window to Workspace " + n, "", () => carryTo(n - 1));
+}
+// the next or previous one, as KWin's own, but never round from the last to
+// the first (mutter does not wrap)
+registerShortcut("FlamingoWindowToNext", "Flamingo: Move Window to Next Workspace", "", () => {
+    carryTo(workspace.desktops.indexOf(workspace.currentDesktop) + 1);
+});
+registerShortcut("FlamingoWindowToPrevious", "Flamingo: Move Window to Previous Workspace", "", () => {
+    carryTo(workspace.desktops.indexOf(workspace.currentDesktop) - 1);
+});
+
+registerShortcut("FlamingoTilingFloat", "Flamingo: Float or Tile Window", "Meta+Alt+F", () => {
+    const w = workspace.activeWindow;
+    if (!ours(w)) {
+        return;
+    }
+    if (floating.has(w)) {
+        floating.delete(w);
+    } else {
+        floating.add(w);
+    }
+    arrange();
+});
+
+loadConfig();
+// (the windows already there are not new: none goes to the Immersive Workspace)
+workspace.windowList().forEach((w) => { born.set(w, 0); watch(w); });
+// an Immersive Workspace from before this script was loaded again: its
+// window taken back, or the workspace closed if it has none
+workspace.desktops.forEach((d) => {
+    if (d.name !== IMMERSIVE || immDesk()) {
+        return;
+    }
+    const w = workspace.windowList().filter((x) => ours(x) && !x.onAllDesktops && x.desktops.indexOf(d) !== -1)[0];
+    imm = { win: w || null, desk: d };
+    if (!w) {
+        leaveImmersive();
+    }
+});
+changed();

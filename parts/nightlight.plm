@@ -16,6 +16,9 @@ part NightLight {
     // schedule says now, nl.k how far into it (the hour before "from" and
     // the hour before "to" ease it in and out)
     fact nl.act = false
+    // nl.ext: the compositor does it (Flamingo Plasma: KWin's night light,
+    // logic/litewin.luau); this overlay would warm only the shell's own surface
+    fact nl.ext = false
     fact nl.k = 1
     event nl.reload ->
     event nl.preview ->                 // Settings dragging the temperature: shown for a moment (logic/qsmore.luau)
@@ -23,7 +26,7 @@ part NightLight {
     follow nl.t = if(nl.act, nl.k, 0)
     group {
         z: 2147483000
-        show: nl.t > 0.002
+        show: nl.t > 0.002 and not nl.ext
         mode: multiply
         box { from: 0, 0; size: screen.width, screen.height; color: mix(#ffffff, rgb(nl.r, nl.g, nl.b), nl.t) }
     }

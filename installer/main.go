@@ -25,7 +25,8 @@ import (
 func main() {
 	defaults := flag.Bool("defaults", false, "no questions: the default answers")
 	update := flag.Bool("update", false, "what `flamingo update` runs")
-	uninstallLite := flag.Bool("uninstall-lite", false, "removes Flamingo Lite's autostart and puts KDE Plasma's shell back")
+	uninstallLite := flag.Bool("uninstall-lite", false, "removes Flamingo Lite (its autostart entry)")
+	uninstallPlasma := flag.Bool("uninstall-plasma", false, "removes Flamingo Plasma and puts KDE Plasma's own shell and KWin's settings back")
 	plain := flag.Bool("plain", false, "plain lines instead of the screens")
 	source := flag.String("source", "", "a checkout of Flamingo to use (installer.sh passes it)")
 	flag.Usage = func() {
@@ -95,14 +96,18 @@ Ubuntu 24.04+ and their derivatives). See docs/deploy.md.
 	qs := questions(x.Sys)
 	x.C = defaultChoices(qs)
 	if x.Mode == "update" {
+		// (Flamingo Plasma and Flamingo Lite stay as they are installed: lite.go's wants)
 		x.C = Choices{"command": "yes", "icons": "keep", "cursor": "keep"}
-		// (Plasma's parts stay Lite's if they were: lite.go keeps what it changed)
-		if _, ok := x.readLiteState(); ok {
-			x.C["plasma"] = "yes"
-		}
 	}
-	if *uninstallLite {
+	switch {
+	case *uninstallLite && *uninstallPlasma:
+		x.Mode = "uninstall-shells"
+		os.Exit(runPlain(x))
+	case *uninstallLite:
 		x.Mode = "uninstall-lite"
+		os.Exit(runPlain(x))
+	case *uninstallPlasma:
+		x.Mode = "uninstall-plasma"
 		os.Exit(runPlain(x))
 	}
 
@@ -121,9 +126,9 @@ Ubuntu 24.04+ and their derivatives). See docs/deploy.md.
 	if m.stop != nil {
 		m.stop()
 	}
-	// Uninstall Flamingo Lite, chosen on the first screen: said in plain lines
+	// Uninstall Flamingo Plasma and Lite, chosen on the first screen: said in plain lines
 	if m.uninstall {
-		x.Mode = "uninstall-lite"
+		x.Mode = "uninstall-shells"
 		os.Exit(runPlain(x))
 	}
 	// what stays on the terminal once the screens are gone
@@ -157,7 +162,7 @@ func printSummary(m *model) {
 		return
 	}
 	fmt.Println()
-	fmt.Println(sOk.Bold(true).Render("Flamingo is installed.") + " Log out and choose «pleamar-wm» on the login screen.")
+	fmt.Println(sOk.Bold(true).Render("Flamingo is installed.") + " " + loginHint(m.x))
 	fmt.Println("  Update later: flamingo update   ·   Settings: flamingo settings")
 	if len(m.warns) > 0 {
 		fmt.Printf("  %d warning(s): see above and %s\n", len(m.warns), m.x.Log.Path)
@@ -202,7 +207,8 @@ func runPlain(x *Install) int {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if x.Sys.Family != "" {
+	uninstall := strings.HasPrefix(x.Mode, "uninstall-")
+	if x.Sys.Family != "" && !uninstall {
 		sudoKeepAlive(ctx)
 	}
 	for _, s := range x.Steps() {
@@ -223,14 +229,38 @@ func runPlain(x *Install) int {
 	}
 	if x.Mode == "update" {
 		fmt.Println("Updated.")
+	} else if uninstall {
+		fmt.Println("Done.")
 	} else {
-		fmt.Println("Flamingo is installed. Log out and choose «pleamar-wm» on the login screen.")
+		fmt.Println("Flamingo is installed. " + loginHint(x))
 		fmt.Println("Update later: flamingo update · Settings: flamingo settings")
 	}
 	if len(warnings) > 0 {
 		fmt.Printf("%d warning(s): see above and %s\n", len(warnings), x.Log.Path)
 	}
 	return 0
+}
+
+// loginHint: where each edition chosen is found after logging out.
+func loginHint(x *Install) string {
+	var how []string
+	if x.wants("desktop") {
+		how = append(how, "«pleamar-wm» for Flamingo Desktop")
+	}
+	if x.wants("plasma") {
+		how = append(how, "«Plasma (Wayland)» for Flamingo Plasma")
+	}
+	s := ""
+	if len(how) > 0 {
+		s = "Log out and choose " + strings.Join(how, " or ") + " on the login screen."
+	}
+	if x.wants("lite") {
+		if s != "" {
+			s += " "
+		}
+		s += "Flamingo Lite starts with your other desktops at their next login."
+	}
+	return s
 }
 
 func tilde(p string) string {

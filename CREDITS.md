@@ -82,6 +82,14 @@ libraries, which its binary includes:
 | Lip Gloss v2 (its styles) | [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss) | MIT |
 | their dependencies (charmbracelet/x, ultraviolet, colorprofile, harmonica, go-colorful, go-runewidth, uniseg, cancelreader, terminfo, golang.org/x/sys and x/sync) | listed in `installer/go.mod` | MIT, BSD-3-Clause |
 
+## Flamingo Plasma (kwin/)
+
+| What | From | Licence |
+| --- | --- | --- |
+| `kwin/effects/flamingo-overview/contents/ui/layout.js`: the overview's window layout, reimplemented from gnome-shell's `js/ui/workspace.js` (UnalignedLayoutStrategy) | [GNOME/gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) | GPL-2.0-or-later |
+| `kwin/effects/flamingo-windows`: shaped after KWin's own scale and squash effects (the same calls, GNOME's numbers) | [KDE/kwin](https://invent.kde.org/plasma/kwin) `src/plugins/scale`, `src/plugins/squash` | GPL-2.0-or-later |
+| `kwin/effects/flamingo-overview`, `kwin/scripts/flamingo-wm`: written against KWin's scripting and effect API, read from its source and its `examples/quick-effect` | [KDE/kwin](https://invent.kde.org/plasma/kwin) | API of a GPL-2.0-or-later program; the example is MIT |
+
 ## Downloaded by installer.sh, on request
 
 Not part of this repository: the installer fetches them from their own

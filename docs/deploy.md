@@ -63,6 +63,8 @@ something newer). Done on this machine (0.8.3).
 | optional: the login screen (installer question "sddm") | `sddm qt6-declarative qt6-svg` | `sddm qt6-qtdeclarative qt6-qtsvg` | `sddm-qt6` | `sddm` + `qml6-module-qtquick qt6-svg-plugins` (or Qt 5's `qml-module-qtquick2 libqt5svg5`) |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
 | Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
+| Flamingo Plasma where Plasma is missing: KWin and Plasma's session | `kwin plasma-workspace` | same | `kwin6 plasma6-workspace` | `kwin-wayland plasma-workspace` |
+| Flamingo Plasma's title bars: KWin's Aurorae engine (also where Plasma is there without it) | `aurorae` | `aurorae` | `aurorae6` | `kwin-style-aurorae` |
 | Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
 
 When something new needs a package, add it here **and** to `installer/system.go`'s
@@ -885,36 +887,120 @@ missing ("Choose Flamingo again to show your colors").
   1080p loop; the newest two are kept). The shell plays it instead of
   mapping each frame with the shader. Nothing to install (ffmpeg is there).
 
-## 45. Flamingo Lite (the shell on another desktop)
+## 45. Flamingo Plasma and Flamingo Lite (2026-12-06)
 
-Installer: the "Which Flamingo?" question (Flamingo, Flamingo Lite, Both) and,
-with KDE Plasma installed, "Let Flamingo Lite replace Plasma's shell?"
-(installer/lite.go). Not done on this machine.
+Installer: the first question, "Which Flamingo?" (Flamingo Desktop,
+Flamingo Plasma, Flamingo Lite: check boxes, any of them), and two parts of
+its Dependencies stage (installer/lite.go: `stepPlasma`, `stepLite`), run
+again by `flamingo update` where they are installed. Neither is done on
+this machine.
 
-- **Starts with the desktop:** `~/.config/autostart/flamingo-lite.desktop`
-  running `sh ~/.config/pleamar/shells/flamingo/tools/flamingo-lite.sh`
-  (`NotShowIn=pleamar;`: pleamar-wm's own session has Flamingo as its window
-  manager). Compositors that run no XDG autostart need their own line
+**Both**
+- `~/.config/pleamar/wm` must link to the Flamingo folder (the shared logic
+  reaches its tools through it); stepFlamingo makes it.
+- Needs: python3-gobject (Gio, for the bridge to KWin), `gio`, `loginctl`.
+
+**Flamingo Plasma** (`docs/plasma.md`; all for the user, no root)
+- Packages, only where KDE Plasma is missing (`installer/system.go`
+  `pkgsPlasma`): pacman and dnf `kwin plasma-workspace`; zypper `kwin6
+  plasma6-workspace`; apt `kwin-wayland plasma-workspace`. Needs Plasma 6.
+- `~/.config/autostart/flamingo-plasma.desktop` running
+  `sh …/tools/flamingo-lite.sh`, `OnlyShowIn=KDE;`.
+- Links: `~/.local/share/kwin/effects/flamingo-overview`,
+  `…/effects/flamingo-windows`, `…/scripts/flamingo-wm`,
+  `…/tabbox/flamingo-switcher` (Alt+Tab, 2026-12-06) to the folders of
+  the same names in Flamingo's `kwin/` (`ln -s`; one of the user's own
+  under those names is left alone).
+- `systemctl --user mask plasma-plasmashell.service
+  plasma-polkit-agent.service` (those that exist), and `Hidden=true`
+  overrides of `org.kde.plasmashell.desktop` and
+  `polkit-kde-authentication-agent-1.desktop` in `~/.config/autostart`
+  (for a Plasma started without systemd's units): Flamingo draws the bar,
+  dock and notifications and is the polkit agent. Never two agents at once.
+- kwinrc (`kwriteconfig6 --file kwinrc --group G --key K V`, then KWin
+  `reconfigure`), each only if it is not that already:
+  `[ModifierOnlyShortcuts] Meta=org.flamingo.Lite,/Lite,org.flamingo.Lite,Super`;
+  `[Plugins] flamingo-overviewEnabled=true`, `flamingo-windowsEnabled=true`,
+  `flamingo-wmEnabled=true`, `scaleEnabled=false`, `squashEnabled=false`,
+  `magiclampEnabled=false`; `[Effect-overview] BorderActivate=9` (the hot
+  corner is Flamingo's overview's); `[TabBox] LayoutName=flamingo-switcher`,
+  `ApplicationsMode=1`, `HighlightWindows=false` (GNOME's app switcher;
+  2026-12-06, **not yet done on this machine**: `flamingo update` does it).
+  The shell keeps `[TabBox] DesktopMode` (App Switching) in step.
+  Keys (tools/plasma-shortcuts.py, 2026-12-06): Super+Shift+1…9 and
+  Super+Shift+Page Up/Down to the flamingo-wm script's Move Window to
+  Workspace actions (the screen goes with the window), taken from KWin's
+  Window to Desktop ones. **Not yet done on this machine**: `flamingo update`.
+  kdeglobals `[General]` font, menuFont, toolBarFont (Adwaita Sans 11),
+  smallestReadableFont (9), fixed (Adwaita Mono 11); ksplashrc `[KSplash]`
+  Engine=none, Theme=None; klaunchrc `[FeedbackStyle]` BusyCursor=false,
+  `[BusyCursorSettings]` Bouncing=false (no launch cursor) (2026-12-06; **not yet
+  done on this machine**).
+  `[Plugins] slideEnabled=true`, `[Effect-slide] HorizontalGap=100` (the
+  workspaces 100 px apart, as the shell's sliding wallpaper; 2026-12-06,
+  **not yet done on this machine**: `flamingo update`).
+- At run time the shell writes `[Script-flamingo-wm]` (Tiling, TilingMode,
+  Gap, Dynamic), `[Effect-flamingo-overview] HotCorner` and
+  `[Effect-flamingo-windows] Target` as Settings and Quick Settings change
+  (tools/lite-windows.py); Uninstall leaves those groups (nothing reads them).
+- What was changed, with each key's value before, is kept in
+  `~/.config/flamingo/plasma.json`.
+
+**Flamingo Lite** (`docs/lite.md`)
+- `~/.config/autostart/flamingo-lite.desktop` running the same script,
+  `NotShowIn=pleamar;` (`NotShowIn=pleamar;KDE;` when Flamingo Plasma is
+  installed too). Compositors that run no XDG autostart need their own line
   (Hyprland: `exec-once = sh …/tools/flamingo-lite.sh`).
-- **`~/.config/pleamar/wm` must link to the Flamingo folder** for Lite too
-  (the shared logic reaches its tools through it); stepFlamingo makes it.
-- **KDE Plasma, when chosen** (all for the user, no root):
-  - `systemctl --user mask plasma-plasmashell.service plasma-polkit-agent.service`
-    (those that exist), and `Hidden=true` overrides of
-    `org.kde.plasmashell.desktop` and
-    `polkit-kde-authentication-agent-1.desktop` in `~/.config/autostart`
-    (for a Plasma started without systemd's units): Lite draws the bar, dock
-    and notifications and is the polkit agent. Never two agents at once.
-  - `kwriteconfig6 --file kwinrc --group ModifierOnlyShortcuts --key Meta
-    "org.flamingo.Lite,/Lite,org.flamingo.Lite,Super"`, then KWin
-    `reconfigure`: Super on its own goes to Lite (tools/lite-windows.py owns
-    that bus name while Lite runs). Meta+Space is bound by Lite's KWin script.
-  - What was changed is kept in `~/.config/flamingo/lite-plasma.json`.
-- **Uninstall** (`u` on the installer's first screen when Lite is installed,
-  or `installer.sh --uninstall-lite`): Lite stopped, its autostart entry
-  removed, the units unmasked, the overrides that carry the installer's
-  marker removed, kwinrc's Meta put back (or deleted), from that file.
 - `~/.config/flamingo/lite-wallpaper` (empty, the user's): Lite draws the
   wallpaper on a desktop whose shell was not replaced.
-- Needs on the desktop: python3-gobject (Gio, for the KWin bridge), `gio`,
-  `loginctl`; on wlr compositors, wlr-foreign-toplevel for the window list.
+- On wlr compositors, wlr-foreign-toplevel for the window list.
+
+**Uninstall** (`u` on the installer's first screen when either is
+installed; `installer.sh --uninstall-plasma`, `--uninstall-lite`): the shell
+stopped, its autostart entries removed (only those with the installer's
+marker), and for Plasma the units unmasked, the overrides removed, each
+kwinrc key put back to what `plasma.json` says it was (or deleted), the
+links removed, KWin told to reconfigure. Flamingo's folder and settings stay.
+
+**Super and the keyboard's own keys on Plasma (KWin 6.8):**
+kglobalshortcutsrc, not kwinrc. The shell's bridge gives Meta, the volume,
+microphone, brightness and media keys to its own `kwin/FlamingoLiteSuper`
+and `kwin/FlamingoKey_*` actions, taking them from Plasma's (its launcher
+keeps Alt+F1; kmix, powerdevil's screen brightness, mediacontrol), at every
+start on Flamingo Plasma (`tools/lite-windows.py` take_keys); the actions
+taken from are listed in `~/.config/flamingo/plasma-keys.json`, and
+Uninstall gives them their defaults back. Done on this machine
+(2026-12-06).
+
+**Flamingo's keys on Plasma:** KWin's global shortcuts (kglobalshortcutsrc,
+through kglobalaccel while KWin runs): `tools/plasma-shortcuts.py apply`
+(installer, each update), previous keys in
+`~/.config/flamingo/plasma-shortcuts.json`, `restore` on Uninstall. Done on
+this machine (2026-12-06). The minimize animation's item places: kwinrc
+`[Effect-flamingo-windows] Icons` and `Apps`, written by the shell's bridge.
+
+**Title bars on Plasma:** `~/.local/share/aurorae/themes/Flamingo-A` (or
+`-B`), written by `tools/plasma-deco.py` (the installer, then the shell);
+kwinrc `[org.kde.kdecoration2]` library `org.kde.kwin.aurorae.v2`, theme,
+BorderSize None, BorderSizeAuto false, ButtonsOnLeft / ButtonsOnRight;
+kdeglobals `[WM] activeFont` Adwaita Sans Bold 11. Kept in plasma.json and
+put back by Uninstall, which removes the theme's folders. Needs KWin's
+Aurorae engine, its own package since Plasma 6.3 (`installer/system.go`
+pkgsAurorae: aurorae on Arch and Fedora, aurorae6 on openSUSE,
+kwin-style-aurorae on Debian), installed with Flamingo Plasma where it is
+missing. Done on this machine (2026-12-06: it was
+Breeze).
+
+**While developing on Plasma:** `tools/plasma-reload.sh` loads a changed
+effect, script or the shell again in the running session (docs/plasma.md).
+It needs `gdbus` (glib, already there with Plasma) and `kwriteconfig6`
+(listed above); it writes kwinrc `[Effect-flamingo-overview] Live` (a folder
+under `$XDG_RUNTIME_DIR`), which the uninstall deletes. Nothing to install.
+
+### Flamingo Plasma: Quick Settings capture (2026-12-06)
+
+- tools/lite-capture.py uses Spectacle (KDE's, usually installed with
+  Plasma; else Flameshot or GNOME Screenshot) for the Screenshot and Screen
+  Record buttons, and the desktop portal plus wl-copy (wl-clipboard, already
+  in every core list) for the Color Picker. Nothing to install on this
+  machine; an install script need not add Spectacle (Plasma's own).

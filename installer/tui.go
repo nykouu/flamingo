@@ -110,8 +110,12 @@ type model struct {
 	qs  []Question
 	q   int   // the question on screen
 	sel []int // each question's highlighted option
+	// a question that takes several: which of its options are chosen
+	chk [][]bool
 	sc  screen
-	// Uninstall Flamingo Lite was chosen on the first screen (main.go does it)
+	// a question that takes several was confirmed with none chosen
+	none bool
+	// Uninstall Flamingo Plasma and Lite was chosen on the first screen (main.go does it)
 	uninstall bool
 	steps     []Step
 	st        []stepState
@@ -134,8 +138,15 @@ type model struct {
 func newModel(x *Install, qs []Question) *model {
 	m := &model{x: x, qs: qs, width: 80, height: 24}
 	m.sel = make([]int, len(qs))
+	m.chk = make([][]bool, len(qs))
 	for i, q := range qs {
 		m.sel[i] = q.Def
+		if q.Multi {
+			m.chk[i] = make([]bool, len(q.Opts))
+			for _, k := range q.DefSet {
+				m.chk[i][k] = true
+			}
+		}
 	}
 	m.makeBars(48)
 	switch {
@@ -173,6 +184,16 @@ func tick() tea.Cmd {
 func (m *model) choices() Choices {
 	c := Choices{}
 	for i, q := range m.qs {
+		if q.Multi {
+			var keys []string
+			for k, o := range q.Opts {
+				if m.chk[i][k] {
+					keys = append(keys, o.Key)
+				}
+			}
+			c[q.Key] = strings.Join(keys, ",")
+			continue
+		}
 		c[q.Key] = q.Opts[m.sel[i]].Key
 	}
 	return c
@@ -369,7 +390,7 @@ func (m *model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.sc = scQuestion
 			}
 		case "u":
-			if liteInstalled(m.x) {
+			if liteInstalled(m.x) || plasmaInstalled(m.x) {
 				m.uninstall = true
 				m.quit = true
 				return m, tea.Quit
@@ -406,6 +427,43 @@ func (m *model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		q := m.qs[m.q]
 		n := len(q.Opts)
 		vertical := n > 2
+		if q.Multi {
+			// check boxes: the arrows move, space or a number ticks, enter goes on
+			m.none = false
+			switch s {
+			case "up", "k":
+				m.sel[m.q] = (m.sel[m.q] + n - 1) % n
+			case "down", "j", "tab":
+				m.sel[m.q] = (m.sel[m.q] + 1) % n
+			case " ", "space", "x":
+				m.chk[m.q][m.sel[m.q]] = !m.chk[m.q][m.sel[m.q]]
+			case "1", "2", "3", "4":
+				if i := int(s[0] - '1'); i < n {
+					m.sel[m.q] = i
+					m.chk[m.q][i] = !m.chk[m.q][i]
+				}
+			case "enter":
+				any := false
+				for _, on := range m.chk[m.q] {
+					any = any || on
+				}
+				if any {
+					m.next()
+				} else {
+					m.none = true
+				}
+			case "esc", "backspace", "b":
+				if m.q > 0 {
+					m.q--
+				} else {
+					m.sc = scWelcome
+				}
+			case "q":
+				m.quit = true
+				return m, tea.Quit
+			}
+			return m, nil
+		}
 		switch s {
 		case "left", "h":
 			if !vertical {
@@ -525,10 +583,17 @@ func (m *model) content() string {
 		b.WriteString(fmt.Sprintf("%s  %s (%s)\n", sDim.Render("Distribution"), m.x.Sys.Distro, support))
 		b.WriteString(fmt.Sprintf("%s     %s\n", sDim.Render("Flamingo"), tilde(m.x.Dest)))
 		b.WriteString(fmt.Sprintf("%s          %s\n\n", sDim.Render("Log"), tilde(m.x.Log.Path)))
-		b.WriteString(m.wrap("This installs pleamar and pleamar-wm, the Flamingo shell, and the extras you choose next, one question at a time. Nothing is changed until you confirm at the end. It asks for your password (sudo) for packages and system files.") + "\n\n")
+		b.WriteString(m.wrap("This installs pleamar and pleamar-wm, the Flamingo you choose next (Flamingo Desktop, Flamingo Plasma, Flamingo Lite: any of them, together), and the extras, one question at a time. Nothing is changed until you confirm at the end. It asks for your password (sudo) for packages and system files.") + "\n\n")
 		b.WriteString(sChosen.Render("Start") + "\n\n")
-		if liteInstalled(m.x) {
-			b.WriteString(sKeyHelp.Render("enter start · u uninstall Flamingo Lite (restores Plasma's shell) · q quit"))
+		if liteInstalled(m.x) || plasmaInstalled(m.x) {
+			what := "Flamingo Lite"
+			switch {
+			case liteInstalled(m.x) && plasmaInstalled(m.x):
+				what = "Flamingo Plasma and Lite (Plasma's own shell back)"
+			case plasmaInstalled(m.x):
+				what = "Flamingo Plasma (Plasma's own shell back)"
+			}
+			b.WriteString(sKeyHelp.Render("enter start · u uninstall " + what + " · q quit"))
 		} else {
 			b.WriteString(sKeyHelp.Render("enter start · q quit"))
 		}
@@ -550,7 +615,27 @@ func (m *model) content() string {
 		b.WriteString(m.dots() + "\n\n")
 		b.WriteString(sHead.Render(q.Title) + "\n\n")
 		b.WriteString(m.wrap(q.Body) + "\n\n")
-		if len(q.Opts) > 2 {
+		if q.Multi {
+			for i, o := range q.Opts {
+				box, st := "[ ]", lipgloss.NewStyle()
+				if m.chk[m.q][i] {
+					box = "[✓]"
+				}
+				point := " "
+				if i == m.sel[m.q] {
+					point, st = "›", sAccent.Bold(true)
+				}
+				line := st.Render(fmt.Sprintf(" %s %s %s", point, box, o.Label))
+				if o.Hint != "" {
+					line += sDim.Render("  " + o.Hint)
+				}
+				b.WriteString(line + "\n")
+			}
+			if m.none {
+				b.WriteString("\n" + sWarn.Render("Choose at least one.") + "\n")
+			}
+			b.WriteString("\n" + sKeyHelp.Render("↑/↓ move · space choose (several can be) · enter next · esc back · q quit"))
+		} else if len(q.Opts) > 2 {
 			for i, o := range q.Opts {
 				mark, st := "○", lipgloss.NewStyle()
 				if i == m.sel[m.q] {
@@ -575,6 +660,16 @@ func (m *model) content() string {
 		b.WriteString(m.dots() + "\n\n")
 		b.WriteString(sHead.Render("Ready to install") + "\n\n")
 		for i, q := range m.qs {
+			if q.Multi {
+				var labels []string
+				for k, o := range q.Opts {
+					if m.chk[i][k] {
+						labels = append(labels, o.Label)
+					}
+				}
+				b.WriteString(fmt.Sprintf("  %-44s %s\n", strings.TrimSuffix(q.Title, "?"), sAccent.Render(strings.Join(labels, ", "))))
+				continue
+			}
 			o := q.Opts[m.sel[i]]
 			val := o.Label
 			switch o.Key {
@@ -749,7 +844,7 @@ func (m *model) doneView() string {
 		return b.String()
 	}
 	b.WriteString(sOk.Bold(true).Render("Flamingo is installed.") + "\n\n")
-	b.WriteString(m.wrap("Log out and choose «pleamar-wm» on the login screen (or run pleamar-session from a text console).") + "\n\n")
+	b.WriteString(m.wrap(loginHint(m.x)) + "\n\n")
 	b.WriteString(fmt.Sprintf("  %s  %s\n", sDim.Render("Update later "), "flamingo update"))
 	b.WriteString(fmt.Sprintf("  %s  %s\n", sDim.Render("Settings     "), "flamingo settings"))
 	b.WriteString(fmt.Sprintf("  %s  %s\n", sDim.Render("Requirements "), tilde(m.x.Src)+"/docs/deploy.md"))

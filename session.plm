@@ -107,6 +107,10 @@ scene Flamingo {
     // what is painted)
     lens = image "~/.cache/flamingo/lens.png" while not ui.fx_behind and not (ov.open and imm.ws > 0)
     include "parts/wm/windows.plm"
+    // a press on a window, or within its resize borders, is the window's:
+    // the desktop under it hears it too, and must not start a band
+    // (parts/background/desktop.plm's rules read it)
+    let dsk.onwin = wm.ptop8 >= 0
     include "parts/wm/focusmouse.plm"
 
     // ---- The top bar
@@ -156,6 +160,7 @@ scene Flamingo {
     let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
     include "parts/topbar/topbar.plm"
     include "parts/modals/endsession.plm"
+    on es.logout while screen.index == 0 { quit }
     include "parts/modals/netauth.plm"
     include "parts/modals/polkit.plm"
     include "parts/modals/rundialog.plm"
@@ -175,6 +180,7 @@ scene Flamingo {
     include "parts/taskbar/taskbar.plm"
     include "parts/taskbar/wmacts.plm"
     include "parts/taskbar/startmenu.plm"
+    on sm.overview { ov.open = true }
     include "parts/taskbar/previews.plm"
     include "parts/screenshot/screenshot.plm"
     include "parts/lock/lock.plm"

@@ -1,0 +1,12 @@
+module org.kde.kwin
+SceneEffect 1.0 SceneEffect.qml
+WindowThumbnail 1.0 WindowThumbnail.qml
+WindowModel 1.0 WindowModel.qml
+WindowFilterModel 1.0 WindowFilterModel.qml
+DBusCall 1.0 DBusCall.qml
+ShortcutHandler 1.0 ShortcutHandler.qml
+ScreenEdgeHandler 1.0 ScreenEdgeHandler.qml
+SwipeGestureHandler 1.0 SwipeGestureHandler.qml
+FakeWindow 1.0 FakeWindow.qml
+singleton Workspace 1.0 Workspace.qml
+TabBoxSwitcher 1.0 TabBoxSwitcher.qml

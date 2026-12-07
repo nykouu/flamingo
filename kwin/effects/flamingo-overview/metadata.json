@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Flamingo"
+            }
+        ],
+        "Category": "Window Management",
+        "Description": "Flamingo Plasma: GNOME's overview (workspaces, window previews, dash) on KWin",
+        "EnabledByDefault": false,
+        "Id": "flamingo-overview",
+        "License": "GPL-3.0-or-later",
+        "Name": "Flamingo Overview"
+    },
+    "X-KDE-Ordering": 70,
+    "X-Plasma-API": "declarativescript"
+}

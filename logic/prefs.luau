@@ -262,12 +262,24 @@ return function(b)
 	-- GNOME opens the overview when the session starts (overview.js
 	-- runStartupAnimation). Only the first start in a login: a marker in
 	-- XDG_RUNTIME_DIR, which goes at logout (the shell reloading keeps it shut)
-	-- The marker names the window manager's process (its pid and start time):
-	-- XDG_RUNTIME_DIR outlives a logout while anything of the user's still
-	-- runs, so a bare marker kept the overview shut at every later login
+	-- The marker names the compositor: XDG_RUNTIME_DIR outlives a logout
+	-- while anything of the user's still runs, so a bare marker kept the
+	-- overview shut at every later login. Its Wayland socket (made anew each
+	-- time it starts) where there is one, else the window manager's process:
+	-- the outermost pleamar was the shell itself under another compositor
+	-- (Lite, Plasma), and each restart of it opened the overview again. One
+	-- marker per display, so a headless look does not count as a new login.
 	run("python3", { "-c", [[
 import os
-p = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'flamingo-started')
+run = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
+disp = os.environ.get('WAYLAND_DISPLAY') or ''
+p = os.path.join(run, 'flamingo-started' + ('-' + os.path.basename(disp) if disp else ''))
+def compositor():
+    try:
+        st = os.stat(disp if os.path.isabs(disp) else os.path.join(run, disp))
+        return 'socket %d %d' % (st.st_ino, int(st.st_mtime))
+    except OSError:
+        return None
 def wm():
     # the outermost pleamar process above this one: the window manager
     pid, found = os.getppid(), None
@@ -283,7 +295,7 @@ def wm():
         if pid <= 1:
             break
     return found or str(os.getppid())
-me = wm()
+me = (disp and compositor()) or wm()
 try:
     old = open(p).read().strip()
 except OSError:
@@ -297,7 +309,9 @@ print('again' if old == me else 'first')
 		-- have come back yet)
 		run("python3", { home .. "/.config/pleamar/wm/tools/flamingo-conf.py", "get-all" }, function(conf)
 			if not (conf or ""):match("\noverview_on_login=0") and not (conf or ""):match("^overview_on_login=0") then
-				fact["ov.open"] = true
+				-- (Lite's logic answers for its desktop: on Plasma, KWin's
+				-- overview, the workspaces, not the app grid: logic/litewin.luau)
+				if bus.login_overview then bus.login_overview() else fact["ov.open"] = true end
 			end
 		end)
 	end)

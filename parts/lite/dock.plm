@@ -3,14 +3,17 @@
 // chrome.plm, whose sizes these are) from the same items the taskbar reads
 // (parts/lite/windows.plm). A press says tk.go, as the taskbar's does.
 // It lies over the windows: one surface keeps room at one edge only (the
-// top bar's).
+// top bar's). With the other layouts it is the overview's dash (GNOME's:
+// 64 px icons, always with Show Apps), shown with the app grid
+// (parts/lite/apps.plm); on Flamingo Plasma KWin's overview draws the same
+// one for the window picker (kwin/effects/flamingo-overview Dash.qml).
 part LiteDock {
     let dk.vert = lay.left
-    let dk.isz = lay.di
+    let dk.isz = if(lay.dock, lay.di, ov.icon)
     let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5
     let dk.tile = dk.isz + 2 * shell.padding
-    let dk.sa = lay.sab
-    let dk.line = lay.ind == 2
+    let dk.sa = not lay.dock or lay.sab
+    let dk.line = lay.dock and lay.ind == 2
     let dk.content = dk.n * dk.item + if(dk.sa, dk.item, 0)
     let dk.bw = if(dk.vert, lay.dthick, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5))
     let dk.bh = if(dk.vert, ov.H - lay.reserve_top, 2 * shell.padding * 2 + dk.isz + 2 * shell.padding)
@@ -22,8 +25,9 @@ part LiteDock {
     let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
     group {
         z: 999989
-        show: lay.dock and screen.index == 0
-        box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color; opacity: lay.op }
+        show: (lay.dock or ov.t > 0.01) and screen.index == 0
+        opacity: if(lay.dock, 1, ov.t)
+        box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color; opacity: if(lay.dock, lay.op, 1) }
         repeat k in 0..12 {
             let along = k * dk.item + shell.margin * 0.5
             let ix = if(dk.vert, dk.vx, dk.x0 + along)
@@ -32,16 +36,16 @@ part LiteDock {
             group {
                 show: k < dk.n
                 box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
-                      color: if(ldz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: ldz.$k.hover }
+                      color: if(ldz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(ldz.$k.hover * (apm.open < 0), apm.open == k) }
                 image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
                 ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
                           color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: wn > 0 and not dk.line }
                 box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
                       color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.line }
-                zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: lay.dock and k < dk.n
+                zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and k < dk.n
                                   label: "{dk.nm.$k}"; role: button }
                 group {
-                    opacity: ldz.$k.hover
+                    opacity: ldz.$k.hover * (apm.open < 0)
                     measure ldl.$k
                     let lw = ldl.$k.width + 2 * shell.padding * 2
                     let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
@@ -50,17 +54,43 @@ part LiteDock {
                     text dk.nm.$k { at: lx + lw / 2, ly + 15; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: ldl.$k }
                 }
             }
-            on press ldz.$k { emit tk.go(k) }
+            on press ldz.$k { emit tk.go(k); ov.open = false }
+            // its menu (parts/overview/appmenu.plm): above it, or beside a left dock
+            on press right ldz.$k while screen.index == 0 {
+                apm.ax = ix + dk.tile / 2
+                apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
+                apm.side = if(dk.vert, 1, 0)
+                emit apm.build(k)
+            }
         }
-        // Show Apps: the search (there is no app grid here)
+        // Show Apps: the app grid (parts/lite/apps.plm)
         let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.n * dk.item + shell.margin * 0.5)
         let sa.y = if(dk.vert, dk.by + dk.bh - lay.dpad - dk.tile, dk.ty)
         group {
             show: dk.sa
             box { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; color: shell.dash_hover; opacity: lsa.hover }
             image iw_view_app_grid_64 { at: sa.x + shell.padding, sa.y + shell.padding; size: dk.isz, dk.isz; tint: shell.system_fg_color }
-            zone box lsa { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: lay.dock and dk.sa; label: "Search"; role: button }
+            zone box lsa { from: sa.x, sa.y; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and dk.sa; label: "Show Apps"; role: button; checked: ov.open }
         }
-        on press lsa { emit lite_super }
+        on press lsa while ov.open { ov.open = false }
+        on press lsa while not ov.open { menu.open = none; sq.on = false; ov.open = true }
     }
+
+    // Where item k of the taskbar or the dock is, for KWin's minimize
+    // animation (Flamingo Plasma, kwin/effects/flamingo-windows): the first
+    // item's box and the step to the next, said to the logic when it asks
+    // (lm.ask) and whenever they change; the logic only passes them on
+    // (logic/litewin.luau). on: a taskbar or a dock is shown (GNOME's layout
+    // has none: the effect goes to the corner then).
+    event lm.ask
+    event lm.geo(x, y, sx, sy, s, on) ->
+    let lm.x = if(lay.tb, tk.x0, if(dk.vert, dk.vx, dk.x0 + shell.margin * 0.5))
+    let lm.y = if(lay.tb, lay.bar_y, if(dk.vert, dk.y0 + shell.margin * 0.5, dk.ty))
+    let lm.sx = if(lay.tb, tk.bw, if(dk.vert, 0, dk.item))
+    let lm.sy = if(lay.tb or not dk.vert, 0, dk.item)
+    let lm.s = if(lay.tb, tk.bw, dk.tile)
+    let lm.on = if(lay.tb or lay.dock, 1, 0)
+    let lm.sig = lm.x + 3 * lm.y + 7 * lm.sx + 11 * lm.sy + 13 * lm.s + 17 * lm.on
+    on lm.ask while screen.index == 0 { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
+    on change lm.sig while screen.index == 0 { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
 }
