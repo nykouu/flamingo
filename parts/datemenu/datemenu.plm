@@ -199,6 +199,7 @@ part DateMenu {
                 shadow: 0, 2, 4, shell.shadow_a
                 box { from: dm.x, dm.y; size: dm.w, dm.h; corner: shell.radius * 1.5 + shell.padding * 3 }
             }
+            box { from: dm.x, dm.y; size: dm.w, dm.h; corner: shell.radius * 1.5 + shell.padding * 3; color: shell.bg_color; opacity: sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
             box { from: dm.x + 0.5, dm.y + 0.5; size: dm.w - 1, dm.h - 1; corner: shell.radius * 1.5 + shell.padding * 3; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             zone box dm.body { from: dm.x, dm.y; size: dm.w, dm.h; active: dm.open; label: "Date menu"; role: region }
 

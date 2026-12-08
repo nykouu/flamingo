@@ -156,6 +156,7 @@ scene FlamingoLite {
     let apm.here = screen.index == 0 and (ov.t > 0.01 or lay.dock or lay.tb)
     include "parts/overview/appmenu.plm"
     on change ov.open while not ov.open and not (lay.dock or lay.tb) { apm.open = -1 }
+    // (the OSDs' state; drawn on their own surface, losd, below)
     include "parts/osd/osd.plm"
     include "parts/osd/wsswitch.plm"
     include "parts/power/power.plm"
@@ -287,5 +288,16 @@ scene FlamingoLite {
         let dsk.rok = screen.index == 0
         include "parts/background/desktop.plm"
         include "parts/background/desktop-ghost.plm"
+    }
+    // The OSDs (volume, brightness, the workspace switcher popup) on a surface
+    // of their own at KWin's overlay level, over a fullscreen window as
+    // GNOME's are (the bar's surface stays below it), there only while one shows
+    surface losd {
+        size: full, full; anchor: top; margin: 0, 0, -48, 0; level: overlay; screens: each max 1
+        // (on the facts: open on their springs, it never opened; the fade out
+        // is cut short)
+        open: osd.show or wso.on
+        include "parts/osd/osd-draw.plm"
+        include "parts/osd/wsswitch-draw.plm"
     }
 }

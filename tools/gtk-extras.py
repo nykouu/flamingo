@@ -333,7 +333,10 @@ def apply(everything=True):
     changed = write("gtk-3.0", css3) or changed
     arrows(style == "breeze")
     darkly(effect in ("blur", "glass"), alpha)
-    kde_alpha(effect in ("blur", "glass"), alpha)
+    # (Qt's backgrounds stay opaque: an alpha in the colour scheme was
+    # painted over a solid window by Darkly —the body darker than its title
+    # bar, nothing seen through— 2026-12-07; this takes it out again)
+    kde_alpha(False, alpha)
     if changed:
         # what Rewaita does: GTK programs read their style again when high
         # contrast flips (open windows take the new CSS at once)

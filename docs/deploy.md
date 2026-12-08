@@ -1041,6 +1041,9 @@ again (asking for sudo) when KWin has changed or one is missing.
   15, no squircle, no outlines, the decoration's own shadows, square when
   maximized, tiled or fullscreen (Flamingo Desktop's windows,
   parts/wm/windows.plm).
+- `[Round-Corners] Exclusions`: `pleamar` added to the list (the user's
+  entries kept; installer/kwinfx.go listWith), so Rounded Corners leaves the
+  shell's surfaces alone (2026-12-07). Done on this machine.
 - The shell writes `[Effect-flamingo_glass]` Mode (0 none, 1 Blur, 2 Liquid
   Glass), Strength (1 to 15), Tint, TintColor and Curvature from Settings ›
   Appearance › Effect and its dialog (logic/litewin.luau), and the bridge

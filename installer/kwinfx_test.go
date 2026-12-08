@@ -120,3 +120,17 @@ func TestAppThemeWanted(t *testing.T) {
 		t.Fatal("flatpak Steam: wanted")
 	}
 }
+
+
+func TestListWith(t *testing.T) {
+	for _, c := range [][3]string{
+		{"", "pleamar", "pleamar"},
+		{"pleamar", "pleamar", "pleamar"},
+		{"steam,firefox", "pleamar", "steam,firefox,pleamar"},
+		{"steam, pleamar", "pleamar", "steam, pleamar"},
+	} {
+		if got := listWith(c[0], c[1]); got != c[2] {
+			t.Errorf("listWith(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

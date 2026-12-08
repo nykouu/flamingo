@@ -78,13 +78,48 @@ return function()
 		pickfacts()
 		fact["dsk.pkd"] = false
 	end)
-	local function show()
+	-- each icon's file, found as the app grid finds its own (tools/icon-path.py):
+	-- a name left to the scene was looked up once and kept, so Tint Icons
+	-- (Settings: icons.reload) showed on the desktop only much later
+	local icon_file = {}
+	local finding = false
+	local show
+	local function find_icons()
+		if finding then return end
+		local want, seen = {}, {}
+		for _, it in ipairs(items) do
+			local n = it.icon or "text-x-generic"
+			if icon_file[n] == nil and not seen[n] then seen[n] = true; want[#want + 1] = n end
+		end
+		if #want == 0 then return end
+		finding = true
+		local args = { home .. "/.config/pleamar/wm/tools/icon-path.py", "96" }
+		for _, n in ipairs(want) do args[#args + 1] = n end
+		run("python3", args, function(out, code)
+			finding = false
+			if code ~= 0 then log("desktop icons: icon-path", out) return end
+			local i = 0
+			for line in ((out or "") .. "\n"):gmatch("([^\n]*)\n") do
+				i = i + 1
+				if want[i] then icon_file[want[i]] = line end
+			end
+			show()
+		end)
+	end
+	on("icons.reload", function()
+		icon_file = {}
+		find_icons()
+	end)
+	show = function()
 		local rows, cell = {}, layout()
 		for i, it in ipairs(items) do
-			rows[i] = { name = it.name or "", icon = it.icon or "text-x-generic", px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
+			local n = it.icon or "text-x-generic"
+			local file = icon_file[n]
+			rows[i] = { name = it.name or "", icon = (file and file ~= "") and file or n, px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
 		end
 		model["desk"] = rows
 		pickfacts()
+		find_icons()
 	end
 	on("dsk.grid", function(n)
 		n = tonumber(n) or 0

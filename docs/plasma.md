@@ -642,7 +642,17 @@ a layer surface sees nothing under it, so pleamar asks KWin to blur behind
 the glass's shape (ext-background-effect), which Flamingo Glass does plainly
 (no bent edge for Liquid Glass). Seen on the owner's session: Quick
 Settings over a window, blurred. Blur Windows off sets Mode 0 for windows
-only; the protocol's blur stays.
+only; the protocol's blur stays. The shell's glass follows Window Opacity: where KWin
+blurs, pleamar lays a fixed share of the glass's colour over the blur
+whatever its `tint` (about 35 %, measured with a test scene, 2026-12-07), so
+Flamingo Plasma adds a plain veil of the same colour for the rest (compat.plm
+sh.veil) over Quick Settings, the date menu, the start menu, the dock and a
+Blurred top bar or taskbar. Measured on the owner's session: Quick
+Settings' background flat at 95 %, the blur showing through at 50 %. Qt programs are not see-through: an alpha in kdeglobals' Window and View
+backgrounds (tried 2026-12-07) was painted by Darkly over a solid window
+(Prism Launcher: its body and toolbar darker than its title bar, nothing seen
+through), so tools/gtk-extras.py takes it out; Darkly's own menu and toolbar
+opacities stay.
 The effect reads kwinrc again from the file at each reconfigure (the shell
 writes it from outside).
 
@@ -804,3 +814,20 @@ Spectacle is kept where neither the portal nor wf-recorder can record.
 Checked here: both encoders' pipelines with a test picture and the sound
 (an H.264 and Opus Matroska file); the portal's dialog and a real recording
 are the owner's first one.
+
+## OSDs over fullscreen windows (2026-12-07)
+
+The volume, microphone and brightness OSD and the workspace switcher popup are
+drawn on a surface of their own at KWin's overlay level (lite.plm `losd`,
+layer 9), so they show over a fullscreen window as GNOME's do; the bar's
+surface stays at the top level, under it. Their state stays in the bar's
+surface (parts/osd/osd.plm, wsswitch.plm) and their drawing is apart
+(osd-draw.plm, wsswitch-draw.plm), because what is declared inside a named
+surface cannot be read outside it, nor by that surface's own `open:`, and a
+closed surface's rules do not run. A new surface appears only when the shell
+starts again (`tools/plasma-reload.sh shell`), not on a reload. Seen on the
+owner's session: the volume OSD on the overlay surface. Not seen over a real
+fullscreen game. pleamar keeps a closed surface mapped (empty), so this
+surface sits over a fullscreen window all the time, transparent and taking no
+input; whether that costs a game KWin's direct scanout has not been measured.
+

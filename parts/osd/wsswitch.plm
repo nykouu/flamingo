@@ -47,34 +47,5 @@ part WorkspaceSwitcherPopup {
     on move_to_workspace(v) while wso.can and win.focus >= 0 and v >= 1 and v <= ws.n and v != imm.ws and win.shown.0 != imm.ws { wso.at = v; wso.k = wso.k + 1 }
     on move_to_workspace_next while wso.can and win.focus >= 0 and win.shown.0 < ws.n and win.shown.0 != imm.ws and win.shown.0 + 1 != imm.ws { wso.at = win.shown.0 + 1; wso.k = wso.k + 1 }
     on move_to_workspace_previous while wso.can and win.focus >= 0 and win.shown.0 > 1 and win.shown.0 != imm.ws and win.shown.0 - 1 != imm.ws { wso.at = win.shown.0 - 1; wso.k = wso.k + 1 }
-
-    let wso.cell = 32                              // $ws_indicator_height
-    let wso.gap = shell.padding * 2                // spacing: $base_padding * 2
-    let wso.px = shell.padding * 3                 // padding: $base_padding * 2 $base_padding * 3
-    let wso.py = shell.padding * 2
-    let wso.bd = 1                                 // %osd_panel's border
-    let wso.n = clamp(ws.n, 1, 16)
-    let wso.w = 2 * (wso.px + wso.bd) + wso.n * wso.cell + (wso.n - 1) * wso.gap
-    let wso.h = 2 * (wso.py + wso.bd) + wso.cell
-    let wso.x = round(screen.width / 2 - wso.w / 2)
-    let wso.y = round(screen.height - 4 * font.base - wso.h)
-    let wso.cy = wso.y + wso.bd + wso.py + wso.cell / 2
-
-    group {
-        z: 1000001
-        show: wso.t > 0.005 and screen.index == 0 and not ov.open
-        opacity: wso.t
-        body {
-            color: shell.osd_bg_color
-            shadow: 0, 2, 6, shell.shadow_a
-            box { from: wso.x, wso.y; size: wso.w, wso.h; corner: wso.h / 2 }
-        }
-        box { from: wso.x + 0.5, wso.y + 0.5; size: wso.w - 1, wso.h - 1; corner: (wso.h - 1) / 2; stroke: wso.bd; color: shell.osd_fg_color; opacity: 0.02 }
-        repeat k in 0..16 {
-            let cur = k + 1 == wso.at
-            let d = if(cur, wso.cell / 3, wso.cell / 6)
-            let cx = wso.x + wso.bd + wso.px + k * (wso.cell + wso.gap) + wso.cell / 2
-            ellipse { at: cx, wso.cy; radius: d / 2; color: shell.osd_fg_color; opacity: if(cur, 1, 0.5); show: k < wso.n }
-        }
-    }
+    // (drawn by wsswitch-draw.plm: Flamingo Plasma draws it on a surface of its own)
 }

@@ -1,0 +1,43 @@
+// The on-screen display's drawing (parts/osd/osd.plm keeps its state and
+// says what is behind each number). Apart so that Flamingo Plasma can draw
+// it on a surface of its own, over a fullscreen window (lite.plm losd).
+//
+// Needs before it: parts/osd/osd.plm, the palette, the icons.
+
+part OsdDraw {
+    let osd.ic = 24                   // the icon
+    let osd.px = shell.padding * 3    // 18: the sides
+    let osd.py = shell.padding * 2    // 12: top and bottom
+    let osd.gap = shell.padding * 2   // 12: icon to bar
+    let osd.bw = 160                  // .level min-width
+    let osd.bh = 6                    // -barlevel-height
+    let osd.h = osd.ic + 2 * osd.py
+    let osd.w = 2 * osd.px + osd.ic + if(osd.bar, osd.gap + osd.bw, 0)
+    let osd.x = round(screen.width / 2 - osd.w / 2)
+    let osd.y = round(screen.height - 4 * font.base - osd.h)
+    let osd.ix = osd.x + osd.px
+    let osd.iy = osd.y + osd.py
+    let osd.lx = osd.ix + osd.ic + osd.gap
+    let osd.ly = osd.y + osd.h / 2 - osd.bh / 2
+
+    group {
+        z: 1000001
+        show: osd.t > 0.005 and screen.index == 0
+        opacity: osd.t
+        body {
+            color: shell.osd_bg_color
+            shadow: 0, 2, 6, shell.shadow_a
+            box { from: osd.x, osd.y; size: osd.w, osd.h; corner: osd.h / 2 }
+        }
+        image io_audio_volume_muted { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 0 }
+        image io_audio_volume_low { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 1 }
+        image io_audio_volume_medium { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 2 }
+        image io_audio_volume_high { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == speaker and osd.vn == 3 }
+        image io_display_brightness { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == backlight }
+        image io_microphone_high { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == mic and not sys.mic_muted }
+        image io_microphone_muted { at: osd.ix, osd.iy; size: osd.ic, osd.ic; tint: shell.osd_fg_color; show: osd.kind == mic and sys.mic_muted }
+        // the level bar: its trough, then the level in the OSD's foreground
+        box { from: osd.lx, osd.ly; size: osd.bw, osd.bh; corner: osd.bh / 2; color: shell.osd_fg_color; opacity: 0.2; show: osd.bar }
+        box { from: osd.lx, osd.ly; size: max(osd.bh, osd.bw * osd.lvl), osd.bh; corner: osd.bh / 2; color: shell.osd_fg_color; show: osd.bar and osd.lvl > 0 }
+    }
+}

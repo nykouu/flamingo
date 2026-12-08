@@ -192,6 +192,8 @@ scene Flamingo {
     include "parts/wm/transition.plm"
     include "parts/osd/osd.plm"
     include "parts/osd/wsswitch.plm"
+    include "parts/osd/osd-draw.plm"
+    include "parts/osd/wsswitch-draw.plm"
     include "parts/power/power.plm"
     on tb.activities { toggle ov.open }
     on tb.datemenu { menu.open = if(menu.open == date, none, date) }

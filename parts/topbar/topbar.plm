@@ -127,6 +127,7 @@ part TopBar {
         // Effect › Top Bar makes it the shell's glass, or none at all (opaque
         // over the Immersive Workspace's game: no blur pass under it)
         box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(ui.tbs == 2, 0, if(tb.tk, lay.op, 1)); glass: if(ui.tbs == 1 and sh.can and not (imm.here and not ov.open), 100%, 0%); tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
+        box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(tb.tk, lay.op, 1) * sh.veil; show: ui.tbs == 1 and sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
         // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
         box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) * if(ui.tbs == 0, 1, 0) }
         // the wheel (above): the whole bar, a taskbar too; before its buttons,

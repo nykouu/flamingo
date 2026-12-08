@@ -279,6 +279,16 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 				}
 			}
 		}
+		// Rounded Corners leaves the shell's own surfaces alone (pleamar's
+		// window class: the bar, the flyouts, the OSDs are full-monitor
+		// layer surfaces, and rounding them cut the screen's corners):
+		// "pleamar" added to its Exclusions, the user's own kept
+		if kwinFxPresent("kwin4_effect_shapecorners") {
+			old, hadKey := kread("Round-Corners", "Exclusions")
+			if want := listWith(old, "pleamar"); want != old && kwrite("Round-Corners", "Exclusions", want) && !st.knows("kwinrc", "Round-Corners", "Exclusions") {
+				st.Keys = append(st.Keys, kwinKey{Group: "Round-Corners", Key: "Exclusions", Had: hadKey, Old: old})
+			}
+		}
 		kwinReconfigure()
 	}
 	if err := x.writePlasmaState(st); err != nil {
@@ -324,4 +334,19 @@ func (x *Install) uninstallKwinFx(r Reporter) {
 		}
 		_ = os.Remove(m)
 	}
+}
+
+// listWith: a KConfig list (comma-separated) with item in it, as it was
+// when it already has it
+func listWith(list, item string) string {
+	var out []string
+	for _, e := range strings.Split(list, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			if e == item {
+				return list
+			}
+			out = append(out, e)
+		}
+	}
+	return strings.Join(append(out, item), ",")
 }

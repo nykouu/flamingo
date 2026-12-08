@@ -173,6 +173,8 @@ part OverviewChrome {
         group {
             box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
                   opacity: if(dk.pers, lay.op, 1); glass: sh.glass; tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
+            box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
+                  opacity: if(dk.pers, lay.op, 1) * sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
             // the wheel over the dock: the next or the previous workspace, as
             // over the top bar (parts/topbar/topbar.plm); the dock's own, not
             // the overview's dash (the background hears it there)

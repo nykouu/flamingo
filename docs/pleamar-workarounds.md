@@ -299,3 +299,20 @@ times as fast as written. Quick Settings' edit-mode wiggle was tuned by eye
 at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
 1600 now. The media card's clock (qs.mclk) and the lock screen's spinner
 (lk.spin) now run at the speed written.
+
+- **A glass's `tint` is ignored where the compositor blurs** (KWin, through
+  ext-background-effect; pleamar 0.8, 2026-12-07): a fixed share of the
+  colour (about 35 %) is laid over the blur whatever the tint. Flamingo
+  Plasma lays a plain box of the same colour over the glass for the rest of
+  Window Opacity (parts/lite/compat.plm `sh.veil`, used by Quick Settings,
+  the date menu, the start menu, the dock and the top bar). Drop it once the
+  tint counts there.
+
+- **Names declared inside a named surface are not seen outside it**, nor by
+  its own `open:`; a closed surface's rules do not run; a surface added to a
+  running scene appears only when it starts again; a closed surface stays
+  mapped, empty (pleamar 0.8, KWin, 2026-12-07). Flamingo Plasma's OSD
+  surface (lite.plm `losd`) therefore draws only: the OSDs' state is in the
+  bar's surface (parts/osd/osd.plm, wsswitch.plm), the drawing in
+  osd-draw.plm and wsswitch-draw.plm.
+

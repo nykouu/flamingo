@@ -83,7 +83,14 @@ part LiteCompat {
     // capability), plainly: no bent edge on Liquid Glass (2026-12-07)
     let sh.can = true
     let sh.glass = if(ui.bshell and ui.fx > 0, 100%, 0%)
-    let sh.tint = 60%
+    // (as see-through as Window Opacity makes the windows: the same share
+    // of its colour kept, 2026-12-07)
+    let sh.tint = ui.fx_alpha
+    // (but where KWin blurs, pleamar lays a fixed share of the colour over it
+    // whatever the tint: measured about 35 %, 2026-12-07. The rest of Window
+    // Opacity is a plain veil of the same colour over the glass, under what
+    // the flyout, the top bar or the dock holds)
+    let sh.veil = if(sh.glass > 0, clamp(1 - (1 - ui.fx_alpha) / 0.65, 0, 1), 0)
     let sh.hi = 0%
     let wm.fx_tint = if(ui.fx == 2, ui.fx_tint * 0.66, ui.fx_tint)
     let wm.fx_frost = if(ui.fx == 2, 45%, 100%)

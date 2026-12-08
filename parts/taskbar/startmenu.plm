@@ -102,6 +102,7 @@ part StartMenu {
                 shadow: 0, 2, 8, shell.shadow_a
                 box { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5 }
             }
+            box { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5; color: shell.bg_color; opacity: sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
             box { from: sm.x + 0.5, sm.y + 0.5; size: sm.w - 1, sm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             zone box sm.body { from: sm.x, sm.y; size: sm.w, sm.h; corner: shell.modal_radius * 1.5; active: sm.open; label: "Start menu"; role: region }
 

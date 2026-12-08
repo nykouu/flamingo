@@ -39,7 +39,10 @@ part WmGeometry {
     // (and none over the Immersive Workspace's game, the overview apart)
     let sh.can = true                   // (false in Flamingo Lite: parts/lite/compat.plm)
     let sh.glass = if(ui.bshell and ui.fx > 0 and not (imm.here and not ov.open), 100%, 0%)
-    let sh.tint = 60%
+    // (as see-through as Window Opacity makes the windows: the same share
+    // of its colour kept, 2026-12-07)
+    let sh.tint = ui.fx_alpha
+    let sh.veil = 0                     // (Flamingo Plasma's: parts/lite/compat.plm)
     // and no rim of light around it, nor GNOME's 1 px border (the owner's
     // choice: the shell's glass has no outline; windows keep theirs)
     let sh.hi = 0%

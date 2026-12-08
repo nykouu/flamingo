@@ -603,6 +603,7 @@ part QuickSettings {
                 shadow: 0, 2, 4, shell.shadow_a
                 box { from: qs.x, qs.y; size: qs.w, qs.h; corner: shell.modal_radius * 2.25 }
             }
+            box { from: qs.x, qs.y; size: qs.w, qs.h; corner: shell.modal_radius * 2.25; color: shell.bg_color; opacity: sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
             box { from: qs.x + 0.5, qs.y + 0.5; size: qs.w - 1, qs.h - 1; corner: shell.modal_radius * 2.25; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             // the popover itself catches clicks (they must not reach the grab);
             // declared first, so the controls on it still get theirs
