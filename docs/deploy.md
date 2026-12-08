@@ -1006,40 +1006,52 @@ under `$XDG_RUNTIME_DIR`), which the uninstall deletes. Nothing to install.
   in every core list) for the Color Picker. Nothing to install on this
   machine; an install script need not add Spectacle (Plasma's own).
 
-## Flamingo Plasma's blur and rounded corners (2026-12-06)
+## Flamingo Plasma's blur and rounded corners (2026-12-06, the blur 2026-12-07)
 
-Two KWin effects by others, built from source by the installer
-(`installer/kwinfx.go`, a stage of Dependencies when Flamingo Plasma is
-chosen or installed): **Better Blur DX** (xarblu/kwin-effects-better-blur-dx)
-and **Rounded Corners** (matinlotfali/KDE-Rounded-Corners). A KWin C++ effect
-loads only in the KWin version it was built for, so the installer records
-that version (`~/.config/flamingo/plasma.json` "fx") and `flamingo update`
-builds them again (asking for sudo) when KWin has changed or one is missing.
+Two KWin C++ effects, built by the installer (`installer/kwinfx.go`, a stage
+of Dependencies when Flamingo Plasma is chosen or installed): **Flamingo
+Glass** (Flamingo's own, `kwin/native/flamingo-glass`, forked from KWin's
+blur: Settings' Blur and Liquid Glass) and **Rounded Corners**
+(matinlotfali/KDE-Rounded-Corners). A KWin C++ effect loads only in the KWin
+version it was built for, so the installer records that version
+(`~/.config/flamingo/plasma.json` "fx") and `flamingo update` builds them
+again (asking for sudo) when KWin has changed or one is missing.
 
-- Packages to build them: `installer/kwinfx.go` `pkgsKwinFxBuild` (both
-  projects' READMEs, Wayland): pacman, dnf, zypper and apt lists. Debian and
-  Ubuntu without `kwin-dev` are skipped with a warning.
-- The build, each: `git clone --depth 1 REPO`; `cmake -S DIR -B DIR/build
+- Packages to build them: `installer/kwinfx.go` `pkgsKwinFxBuild` (Rounded
+  Corners' README, Wayland; and for Flamingo Glass Qt's moc and rcc, KWin's,
+  KDecoration3's, epoxy's and **Vulkan's headers**, which KWin's own headers
+  include: Arch `vulkan-headers`, Fedora `vulkan-headers`, openSUSE
+  `vulkan-devel`, Debian `libvulkan-dev`): pacman, dnf, zypper and apt
+  lists. Debian and Ubuntu without `kwin-dev` are skipped with a warning.
+- Flamingo Glass: `sh kwin/native/flamingo-glass/build.sh DIR` (no build
+  system; EXTRA_INC names a folder with vulkan/vulkan_core.h if the package
+  is missing), then `sudo install -Dm755 DIR/flamingo_glass.so
+  $(qtpaths6 --query QT_INSTALL_PLUGINS)/kwin/effects/plugins/flamingo_glass.so`;
+  the path goes in `~/.config/flamingo/kwinfx/flamingo_glass.manifest`.
+- Rounded Corners: `git clone --depth 1 REPO`; `cmake -S DIR -B DIR/build
   -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release`; `cmake --build
-  DIR/build -j N`; `sudo cmake --install DIR/build` (root: KDE's plugin folder,
-  `/usr/lib*/qt6/plugins/kwin/effects/{plugins,configs}`). Its
-  `install_manifest.txt` is kept in `~/.config/flamingo/kwinfx/ID.manifest`;
-  Uninstall removes those files (`sudo -n rm`, else it says the command).
+  DIR/build -j N`; `sudo cmake --install DIR/build`; its
+  `install_manifest.txt` is kept in `~/.config/flamingo/kwinfx/ID.manifest`.
+  Uninstall removes what the manifests list (`sudo -n rm`, else it says the
+  command), Better Blur DX's from before included.
 - kwinrc, kept in plasma.json for Uninstall: `[Plugins] blurEnabled=false`,
-  `better_blur_dxEnabled=true`, `kwin4_effect_shapecornersEnabled=true`; once
-  (then their settings pages'): `[Effect-better-blur-dx]` BlurStrength 7,
-  NoiseStrength 0, CornerRadius 15, BlurMatching / BlurNonMatching false;
-  `[Round-Corners]` Size and InactiveCornerRadius 15, no squircle, no
-  outlines, the decoration's own shadows, square when maximized, tiled or
-  fullscreen (Flamingo Desktop's windows, parts/wm/windows.plm).
-- The shell writes `[Effect-better-blur-dx]` BlurNonMatching and
-  BlurDecorations from Settings › Appearance › Effect (Blur, Liquid Glass:
-  every window blurred), and RefractionStrength (10 for Liquid Glass, 0
-  otherwise) when the choice changes (logic/litewin.luau). Effect's cog in
-  Flamingo Settings opens Better Blur DX's settings
-  (`kcmshell6 kwin/effects/configs/kwin_better_blur_dx_config`) when it is
-  installed.
-- On this machine: not built yet (the installer was not run here).
+  `better_blur_dxEnabled=false`, `flamingo_glassEnabled=true`,
+  `kwin4_effect_shapecornersEnabled=true`; once: `[Effect-flamingo_glass]`
+  Radius 15, Saturation 140; `[Round-Corners]` Size and InactiveCornerRadius
+  15, no squircle, no outlines, the decoration's own shadows, square when
+  maximized, tiled or fullscreen (Flamingo Desktop's windows,
+  parts/wm/windows.plm).
+- The shell writes `[Effect-flamingo_glass]` Mode (0 none, 1 Blur, 2 Liquid
+  Glass), Strength (1 to 15), Tint, TintColor and Curvature from Settings ›
+  Appearance › Effect and its dialog (logic/litewin.luau), and the bridge
+  calls `reconfigureEffect flamingo_glass` (tools/lite-windows.py).
+- Also `Behind`, `WallFit` and `Wallpaper` (a number: a new
+  `~/.cache/flamingo/lens.png` was made, which the effect reads itself), and
+  `[Effect-flamingo-overview]` Glass, GlassTint and GlassTintAmount.
+- On this machine (2026-12-07): Flamingo Glass built with Vulkan's headers
+  from a copy in `.status/vk` (vulkan-headers is not installed) and installed
+  by hand with pkexec into /usr/lib/qt6/plugins/kwin/effects/plugins; Better
+  Blur DX was never built here.
 
 ## Icon themes inherit Breeze (2026-12-07)
 
@@ -1285,7 +1297,12 @@ menu_button_icon=custom, menu_button_icon_path).
   theme's folder icons (`folder*`, `inode-directory`, `user-home`,
   `user-desktop`; not the symbolic ones) go in Flamingo-Tinted's
   `256x256/places`, every colour turned to the accent's hue and kept as far
-  from it as from the folder's own back colour.
+  from it as from the folder's own back colour. **Always** (2026-12-07, the
+  owner's choice): Flamingo-Tinted is the icon theme whether Tint Icons is on
+  or not; off, it holds the folders alone. Settings makes it once when it
+  opens (`icon-tint.py ensure`) and again for each accent and style; choosing
+  an icon theme makes it from that one (tools/theme-assets.py);
+  `icon-tint.py remove` puts the chosen theme back with nothing recoloured.
 
 ## cool-retro-term, Limine, Unity's UI Toolkit windows (2026-12-07)
 
@@ -1341,3 +1358,66 @@ menu_button_icon=custom, menu_button_icon_path).
 - **Tint Icons on Plasma**: the dock and taskbar find their icons again on
   `icons.reload`; tools/icon-tint.py tells KDE (KIconLoader iconChanged,
   KGlobalSettings IconChanged) and removes `~/.cache/icon-cache.kcache`.
+
+## Switch Automatically, Random wallpaper, Big Picture, tiling motion on Plasma (2026-12-07)
+
+- **Appearance › Style › Switch Automatically** (settings.conf `auto_style`,
+  the shell's `ui.autostyle`; logic/autostyle.luau): light by day, dark from
+  sunset to sunrise (tools/sun.py, as Night Light), switched as Quick
+  Settings' Dark Style does, when the day turns and once at login.
+- **Appearance › Background › Select Random on Login** (settings.conf
+  `wall_random`): tools/random-wall.py, run by logic/prefs.luau before the
+  wallpaper is read, once a login (a mark in `$XDG_RUNTIME_DIR`): another of
+  the wallpapers Settings lists becomes picture-uri and picture-uri-dark.
+- **Steam's Big Picture mode** (Adapt Applications › Steam), where Decky
+  Loader is installed (`~/homebrew`): `~/homebrew/themes/Flamingo/`
+  (theme.json, shared.css: the gamepad UI's `--gpSystem*`/`--gpColor-*`
+  variables in the style's colours) for CSS Loader, which lists it; it is
+  turned on there. Removed when the option is off. Not tested: no Decky here.
+- **Tiling on Plasma**: kwin/effects/flamingo-windows animates a window the
+  tiling layout moves or resizes, 250 ms, while kwinrc
+  [Effect-flamingo-windows] Tiling is true (the shell writes it with
+  Quick Settings › Tiling).
+- Appearance's wording: "Adapt to Style Colors", the Styles section (icons,
+  cursors, sounds…), the login screen's styles.
+
+## Media card, glass surfaces, Zen Internet (2026-12-07)
+
+- **Quick Settings' media card** (redesigned): `tools/media-watch.py`
+  (python3 with gi; started by logic/qsmore.luau, ended with the shell)
+  watches the MPRIS players over D-Bus: the card shows only when a player
+  has a title (Spotify open and stopped hid nothing before), and a cover on
+  the web (Spotify's https ones, which pleamar's media service does not
+  draw) is fetched once into `~/.cache/flamingo/media-art/` (the newest 64
+  kept). The cover is 80 px now (at 64 the buttons ran into the artist).
+  Nothing to install.
+- **GTK's surfaces over the window** (tools/gtk-extras.py, Window Effect on):
+  cards, boxed lists, dialogs, popovers and menus half as see-through as the
+  window's background (fx_alpha 0.70 → 0.85).
+- **Zen Internet** (sameerasw/zeninternet): in Zen's profiles the Websites
+  styles' page backgrounds (Catppuccin's base, mantle and crust, in
+  `background`, `background-color` and the sites' own background variables)
+  go through `--flamingo-zi-*` variables that turn transparent while the
+  extension's `<style id="zeninternet-styles">` holds something, so the
+  page it makes see-through is not covered again by these user styles.
+  Firefox's profiles keep the plain file.
+- **Qt windows' backgrounds** (tools/gtk-extras.py, Window Effect on): Darkly
+  makes a window see-through only when the colour scheme's window colour has
+  an alpha, so kdeglobals `[Colors:Window]` and `[Colors:View]`
+  BackgroundNormal get one (`r,g,b,a`, the window's opacity) while the
+  effect is on, and lose it when it is off. Windows already open keep how
+  they were made: restart them.
+- **Screenshots on Flamingo Plasma** (tools/screenshot.py): KWin's
+  ScreenShot2 over D-Bus (python3-gobject and Pillow, already required), a
+  temporary KWin script in `$XDG_RUNTIME_DIR/flamingo-shot-PID.js` (removed
+  after), and Print, Shift+Print and Alt+Print taken from Spectacle by the
+  bridge (kept in `~/.config/flamingo/plasma-keys.json` like the others,
+  given back by Uninstall). Nothing to install.
+- **Screen recording on Flamingo Plasma** (tools/screenrec.py): the desktop
+  portal (xdg-desktop-portal-kde, Plasma's), GStreamer with
+  `gst-plugin-pipewire` (pipewiresrc), `gst-plugins-ugly` (x264enc) or
+  `gst-plugins-bad` (vah264enc), and `gst-plugins-good` (pulsesrc,
+  matroskamux), ffmpeg for the end: installer/system.go `pkgsPlasmaRecord`
+  (pacman, dnf, zypper, apt; Fedora's encoder is OpenH264), installed with
+  Flamingo Plasma. All there on this machine already. Its restore token in
+  `~/.cache/flamingo/screenrec/restore-token`.

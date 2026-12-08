@@ -1216,6 +1216,11 @@ Corrections to the round above:
     Settings, the date menu and the start menu take the windows' effect, 60 %
     of their colour kept) and Blurred Overview Background (the lock screen's
     pre-blurred wallpaper behind the overview, dimmed 35 %).
+  - Effect › Blur Windows (2026-12-07): the windows' share of the effect,
+    on its own switch under Blur Shell (settings.conf fx_windows, ui.bwin):
+    off, windows (pleamar-wm's frames, GTK's and Qt's backgrounds, Settings,
+    KWin's Flamingo Glass) stay opaque while the shell keeps its glass. Blur
+    Shell and Blur Windows are both on unless turned off.
   - The login screen's blurred background is made from the wallpaper as the
     shell draws it (wall.shown: the theme-coloured copy with Adapt to Theme
     Colors), as the lock screen's is, so it carries the same tint.

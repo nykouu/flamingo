@@ -114,6 +114,9 @@ part AppIndicators {
         }
     }
     on press trc { menu.open = if(menu.open == tray, none, tray) }
+    // (another of the bar's menus open: the pointer on the chevron opens this
+    // one in its place, lib/panel-button.plm switch)
+    on enter trc while tb.menu_any and menu.open != tray { menu.open = tray }
 
     // ---- Tray Menu's flyout: the icons, four a row, under the chevron
     let tr.cell = shell.icon + 2 * tb.hpad

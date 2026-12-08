@@ -226,6 +226,18 @@ part SettingsWidgets {
         }
     }
 
+    // The same, its card at a top of the caller's (y), not centred
+    component SDialogAt(w: number, h: number, y: number, on: bool) {
+        size: st.W, st.H
+        box { from: 0, 0; size: st.W, st.H; color: #000000; opacity: 0.25 }
+        zone box z { from: 0, 0; size: st.W, st.H; active: on; label: "Dialog"; role: region }
+        body {
+            color: adw.dialog_bg_color
+            shadow: 0, 8, 24, 0.3
+            box { from: round(st.W / 2 - w / 2), y; size: w, h; corner: 18 }
+        }
+    }
+
     // An entry's box (the caller places the `input` inside): the foreground
     // at 10 %, radius 9, 34 px; a 2 px accent ring while it is focused
     component SEntryBox(x: number, y: number, w: number, focused: bool) {

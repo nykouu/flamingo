@@ -89,6 +89,15 @@ def load_themes():
     one accent each, so no palette of accents)."""
     with open(os.path.join(ROOT, "themes", "rewaita.json")) as f:
         out = [dict(t, family="rewaita") for t in json.load(f)["themes"]]
+    # palettes set out the same way, Rewaita has none of: Everblush
+    # (everblush.json); in among Rewaita's, by name
+    for extra_file in ("everblush.json",):
+        try:
+            with open(os.path.join(ROOT, "themes", extra_file)) as f:
+                out += [dict(t, family="rewaita") for t in json.load(f)["themes"]]
+        except OSError:
+            pass
+    out.sort(key=lambda t: t["id"])
     try:
         with open(os.path.join(ROOT, "themes", "zorin.json")) as f:
             for t in json.load(f)["themes"]:

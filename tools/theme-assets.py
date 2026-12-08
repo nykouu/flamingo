@@ -474,14 +474,13 @@ def main(a):
         kind, tid = a[1], a[2]
         if not re.match(r"^[\w.+@-][\w .+@-]*$", tid):
             sys.exit("bad name")
-        if kind == "icons" and conf_get("icon_tint") == "1":
-            # tinted: the new one is what gets tinted
+        if kind == "icons":
+            # Flamingo's own theme over it (tools/icon-tint.py: the folders in
+            # the accent always, the apps' icons with Tint Icons): the new one
+            # is what gets recoloured
             subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "set", "icon_tint_base", tid])
             r = subprocess.run([sys.executable, os.path.join(HERE, "icon-tint.py"), "apply"])
             sys.exit(r.returncode)
-        elif kind == "icons":
-            gset("org.gnome.desktop.interface", "icon-theme", tid)
-            kde_icons(tid)
         elif kind == "cursors":
             gset("org.gnome.desktop.interface", "cursor-theme", tid)
             subprocess.run([sys.executable, os.path.join(HERE, "cursor-theme.py")], capture_output=True)

@@ -1,7 +1,11 @@
 -- Screen Record (Quick Settings; tools/screenrec.py with wf-recorder): on,
 -- off, what it hears (rec.audio, settings.conf screenrec_audio), and the
 -- time it has been going (rec.time, a second at a time while recording).
-return function()
+-- On Flamingo Plasma tools/screenrec.py records through the desktop portal
+-- (Plasma asks which monitor the first time: start waits for the answer).
+-- opt.fallback (Flamingo Lite): what to do where nothing here can record.
+return function(opt)
+	local fallback = type(opt) == "table" and opt.fallback or nil
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/screenrec.py"
 	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
@@ -56,7 +60,8 @@ return function()
 			run("python3", { TOOL, "start", tostring(tonumber(fact["rec.audio"]) or 1) }, function(out, code)
 				busy = false
 				if code ~= 0 then
-					log("screenrec: " .. tostring(out))
+					if fallback and (out or ""):find("missing", 1, true) then fallback() return end
+					if not (out or ""):find("cancelled", 1, true) then log("screenrec: " .. tostring(out)) end
 					return
 				end
 				secs = 0

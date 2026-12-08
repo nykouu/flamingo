@@ -458,18 +458,39 @@ part QuickSettings {
     // that runs only while the player is seen playing (not `time`: the shell
     // would never rest)
     prop qs.mclk = 0
-    spin qs.mclk by if(menu.open == quick and mp.playing and mplayers.count > 0 and not ui.legacy, 1, 0)
+    // (that clock stops while the menu is closed, so the position heard
+    // before is stale when it opens again: tools/media-watch.py asks the
+    // player again then, qs.mpos; mp.position only until it has answered)
+    fact qs.mpos = 0
+    fact qs.mlen = 0
+    fact qs.mrate = 1
+    fact qs.mplay = false
+    fact qs.mposk = 0
+    fact qs.mpos_ok = false
+    spin qs.mclk by if(menu.open == quick and (mp.playing or qs.mplay) and mplayers.count > 0 and not ui.legacy, 1, 0)
     fact qs.mheard = 0
-    on change mp.position { qs.mheard = qs.mclk }
-    let qs.mel = min(mp.position + if(mp.playing, (qs.mclk - qs.mheard) * mp.rate, 0), mp.length)
+    on change mp.position while not qs.mpos_ok { qs.mheard = qs.mclk }
+    on change qs.mposk { qs.mheard = qs.mclk }
+    let qs.mlen_ = if(qs.mpos_ok, qs.mlen, mp.length)
+    let qs.mel = if(qs.mpos_ok, min(qs.mpos + if(qs.mplay, (qs.mclk - qs.mheard) * qs.mrate, 0), qs.mlen),
+                 min(mp.position + if(mp.playing, (qs.mclk - qs.mheard) * mp.rate, 0), mp.length))
     prop qs.mdone = 0 ~120ms
-    follow qs.mdone = qs.mel / max(mp.length, 1)
-    event qs.mp_btn ->                      // 0 previous, 1 play/pause, 2 next
+    follow qs.mdone = qs.mel / max(qs.mlen_, 1)
+    event qs.mp_btn ->                      // 0 previous, 1 play/pause, 2 next, 3 the player brought forward (its cover)
+    text qs.mraise = ""                     // (Flamingo Lite: the player's names, for logic/litewin.luau)
+    // (logic/qsmore.luau, tools/media-watch.py: a player with something to
+    // show, and a cover from the web, which the media service does not draw)
+    fact qs.mok = true
+    fact qs.mart_ok = false
+    text qs.mart = ""
+    image qsmart = from qs.mart, 0, 0
     fact qs.nall = false                    // "N More Notifications": all of them
     on change qs.open { qs.nall = false }
     let qs.redo = not ui.legacy
-    let qs.art = 64
-    let qs.has_mp = if(qs.redo and mplayers.count > 0, 1, 0)
+    // (the cover as tall as the title, the artist and the buttons' row
+    // under them, with room between: at 64 the buttons ran into the artist)
+    let qs.art = 80
+    let qs.has_mp = if(qs.redo and mplayers.count > 0 and qs.mok, 1, 0)
     let qs.mp_h = if(qs.cmp, 2 * shell.padding * 1.5 + 40, 2 * shell.padding * 2 + qs.art + shell.padding * 2 + 4)
     let qs.xb_h = 34
     let qs.has_xb = if(qs.cmp or (qs.xp and nt.count > 2 and not ui.legacy), 1, 0)
@@ -1211,9 +1232,18 @@ part QuickSettings {
             group {
                 show: qs.has_mp > 0.5
                 box { from: qs.cx, qm.y; size: qs.cw, qs.mp_h; corner: shell.radius * 3; color: shell.card_bg_color }
-                box { from: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; corner: shell.radius; color: shell.fg_color; opacity: 0.1 }
+                box { from: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; corner: shell.radius * 1.5; color: shell.fg_color; opacity: 0.1 }
                 image iw_audio_x_generic { at: qs.cx + qm.p + qm.a / 2 - shell.icon, qm.y + qm.p + qm.a / 2 - shell.icon; size: shell.icon * 2, shell.icon * 2; tint: shell.fg_color; opacity: 0.5 }
-                image mp.art { at: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a }
+                // (the cover rounded as its placeholder: the clip ends with its group)
+                group {
+                    clip box { from: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; corner: shell.radius * 1.5 }
+                    image mp.art { at: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a }
+                    image qsmart { at: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; fit: cover; show: qs.mart_ok }
+                }
+                // the cover pressed: the player's window, brought forward
+                zone box qm.art { from: qs.cx + qm.p, qm.y + qm.p; size: qm.a, qm.a; corner: shell.radius * 1.5; cursor: pointer
+                                  active: qs.open and qs.sub == none; label: "Show Player"; role: button }
+                on press qm.art { menu.open = none; emit qs.mp_btn(3) }
                 text mp.title { at: qm.tx, if(qs.cmp, qm.y + qs.mp_h / 2 - 9, qm.y + qm.p + 10); anchor: left center; width: qm.tw; lines: 1
                                 size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                 text mp.artist { at: qm.tx, if(qs.cmp, qm.y + qs.mp_h / 2 + 9, qm.y + qm.p + 30); anchor: left center; width: qm.tw; lines: 1
@@ -1237,7 +1267,7 @@ part QuickSettings {
                 on press qm.next { emit qs.mp_btn(2) }
                 // how far into the song (full only; not for a stream with no length)
                 group {
-                    show: not qs.cmp and mp.length > 0
+                    show: not qs.cmp and qs.mlen_ > 0
                     box { from: qs.cx + qm.p, qm.y + qs.mp_h - qm.p - 4; size: qs.cw - qm.p * 2, 4; corner: 2; color: shell.fg_color; opacity: 0.15 }
                     box { from: qs.cx + qm.p, qm.y + qs.mp_h - qm.p - 4; size: (qs.cw - qm.p * 2) * clamp(qs.mdone, 0, 1), 4; corner: 2; color: accent_bg_color }
                 }

@@ -24,8 +24,8 @@ scene FlamingoLite {
     // something of it is open. lite-taskbar.plm is this file for the Taskbar
     // layout (the bottom edge, 48 px: a surface's edge and room are fixed
     // numbers), written from it by tools/lite-entry.py: edit this one.
-    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open
-              screens: each max 1; keyboard: exclusive while menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open }
+    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while shot.on or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open
+              screens: each max 1; keyboard: exclusive while shot.on or menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open }
     permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "window", "window.*", "video", "video.*"; run: "gsettings", "id", "getent", "python3", "paplay", "loginctl", "sh" }
 
     include "theme/palette.plm"
@@ -157,11 +157,13 @@ scene FlamingoLite {
     include "parts/osd/osd.plm"
     include "parts/osd/wsswitch.plm"
     include "parts/power/power.plm"
-    // Quick Settings' Screenshot, Screen Record and Color Picker: the
-    // desktop's own tools, Flamingo's screenshot tool cannot see a screen it
-    // does not draw (logic/litemain.luau, tools/lite-capture.py)
-    event lite.pick ->
-    on qs.pick_tog { menu.open = none; emit lite.pick }
+    // Quick Settings' Screenshot and Color Picker, Print, Shift+Print and
+    // Alt+Print: Flamingo's screenshot tool (KWin takes the screen for it on
+    // Flamingo Plasma, grim elsewhere: tools/screenshot.py), else the
+    // desktop's own tools (logic/screenshot.luau, tools/lite-capture.py).
+    // Screen Record: the desktop's (Spectacle)
+    include "parts/lite/shotwins.plm"
+    include "parts/screenshot/screenshot.plm"
     on qs.rec_toggle { menu.open = none }
     // Activities: the overview where the desktop has Flamingo's (Flamingo
     // Plasma), the search elsewhere
@@ -195,7 +197,11 @@ scene FlamingoLite {
     text wv.strip = ""
     image wv.lutstrip = from wv.strip, 960, 8
     shader wv.shader = file "shaders/wall-lut.wgsl"
-    let wv.on = wv.want and wv.loaded
+    // (not while the theme's table would colour it here, before the adapted
+    // copy is made: on KWin at a fractional scale shaders/wall-lut.wgsl read
+    // its table wrong and the picture came out one dark colour (2026-12-07).
+    // The adapted still, wall.shown, stands in until the adapted copy plays)
+    let wv.on = wv.want and wv.loaded and not wv.lut
     event wv.mark
     fact wv.pos = 0
     fact wv.mk = 0

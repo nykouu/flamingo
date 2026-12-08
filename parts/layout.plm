@@ -41,7 +41,10 @@ part Layout {
     // Window Effect › Blur Shell: the top bar, dock and menus are the same
     // glass as the windows; Blurred Overview Background: the wallpaper,
     // blurred, behind the overview's workspaces
-    fact ui.bshell = false
+    fact ui.bshell = true
+    // Effect › Blur Windows: the windows take it (off: only the shell's
+    // glass, settings.conf fx_windows; both on unless turned off)
+    fact ui.bwin = true
     // Effect › Top Bar: the top bar's (or taskbar's) background: 0 Opaque,
     // 1 Blurred (the shell's glass), 2 Transparent (settings.conf topbar_style)
     fact ui.tbs = 0
@@ -53,6 +56,9 @@ part Layout {
     // wallpaper (blurred, darkened), or over the style's window colour
     // (settings.conf lock_wallpaper)
     fact ui.lockwall = true
+    // Appearance › Style › Switch Automatically: light by day, dark from
+    // sunset to sunrise (settings.conf auto_style; logic/autostyle.luau)
+    fact ui.autostyle = false
     // what searching takes away from the overview: GNOME 51 (Legacy Flyouts)
     // replaces the workspaces with the results; the redesigned search floats
     // its panel over them, dimmed

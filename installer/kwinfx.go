@@ -1,15 +1,15 @@
 package main
 
-// Flamingo Plasma's blur and rounded corners: two KWin effects by others,
-// built here from their sources against the KWin installed (a KWin C++
-// effect only loads in the KWin version it was built for), and built again
-// by `flamingo update` once KWin has changed.
+// Flamingo Plasma's blur and rounded corners: two KWin effects, built here
+// against the KWin installed (a KWin C++ effect only loads in the KWin
+// version it was built for), and built again by `flamingo update` once KWin
+// has changed.
 //
-//   Better Blur DX (xarblu/kwin-effects-better-blur-dx, GPL): KWin's blur
-//   with force blur and refraction, in KWin's own blur's place. The shell
-//   turns its force blur on for Settings › Appearance › Effect (Blur, Liquid
-//   Glass), and Effect's cog opens its settings (logic/litewin.luau,
-//   settings/appearance.luau).
+//   Flamingo Glass (kwin/native/flamingo-glass, Flamingo's own, forked from
+//   KWin's blur): Settings › Appearance › Effect's Blur and Liquid Glass, in
+//   KWin's own blur's place. The shell writes its settings (Mode, Strength,
+//   Tint, Curvature: logic/litewin.luau). It replaced Better Blur DX
+//   (2026-12-07), which is turned off where it was installed.
 //
 //   Rounded Corners (matinlotfali/KDE-Rounded-Corners, GPL): all four
 //   corners of a window round, as Flamingo Desktop draws them (15 px,
@@ -33,21 +33,28 @@ import (
 type kwinFx struct {
 	id   string // the plugin's id (kwinrc [Plugins] <id>Enabled)
 	name string
-	repo string
-	dir  string // its folder in the work folder
+	repo string // a git repository; "" for Flamingo's own (dir in Flamingo's folder)
+	dir  string // its folder in the work folder (Flamingo's own: in Flamingo's)
 }
 
 var kwinFxs = []kwinFx{
-	{"better_blur_dx", "Better Blur DX", "https://github.com/xarblu/kwin-effects-better-blur-dx", "kwin-effects-better-blur-dx"},
+	{"flamingo_glass", "Flamingo Glass", "", "kwin/native/flamingo-glass"},
 	{"kwin4_effect_shapecorners", "Rounded Corners", "https://github.com/matinlotfali/KDE-Rounded-Corners", "KDE-Rounded-Corners"},
 }
 
-// once one of them is in place: it on, and KWin's own blur off in Better
-// Blur DX's place (both would blur a window twice)
+// effects Flamingo built before and no longer does: their files are still
+// removed by Uninstall
+var kwinFxLegacy = []kwinFx{
+	{"better_blur_dx", "Better Blur DX", "https://github.com/xarblu/kwin-effects-better-blur-dx", "kwin-effects-better-blur-dx"},
+}
+
+// once one of them is in place: it on, and KWin's own blur off in Flamingo
+// Glass's place (both would blur a window twice), Better Blur DX too
 var kwinFxKeys = map[string][][3]string{
-	"better_blur_dx": {
+	"flamingo_glass": {
 		{"Plugins", "blurEnabled", "false"},
-		{"Plugins", "better_blur_dxEnabled", "true"},
+		{"Plugins", "better_blur_dxEnabled", "false"},
+		{"Plugins", "flamingo_glassEnabled", "true"},
 	},
 	"kwin4_effect_shapecorners": {
 		{"Plugins", "kwin4_effect_shapecornersEnabled", "true"},
@@ -56,17 +63,12 @@ var kwinFxKeys = map[string][][3]string{
 
 // their first settings, as Flamingo Desktop looks (parts/wm/windows.plm)
 var kwinFxKeysOnce = map[string][][4]string{
-	"better_blur_dx": {
-		// GNOME's blur has no grain; the window's corners (Rounded Corners'
-		// 15 px) are the blur's; only the windows that ask are blurred until
-		// Settings › Appearance › Effect says otherwise (the shell writes
-		// BlurNonMatching, BlurDecorations and, choosing Liquid Glass, the
-		// refraction)
-		{"kwinrc", "Effect-better-blur-dx", "BlurStrength", "7"},
-		{"kwinrc", "Effect-better-blur-dx", "NoiseStrength", "0"},
-		{"kwinrc", "Effect-better-blur-dx", "CornerRadius", "15"},
-		{"kwinrc", "Effect-better-blur-dx", "BlurMatching", "false"},
-		{"kwinrc", "Effect-better-blur-dx", "BlurNonMatching", "false"},
+	"flamingo_glass": {
+		// the windows' corners (Rounded Corners' 15 px) and a little more
+		// colour behind the glass; Mode, Strength, Tint and the rest are
+		// Settings' (the shell writes them)
+		{"kwinrc", "Effect-flamingo_glass", "Radius", "15"},
+		{"kwinrc", "Effect-flamingo_glass", "Saturation", "140"},
 	},
 	"kwin4_effect_shapecorners": {
 		// $window_radius, a circle's quarter (not a squircle), the same in
@@ -90,17 +92,18 @@ var kwinFxKeysOnce = map[string][][4]string{
 	},
 }
 
-// the build's packages: both projects' lists (their READMEs), for Wayland
+// the build's packages: Rounded Corners' list (its README), for Wayland, and
+// Flamingo Glass's (KWin's, Qt's and Vulkan's headers, moc and rcc)
 func (s *System) pkgsKwinFxBuild() []string {
 	switch s.Family {
 	case "arch":
 		return strings.Fields("base-devel git cmake extra-cmake-modules qt6-tools kwin vulkan-headers")
 	case "fedora":
-		return strings.Fields("git cmake extra-cmake-modules gcc-c++ kwin-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-ki18n-devel kf6-kwindowsystem-devel kf6-knotifications-devel kf6-kio-devel kf6-kcrash-devel kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-kdeclarative-devel kdecoration-devel plasma-workspace-devel libplasma-devel qt6-qtbase-devel qt6-qtbase-private-devel libepoxy-devel wayland-devel libdrm-devel")
+		return strings.Fields("git cmake extra-cmake-modules gcc-c++ kwin-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-ki18n-devel kf6-kwindowsystem-devel kf6-knotifications-devel kf6-kio-devel kf6-kcrash-devel kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-kdeclarative-devel kdecoration-devel plasma-workspace-devel libplasma-devel qt6-qtbase-devel qt6-qtbase-private-devel libepoxy-devel wayland-devel libdrm-devel vulkan-headers pkgconf")
 	case "suse":
-		return strings.Fields("git cmake-full gcc-c++ kf6-extra-cmake-modules kwin6-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kwindowsystem-devel kf6-ki18n-devel kf6-kguiaddons-devel kf6-kcrash-devel kf6-kglobalaccel-devel kf6-kio-devel kf6-kservice-devel kf6-knotifications-devel qt6-quick-devel qt6-core-private-devel qt6-tools-devel libepoxy-devel")
+		return strings.Fields("git cmake-full gcc-c++ kf6-extra-cmake-modules kwin6-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel kf6-kwindowsystem-devel kf6-ki18n-devel kf6-kguiaddons-devel kf6-kcrash-devel kf6-kglobalaccel-devel kf6-kio-devel kf6-kservice-devel kf6-knotifications-devel qt6-quick-devel qt6-core-private-devel qt6-tools-devel libepoxy-devel vulkan-devel pkg-config")
 	case "debian":
-		return strings.Fields("git cmake g++ extra-cmake-modules qt6-tools-dev qt6-base-private-dev qt6-base-dev-tools kwin-dev libkf6configwidgets-dev libkf6kcmutils-dev gettext libkf6crash-dev libkf6globalaccel-dev libkf6kio-dev libkf6service-dev libkf6notifications-dev libkdecorations3-dev libdrm-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-res0-dev libxcb-sync-dev")
+		return strings.Fields("git cmake g++ pkg-config extra-cmake-modules qt6-tools-dev qt6-base-private-dev qt6-base-dev-tools kwin-dev libvulkan-dev libepoxy-dev libwayland-dev libkf6configwidgets-dev libkf6kcmutils-dev gettext libkf6crash-dev libkf6globalaccel-dev libkf6kio-dev libkf6service-dev libkf6notifications-dev libkdecorations3-dev libdrm-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-res0-dev libxcb-sync-dev")
 	}
 	return nil
 }
@@ -154,7 +157,44 @@ func kwinFxOutdated(x *Install) bool {
 	return false
 }
 
+// Qt's plugin folder (qtpaths6), else the usual one
+func qtPluginDir() string {
+	for _, q := range []string{"qtpaths6", "qtpaths-qt6", "qtpaths"} {
+		if out, err := exec.Command(q, "--query", "QT_INSTALL_PLUGINS").Output(); err == nil {
+			if d := strings.TrimSpace(string(out)); strings.HasPrefix(d, "/usr/") {
+				return d
+			}
+		}
+	}
+	for _, d := range []string{"/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins"} {
+		if _, err := os.Stat(d); err == nil {
+			return d
+		}
+	}
+	return "/usr/lib/qt6/plugins"
+}
+
+// Flamingo Glass: kwin/native/flamingo-glass/build.sh (no build system),
+// installed into Qt's plugin folder
+func (x *Install) buildOwnKwinFx(ctx context.Context, r Reporter, f kwinFx) bool {
+	build := filepath.Join(x.Work, "flamingo-glass")
+	os.RemoveAll(build)
+	if x.Sys.Run(ctx, sub{r, 0, 0.85}, nil, "sh", filepath.Join(x.Dest, f.dir, "build.sh"), build) != nil {
+		return false
+	}
+	dst := filepath.Join(qtPluginDir(), "kwin", "effects", "plugins", f.id+".so")
+	if x.Sys.Run(ctx, sub{r, 0.85, 1}, nil, "sudo", "-n", "install", "-Dm755", filepath.Join(build, f.id+".so"), dst) != nil {
+		return false
+	}
+	os.MkdirAll(filepath.Dir(x.kwinFxManifest(f.id)), 0o755)
+	os.WriteFile(x.kwinFxManifest(f.id), []byte(dst+"\n"), 0o644)
+	return kwinFxPresent(f.id)
+}
+
 func (x *Install) buildKwinFx(ctx context.Context, r Reporter, f kwinFx) bool {
+	if f.repo == "" {
+		return x.buildOwnKwinFx(ctx, r, f)
+	}
 	dir := filepath.Join(x.Work, f.dir)
 	build := filepath.Join(dir, "build")
 	os.RemoveAll(dir)
@@ -205,7 +245,7 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 		to := 0.2 + 0.8*float64(i+1)/float64(len(todo))
 		r.Detail(f.name + ": built for KWin " + orNone(v))
 		if !x.buildKwinFx(ctx, sub{r, from, to}, f) {
-			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"better_blur_dx": "blur stays", "kwin4_effect_shapecorners": "square bottom corners stay"}[f.id])
+			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"flamingo_glass": "blur stays (Settings' Blur and Liquid Glass do nothing on Plasma)", "kwin4_effect_shapecorners": "square bottom corners stay"}[f.id])
 			continue
 		}
 		if st.Fx == nil {
@@ -248,7 +288,7 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 	case built && x.Mode == "update":
 		r.Ok("the blur and the rounded corners are built for KWin " + v + ": they load at the next login")
 	case built:
-		r.Ok("the blur (Better Blur DX) and the rounded corners (Rounded Corners) are KWin's effects")
+		r.Ok("the blur and Liquid Glass (Flamingo Glass) and the rounded corners (Rounded Corners) are KWin's effects")
 	}
 	return nil
 }
@@ -266,7 +306,7 @@ func (st plasmaState) knows(file, group, key string) bool {
 // uninstallKwinFx: the effects' files removed (their install manifests,
 // with sudo when it does not ask); else said how
 func (x *Install) uninstallKwinFx(r Reporter) {
-	for _, f := range kwinFxs {
+	for _, f := range append(append([]kwinFx{}, kwinFxs...), kwinFxLegacy...) {
 		m := x.kwinFxManifest(f.id)
 		b, err := os.ReadFile(m)
 		if err != nil {

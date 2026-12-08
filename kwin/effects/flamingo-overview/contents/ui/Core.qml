@@ -550,6 +550,15 @@ Parts {
         }
         return String(c[name]) === "true";
     }
+    // a setting as it is written (a number, a colour)
+    function value(name, fallback) {
+        effect.settingsSeen;
+        const c = effect.scene ? effect.scene.configuration : null;
+        if (!c || c[name] === undefined || c[name] === null || String(c[name]) === "") {
+            return fallback;
+        }
+        return c[name];
+    }
     KWin.ScreenEdgeHandler {
         enabled: effect.setting("HotCorner", true)
         edge: KWin.ScreenEdgeHandler.TopLeftEdge

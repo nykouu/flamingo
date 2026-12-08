@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Flamingo: what the Quick Settings media card shows, as MPRIS says it.
+
+pleamar's media service gives the card its title, artist and cover, but it
+counts a player that plays nothing (Spotify open, stopped: no title) and
+draws no cover from the web (Spotify's are https URLs). This watches the
+same players over D-Bus and prints a JSON line now and on every change:
+
+  {"ok": true, "art": "/home/…/.cache/flamingo/media-art/<sha1>.jpg"}
+
+  ok   a player has something to show (a title); the card hides without
+  art  the cover of the player shown (the one playing, else the first with a
+       title), fetched once into ~/.cache/flamingo/media-art when it is on
+       the web (a file:// cover as it is); "" when there is none
+
+And, for the card's progress and its cover's press, a line on its input:
+
+  pos      {"pos": s, "len": s, "rate": r, "playing": bool} of the player
+           shown, asked again now (MPRIS says the position only on a seek, a
+           pause or a new song; the shell asks when Quick Settings opens, and
+           this says it again after each of those)
+  raise    the player shown asked to Raise() when it can, and
+           {"focus": ["spotify", …]}: the names its window may go by (its
+           DesktopEntry, its bus name), for the shell to bring it forward
+
+  python3 media-watch.py     until it is stopped (or the shell that started it goes)
+"""
+import ctypes
+import hashlib
+import json
+import os
+import signal
+import sys
+import threading
+import urllib.request
+
+from gi.repository import Gio, GLib
+
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "media-art")
+PREFIX = "org.mpris.MediaPlayer2."
+KEEP = 64  # covers kept in the cache
+
+
+def die_with_parent():
+    try:
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    except Exception:
+        pass
+
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+state = {"last": None, "fetching": set(), "fetched": {}}
+
+
+def call(name, path, iface, method, args=None, rtype=None):
+    return bus.call_sync(name, path, iface, method, args, GLib.VariantType(rtype) if rtype else None,
+                         Gio.DBusCallFlags.NONE, 2000, None)
+
+
+def players():
+    try:
+        names = call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
+                     None, "(as)").unpack()[0]
+    except GLib.Error:
+        return []
+    out = []
+    for n in sorted(x for x in names if x.startswith(PREFIX)):
+        try:
+            props = call(n, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
+                         GLib.Variant("(s)", ("org.mpris.MediaPlayer2.Player",)), "(a{sv})").unpack()[0]
+        except GLib.Error:
+            continue
+        meta = props.get("Metadata") or {}
+        title = meta.get("xesam:title") or ""
+        out.append({"name": n, "status": props.get("PlaybackStatus") or "", "title": title,
+                    "art": meta.get("mpris:artUrl") or "", "len": (meta.get("mpris:length") or 0) / 1e6,
+                    "rate": props.get("Rate") or 1.0})
+    return out
+
+
+def web(url):
+    # (Spotify's older covers: the same picture on its image server)
+    if url.startswith("https://open.spotify.com/image/"):
+        url = "https://i.scdn.co/image/" + url[len("https://open.spotify.com/image/"):]
+    return url
+
+
+def cached(url):
+    return os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest() + ".jpg")
+
+
+def fetch(url):
+    path = cached(url)
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "Flamingo"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = r.read(8 * 1024 * 1024)
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+        # (the oldest go)
+        files = sorted((os.path.join(CACHE, f) for f in os.listdir(CACHE) if f.endswith(".jpg")), key=os.path.getmtime)
+        for f in files[:-KEEP]:
+            os.remove(f)
+    except Exception as e:
+        print("media-watch: " + url + ": " + str(e), file=sys.stderr)
+    GLib.idle_add(done, url)
+
+
+def done(url):
+    state["fetching"].discard(url)
+    update()
+    return False
+
+
+def art_of(url):
+    if url.startswith("file://"):
+        p = GLib.filename_from_uri(url)[0]
+        return p if os.path.isfile(p) else ""
+    if url.startswith(("http://", "https://")):
+        url = web(url)
+        p = cached(url)
+        if os.path.isfile(p):
+            return p
+        if url not in state["fetching"]:
+            state["fetching"].add(url)
+            threading.Thread(target=fetch, args=(url,), daemon=True).start()
+    return ""
+
+
+def shown_player(ps=None):
+    with_title = [p for p in (ps if ps is not None else players()) if p["title"]]
+    return next((p for p in with_title if p["status"] == "Playing"), None) or (with_title[0] if with_title else None)
+
+
+def update(*_):
+    ps = players()
+    shown = shown_player(ps)
+    out = {"ok": shown is not None, "art": art_of(shown["art"]) if shown else ""}
+    line = json.dumps(out)
+    if line != state["last"]:
+        state["last"] = line
+        print(line, flush=True)
+    # (a pause, a new song, a seek: where it is now)
+    key = (shown["name"], shown["status"], shown["title"], shown["rate"]) if shown else None
+    if key != state.get("pkey"):
+        state["pkey"] = key
+        position(shown)
+
+
+def position(p=None):
+    p = p or shown_player()
+    if not p:
+        return
+    try:
+        pos = call(p["name"], "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
+                   GLib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", "Position")), "(v)").unpack()[0]
+    except GLib.Error:
+        return
+    print(json.dumps({"pos": max(0, (pos or 0) / 1e6), "len": p["len"], "rate": p["rate"],
+                      "playing": p["status"] == "Playing"}), flush=True)
+
+
+def raise_player():
+    p = shown_player()
+    if not p:
+        return
+    name = p["name"]
+    names = []
+    try:
+        root = call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
+                    GLib.Variant("(s)", ("org.mpris.MediaPlayer2",)), "(a{sv})").unpack()[0]
+    except GLib.Error:
+        root = {}
+    if root.get("DesktopEntry"):
+        names.append(root["DesktopEntry"])
+    # (org.mpris.MediaPlayer2.firefox.instance_1_23 → firefox)
+    names.append(name[len(PREFIX):].split(".instance")[0])
+    if root.get("CanRaise"):
+        try:
+            call(name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2", "Raise")
+        except GLib.Error:
+            pass
+    print(json.dumps({"focus": [n.lower() for n in dict.fromkeys(names) if n]}), flush=True)
+
+
+def on_input(src, cond):
+    line = sys.stdin.readline()
+    if not line:
+        return False
+    cmd = line.strip()
+    if cmd == "pos":
+        position()
+    elif cmd == "raise":
+        raise_player()
+    return True
+
+
+def seeked(*_):
+    position()
+
+
+def soon():
+    state.pop("soon", None)
+    update()
+    return False
+
+
+def changed(*_):
+    # (a burst of changes: looked at once)
+    if not state.get("soon"):
+        state["soon"] = GLib.timeout_add(150, soon)
+
+
+def main():
+    die_with_parent()
+    bus.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged", "/org/mpris/MediaPlayer2",
+                         None, Gio.DBusSignalFlags.NONE, changed)
+    bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus",
+                         None, Gio.DBusSignalFlags.NONE, changed)
+    bus.signal_subscribe(None, "org.mpris.MediaPlayer2.Player", "Seeked", "/org/mpris/MediaPlayer2",
+                         None, Gio.DBusSignalFlags.NONE, seeked)
+    GLib.io_add_watch(sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, on_input)
+    update()
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()

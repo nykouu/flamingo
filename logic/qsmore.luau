@@ -179,10 +179,77 @@ return function(bus)
 	end)
 
 	---------------------------------------------------------------- The media card (redesigned flyouts)
+	local mw = nil                       -- tools/media-watch.py, while it runs
+	local function mw_say(cmd) if mw then pcall(write, mw, cmd .. "\n") end end
 	on("qs.mp_btn", function(k)
 		k = tonumber(k)
-		if k == 0 then call("media.previous") elseif k == 1 then call("media.toggle") elseif k == 2 then call("media.next") end
+		if k == 0 then call("media.previous") elseif k == 1 then call("media.toggle") elseif k == 2 then call("media.next")
+		elseif k == 3 then mw_say("raise") end
 	end)
+	-- the cover pressed: the player's window brought forward, found by the
+	-- names media-watch gives (its DesktopEntry, its bus name)
+	local function app_is(app, names)
+		app = string.lower(app or "")
+		if app == "" then return false end
+		for _, n in ipairs(names) do
+			if app == n or app:sub(-(#n + 1)) == "." .. n then return true end
+		end
+		return false
+	end
+	local raises = 0
+	local function bring(names)
+		if bus and bus.changed then
+			-- (Flamingo Lite: its windows are logic/litewin.luau's)
+			raises += 1
+			text["qs.mraise"] = tostring(raises) .. "|" .. table.concat(names, ",")
+			bus.changed("text:qs.mraise")
+			return
+		end
+		for i = 0, 15 do
+			local ok, open = pcall(function() return fact["win." .. i .. ".open"] end)
+			local ok2, app = pcall(function() return text["win." .. i .. ".app"] end)
+			if ok and open == true and ok2 and app_is(app, names) then fact["st.raise"] = i return end
+		end
+	end
+	-- what the media service misses (tools/media-watch.py): whether a player
+	-- has anything to show (Spotify open and stopped has no title: the card
+	-- hides), and a cover from the web (Spotify's), fetched into the cache
+	local MW = home .. "/.config/pleamar/wm/tools/media-watch.py"
+	local function mw_line(line)
+		local ok, v = pcall(json.decode, line or "")
+		if not ok or type(v) ~= "table" then return end
+		if type(v.focus) == "table" then bring(v.focus) return end
+		if type(v.pos) == "number" then
+			-- where the song is (the card's progress: MPRIS's, asked again
+			-- when Quick Settings opens; the scene carries it on from there)
+			fact["qs.mpos"] = v.pos
+			fact["qs.mlen"] = tonumber(v.len) or 0
+			fact["qs.mrate"] = tonumber(v.rate) or 1
+			fact["qs.mplay"] = v.playing == true
+			fact["qs.mposk"] = (tonumber(fact["qs.mposk"]) or 0) + 1
+			fact["qs.mpos_ok"] = true
+			return
+		end
+		fact["qs.mok"] = v.ok == true
+		local art = type(v.art) == "string" and v.art or ""
+		if art ~= "" then text["qs.mart"] = art end
+		fact["qs.mart_ok"] = art ~= ""
+	end
+	local function mw_start()
+		local ok, id = pcall(spawn, "python3", { MW }, mw_line, function(_, code)
+			-- (gone: the card as the media service has it; tried again later)
+			mw = nil
+			fact["qs.mpos_ok"] = false
+			fact["qs.mok"] = true
+			fact["qs.mart_ok"] = false
+			if code ~= 0 then after(30000, mw_start) end
+		end, { stdin = "open" })
+		if ok then mw = id end
+	end
+	on("fact:menu.open", function()
+		if fact["menu.open"] == "quick" then mw_say("pos") end
+	end)
+	mw_start()
 
 	---------------------------------------------------------------- Edit mode (redesigned flyouts)
 	-- which toggles are hidden: settings.conf qs_hidden, a comma list of names

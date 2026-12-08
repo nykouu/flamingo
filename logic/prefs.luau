@@ -191,12 +191,14 @@ return function(b)
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["mic.ind"] = c["mic_indicator"] ~= "0"
 		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
 		if tonumber(c["fx_tint"]) then fact["ui.fx_tint"] = tonumber(c["fx_tint"]) end
 		if tonumber(c["fx_curve"]) then fact["ui.fx_curve"] = tonumber(c["fx_curve"]) end
 		fact["ui.fx_behind"] = c["fx_behind"] == "1"
-		fact["ui.bshell"] = c["fx_shell"] == "1"
+		fact["ui.bshell"] = c["fx_shell"] ~= "0"
+		fact["ui.bwin"] = c["fx_windows"] ~= "0"
 		fact["ui.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)
 		fact["ov.login"] = c["overview_on_login"] ~= "0"
 		fact["ui.ovblur"] = c["fx_overview"] == "1"
@@ -223,6 +225,7 @@ return function(b)
 		local o = unquote(out)
 		fact["wall.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or 0)
 	end)
+	local function read_wall()
 	run("gsettings", { "get", "org.gnome.desktop.background", "picture-uri" }, function(out, code)
 		local p = unquote(out):gsub("^file://", "")
 		local ext = (p:match("%.(%w+)$") or ""):lower()
@@ -238,6 +241,14 @@ return function(b)
 				if d ~= "" then text["wall.path"] = d; bus.changed("text:wall.path") end
 			end)
 		end
+	end)
+	end
+	-- Settings › Appearance › Background › Select Random on Login: another of
+	-- the wallpapers, once a login, before the one in use is read
+	-- (tools/random-wall.py; logic/wallvideo.luau reads it again: wall.reload)
+	run("python3", { home .. "/.config/pleamar/wm/tools/random-wall.py", "login" }, function(out)
+		read_wall()
+		if (out or ""):match("%S") then bus.changed("wall.reload") end
 	end)
 	-- the terminal Super+Return / Super+T open: $TERMINAL, then the one chosen
 	-- in Settings › Apps › Default Apps (xdg-terminal-exec's list), then the

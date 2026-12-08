@@ -186,7 +186,11 @@ Item {
             id: face
             width: ui.av; height: ui.av
             visible: false
-            source: ui.userImage === "" ? "" : "file://" + ui.userImage
+            // (kscreenlocker's own picture, else the account's from Style.qml:
+            // kscreenlocker's misses AccountsService's stock avatars; each
+            // part of the path encoded, as Plasma's own lock screen does)
+            readonly property string path: ui.userImage !== "" ? ui.userImage : (ui.style.face || "")
+            source: path === "" ? "" : "file://" + path.split("/").map(encodeURIComponent).join("/")
             sourceSize: Qt.size(ui.av, ui.av)
             fillMode: Image.PreserveAspectCrop
         }

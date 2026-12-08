@@ -74,6 +74,13 @@ UBUNTU = ["1a0014", "2c001e", "3d0a30", "5e2750", "772953", "77216f", "9c3d8c",
           "c34a7a", "e95420", "f29b79", "aea79f", "f2e9f0"]
 
 
+# Everblush: not its own bright colours but a stormy sea's (the owner's
+# picture, 2026-12-07: its darkest, its slate blues and greys, its foam),
+# made with Pillow's median cut of it, darkest to lightest
+EVERBLUSH = ["1a2326", "1e272b", "232c30", "232e31", "263034", "283237", "2a393d", "303f43",
+             "3a484c", "505f62", "6d7c7e", "94a09e", "bac0ba"]
+
+
 def palette():
     """The theme's colours, or None when GNOME's own style is on."""
     try:
@@ -89,6 +96,8 @@ def palette():
     # style's greys
     if tid.startswith("yaru"):
         return list(UBUNTU)
+    if tid == "dark-everblush":
+        return list(EVERBLUSH)
     cols = []
     for v in list((t.get("roles") or {}).values()) + list(t.get("accents") or []):
         if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7):

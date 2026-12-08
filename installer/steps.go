@@ -197,6 +197,10 @@ func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 	} else if x.wants("plasma") && hasPlasma() && !auroraeInstalled() {
 		pk = append(pk, x.Sys.pkgsAurorae()...)
 	}
+	// (and its screen recording: the portal and GStreamer, tools/screenrec.py)
+	if x.wants("plasma") {
+		pk = append(pk, x.Sys.pkgsPlasmaRecord()...)
+	}
 	if x.Mode != "update" && x.C.Yes("extras") {
 		pk = append(pk, x.Sys.pkgsExtra()...)
 		pk = append(pk, x.Sys.pkgsVideoDecode()...)

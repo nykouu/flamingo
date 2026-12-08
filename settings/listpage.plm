@@ -117,6 +117,7 @@ part SettingsListPage {
                 image iw_gs_camera { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 13 }
                 image iw_gs_thunderbolt { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 14 }
                 image iw_gs_device_security { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 15 }
+                image iw_audio_input_microphone { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 18 }
                 image iw_gs_region { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 20 }
                 image iw_gs_time { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 21 }
                 image iw_gs_users { at: st.px + 12, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: r.icon == 22 }

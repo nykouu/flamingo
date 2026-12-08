@@ -43,6 +43,7 @@ local later = {
 	require("logic/clipboard"),
 	require("logic/pomodoro"),
 	require("logic/screenshot"),
+	require("logic/autostyle"),
 }
 -- `say wm` back where pleamar-wm left it out (tools/wm-link.py): without it
 -- nothing Settings says reaches the shell (some logins, 2026-12-04)

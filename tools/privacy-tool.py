@@ -6,6 +6,7 @@ gnome-settings-daemon does (plugins/housekeeping/gsd-disk-space.c) for it.
                                         portals' permission store, devices / camera
   privacy-tool.py camera APP on|off     one app's permission
   privacy-tool.py locations / location APP on|off   the same for location / location
+  privacy-tool.py microphones / microphone APP on|off   the same for devices / microphone
   privacy-tool.py clear-history         empties GTK's recently-used.xbel
   privacy-tool.py empty-trash           every item in the Trash, now
   privacy-tool.py purge-temp            the user's temporary files, now
@@ -207,6 +208,10 @@ def main(a):
         print(json.dumps(perm_apps("devices", "camera")))
     elif c == "camera":
         set_perm("devices", "camera", a[1], ["yes" if a[2] == "on" else "no"])
+    elif c == "microphones":
+        print(json.dumps(perm_apps("devices", "microphone")))
+    elif c == "microphone":
+        set_perm("devices", "microphone", a[1], ["yes" if a[2] == "on" else "no"])
     elif c == "locations":
         print(json.dumps(perm_apps("location", "location")))
     elif c == "location":

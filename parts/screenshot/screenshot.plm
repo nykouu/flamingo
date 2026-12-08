@@ -103,8 +103,9 @@ part Screenshot {
         let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
         shot.hw = max(shot.hw, if(hit and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == shot.top and shot.top >= 0, i, -1))
     }
-    // the focused window's box (Alt+Print)
-    let shot.fw = win.focus
+    // the focused window's box (Alt+Print; shot.focus: the includer's, as
+    // win.focus in the window manager's scene, parts/lite/shotwins.plm in Lite)
+    let shot.fw = shot.focus
     // the box shown: the drag's, else the window's, else the screen
     let shot.sel = shot.drag and shot.mv
     let shot.x0 = if(shot.sel, min(shot.ax, shot.bx), if(shot.hw >= 0, wm.rx[shot.hw], 0))

@@ -14,7 +14,7 @@ part Activities {
         show: tb.show
         move: 0, tb.dy
         opacity: tb.fade
-        PanelButton(ac.x, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg) {
+        PanelButton(ac.x, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg, false) {
             repeat k in 0..12 {
                 let s = mix(0.75, 1, tb.de[k]) * tb.din.$k
                 box { at: ac.x + tb.hpad + 3 + tb.dx[k] + tb.dw[k] / 2, tb.h / 2; size: tb.dw[k] * s, tb.dot * s; corner: tb.dot * s / 2

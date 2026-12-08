@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Flamingo's screenshots (parts/screenshot/screenshot.plm, logic/screenshot.luau).
 
-grim takes the picture (wlr-screencopy, which pleamar-wm has); wl-copy puts it
+grim takes the picture (wlr-screencopy, which pleamar-wm has); on KDE
+Plasma, KWin does (its org.kde.KWin.ScreenShot2, a pipe of raw pixels: the
+first monitor, as Flamingo's screenshot tool shows one), which also says where
+each window of that monitor is, so a click there takes it; wl-copy puts it
 on the clipboard; Pillow crops it, cuts a window out with its corners and a
 shadow, and draws the annotations.
 
-  screenshot.py grab                          the screen, frozen: full.png and full-c.png (with the pointer)
+  screenshot.py grab                          the screen, frozen: full.png and full-c.png (with the pointer);
+                                              prints "ok W H", and on KDE Plasma "kwin" after it
+                                              and a second line, "wins JSON": the monitor's windows
+                                              [{x, y, w, h, fs, z, active}] in its logical pixels
   screenshot.py take KIND X Y W H SW SH PTR ALPHA RADIUS
                                               KIND region | window | screen; the box in the
                                               screen's logical pixels (SW × SH); PTR 1: with the
@@ -33,7 +39,144 @@ def need(*cmds):
         sys.exit("missing: " + " ".join(miss))
 
 
+def kwin_here():
+    """KDE Plasma's KWin, with its screenshot interface (Flamingo Plasma)."""
+    if "KDE" not in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper().split(":") and not os.environ.get("KDE_FULL_SESSION"):
+        return False
+    try:
+        r = subprocess.run(["gdbus", "introspect", "--session", "--dest", "org.kde.KWin", "--object-path",
+                            "/org/kde/KWin/ScreenShot2"], capture_output=True, text=True, timeout=3)
+        return "CaptureScreen" in r.stdout
+    except Exception:
+        return False
+
+
+# KWin's windows on its first monitor and workspace, from a KWin script that
+# calls back here (org.flamingo.Shot, for as long as it takes)
+SHOT_JS = r"""
+var s = (workspace.screens || [])[0];
+var g = s ? s.geometry : { x: 0, y: 0, width: 0, height: 0 };
+var out = [], l = workspace.stackingOrder || [], a = workspace.activeWindow;
+for (var i = 0; i < l.length; i++) {
+    var w = l[i];
+    if (!(w.normalWindow || w.dialog) || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog)) continue;
+    if (s && w.output !== s) continue;
+    if (!w.onAllDesktops && w.desktops && w.desktops.indexOf(workspace.currentDesktop) === -1) continue;
+    var f = w.frameGeometry;
+    out.push({ x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
+}
+callDBus("org.flamingo.Shot", "/Shot", "org.flamingo.Shot", "Report",
+         JSON.stringify({ screen: s ? String(s.name) : "", w: g.width, h: g.height, wins: out }));
+"""
+
+
+def kwin_report():
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    got = {}
+    loop = GLib.MainLoop()
+    node = Gio.DBusNodeInfo.new_for_xml("<node><interface name='org.flamingo.Shot'><method name='Report'>"
+                                        "<arg type='s' direction='in'/></method></interface></node>")
+
+    def called(conn, sender, path, iface, method, params, inv):
+        try:
+            got.update(json.loads(params.unpack()[0]))
+        except ValueError:
+            pass
+        inv.return_value(None)
+        loop.quit()
+    reg = bus.register_object("/Shot", node.interfaces[0], called, None, None)
+    owner = Gio.bus_own_name_on_connection(bus, "org.flamingo.Shot", Gio.BusNameOwnerFlags.REPLACE, None, None)
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-shot-%d.js" % os.getpid())
+    name = "flamingo-shot-%d" % os.getpid()
+    with open(path, "w") as fh:
+        fh.write(SHOT_JS)
+
+    def kwin(obj, iface, method, args=None, rtype=None):
+        return bus.call_sync("org.kde.KWin", obj, iface, method, args, GLib.VariantType(rtype) if rtype else None,
+                             Gio.DBusCallFlags.NONE, 3000, None)
+    try:
+        sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", GLib.Variant("(ss)", (path, name)), "(i)").unpack()[0]
+        kwin("/Scripting/Script%d" % sid, "org.kde.kwin.Script", "run")
+        GLib.timeout_add(2000, loop.quit)
+        loop.run()
+    except GLib.Error as e:
+        print("screenshot: KWin's windows: " + e.message, file=sys.stderr)
+    finally:
+        try:
+            kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", GLib.Variant("(s)", (name,)))
+        except GLib.Error:
+            pass
+        Gio.bus_unown_name(owner)
+        bus.unregister_object(reg)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return got
+
+
+# QImage's formats KWin hands over (its enum's numbers) and how Pillow reads
+# their bytes (little-endian: Qt's 32-bit ARGB is B, G, R, A in memory)
+QIMAGE = {4: ("RGB", "BGRX"), 5: ("RGBA", "BGRA"), 6: ("RGBA", "BGRA"),
+          16: ("RGB", "RGBX"), 17: ("RGBA", "RGBA"), 18: ("RGBA", "RGBA"), 29: ("RGB", "BGR")}
+
+
+def kwin_capture(screen, cursor):
+    """KWin's picture of that monitor (all of them with no name), as Pillow's image."""
+    from gi.repository import Gio, GLib
+    from PIL import Image
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    r, w = os.pipe()
+    fds = Gio.UnixFDList.new()
+    fds.append(w)
+    os.close(w)
+    opts = {"include-cursor": GLib.Variant("b", cursor), "native-resolution": GLib.Variant("b", True),
+            "hide-caller-windows": GLib.Variant("b", False)}
+    if screen:
+        method, args, sig = "CaptureScreen", (screen, opts, 0), "(sa{sv}h)"
+    else:
+        method, args, sig = "CaptureWorkspace", (opts, 0), "(a{sv}h)"
+    res, _ = bus.call_with_unix_fd_list_sync("org.kde.KWin", "/org/kde/KWin/ScreenShot2", "org.kde.KWin.ScreenShot2",
+                                             method, GLib.Variant(sig, args), GLib.VariantType("(a{sv})"),
+                                             Gio.DBusCallFlags.NONE, 10000, fds, None)
+    # (the list's own copy of the pipe's end closed, or no end of file comes)
+    for fd in fds.steal_fds():
+        os.close(fd)
+    info = res.unpack()[0]
+    fmt = QIMAGE.get(int(info.get("format", -1)))
+    if not fmt:
+        os.close(r)
+        raise RuntimeError("KWin's picture is in a format this does not read (QImage %s)" % info.get("format"))
+    width, height, stride = int(info["width"]), int(info["height"]), int(info["stride"])
+    need_ = stride * height
+    raw = bytearray()
+    while len(raw) < need_:
+        b = os.read(r, min(1 << 20, need_ - len(raw)))
+        if not b:
+            break
+        raw += b
+    os.close(r)
+    if len(raw) < need_:
+        raise RuntimeError("KWin's picture came short (%d of %d bytes)" % (len(raw), need_))
+    return Image.frombuffer(fmt[0], (width, height), bytes(raw), "raw", fmt[1], stride, 1)
+
+
+def kwin_grab():
+    os.makedirs(DIR, exist_ok=True)
+    rep = kwin_report()
+    screen = rep.get("screen") or ""
+    for path, cursor in ((FULL, False), (FULL_C, True)):
+        im = kwin_capture(screen, cursor).convert("RGB")
+        im.save(path, compress_level=0)
+    print("ok", im.size[0], im.size[1], "kwin")
+    print("wins " + json.dumps(rep.get("wins") or []))
+
+
 def grab():
+    # (KWin first: grim may be installed, but KWin has no wlr-screencopy for it)
+    if kwin_here():
+        return kwin_grab()
     need("grim")
     os.makedirs(DIR, exist_ok=True)
     # both at once, uncompressed (-l 0): PNG compression was most of the wait
@@ -195,14 +338,49 @@ def pick(x, y, sw, sh):
         subprocess.Popen(["wl-copy", hexc], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if shutil.which("notify-send"):
-        subprocess.run(["notify-send", "--app-name=Color Picker", "--icon=color-select-symbolic",
+        icon = swatch(im.getpixel((px, py)), hexc) or "color-select-symbolic"
+        subprocess.run(["notify-send", "--app-name=Color Picker", "--icon=" + icon,
                         "Color copied", hexc + " is on the clipboard."])
     print(hexc)
 
 
+def swatch(rgb, hexc):
+    """The notification's icon: a rounded square of the colour picked
+    (~/.cache/flamingo/color-pick/RRGGBB.png, the last 16 kept), with a
+    faint rim so white on a light card and black on a dark one still show."""
+    from PIL import Image, ImageDraw
+    d = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "color-pick")
+    path = os.path.join(d, hexc.lstrip("#") + ".png")
+    try:
+        os.makedirs(d, exist_ok=True)
+        if not os.path.isfile(path):
+            k, n = 4, 128          # drawn 4× larger, then scaled down: smooth corners
+            big = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
+            dr = ImageDraw.Draw(big)
+            box = [4 * k, 4 * k, (n - 4) * k - 1, (n - 4) * k - 1]
+            lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255
+            rim = (255, 255, 255, 46) if lum < 0.5 else (0, 0, 0, 38)
+            dr.rounded_rectangle(box, radius=28 * k, fill=rim)
+            inset = [v + (2 * k if i < 2 else -2 * k) for i, v in enumerate(box)]
+            dr.rounded_rectangle(inset, radius=26 * k, fill=tuple(rgb) + (255,))
+            big.resize((n, n), Image.LANCZOS).save(path + ".part.png")
+            os.replace(path + ".part.png", path)
+        old = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".png")), key=os.path.getmtime)
+        for f in old[:-16]:
+            if f != path:
+                os.remove(f)
+        os.utime(path)
+        return path
+    except Exception as e:
+        print("screenshot: the swatch:", e, file=sys.stderr)
+        return ""
+
+
 def main(a):
     if not a or a[0] == "check":
-        miss = [c for c in ("grim", "wl-copy") if not shutil.which(c)]
+        miss = [c for c in ("wl-copy",) if not shutil.which(c)]
+        if not shutil.which("grim") and not kwin_here():
+            miss.insert(0, "grim")
         print("missing: " + " ".join(miss) if miss else "ok")
     elif a[0] == "grab":
         grab()

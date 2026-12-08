@@ -169,6 +169,21 @@ def conf_get(key, default=""):
     return default
 
 
+def face():
+    """The account's picture (tools/user-face.py: AccountsService's IconFile,
+    its copy, else ~/.face). kscreenlocker's own kscreenlocker_userImage is
+    KUser's, which looks at ~/.face.icon and AccountsService's copies only:
+    a stock avatar (/usr/share/plasma/avatars, which AccountsService does not
+    copy) never reaches it."""
+    import getpass
+    try:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "user-face.py"), getpass.getuser()],
+                             capture_output=True, text=True, timeout=10).stdout.split("\n")
+        return out[1].strip() if len(out) > 1 else ""
+    except Exception:
+        return ""
+
+
 def qml_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -210,17 +225,18 @@ def sync(a):
     use = conf_get("lock_wallpaper", "1") != "0"
     h24 = gget("org.gnome.desktop.interface", "clock-format") != "12h"
     body = ("// Written by tools/plasma-lock.py (%s): the style, the wallpaper, the clock's\n"
-            "// format and Appearance › Lock Screen › Use Wallpaper.\n"
+            "// format, Appearance › Lock Screen › Use Wallpaper and your picture.\n"
             "import QtQuick\n\nQtObject {\n"
             "    readonly property bool useWall: %s\n"
             "    readonly property string picture: %s\n"
+            "    readonly property string face: %s\n"
             "    readonly property color bg: %s\n"
             "    readonly property color fg: %s\n"
             "    readonly property color accent: %s\n"
             "    readonly property bool h24: %s\n"
             "    readonly property string family: \"Adwaita Sans\"\n}\n") % (
         time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", qml_str(out if have else ""),
-        qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
+        qml_str(face()), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
     sp = os.path.join(LS, "Style.qml")
     try:
         old = open(sp).read()

@@ -17,6 +17,7 @@ return function(bus)
 			n = n + 1
 			text["lk.bpic"] = cache .. "/flamingo/lock-blur.png?" .. n
 			fact["lk.bok"] = true
+			if bus and bus.changed then bus.changed("text:lk.bpic") end
 		end)
 	end
 	-- (wall.shown is written by logic/walladapt.luau, whose writes on()

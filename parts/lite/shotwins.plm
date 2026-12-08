@@ -1,0 +1,34 @@
+// Flamingo Plasma: the windows Flamingo's screenshot tool picks from
+// (parts/screenshot/screenshot.plm reads them by pleamar-wm's names: wm.rx …
+// wm.stamp, win.N.*). Here they are KWin's, as they were when the screen was
+// taken (tools/screenshot.py grab asks KWin; logic/screenshot.luau fills
+// them): this monitor's, on the workspace shown, in their stacking order.
+// Elsewhere (Lite on another desktop) none: a click takes the screen, a drag
+// a box.
+part LiteShotWindows {
+    let wm.ws_pos = 0
+    let wm.W = screen.width
+    fact lsw.focus = -1                 // the active window's slot (Alt+Print)
+    let shot.focus = lsw.focus
+    let wm.rx[16]
+    let wm.ry[16]
+    let wm.rw[16]
+    let wm.rh[16]
+    repeat i in 0..16 {
+        fact win.$i.open = false
+        fact win.$i.minimized = false
+        fact win.$i.aside = false
+        fact win.$i.fullscreen = false
+        fact win.$i.workspace = 1
+        fact win.$i.screen = 0
+        fact wm.stamp.$i = 0
+        fact lsw.x.$i = 0
+        fact lsw.y.$i = 0
+        fact lsw.w.$i = 1
+        fact lsw.h.$i = 1
+        wm.rx[i] = lsw.x.$i
+        wm.ry[i] = lsw.y.$i
+        wm.rw[i] = lsw.w.$i
+        wm.rh[i] = lsw.h.$i
+    }
+}

@@ -5,7 +5,7 @@
 // side by side (cc-usage-page.blp).
 
 part SettingsPrivacy {
-    fact pv.pg = 0                      // 0 the panel, 1 Screen Lock, 2 Location, 3 File History & Trash, 4 Cameras
+    fact pv.pg = 0                      // 0 the panel, 1 Screen Lock, 2 Location, 3 File History & Trash, 4 Cameras, 5 Device Security, 6 Microphone
     fact pv.alert = 0                   // 1 Clear File History?, 2 Empty all items from Trash?, 3 Delete all the temporary files?
     event pv.confirm ->
     event pv.cancel

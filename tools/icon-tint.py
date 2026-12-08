@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Flamingo Settings › Appearance › Theme › Tint Icons: the apps' icons in the
-accent colour, everywhere (the shell, the app grid, file managers, Qt).
+accent colour, everywhere (the shell, the app grid, file managers, Qt); and
+the folders in the accent colour always, Tint Icons on or off (the owner's
+choice, 2026-12-07), as Adwaita's folders are in its blue.
 
 It makes an icon theme of its own, ~/.local/share/icons/Flamingo-Tinted, that
 holds a tinted copy of every app's icon (the Icon= of each .desktop file, as
@@ -16,8 +18,11 @@ inode-directory, user-home and user-desktop) are recoloured entirely: every
 colour to the accent's hue, as far from it as from the folder's own main
 colour (its back), so a folder is drawn in the accent as Adwaita's is in its blue.
 
-  python3 icon-tint.py apply     make it again (the accent or the icon theme changed)
-  python3 icon-tint.py off       back to the chosen theme
+  python3 icon-tint.py apply     make it again (the accent or the icon theme changed):
+                                 the folders, and the apps' icons with Tint Icons on
+  python3 icon-tint.py off       Tint Icons off: the folders alone (the same as apply then)
+  python3 icon-tint.py ensure    apply, unless the theme is already in use
+  python3 icon-tint.py remove    back to the chosen theme, nothing recoloured
 """
 import configparser
 import hashlib
@@ -276,7 +281,9 @@ def apply():
         old = {}
     man = {}
     made = 0
-    jobs = [(n, "apps") for n in app_icons()]
+    # (the apps' icons only with Tint Icons on; the folders always)
+    apps = conf_get("icon_tint") == "1"
+    jobs = [(n, "apps") for n in app_icons()] if apps else []
     folders = folder_icons(ip, themes)
     jobs += [(n, "places") for n in folders if n not in dict(jobs)]
     for name, sub in jobs:
@@ -306,7 +313,7 @@ def apply():
     json.dump(man, open(man_path, "w"))
     cp = configparser.ConfigParser(interpolation=None)
     cp.optionxform = str
-    cp["Icon Theme"] = {"Name": "Flamingo Tinted", "Comment": "The apps' icons of %s in the accent colour" % base,
+    cp["Icon Theme"] = {"Name": "Flamingo Tinted", "Comment": ("The apps' icons and folders of %s in the accent colour" if apps else "The folders of %s in the accent colour") % base,
                         "Inherits": ",".join(dict.fromkeys([base, "Adwaita", "hicolor", "breeze"])),
                         "Hidden": "true", "Directories": "256x256/apps,256x256/places"}
     cp["256x256/apps"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Applications", "Type": "Scalable"}
@@ -345,7 +352,14 @@ def kde_reload():
         pass
 
 
-def off():
+def ensure():
+    if gget("org.gnome.desktop.interface", "icon-theme") != NAME or not os.path.isfile(os.path.join(DEST, "index.theme")):
+        apply()
+    else:
+        print("ok")
+
+
+def remove():
     base = conf_get("icon_tint_base") or "Adwaita"
     if gget("org.gnome.desktop.interface", "icon-theme") == NAME:
         gset("org.gnome.desktop.interface", "icon-theme", base)
@@ -358,4 +372,4 @@ def off():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "apply"
-    {"apply": apply, "off": off}.get(cmd, lambda: sys.exit("unknown: " + cmd))()
+    {"apply": apply, "off": apply, "ensure": ensure, "remove": remove}.get(cmd, lambda: sys.exit("unknown: " + cmd))()

@@ -19,7 +19,8 @@ System Settings since stays theirs).
 
 Super on its own and the keyboard's own keys (volume, brightness, media)
 are the shell's bridge's (tools/lite-windows.py take_keys); Super+Space,
-Search, is its script's too. Not mapped: Print (Plasma's Spectacle stays),
+Search, is its script's too, and so are Print, Shift+Print and Alt+Print
+(Flamingo's screenshot tool, in Spectacle's place). Not mapped:
 Alt+F2 (KRunner). Super+L is Flamingo's lock (FlamingoLock). Alt+F4 is
 Flamingo's kill (FlamingoKill), not KWin's Window Close.
 """

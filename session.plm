@@ -182,6 +182,7 @@ scene Flamingo {
     include "parts/taskbar/startmenu.plm"
     on sm.overview { ov.open = true }
     include "parts/taskbar/previews.plm"
+    let shot.focus = win.focus
     include "parts/screenshot/screenshot.plm"
     include "parts/lock/lock.plm"
     include "parts/lock/curtain.plm"

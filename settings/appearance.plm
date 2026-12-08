@@ -166,6 +166,12 @@ part SettingsAppearance {
     fact ap.static = false
     event ap.static_tog ->
     fact ap.lockwall = true             // Lock Screen › Use Wallpaper (settings.conf lock_wallpaper)
+    fact ap.autostyle = false           // Style › Switch Automatically (settings.conf auto_style)
+    event ap.autostyle_tog ->
+    on ap.autostyle_tog { ap.autostyle = not ap.autostyle }
+    fact ap.wrand = false               // Background › Select Random on Login (settings.conf wall_random)
+    event ap.wrand_tog ->
+    on ap.wrand_tog { ap.wrand = not ap.wrand }
     event ap.lockwall_tog ->
     on ap.static_tog { ap.static = not ap.static }
     on ap.lockwall_tog { ap.lockwall = not ap.lockwall }
@@ -202,10 +208,6 @@ part SettingsAppearance {
     on ap.tint_tog { ap.tint = not ap.tint }
     fact ap.wfx = 0                      // 0 none, 1 Blur, 2 Liquid Glass
     event ap.fx_set ->
-    // Flamingo Plasma, with Better Blur DX in place (the installer's): the
-    // blur is KWin's, and Effect's cog opens its settings instead of the dialog
-    fact ap.bbdx = false
-    event ap.fxkcm ->
     // its fine tuning (the dialog): blur strength (dual Kawase offset 1 to 6),
     // window opacity (50 to 95 %), glass tint (0 to 40 %), and whether the
     // windows behind show through (settings.conf fx_blur, fx_alpha, fx_tint, fx_behind)
@@ -286,7 +288,7 @@ part SettingsAppearance {
     fact ap.fxt = 0.18
     fact ap.fxc = 1.6
     fact ap.fxbh = false
-    fact ap.fxsh = false
+    fact ap.fxsh = true
     fact ap.fxov = false
     event ap.fxb_set ->
     event ap.fxa_set ->
@@ -294,6 +296,8 @@ part SettingsAppearance {
     event ap.fxc_set ->
     event ap.fxbh_tog ->
     event ap.fxsh_tog ->
+    fact ap.fxwin = true
+    event ap.fxwin_tog ->
     event ap.fxov_tog ->
     event ap.fxd_done
     on ap.fxb_set(v) { ap.fxb = 1 + v * 5 }
@@ -302,6 +306,7 @@ part SettingsAppearance {
     on ap.fxc_set(v) { ap.fxc = v * 2 }
     on ap.fxbh_tog { ap.fxbh = not ap.fxbh }
     on ap.fxsh_tog { ap.fxsh = not ap.fxsh }
+    on ap.fxwin_tog { ap.fxwin = not ap.fxwin }
     // the top bar's background: 0 Opaque, 1 Blurred, 2 Transparent
     fact ap.tbs = 0
     event ap.tbs_set ->
@@ -360,7 +365,8 @@ part SettingsAppearance {
     let ap.acc_on = not ap.single
     // under the styles, one row: Adapt Applications
     let ap.aay = ap.c1y + ap.c1h + 12
-    let ap.g2y = ap.aay + sx.row2 + 24
+    // (and Switch Automatically, its second row)
+    let ap.g2y = ap.aay + 2 * sx.row2 + 24
     let ap.c2y = ap.g2y + ap.title_h
     // the swatches, 42 apart, as many lines as they take
     let ap.na = if(ap.tacc, ap.acn, 9)
@@ -403,7 +409,8 @@ part SettingsAppearance {
     let ap.c8y = ap.c3y + ap.c3h + 12
     let ap.c6y = ap.c8y + sx.row2 + 12
     // -- Lock Screen: one row, Use Wallpaper
-    let ap.g11y = ap.c6y + sx.row2 + 24
+    // (and Select Random on Login, its second row)
+    let ap.g11y = ap.c6y + 2 * sx.row2 + 24
     let ap.c11y = ap.g11y + ap.title_h
     // -- More: one row, Legacy Flyouts
     let ap.g7y = ap.c11y + sx.row2 + 24
@@ -416,7 +423,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
+    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + 2 * sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + 2 * sx.row2 + 24 + ap.title_h + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -548,7 +555,10 @@ part SettingsAppearance {
         }
         MoreButton(ap.px, ap.c1y + ap.c1h - 12 - ap.mbh, ap.pw, ap.tmore, ap.on and ap.tcan > 1, ap.tmore_ev)
         // Adapt Applications: its settings (a cog) left of the switch
-        SCard(ap.px, ap.aay, ap.pw, sx.row2)
+        SCard(ap.px, ap.aay, ap.pw, 2 * sx.row2)
+        SSep(ap.px, ap.aay + sx.row2 - 1, ap.pw)
+        SText(ap.px + 12, ap.aay + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Switch Automatically", "Light during the day, dark from sunset to sunrise", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.aay + sx.row2 + sx.row2 / 2 - 13, ap.autostyle, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.autostyle_tog, "Switch Automatically")
         SText(ap.px + 12, ap.aay, sx.row2, ap.pw - 24 - 46 - 12 - 34 - 6, "Adapt Applications", "Terminals and other programs use the style's colors", true)
         SIconButton(ap.px + ap.pw - 12 - 46 - 12 - 34, ap.aay + sx.row2 / 2 - 17, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aad_open, 0, "Adapt Applications Settings")
         image iw_emblem_system { at: ap.px + ap.pw - 12 - 46 - 12 - 34 + 9, ap.aay + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
@@ -658,10 +668,13 @@ part SettingsAppearance {
         SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fill", false, ap.fit == 0, ap.on, ap.fit_set, 0)
         SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fit", false, ap.fit == 1, ap.on, ap.fit_set, 1)
         SButton(ap.px + ap.pw - 12 - 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Stretch", false, ap.fit == 2, ap.on, ap.fit_set, 2)
-        SCard(ap.px, ap.c6y, ap.pw, sx.row2)
-        SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Theme Colors",
+        SCard(ap.px, ap.c6y, ap.pw, 2 * sx.row2)
+        SSep(ap.px, ap.c6y + sx.row2 - 1, ap.pw)
+        SText(ap.px + 12, ap.c6y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Select Random on Login", "A different wallpaper from the ones above each time you log in", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 + sx.row2 / 2 - 13, ap.wrand, ap.on, ap.wrand_tog, "Select Random on Login")
+        SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Style Colors",
               pick(if(not ap.lutgen, 0, if(ap.adapt_ok, 1, 2)), "Needs lutgen (cargo install lutgen-cli)", "Recolor the wallpaper with the style's palette, keeping the original", "Not available with this style"), true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Theme Colors")
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Style Colors")
 
         // ---- Lock Screen
         text "Lock Screen" { at: ap.px, ap.g11y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
@@ -679,7 +692,7 @@ part SettingsAppearance {
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 + sx.row2 / 2 - 13, ap.static, ap.on, ap.static_tog, "Static Workspace")
 
         // ---- Theme
-        text "Theme" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Styles" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c9y, ap.pw, ap.c9h)
         repeat r in 0..7 {
             // (Application Style, r 6, comes first; the login screen's row is
@@ -689,7 +702,7 @@ part SettingsAppearance {
             let rh = if(r == 4, sx.row2, sx.row)
             let ok = (r != 3 or (ap.ply_ok and not ap.ply_busy)) and (r != 4 or ap.sddm_ok)
             SText(ap.px + 12, ry, rh, ap.pw - 24 - ap.tdw - 12 - 40, pick(r, "Icons", "Cursor", "Sounds", "Boot Animation", "Login Screen", "Effect", "Application Style"),
-                  pick(if(ap.sddm_dm, if(ap.sddm_gr, 0, 3), if(ap.sddm_ok, 1, 2)), "SDDM’s theme", "Not used by this login manager", "No SDDM themes installed", "Choose Flamingo again to show your colors"), r == 4)
+                  pick(if(ap.sddm_dm, if(ap.sddm_gr, 0, 3), if(ap.sddm_ok, 1, 2)), "SDDM’s style", "Not used by this login manager", "No SDDM styles installed", "Choose Flamingo again to show your colors"), r == 4)
             // the folder its themes go in: a flat button before the drop-down
             group {
                 show: r != 5
@@ -704,10 +717,9 @@ part SettingsAppearance {
             }
             zone box aptg { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r == 5 and ap.tk < 0 and not ap.indpop and not ap.bm
                             label: "Effect Settings"; role: button }
-            on press aptg while not (st.plasma and ap.bbdx) { ap.fxd = true }
-            on press aptg while st.plasma and ap.bbdx { emit ap.fxkcm }
+            on press aptg { ap.fxd = true }
             zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r != 5 and ap.tk < 0 and not ap.indpop and not ap.bm
-                               label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Themes Folder", "", "Open Application Styles Folder"); role: button }
+                               label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Styles Folder", "", "Open Application Styles Folder"); role: button }
             on press aptf.$r { emit ap.tfolder(r) }
             group {
                 opacity: if(ok, 1, 0.5)
@@ -887,7 +899,7 @@ part SettingsAppearance {
         image iw_pan_down { at: ap.ddx + ap.ddw - 26, ap.c5y + 8 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
         zone box apind { from: ap.ddx, ap.c5y + 8; size: ap.ddw, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and not ap.indpop and not ap.bm; label: "Show As"; role: button }
         SSep(ap.px, ap.c5y + sx.row, ap.pw)
-        SText(ap.px + 12, ap.c5y + sx.row, sx.row2, ap.pw - 24 - 46 - 12, "Monochrome Icons", "Draw them in the theme's text color", true)
+        SText(ap.px + 12, ap.c5y + sx.row, sx.row2, ap.pw - 24 - 46 - 12, "Monochrome Icons", "Draw them in the style's text color", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c5y + sx.row + sx.row2 / 2 - 13, ap.mono, ap.on and not ap.indpop, ap.mono_tog, "Monochrome Icons")
     }
     on press apadd { emit ap.add }
@@ -1094,14 +1106,20 @@ part SettingsAppearance {
     group {
         show: ap.fxd and st.page == pg.appearance
         let ap.fw = 460
-        let ap.fh = 47 + 12 + 4 * 64 + 4 * sx.row2 + 24
+        // (each scale's row 64 px, closer together, down to 48, in a window
+        // too short for the whole dialog under its header bar)
+        let ap.fq = clamp((st.H - st.hb - 12 - (47 + 12 + 5 * sx.row2 + 24)) / 4, 48, 64)
+        let ap.fh = 47 + 12 + 4 * ap.fq + 5 * sx.row2 + 24
         let ap.fx0 = round(st.W / 2 - ap.fw / 2)
-        let ap.fy0 = round(st.H / 2 - ap.fh / 2)
-        SDialog(ap.fw, ap.fh, ap.fxd)
+        // centred, but never up into the window's header bar, whose strip
+        // keeps its own presses: there the dialog's Done (and, in a short
+        // window, its first scale) took none (2026-12-07)
+        let ap.fy0 = max(round(st.H / 2 - ap.fh / 2), st.hb + 6)
+        SDialogAt(ap.fw, ap.fh, ap.fy0, ap.fxd)
         text "Effect" { at: st.W / 2, ap.fy0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ap.fx0 + ap.fw - 6 - 80, ap.fy0 + 6, 80, "Done", false, true, ap.fxd, ap.fxd_done, 0)
         repeat q in 0..4 {
-            let qy = ap.fy0 + 47 + 12 + q * 64
+            let qy = ap.fy0 + 47 + 12 + q * ap.fq
             let qv = pick(q, (ap.fxb - 1) / 5, (ap.fxa - 0.5) / 0.45, ap.fxt / 0.4, ap.fxc / 2)
             text pick(q, "Blur Strength", "Window Opacity", "Glass Tint", "Glass Curvature") { at: ap.fx0 + 24, qy + 12; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text number(ap.fxb, 1, "") { at: ap.fx0 + ap.fw - 24, qy + 12; anchor: right center; show: q == 0
@@ -1110,21 +1128,24 @@ part SettingsAppearance {
                  size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
         }
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 26, ap.fw - 68, (ap.fxb - 1) / 5, ap.fxd, ap.fxb_set, "Blur Strength")
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 64 + 26, ap.fw - 68, (ap.fxa - 0.5) / 0.45, ap.fxd, ap.fxa_set, "Window Opacity")
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 128 + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint")
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + ap.fq + 26, ap.fw - 68, (ap.fxa - 0.5) / 0.45, ap.fxd, ap.fxa_set, "Window Opacity")
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 2 * ap.fq + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint")
         // (Liquid Glass only: how much the glass's edge bends what is behind)
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 192 + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature")
-        let ap.fby = ap.fy0 + 47 + 12 + 4 * 64
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 3 * ap.fq + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature")
+        let ap.fby = ap.fy0 + 47 + 12 + 4 * ap.fq
         SText(ap.fx0 + 24, ap.fby, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows Behind", "Windows under it show through, not just the wallpaper (slower)", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd, ap.fxbh_tog, "Blur Windows Behind")
         SText(ap.fx0 + 24, ap.fby + sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Shell", "The dock and menus take the same effect", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 + sx.row2 / 2 - 13, ap.fxsh, ap.fxd, ap.fxsh_tog, "Blur Shell")
+        // (off, only the shell is glass: Blur Shell without the windows)
+        SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows", "Application windows take the same effect", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 13, ap.fxwin, ap.fxd, ap.fxwin_tog, "Blur Windows")
         // the top bar's background (the taskbar's, in that layout): its
         // colour, the shell's glass, or none
-        SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 320 - 12, "Top Bar", "", false)
-        SToggles(ap.fx0 + ap.fw - 24 - 320, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 17, 320, 3, ap.tbs, ap.fxd, ap.tbs_set, "Opaque", "Blurred", "Transparent")
-        SText(ap.fx0 + 24, ap.fby + 3 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
-        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 3 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
+        SText(ap.fx0 + 24, ap.fby + 3 * sx.row2, sx.row2, ap.fw - 48 - 320 - 12, "Top Bar", "", false)
+        SToggles(ap.fx0 + ap.fw - 24 - 320, ap.fby + 3 * sx.row2 + sx.row2 / 2 - 17, 320, 3, ap.tbs, ap.fxd, ap.tbs_set, "Opaque", "Blurred", "Transparent")
+        SText(ap.fx0 + 24, ap.fby + 4 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 4 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
     }
     // ---- Adapt Applications' programs (an AdwDialog: Done in its header bar;
     // a boxed list, each program's name and its switch)

@@ -1,5 +1,5 @@
 {
- "source": "Each theme's own published palette: Catppuccin (catppuccin.com/palette), Dracula and Alucard (draculatheme.com), Nord (nordtheme.com), Gruvbox (morhetz/gruvbox), Rosé Pine (rosepinetheme.com), Solarized (ethanschoonover.com/solarized), Tokyo Night (folke/tokyonight.nvim), Everforest (sainnhe/everforest), Kanagawa (rebelot/kanagawa.nvim), One Dark (atom/one-dark-syntax), Material (material-theme), Nightfox (EdenEast/nightfox.nvim), SynthWave '84 (robb0wen/synthwave-vscode), Yaru (ubuntu/yaru accents). Themes not listed take the distinct, readable colours of their Rewaita palette.",
+ "source": "Each theme's own published palette: Catppuccin (catppuccin.com/palette), Dracula and Alucard (draculatheme.com), Nord (nordtheme.com), Gruvbox (morhetz/gruvbox), Rosé Pine (rosepinetheme.com), Solarized (ethanschoonover.com/solarized), Tokyo Night (folke/tokyonight.nvim), Everforest (sainnhe/everforest), Kanagawa (rebelot/kanagawa.nvim), One Dark (atom/one-dark-syntax), Material (material-theme), Nightfox (EdenEast/nightfox.nvim), SynthWave '84 (robb0wen/synthwave-vscode), Yaru (ubuntu/yaru accents). Themes not listed take the distinct, readable colours of their Rewaita palette, Everblush (github.com/Everblush/everblush).",
  "accents": {
   "dark-catppuccin-mocha": [
    [
@@ -1291,6 +1291,36 @@
    [
     "Red",
     "#da3450"
+   ]
+  ],
+  "dark-everblush": [
+   [
+    "Blue",
+    "#67b0e8"
+   ],
+   [
+    "Cyan",
+    "#6cbfbf"
+   ],
+   [
+    "Green",
+    "#8ccf7e"
+   ],
+   [
+    "Yellow",
+    "#e5c76b"
+   ],
+   [
+    "Red",
+    "#e57474"
+   ],
+   [
+    "Magenta",
+    "#c47fd5"
+   ],
+   [
+    "Light Gray",
+    "#b3b9b8"
    ]
   ]
  },

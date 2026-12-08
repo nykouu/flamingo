@@ -714,6 +714,8 @@ return function()
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		fact["ap.static"] = c["static_workspace"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["ap.autostyle"] = c["auto_style"] == "1"
+		fact["ap.wrand"] = c["wall_random"] == "1"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
@@ -789,6 +791,25 @@ return function()
 				if code ~= 0 then log("appearance: settings.conf:", out) end
 			end)
 			tell_shell("fact ui.lockwall " .. tostring(v))
+		end)
+	end)
+	-- Style › Switch Automatically (logic/autostyle.luau does it in the shell)
+	on("ap.autostyle_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.autostyle"] == true
+			run("python3", { CONFPY, "set", "auto_style", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.autostyle " .. tostring(v))
+		end)
+	end)
+	-- Background › Select Random on Login (tools/random-wall.py, at login)
+	on("ap.wrand_tog", function()
+		after(30, function()
+			local v = fact["ap.wrand"] == true
+			run("python3", { CONFPY, "set", "wall_random", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
 		end)
 	end)
 	on("ap.mono_tog", function()
@@ -912,7 +933,9 @@ return function()
 		if tonumber(c["fx_tint"]) then fact["ap.fxt"] = tonumber(c["fx_tint"]) end
 		if tonumber(c["fx_curve"]) then fact["ap.fxc"] = tonumber(c["fx_curve"]) end
 		fact["ap.fxbh"] = c["fx_behind"] == "1"
-		fact["ap.fxsh"] = c["fx_shell"] == "1"
+		fact["ap.fxsh"] = c["fx_shell"] ~= "0"
+		fact["ap.fxwin"] = c["fx_windows"] ~= "0"
+		fact["ui.bwin"] = fact["ap.fxwin"]
 		-- the top bar's background (before it had its own choice, Blur Shell
 		-- made it glass too)
 		fact["ap.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)
@@ -943,16 +966,9 @@ return function()
 		keep("window_controls", WC[k], extras)
 		tell_shell("fact ui.wc " .. k)
 	end)
-	-- Flamingo Plasma: Better Blur DX's own settings (KWin's effect
-	-- settings page, kcmshell6), when it is installed (installer/kwinfx.go)
-	local BBDX_KCM = "kwin/effects/configs/kwin_better_blur_dx_config"
-	run("sh", { "-c", 'for d in /usr/lib/qt6/plugins /usr/lib64/qt6/plugins /usr/lib/*/qt6/plugins; do test -e "$d/' .. BBDX_KCM .. '.so" && exit 0; done; exit 1' },
-		function(_, code) fact["ap.bbdx"] = code == 0 end)
-	on("ap.fxkcm", function()
-		run("sh", { "-c", 'kcmshell6 ' .. BBDX_KCM .. ' || systemsettings kcm_kwin_effects' }, function(out, code)
-			if code ~= 0 then log("appearance: Better Blur DX's settings:", out) end
-		end)
-	end)
+	-- (Flamingo Plasma: Effect's cog opens the same dialog as on Flamingo
+	-- Desktop; its settings reach KWin's Flamingo Glass through the shell,
+	-- logic/litewin.luau. ap.bbdx, Better Blur DX's settings page, stays off)
 	on("ap.fx_set", function()
 		after(30, function()
 			local k = tonumber(fact["ap.wfx"]) or 0
@@ -1062,6 +1078,15 @@ return function()
 		end)
 	end
 	on("ap.fxsh_tog", function() fx_switch("ap.fxsh", "fx_shell", "ui.bshell") end)
+	-- Blur Windows: the shell told, GTK's and Qt's backgrounds rewritten
+	on("ap.fxwin_tog", function()
+		after(30, function()
+			local v = fact["ap.fxwin"] == true
+			fact["ui.bwin"] = v
+			keep("fx_windows", v and "1" or "0", extras)
+			tell_shell("fact ui.bwin " .. tostring(v))
+		end)
+	end)
 	on("ap.fxov_tog", function() fx_switch("ap.fxov", "fx_overview", "ui.ovblur") end)
 	on("ap.tbs_set", function()
 		after(30, function()
@@ -1081,8 +1106,10 @@ return function()
 	-- Tint Icons: the apps' icons in the accent (tools/icon-tint.py makes an
 	-- icon theme of tinted copies: a few seconds; again when the accent changes)
 	local tinting = false
+	-- (the folders are in the accent whether Tint Icons is on or not: the
+	-- theme is made again for every accent and style)
 	local function retint()
-		if fact["ap.tint"] ~= true or tinting then return end
+		if tinting then return end
 		tinting = true
 		run("python3", { TINT, "apply" }, function(out, code)
 			tinting = false
@@ -1103,6 +1130,11 @@ return function()
 	on("ap.accent", function() after(1500, retint) end)
 	retint_fn = retint
 	on("ap.theme", function() after(6000, retint) end)
+	-- (and made once, the first time: before, only Tint Icons made it)
+	run("python3", { TINT, "ensure" }, function(out, code)
+		if code ~= 0 then log("appearance: icon-tint:", out) end
+		if (out or ""):match("tinted") then tell_shell("emit icons.reload") end
+	end)
 
 	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "button-layout" }, function(out, code)
 		if code == 0 then read_layout(out) else show_layout() end

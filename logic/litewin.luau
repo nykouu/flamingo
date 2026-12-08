@@ -212,7 +212,11 @@ return function(bus)
 			super_key = fact["ov.super_key"] ~= false,
 			dock_icon = tonumber(fact["lay.di"]) or 48, show_apps = fact["lay.sab"] ~= false,
 			dock_line = tonumber(fact["lay.ind"]) == 2, dock_op = tonumber(fact["lay.op"]) or 1,
-			wall = wall, wall_fit = tonumber(fact["wall.fit"]) or 0, pal = palette(), font = "Adwaita Sans" }
+			wall = wall, wall_fit = tonumber(fact["wall.fit"]) or 0, pal = palette(), font = "Adwaita Sans",
+			-- Window Effect › Blurred Overview Background: the wallpaper
+			-- blurred (tools/lens-wall.py's lock-blur.png) behind the workspaces
+			ovblur = fact["ui.ovblur"] == true and fact["lk.bok"] == true,
+			bpic = (text["lk.bpic"] or "") }
 		local ok, js = pcall(json.encode, st)
 		if not ok or js == last_state then return end
 		last_state = js
@@ -238,7 +242,6 @@ return function(bus)
 	end
 	-- ---- kwinrc's keys of Flamingo's script and effects
 	local sent = {}
-	local last_fx = nil
 	local function conf(group, key, value)
 		local k = group .. "/" .. key
 		if sent[k] == value then return end
@@ -249,6 +252,8 @@ return function(bus)
 		if not (helper and plasma) then return end
 		local mode = tonumber(fact["lay.mode"]) or 0
 		conf("Script-flamingo-wm", "Tiling", tostring(fact["tl.on"] == true))
+		-- (and kwin/effects/flamingo-windows animates its moves while it is on)
+		conf("Effect-flamingo-windows", "Tiling", tostring(fact["tl.on"] == true))
 		conf("Script-flamingo-wm", "TilingMode", tostring(math.floor(tonumber(fact["tl.mode"]) or 0)))
 		conf("Script-flamingo-wm", "Gap", tostring(math.floor(tonumber(fact["tl.gap"]) or 8)))
 		conf("Script-flamingo-wm", "Dynamic", tostring(fact["ws.dynamic"] ~= false))
@@ -283,19 +288,34 @@ return function(bus)
 		local edges = tostring(fact["wm.edge_tile"] ~= false)
 		conf("Windows", "ElectricBorderMaximize", edges)
 		conf("Windows", "ElectricBorderTiling", edges)
-		-- Settings › Appearance › Effect: Better Blur DX (the installer's, in
-		-- KWin's blur's place: installer/kwinfx.go) blurs every window behind
-		-- it, title bars too, with Blur and Liquid Glass; without, only those
-		-- that ask. Liquid Glass is its refraction, set when the choice
-		-- changes (not at each start: its strength and the rest are the
-		-- effect's own settings, which Effect's cog opens)
-		local fx = math.floor(tonumber(fact["ui.fx"]) or 0)
-		conf("Effect-better-blur-dx", "BlurNonMatching", tostring(fx > 0))
-		conf("Effect-better-blur-dx", "BlurDecorations", tostring(fx > 0))
-		if last_fx ~= nil and last_fx ~= fx then
-			conf("Effect-better-blur-dx", "RefractionStrength", fx == 2 and "10" or "0")
-		end
-		last_fx = fx
+		-- Settings › Appearance › Effect: Flamingo Glass (kwin/native/
+		-- flamingo-glass, the installer's, in KWin's blur's place:
+		-- installer/kwinfx.go) blurs every see-through window behind it,
+		-- title bars too, with Blur and Liquid Glass, with the dialog's
+		-- settings: Blur Strength (1 to 6) on KWin's 15 steps, Glass Tint in
+		-- the style's window colour, Glass Curvature
+		-- (Blur Windows off: no window takes it, the shell keeps its own)
+		local fx = fact["ui.bwin"] == false and 0 or math.floor(tonumber(fact["ui.fx"]) or 0)
+		conf("Effect-flamingo_glass", "Mode", tostring(fx))
+		local b = tonumber(fact["ui.fx_blur"]) or 2.5
+		conf("Effect-flamingo_glass", "Strength", tostring(math.max(1, math.min(15, math.floor(1 + (b - 1) / 5 * 14 + 0.5)))))
+		local function r2(v) return string.format("%.2f", v) end
+		conf("Effect-flamingo_glass", "Tint", r2(math.max(0, math.min(1, tonumber(fact["ui.fx_tint"]) or 0.18))))
+		conf("Effect-flamingo_glass", "Curvature", r2(math.max(0, math.min(2, tonumber(fact["ui.fx_curve"]) or 1.6))))
+		local p = palette()
+		local tintc = p.bg or (p.menu_fg == "#222226" and "#fafafb" or "#222226")
+		conf("Effect-flamingo_glass", "TintColor", tintc)
+		-- (and the overview keeps it on the windows' pictures, whose windows
+		-- it hides: kwin/effects/flamingo-overview WindowPreview glass)
+		-- Blur Windows Behind off: the wallpaper alone behind the glass
+		-- (tools/lens-wall.py's lens.png, which the effect reads itself;
+		-- Wallpaper only tells it a new one was made), laid as the wallpaper is
+		conf("Effect-flamingo_glass", "Behind", tostring(fact["ui.fx_behind"] == true))
+		conf("Effect-flamingo_glass", "WallFit", tostring(math.floor(tonumber(fact["wall.fit"]) or 0)))
+		conf("Effect-flamingo_glass", "Wallpaper", ((text["lk.bpic"] or ""):match("%?(%d+)$")) or "0")
+		conf("Effect-flamingo-overview", "Glass", tostring(fx))
+		conf("Effect-flamingo-overview", "GlassTint", tintc)
+		conf("Effect-flamingo-overview", "GlassTintAmount", r2(math.max(0, math.min(1, tonumber(fact["ui.fx_tint"]) or 0.18))))
 	end
 	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
 	on("text:sw.here", function(v)
@@ -642,15 +662,28 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
 	if bus then
 		bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.on", "fact:th.dark",
-			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:acc.on" }, function() push(); sync() end)
+			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:acc.on", "text:lk.bpic" }, function() push(); sync() end)
 		bus.heard({ "fact:style", "fact:accent", "fact:th.on", "fact:th.dark", "fact:th.side.r", "fact:th.side.g",
 			"fact:th.side.b", "fact:th.hbfg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:color.scheme", "fact:acc.on" }, deco)
+		-- the media card's cover pressed (logic/qsmore.luau): the player's
+		-- window, by the names it may go by ("N|spotify,org.x.Y")
+		bus.heard({ "text:qs.mraise" }, function()
+			local v = text["qs.mraise"] or ""
+			local names = {}
+			for n in (v:match("|(.*)$") or ""):gmatch("[^,]+") do names[#names + 1] = n end
+			for _, w in ipairs(wins) do
+				local app = string.lower(w.app or "")
+				for _, n in ipairs(names) do
+					if app ~= "" and (app == n or app:sub(-(#n + 1)) == "." .. n) then act("activate", w.id) return end
+				end
+			end
+		end)
 	end
 	-- (Settings: the Window Controls style; button-layout, read again by
 	-- logic/prefs.luau after bl.reload)

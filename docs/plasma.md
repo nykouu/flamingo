@@ -220,9 +220,15 @@ goes back to the window picker.
   effect's matching and places (node, outside KWin), the values written on
   the owner's session; not yet seen minimizing there (their layout is
   GNOME's).
-- **Tiling › Scrolling** is columns sharing the monitor's width; pleamar-wm's
-  strip scrolls past the edge. No keys to move or resize inside the layout
-  yet (KWin's own Meta+arrows still quick-tile); Meta+Alt+F floats a window.
+- **Tiling › Scrolling** is mainline's strip (2026-12-07): columns half the
+  area wide (Meta+Ctrl+Left / Right change it), running past the monitor's
+  edges, scrolled so the window with the keyboard is centred; the windows
+  effect eases each column across (its Tiling animation). Columns scrolled
+  out are real windows past the edge: with a second monitor beside, the
+  edge columns show on it (KWin has no clip per monitor for a script), but
+  each keeps its own monitor's strip. Meta+arrows move the keyboard and
+  Meta+Shift+arrows the columns; Meta+Alt+F floats a window. Not yet run in
+  a KWin.
   A tiled window has no title bar; taken out (Meta+Alt+F) or with tiling
   turned off, it goes back to where it was, its size, maximized if it was,
   with its title bar (seen in the private KWin, 2026-12-06). The script keeps
@@ -595,19 +601,68 @@ was not sent there.
   the windows. Mainline draws them with the desktop as before
   (desktop-menu.plm takes dsk.mW, dsk.mH, dsk.mopen from its includer).
 
-## The blur and the rounded corners (2026-12-06)
+## The blur and the rounded corners (2026-12-06, the blur 2026-12-07)
 
-Flamingo Plasma uses two KWin effects by others, which the installer builds
-for the KWin installed (docs/deploy.md, installer/kwinfx.go): Better Blur DX
-in KWin's blur's place, and Rounded Corners for all four corners of a window
-(Aurorae could only round the title bar's). Rounded Corners starts out as
-Flamingo Desktop's windows look (15 px, no outline, square when maximized,
-tiled or fullscreen); Better Blur DX blurs every window with Settings ›
-Appearance › Effect set to Blur or Liquid Glass (Liquid Glass adds its
-refraction), and Effect's cog opens its own settings instead of Flamingo's
-dialog. Not yet run: neither has been built on this machine, and the
-mapping of Flamingo's Blur Strength, Window Opacity and Glass Tint onto it
-is left to its settings page.
+Flamingo Plasma's windows have two C++ KWin effects, which the installer
+builds for the KWin installed (docs/deploy.md, installer/kwinfx.go): Flamingo
+Glass in KWin's blur's place, and Rounded Corners (by others) for all four
+corners of a window (Aurorae could only round the title bar's). Rounded
+Corners starts out as Flamingo Desktop's windows look (15 px, no outline,
+square when maximized, tiled or fullscreen).
+
+**Flamingo Glass** (`kwin/native/flamingo-glass`) is Flamingo's own, forked
+from KWin 6.8.3's blur (its dual Kawase passes as they are). With Settings ›
+Appearance › Effect set to Blur or Liquid Glass it blurs every see-through
+program window and dialog whole, title bar included (fullscreen ones never;
+nor what keeps out of the taskbar or the switcher: the shell's own layer
+surfaces are "normal" full-screen see-through windows to KWin, and the first
+build blurred the whole screen through them, 2026-12-07),
+and its last pass is Flamingo's (`shaders/onscreen_glass.frag`): cut to the
+window's corners (the program's own radius, else Rounded Corners' 15 px,
+square maximized or tiled), the style's window colour laid over it (Glass
+Tint) and, for Liquid Glass, less frosting (45 %), the edge bending what is
+behind (Glass Curvature), red and blue split a little there, and a rim of
+light brightest on top: mainline's `parts/wm/geometry.plm` wm.fx_*. Blur
+Strength maps Flamingo's 1 to 6 onto KWin's 15 steps. The shell writes
+kwinrc `[Effect-flamingo_glass]` (Mode, Strength, Tint, TintColor,
+Curvature; logic/litewin.luau) and the bridge tells the effect to read it
+again; Effect's cog opens Flamingo's own dialog, as on Flamingo Desktop.
+Programs that ask for a blur (the blur protocol, a decoration's blur region)
+get it plain, as KWin's blur gives it. Window Effect's dialog reaches it
+whole (2026-12-07): Blur Strength, Glass Tint and Glass Curvature as above;
+Blur Windows Behind off puts the wallpaper alone behind the glass
+(tools/lens-wall.py's `lens.png`, which mainline's glass uses: logic/lenswall
+runs in Flamingo Lite now too), laid on each monitor as the wallpaper is
+(cover, fit, stretch), so the windows under it do not show through; Blurred
+Overview Background is the overview's (ScreenView: lock-blur.png behind the
+workspaces, dimmed 35 %). Window Opacity is the programs' own background
+(tools/gtk-extras.py), as on Flamingo Desktop. Blur Shell (2026-12-07):
+the shell's glass as mainline's (parts/lite/compat.plm sh.can, sh.glass);
+a layer surface sees nothing under it, so pleamar asks KWin to blur behind
+the glass's shape (ext-background-effect), which Flamingo Glass does plainly
+(no bent edge for Liquid Glass). Seen on the owner's session: Quick
+Settings over a window, blurred. Blur Windows off sets Mode 0 for windows
+only; the protocol's blur stays.
+The effect reads kwinrc again from the file at each reconfigure (the shell
+writes it from outside).
+
+In the overview (which hides the windows and draws their pictures, which KWin's
+effects never reach) the same look is kept on each window's picture
+(WindowPreview `glass`, 2026-12-07): its card's wallpaper behind it, blurred
+(Liquid Glass less, with a faint rim), the style's tint, cut to the window's
+corners at its scale; kwinrc `[Effect-flamingo-overview]` Glass, GlassTint and
+GlassTintAmount, written by the shell beside Flamingo Glass's. It is Qt
+Quick's blur, not Flamingo Glass's, and Liquid Glass does not bend the edge
+there. Seen in the private KWin (`kwin/tests/glass.sh` 3-overview.png).
+
+It builds without a build system (`build.sh`: moc, rcc, a C++23 compiler)
+against KWin's, Qt's, KF6 Config's, KDecoration3's and Vulkan's headers.
+`kwin/tests/glass.sh` builds it into a private folder and runs it in a
+private `kwin_wayland --virtual` (QT_PLUGIN_PATH, nothing installed): a
+window of stripes, a see-through one over it, pictures with no effect, Blur
+and Liquid Glass. Seen there on 2026-12-07 (KWin 6.8.3): the blur, the
+corners, Liquid Glass's lighter frosting and bent edges. Better Blur DX,
+which the installer built before, is turned off where it is installed.
 
 ## Fixes of 2026-12-06 (night)
 
@@ -704,3 +759,48 @@ is left to its settings page.
   shown once a key moved it), Return or Space presses the focused one. The
   end-session dialog now asks for the keyboard (session.plm, lite.plm), so
   its Escape works there too. Not yet seen: opening it starts its countdown.
+
+- Video wallpaper with Adapt to Theme Colors (2026-12-07): until the adapted
+  copy of the video is made, Flamingo Plasma shows the adapted still frame,
+  not the video with shaders/wall-lut.wgsl over it as mainline does: at
+  KWin's 125 % scale the shader read the colour table wrong and the whole
+  picture came out one dark colour. Not found why (a private KWin's
+  pictures came out black, so it could not be looked at there).
+
+## Flamingo's screenshot tool and color picker on Plasma (2026-12-07)
+
+Quick Settings' Screenshot and Color Picker, and Print, Shift+Print and
+Alt+Print, open Flamingo's own screenshot tool (parts/screenshot/
+screenshot.plm, included by lite.plm) instead of Spectacle. KWin takes the
+screen for it: tools/screenshot.py grab calls `org.kde.KWin.ScreenShot2`
+CaptureScreen (raw pixels through a pipe, at the monitor's own resolution;
+KWin 6.8 asks no permission of the caller) for the first monitor, with and
+without the pointer, and a one-off KWin script reports that monitor's
+windows on the workspace shown (their boxes, stacking order, the active
+one) to a D-Bus name of its own, org.flamingo.Shot, for the moment it takes.
+logic/screenshot.luau fills them into parts/lite/shotwins.plm's names (the
+ones pleamar-wm gives mainline), so a click takes a window, Alt+Print the
+active one. Grabbed in about 0.7 s (2560×1600). Lite's surface goes to the
+overlay level and takes the keyboard while it is open. Elsewhere Lite uses
+grim where the compositor has wlr-screencopy (no windows to pick: a click
+takes the screen), and Spectacle or the portal where neither works
+(tools/lite-capture.py). Print's three keys are the bridge's (tools/
+lite-windows.py KEYS), taken from Spectacle as the other keys are, given
+back by Uninstall. Seen on the owner's session: the tool open, the window
+under the pointer framed, cancelled.
+
+**Screen Record** (2026-12-07) is Flamingo's too (logic/screenrec.luau, as
+mainline's, started by logic/litemain.luau): on Plasma tools/screenrec.py
+records through the desktop portal's ScreenCast (one monitor, the pointer
+drawn in), whose PipeWire stream GStreamer encodes (`pipewiresrc` →
+VA-API's `vah264enc`, else `x264enc` → Matroska, with the default output's
+sound through `pulsesrc`; the microphone beside it with ffmpeg, mixed in at
+the end as mainline does), then the same ending: an MP4 in Videos ›
+Screencasts and the notification. Plasma asks which monitor the first time;
+the portal's restore token (`~/.cache/flamingo/screenrec/restore-token`,
+persist mode 2) answers every time after. Start waits for that answer (two
+minutes at most); cancelled, nothing is recorded and nothing is said.
+Spectacle is kept where neither the portal nor wf-recorder can record.
+Checked here: both encoders' pipelines with a test picture and the sound
+(an H.264 and Opus Matroska file); the portal's dialog and a real recording
+are the owner's first one.

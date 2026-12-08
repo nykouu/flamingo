@@ -837,6 +837,10 @@ COLORS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "flamingo-col
 _seen = [None]
 FIELD = ("wcol_text", "wcol_num", "wcol_numslider")
 POPUP = ("wcol_menu_back", "wcol_tooltip", "wcol_pie_menu", "wcol_pulldown")
+# (buttons that stay pressed —tools, the Properties tabs, the workspace tabs,
+# toggles in headers, the select modes—: a lighter surface, not the accent)
+PRESSED = ("wcol_tool", "wcol_toolbar_item", "wcol_radio", "wcol_toggle", "wcol_regular", "wcol_tab",
+           "wcol_pulldown")
 # (Blender 4 and 5 name some of these differently: whatever this one has)
 SPACE = (("back", "view"), ("header", "frame"), ("header_text", "fg"), ("header_text_hi", "accent"),
          ("text", "fg"), ("text_hi", "accent"), ("title", "fg"), ("button", "bg"), ("button_title", "fg"),
@@ -901,7 +905,19 @@ def apply(c):
         _set(w, "outline", c["border"])
         _set(w, "outline_sel", c["accent"])
         _set(w, "text", c["fg"])
-        _set(w, "text_sel", c["fg"] if name in FIELD else c["accent_fg"])
+        # (popups' titles —"Save changes before closing?"— are drawn in their
+        # text_sel: the text's own colour there, not the dark of the accent's)
+        _set(w, "text_sel", c["fg"] if name in FIELD or name in POPUP else c["accent_fg"])
+        if name in PRESSED and "pressed" in c:
+            for k in ("inner_sel", "outline_sel"):
+                _set(w, k, c["pressed"])
+            _set(w, "text_sel", c["fg"])
+        if name == "wcol_tab" and "tab" in c:
+            # (the Properties editor's tabs, as Catppuccin's: flat on the
+            # mantle, the open one the editor's own colour, not the accent)
+            for k, role in (("inner", "tab"), ("outline", "tab"), ("outline_sel", "tab"), ("item", "tab"),
+                            ("inner_sel", "tab_sel"), ("text", "tab_text"), ("text_sel", "fg")):
+                _set(w, k, c[role])
     # the gaps between editors, their outlines, panels (Blender 5: here;
     # Blender 4: each editor's panelcolors, below)
     _all(ui, (("editor_border", "gap"), ("editor_outline", "border"), ("editor_outline_active", "border_hi"),
@@ -910,6 +926,17 @@ def apply(c):
               ("panel_title", "fg"), ("panel_text", "fg"), ("panel_active", "accent"),
               # the axes (navigation gizmo, grid lines, transform handles): the style's own red, green, blue
               ("axis_x", "red"), ("axis_y", "green"), ("axis_z", "blue"), ("axis_w", "purple")), c)
+    # the icons' colours (the Properties tabs, the outliner): the style's
+    # hues, a little muted as Catppuccin's are, with no dark rim around them
+    _all(ui, (("icon_scene", "fg"), ("icon_collection", "fg"), ("icon_object", "icon_object"),
+              ("icon_object_data", "icon_object_data"), ("icon_modifier", "icon_modifier"),
+              ("icon_shading", "icon_shading"), ("icon_folder", "icon_folder"), ("icon_autokey", "icon_autokey")), c)
+    for k, v in (("icon_saturation", c.get("icon_saturation")), ("icon_border_intensity", 0.0)):
+        if v is not None and hasattr(ui, k):
+            try:
+                setattr(ui, k, v)
+            except Exception:
+                pass
     # Blender 5: the regions (sidebars, channels, scrubbing, asset shelf)
     rg = getattr(t, "regions", None)
     if rg is not None:
@@ -1022,6 +1049,18 @@ class Blender(App):
              "wire": mix(fg, bg, 0.3), "wire_inner": mix(bg, fg, 0.25), "frame_node": mix(bg, fg, 0.08)}
         n, _ = ansi(p)
         c.update(zip(("red", "green", "yellow", "blue", "purple", "cyan"), n[1:7]))
+        # (the Properties tabs and the icons, laid out as Catppuccin for
+        # Blender's: flat tabs on the mantle, the open one the editor's
+        # colour, text dimmed to overlay2; icons in the style's hues)
+        hue = lambda h: pick(p, h)
+        # (pressed buttons: Catppuccin's surface1, the base 20 % towards the
+        # text; light styles 15 %)
+        c["pressed"] = mix(bg, fg, k(0.20, 0.15))
+        c.update(tab=mantle, tab_sel=bg, tab_text=mix(bg, fg, 0.67),
+                 icon_object=hue("orange"), icon_object_data=mix(hue("green"), hue("blue"), 0.3),
+                 icon_modifier=hue("blue"), icon_shading=mix(hue("red"), hue("purple"), 0.25),
+                 icon_folder=hue("yellow"), icon_autokey=mix(hue("red"), "#000000", 0.25),
+                 icon_saturation=0.8)
         for v in self.versions():
             d = os.path.join(v, "scripts", "startup")
             write(os.path.join(d, "flamingo_theme.py"), BLENDER_SCRIPT % MARK)
@@ -2618,7 +2657,51 @@ class Steam(App):
              ("--adw-user-ingame", c["green"])]
         return "/* %s: the style's colours */\n:root\n{\n" % MARK + "".join("    %s: %s !important;\n" % kv for kv in v) + "}\n"
 
+    # Big Picture mode, where Decky Loader's CSS Loader is installed: a theme
+    # of its own (~/homebrew/themes/Flamingo: theme.json and shared.css, as
+    # docs.deckthemes.com describes them), the gamepad UI's colour variables
+    # (--gpSystem*Grey, --gpColor-*) in the style's colours. CSS Loader lists
+    # it; it is turned on there, once
+    DECKY = os.path.join(HOME, "homebrew")
+    DECKY_THEME = os.path.join(HOME, "homebrew", "themes", "Flamingo")
+
+    def decky_css(self, p):
+        c = adw_roles(p)
+        bg, fg, acc = c["bg"], c["fg"], c["accent"]
+        # (darkest to lightest, as Steam's own greys go, from the style's window
+        # colour: darker under it, its text's colour over it)
+        v = [("--gpSystemDarkestGrey", mix(bg, "#000000", 0.35)),
+             ("--gpSystemDarkerGrey", mix(bg, "#000000", 0.18)), ("--gpSystemDarkGrey", bg),
+             ("--gpSystemGrey", mix(bg, fg, 0.12)),
+             ("--gpSystemLightGrey", mix(bg, fg, 0.45)), ("--gpSystemLighterGrey", mix(bg, fg, 0.7)),
+             ("--gpSystemLightestGrey", fg),
+             ("--gpStoreDarkestGrey", mix(bg, "#000000", 0.35)), ("--gpStoreDarkerGrey", mix(bg, "#000000", 0.18)),
+             ("--gpStoreDarkGrey", bg),
+             ("--gpStoreGrey", mix(bg, fg, 0.3)), ("--gpStoreLightGrey", mix(bg, fg, 0.6)),
+             ("--gpStoreLighterGrey", mix(bg, fg, 0.8)), ("--gpStoreLightestGrey", fg),
+             ("--gpColor-Blue", acc), ("--gpColor-BlueHi", mix(acc, "#ffffff", 0.2)),
+             ("--gpColor-ChalkyBlue", mix(acc, fg, 0.3)), ("--gpColor-DustyBlue", mix(acc, bg, 0.3)),
+             ("--gpColor-Green", c["green"]), ("--gpColor-GreenHi", mix(c["green"], "#ffffff", 0.2)),
+             ("--gpColor-Orange", c["orange"]), ("--gpColor-Red", c["red"]), ("--gpColor-RedHi", mix(c["red"], "#ffffff", 0.2)),
+             ("--gpColor-Yellow", c["yellow"])]
+        return ("/* %s: Steam's Big Picture mode in the style's colours */\n:root {\n" % MARK
+                + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n")
+
+    def decky(self, p, state):
+        if not os.path.isdir(os.path.join(self.DECKY, "themes")) and not os.path.isdir(os.path.join(self.DECKY, "plugins")):
+            return
+        meta = {"name": "Flamingo", "author": "Flamingo", "version": "v1.0", "manifest_version": 9,
+                "target": "System-Wide",
+                "description": "Big Picture mode in your Flamingo style's colors (Appearance › Adapt Applications)",
+                "inject": {"shared.css": ["SP", "QuickAccess", "MainMenu"]}}
+        css = self.decky_css(p)
+        if read(os.path.join(self.DECKY_THEME, "shared.css")) != css:
+            write(os.path.join(self.DECKY_THEME, "theme.json"), json.dumps(meta, indent=2) + "\n")
+            write(os.path.join(self.DECKY_THEME, "shared.css"), css)
+        state.setdefault("steam", {})["decky"] = True
+
     def apply(self, p, state):
+        self.decky(p, state)
         targets = self.targets()
         src = theme_source("adwaita-for-steam", self.REPO, check="install.py") if targets else None
         if not src:
@@ -2650,6 +2733,13 @@ class Steam(App):
 
     def revert(self, state):
         kept = state.pop("steam", {})
+        if kept.get("decky") and MARK in (read(os.path.join(self.DECKY_THEME, "shared.css")) or ""):
+            for f in ("shared.css", "theme.json"):
+                remove(os.path.join(self.DECKY_THEME, f))
+            try:
+                os.rmdir(self.DECKY_THEME)
+            except OSError:
+                pass
         src = os.path.join(THEMES, "adwaita-for-steam")
         if kept.get("targets") and os.path.isfile(os.path.join(src, "install.py")):
             subprocess.run([sys.executable, os.path.join(src, "install.py"), "--uninstall", "-t"] + kept["targets"],
@@ -2738,33 +2828,132 @@ class Heroic(App):
 
 class OBS(App):
     # OBS Studio: a variant of its Yami theme (a .ovt in its themes folder)
-    # with the style's greys, accent and text, chosen in its settings
+    # laid out as Catppuccin's OBS theme, with the style's colours, chosen
+    # in its settings
     id, name, cmd = "obs", "OBS Studio", "obs"
     ROOTS = [os.path.join(CONF, "obs-studio"), os.path.join(HOME, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")]
     ID = "com.flamingo.Yami.Flamingo"
+    CREDIT = "Based on Catppuccin for OBS"
 
     def installed(self):
         return has("obs", "com.obsproject.Studio") or any(os.path.isdir(r) for r in self.ROOTS)
 
     def ovt(self, p):
-        c = adw_roles(p)
-        bg, fg, acc = c["bg"], c["fg"], c["accent"]
-        dark = c["dark"]
-        # (Yami's greys: 1 the lightest of its dark ramp; light: the base is Yami's Light)
-        greys = [mix(bg, fg, t) for t in ((0.3, 0.24, 0.18, 0.13, 0.08, 0.04, 0, -0.0) if dark else (0.45, 0.02, 0.0, 0.06, 0.1, 0.14, 0.2, 0.25))]
-        greys[7] = c["view"] if dark else mix(bg, fg, 0.3)
-        blues = [mix(acc, "#ffffff", 0.3), mix(acc, "#ffffff", 0.15), acc, mix(acc, "#000000", 0.15),
-                 mix(acc, "#000000", 0.3), mix(acc, "#000000", 0.45)]
+        # (the roles as Catppuccin's OBS theme lays them over Yami: its
+        # window on mantle, lists on base, the preview on crust, buttons and
+        # fields on surface0 and their hover on surface1, selections on
+        # surface1 rather than the accent; Catppuccin's ramp, from the
+        # style's own window and text colours, in Websites.palette)
+        c = Websites.palette(p)
+        dark, acc = p["dark"], p["accent"]
+        c["accent"], c["accent_light"] = acc, mix(acc, p["fg"] if dark else "#ffffff", 0.35)
+        c["accent_dark"] = mix(acc, "#000000", 0.15)
+        c["on_accent"] = p["accent_fg"]
+        c["selection"] = mix(c["surface0"], c["surface1"], 0.2) if dark else mix(c["surface0"], c["base"], 0.25)
+
+        def meter(h):
+            # (the meter's bright part: Catppuccin's own are its hues at
+            # about 60 % lightness and a little more saturation)
+            import colorsys
+            hh, l, sat = colorsys.rgb_to_hls(*(x / 255 for x in rgb(h)))
+            r, g, b = colorsys.hls_to_rgb(hh, 0.6, min(1.0, sat * 1.15))
+            return hexc([r * 255, g * 255, b * 255])
+        names = ["rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach", "yellow", "green", "teal",
+                 "sky", "sapphire", "blue", "lavender", "text", "subtext1", "subtext0", "overlay2", "overlay1",
+                 "overlay0", "surface2", "surface1", "surface0", "base", "mantle", "crust", "selection",
+                 "accent", "accent_light", "accent_dark", "on_accent"]
+        v = ["--fl_%s: %s;" % (n, c[n]) for n in names]
+        # (Yami's own greys, which Catppuccin's leaves as they are: the dock
+        # title bars (grey5, outlined grey4), list headers, scrollbars and
+        # more are drawn from them; from the same layers, Yami's order kept:
+        # 8 the deepest, 7 the window, 6 the lists, then raised steps)
+        if dark:
+            greys = [c["surface2"], mix(c["surface1"], c["surface2"], 0.5), c["surface1"],
+                     mix(c["surface0"], c["surface1"], 0.5), c["surface0"], c["base"], c["mantle"], c["crust"]]
+        else:
+            white = lambda t: mix(c["base"], "#ffffff", t)
+            greys = [c["overlay1"], white(0.95), white(0.95), white(0.6), white(0.35), c["base"], c["mantle"], c["crust"]]
+        v += ["--grey%d: %s;" % (i + 1, g) for i, g in enumerate(greys)]
+        R = lambda n: "var(--fl_%s)" % n
+        roles = [("bg_window", "mantle"), ("bg_base", "base"), ("bg_preview", "crust"),
+                 ("primary", "accent"), ("primary_light", "accent_light"), ("primary_lighter", "accent_light"),
+                 ("primary_dark", "accent"), ("primary_darker", "accent_dark"),
+                 ("warning", "peach"), ("danger", "red"),
+                 ("text", "text"), ("text_light", "subtext1"), ("text_muted", "overlay1"),
+                 ("text_disabled", "overlay1"), ("text_inactive", "subtext0"),
+                 ("scrollbar_bg", "crust"), ("scrollbar_handle", "surface0"), ("scrollbar_hover", "surface1"),
+                 ("scrollbar_down", "surface2"), ("scrollbar_border", "surface1"),
+                 ("border_color", "surface0"),
+                 ("input_bg", "surface0"), ("input_bg_hover", "base"), ("input_bg_focus", "base"),
+                 ("input_border", "surface0"), ("input_border_hover", "surface2"), ("input_border_focus", "accent"),
+                 ("list_item_bg_hover", "surface0"),
+                 ("button_bg", "surface0"), ("button_bg_hover", "surface1"), ("button_bg_down", "crust"),
+                 ("button_bg_disabled", "base"),
+                 ("button_border", "surface0"), ("button_border_hover", "surface1"), ("button_border_focus", "surface1"),
+                 ("tab_bg", "mantle"), ("tab_bg_hover", "surface1"), ("tab_bg_down", "surface0"), ("tab_bg_disabled", "mantle"),
+                 ("tab_border", "overlay0"), ("tab_border_hover", "overlay0"), ("tab_border_focus", "accent_light"),
+                 ("tab_border_selected", "accent"),
+                 ("separator_hover", "subtext1"), ("highlight_color", "accent_light"),
+                 ("palette_window", "mantle"), ("palette_windowText", "subtext0"),
+                 ("palette_base", "mantle"), ("palette_alternateBase", "crust"),
+                 ("palette_text", "text"), ("palette_brightText", "subtext0"),
+                 ("palette_button", "surface0"), ("palette_buttonText", "subtext0"),
+                 ("palette_light", "surface0"), ("palette_mid", "base"), ("palette_dark", "mantle"),
+                 ("palette_shadow", "crust"), ("palette_highlight", "surface1"), ("palette_highlightedText", "text"),
+                 ("palette_link", "rosewater"), ("palette_linkVisited", "flamingo"),
+                 ("palette_text_active", "text"), ("palette_text_disabled", "overlay1"),
+                 ("palette_text_inactive", "subtext0")]
+        v += ["--%s: %s;" % (k, R(n)) for k, n in roles]
         out = "/* %s: written again when the style changes */\n" % MARK
         out += "@OBSThemeMeta {\n    name: 'Flamingo';\n    id: '%s';\n    extends: '%s';\n    author: 'Flamingo';\n    dark: '%s';\n}\n\n" % (
             self.ID, "com.obsproject.Yami" if dark else "com.obsproject.Yami.Light", "true" if dark else "false")
-        v = ["--grey%d: %s;" % (i + 1, g) for i, g in enumerate(greys)] + \
-            ["--blue%d: %s;" % (i + 1, b) for i, b in enumerate(blues)] + \
-            ["--bg_window: %s;" % bg, "--bg_base: %s;" % c["view"] if not dark else "--bg_base: %s;" % greys[5],
-             "--text: %s;" % fg, "--text_light: %s;" % fg, "--text_muted: %s;" % c["muted"],
-             "--primary: %s;" % acc, "--primary_light: %s;" % blues[1], "--primary_lighter: %s;" % blues[0],
-             "--primary_dark: %s;" % blues[3], "--primary_darker: %s;" % blues[4]]
-        return out + "@OBSThemeVars {\n" + "".join("    %s\n" % l for l in v) + "}\n"
+        out += "@OBSThemeVars {\n" + "".join("    %s\n" % l for l in v) + "}\n\n"
+        active = ["#%s:%s!pressed.state-active" % (b, h) for b in
+                  ("streamButton", "recordButton", "pauseRecordButton", "replayBufferButton", "virtualCamButton",
+                   "modeSwitch", "broadcastButton") for h in ("",)]
+        rules = [
+            ("QWidget", "selection-background-color: %s;" % R("selection")),
+            (",\n".join(x.replace(":!pressed", ":!hover:!pressed") for x in active),
+             "background: %s;\n    color: %s;" % (R("accent"), R("on_accent"))),
+            (",\n".join(x.replace(":!pressed", ":hover:!pressed") for x in active),
+             "background: %s;\n    color: %s;" % (R("accent_light"), R("on_accent"))),
+            ("QPushButton:checked,\nQPushButton:checked:hover,\nQPushButton:checked:focus", "color: %s;" % R("on_accent")),
+            ("QMenu::item:selected,\nQMenu > QWidget:selected,\nQListView::item:selected,\nQListWidget::item:selected,\n"
+             "SourceTree::item:selected,\nSourceTreeItem:selected",
+             "background-color: %s;\n    color: %s;\n    border-color: %s;" % (R("surface1"), R("text"), R("surface2"))),
+            ("QMenu::item:selected:hover,\nQListView::item:selected:hover,\nQListWidget::item:selected:hover,\n"
+             "SourceTree::item:selected:hover,\nSourceTreeItem:selected:hover",
+             "background-color: %s;\n    color: %s;" % (R("surface2"), R("text"))),
+            ("QMenuBar::item:selected", "background: %s;\n    color: %s;" % (R("surface1"), R("text"))),
+            ("VolumeMeter", "\n    ".join([
+                "qproperty-backgroundNominalColor: %s;" % R("green"),
+                "qproperty-backgroundWarningColor: %s;" % R("peach"),
+                "qproperty-backgroundErrorColor: %s;" % R("red"),
+                "qproperty-foregroundNominalColor: %s;" % meter(c["green"]),
+                "qproperty-foregroundWarningColor: %s;" % meter(c["peach"]),
+                "qproperty-foregroundErrorColor: %s;" % meter(c["red"]),
+                "qproperty-backgroundNominalColorDisabled: %s;" % R("surface0"),
+                "qproperty-backgroundWarningColorDisabled: %s;" % R("overlay0"),
+                "qproperty-backgroundErrorColorDisabled: %s;" % R("subtext1"),
+                "qproperty-foregroundNominalColorDisabled: %s;" % R("surface1"),
+                "qproperty-foregroundWarningColorDisabled: %s;" % R("overlay1"),
+                "qproperty-foregroundErrorColorDisabled: %s;" % R("subtext0"),
+                "qproperty-magnitudeColor: %s;" % R("surface0"),
+                "qproperty-majorTickColor: %s;" % R("text"),
+                "qproperty-minorTickColor: %s;" % R("overlay0")])),
+            ("VolumeControl .mixer-category", "background: %s;\n    color: %s;" % (R("surface1"), R("mauve"))),
+            ("VolumeControl.volume-pinned .mixer-category", "background: %s;\n    color: %s;" % (R("surface2"), R("text"))),
+            ("VolumeControl.volume-hidden .mixer-category", "background: %s;\n    color: %s;" % (R("surface0"), R("mauve"))),
+            ("VolumeControl.volume-unassigned .mixer-category", "background: %s;\n    color: %s;" % (R("surface0"), R("yellow"))),
+            ("VolumeControl.volume-inactive .mixer-category", "background: %s;\n    color: %s;" % (R("surface0"), R("overlay1"))),
+            ("VolumeControl.volume-preview .mixer-category", "background: %s;\n    color: %s;" % (R("surface0"), R("green"))),
+            ("QSlider::sub-page:horizontal,\nQSlider::add-page:vertical", "background-color: %s;" % R("accent")),
+            (".slider-tbar::sub-page:horizontal", "background: %s;" % R("accent")),
+            ("#previewXContainer,\n#previewScalingMode,\n#previewXScrollBar,\n#previewYScrollBar",
+             "border: 1px solid %s;" % R("base")),
+            ("#previewScalingMode:hover,\n#previewScalingMode:focus", "border-color: %s;" % R("base")),
+        ]
+        return out + "".join("%s {\n    %s\n}\n\n" % r for r in rules)
 
     def apply(self, p, state):
         kept = state.setdefault("obs", {})
@@ -3568,12 +3757,58 @@ ytd-masthead,
         kept["built"] = key
         return out
 
+    # Zen Internet (sameerasw/zeninternet), the Zen extension that makes
+    # websites see-through: its CSS (an author style, <style
+    # id="zeninternet-styles"> at the end of the page's head) loses to these
+    # user styles, whose page backgrounds then cover what it cleared. In Zen,
+    # the page's own layers (Catppuccin's base, mantle and crust) are written
+    # through variables that turn transparent while it styles the page; the
+    # cards, buttons and fields over them keep their colours.
+    ZI_ID = "zeninternet-styles"
+
+    def zen_css(self, data, p):
+        c = self.palette(p)
+        layers = {}
+        for n in ("base", "mantle", "crust"):
+            v = (c.get(n) or "").lower()
+            if re.match(r"^#[0-9a-f]{6}$", v) and v not in layers:
+                layers[v] = n
+
+        def decl(m):
+            def one(h):
+                hx = h.group(0).lower()
+                if len(hx) == 4:
+                    hx = "#" + "".join(ch * 2 for ch in hx[1:])
+                n = layers.get(hx)
+                return "var(--flamingo-zi-%s, %s)" % (n, h.group(0)) if n else h.group(0)
+            # (not inside url(…): a picture's address)
+            parts = re.split(r"(url\([^)]*\))", m.group(2))
+            return m.group(1) + "".join(x if x.startswith("url(") else re.sub(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", one, x) for x in parts)
+        # (background and background-color, and the sites' own colour
+        # variables for a background, which many of the styles set instead:
+        # --bgColor-default, --background-primary, --yt-spec-base-background…)
+        out = re.sub(r"((?:(?<![-\w])background(?:-color)?|--[\w-]*(?:background|[bB]g)[\w-]*)\s*:\s*)([^;}]*)", decl, data)
+        head = ("/* %s: Zen Internet (its <style id=\"%s\"> holding something): the pages' own backgrounds give way */\n"
+                ":root:has(style#%s:not(:empty)) {\n%s}\n") % (
+            MARK, self.ZI_ID, self.ZI_ID, "".join("  --flamingo-zi-%s: transparent !important;\n" % n for n in sorted(set(layers.values()))))
+        # (@charset and @import first: before anything else)
+        lead = re.match(r"(\s*(?:@(?:charset|import)[^;]*;\s*)*)", out)
+        return out[:lead.end()] + head + out[lead.end():]
+
     def apply(self, p, state):
         css = self.build(p, state)
         if not css:
             return
-        data = read(css) or ""
+        plain = read(css) or ""
+        zen_roots = tuple(os.path.join(r, "") for r in Zen.ROOTS)
+        zen_data = None
         for prof in self.profiles():
+            if os.path.join(prof, "").startswith(zen_roots):
+                if zen_data is None:
+                    zen_data = self.zen_css(plain, p)
+                data = zen_data
+            else:
+                data = plain
             chrome = os.path.join(prof, "chrome")
             dst = os.path.join(chrome, self.FILE)
             if read(dst) != data:

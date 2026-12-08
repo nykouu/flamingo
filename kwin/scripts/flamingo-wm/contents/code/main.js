@@ -13,8 +13,13 @@
     ones left alone.
       Tiling     the first window on the left half (the master), the others
                  stacked on the right, top to bottom
-      Scrolling  columns side by side, a window each. (pleamar-wm's strip
-                 scrolls past the monitor's edge; here they share its width.)
+      Scrolling  columns half the area wide (Meta+Ctrl+Left / Right: 5 %
+                 narrower or wider), side by side in a strip that runs past
+                 the monitor's edges, scrolled so the window with the
+                 keyboard is centred (mainline's parts/wm/geometry.plm
+                 wm.scx: niri's and PaperWM's way). Columns scrolled out
+                 sit past the edge; each window keeps the monitor it was
+                 put on, wherever the strip takes it.
     Meta+Alt+F takes the window with the keyboard out of the layout, or
     puts it back. A tiled window has no title bar (as pleamar-wm's tiling);
     taken out, or with tiling turned off, a window goes back to where it was,
@@ -280,6 +285,18 @@ function tiled(w) {
         && w.moveable !== false && w.resizeable !== false;
 }
 
+// each window's monitor in the layout: where it was when it joined, or
+// where it was sent since. A column scrolled past the edge has its middle
+// on no monitor, or on the next one, and KWin would call it that one's.
+const home = new Map();
+let placing = false;
+function homeOf(w) {
+    return home.get(w) || w.output;
+}
+// the column each monitor's strip keeps in view (Scrolling): the last of its
+// windows that had the keyboard
+const shown = new Map();
+
 function place(w, x, y, width, height) {
     const g = Object.assign({}, w.frameGeometry);
     if (Math.abs(g.x - x) < 1 && Math.abs(g.y - y) < 1 && Math.abs(g.width - width) < 1 && Math.abs(g.height - height) < 1) {
@@ -289,7 +306,12 @@ function place(w, x, y, width, height) {
     g.y = Math.round(y);
     g.width = Math.round(width);
     g.height = Math.round(height);
-    w.frameGeometry = g;
+    placing = true;
+    try {
+        w.frameGeometry = g;
+    } finally {
+        placing = false;
+    }
 }
 
 // into the layout: what it was is kept, its title bar goes, and it is
@@ -339,7 +361,7 @@ let ratio = 0.5;
 // in the layout's order (Tiling: the master first, then the stack, top to
 // bottom; Scrolling: the columns, left to right)
 function layoutOf(w) {
-    return order.filter((x) => tiled(x) && x.output === w.output && onDesktop(x, workspace.currentDesktop));
+    return order.filter((x) => tiled(x) && homeOf(x) === homeOf(w) && onDesktop(x, workspace.currentDesktop));
 }
 // the place each key aims at from place p (-1: none)
 function aim(p, dir) {
@@ -407,7 +429,8 @@ function arrange() {
     const screens = workspace.screens;
     for (let s = 0; s < screens.length; s++) {
         const screen = screens[s];
-        const list = order.filter((w) => tiled(w) && w.output === screen && onDesktop(w, desk));
+        order.forEach((w) => { if (tiled(w) && !home.has(w)) home.set(w, w.output); });
+        const list = order.filter((w) => tiled(w) && homeOf(w) === screen && onDesktop(w, desk));
         if (list.length === 0) {
             continue;
         }
@@ -419,8 +442,18 @@ function arrange() {
         if (list.length === 1) {
             place(list[0], x0, y0, fullW, fullH);
         } else if (conf.mode === 1) {
-            const colW = (fullW - (list.length - 1) * gap) / list.length;
-            list.forEach((w, i) => place(w, x0 + i * (colW + gap), y0, colW, fullH));
+            // the strip (geometry.plm tl.cw, tl.tot, wm.scx): columns the
+            // share of the area wide, scrolled so the one in view is
+            // centred, no further than either end
+            const colW = Math.round((fullW - gap) * ratio);
+            const tot = list.length * colW + (list.length - 1) * gap;
+            const act = workspace.activeWindow;
+            if (act && list.indexOf(act) !== -1) {
+                shown.set(screen, act);
+            }
+            const fp = Math.max(0, list.indexOf(shown.get(screen)));
+            const scx = tot <= fullW ? 0 : Math.max(0, Math.min(fp * (colW + gap) - (fullW - colW) / 2, tot - fullW));
+            list.forEach((w, i) => place(w, x0 + i * (colW + gap) - scx, y0, colW, fullH));
         } else {
             const masterW = (fullW - gap) * ratio;
             const stack = list.length - 1;
@@ -458,7 +491,14 @@ function watch(w) {
     }
     w.minimizedChanged.connect(arrange);
     w.fullScreenChanged.connect(arrange);
-    w.outputChanged.connect(arrange);
+    // (sent to another monitor: its home from now; moved by the layout, a
+    // column scrolled past the edge: still the one it was on)
+    w.outputChanged.connect(() => {
+        if (!placing) {
+            home.set(w, w.output);
+        }
+        arrange();
+    });
     // let go after being carried or stretched by hand: back into its place
     if (w.interactiveMoveResizeFinished) {
         w.interactiveMoveResizeFinished.connect(() => { dropped(w); arrange(); });
@@ -476,12 +516,20 @@ function forget(w) {
     }
     floating.delete(w);
     before.delete(w);
+    home.delete(w);
+    shown.forEach((v, k) => { if (v === w) shown.delete(k); });
     changed();
 }
 
 workspace.windowAdded.connect((w) => { watch(w); changed(); });
 workspace.windowRemoved.connect(forget);
 workspace.currentDesktopChanged.connect(changed);
+// (Scrolling: the strip follows the keyboard)
+workspace.windowActivated.connect((w) => {
+    if (conf.tiling && conf.mode === 1 && tiled(w)) {
+        arrange();
+    }
+});
 workspace.desktopsChanged.connect(arrange);
 workspace.screensChanged.connect(arrange);
 options.configChanged.connect(() => { loadConfig(); changed(); });

@@ -47,15 +47,22 @@ func TestKwinFxKeys(t *testing.T) {
 			t.Errorf("%s: [Plugins] %sEnabled is not set", f.id, f.id)
 		}
 	}
-	// KWin's own blur off where Better Blur DX is on (a window blurred twice otherwise)
-	off := false
-	for _, k := range kwinFxKeys["better_blur_dx"] {
-		if k[1] == "blurEnabled" && k[2] == "false" {
-			off = true
+	// KWin's own blur and Better Blur DX off where Flamingo Glass is on (a
+	// window blurred twice otherwise)
+	for _, p := range []string{"blurEnabled", "better_blur_dxEnabled"} {
+		off := false
+		for _, k := range kwinFxKeys["flamingo_glass"] {
+			if k[1] == p && k[2] == "false" {
+				off = true
+			}
+		}
+		if !off {
+			t.Error(p + " stays on beside Flamingo Glass")
 		}
 	}
-	if !off {
-		t.Error("KWin's blur stays on beside Better Blur DX")
+	// Flamingo's own is built from Flamingo's folder
+	if _, err := os.Stat(filepath.Join("..", "kwin", "native", "flamingo-glass", "build.sh")); err != nil {
+		t.Error("kwin/native/flamingo-glass/build.sh is missing")
 	}
 }
 

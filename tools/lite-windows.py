@@ -68,6 +68,11 @@ KEYS = [
     ("play_pause", "Play or pause", "Media Play", 0x01000080),
     ("media_next", "Next track", "Media Next", 0x01000083),
     ("media_prev", "Previous track", "Media Previous", 0x01000082),
+    # Flamingo's screenshot tool (parts/screenshot/screenshot.plm: KWin takes
+    # the screen for it, tools/screenshot.py), in Spectacle's place
+    ("screenshot_ui", "Take a screenshot", "Print", 0x01000009),
+    ("screenshot_full", "Screenshot the screen", "Shift+Print", 0x03000009),
+    ("screenshot_window", "Screenshot the window", "Alt+Print", 0x09000009),
 ]
 KEY_NAMES = {k[0] for k in KEYS}
 KEYS_JS = "".join(
@@ -705,7 +710,7 @@ def watch_kwin():
     # (an effect's own reconfigure is reconfigureEffect), so the overview's
     # hot corner and hot edge stayed as they were at login
     EFFECT_OF = {"Effect-flamingo-overview": "flamingo-overview", "Effect-flamingo-windows": "flamingo-windows",
-                 "Effect-better-blur-dx": "better_blur_dx", "Round-Corners": "kwin4_effect_shapecorners"}
+                 "Effect-flamingo_glass": "flamingo_glass", "Round-Corners": "kwin4_effect_shapecorners"}
 
     def reconfigure():
         pending["reconf"] = 0

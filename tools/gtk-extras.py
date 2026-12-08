@@ -12,10 +12,17 @@ the theme (tools/theme.py writes the theme itself).
   - Window Effect (window_effect: none, blur, glass): the windows' own
     backgrounds made partly transparent (the theme's colours, or Adwaita's),
     so what the shell draws behind them (a blur or a glass) shows through,
-    instead of the whole window being dimmed. Qt programs with the Darkly
+    instead of the whole window being dimmed; the surfaces over them (cards,
+    boxed lists, dialogs, popovers, menus) a little, half as see-through as
+    the window (the owner's choice, 2026-12-07). Qt programs with the Darkly
     style get the same through Darkly's own opacity settings (~/.config/
     darklyrc [Style]; what was there is kept in ~/.config/flamingo/
-    replaced-darklyrc.json and put back when the effect is off).
+    replaced-darklyrc.json and put back when the effect is off) and, for the
+    window's background itself, the colour scheme's: Darkly makes a window
+    see-through only when kdeglobals' [Colors:Window] BackgroundNormal has
+    an alpha (Lightly's way), so Window's and View's get the window's
+    opacity (r,g,b,a) while the effect is on, and lose it again when it is
+    off (tools/theme.py writes them, then runs this).
 
   python3 gtk-extras.py apply      write them from settings.conf (and theme.json)
   python3 gtk-extras.py off        take them all off
@@ -46,10 +53,12 @@ ADW = {
     False: {"window-bg-color": "#fafafb", "view-bg-color": "#ffffff", "headerbar-bg-color": "#ffffff",
             "sidebar-bg-color": "#ebebed", "secondary-sidebar-bg-color": "#f3f3f5", "dialog-bg-color": "#fafafb",
             "window-fg-color": "#000000", "card-bg-color": "#ffffff",
+            "popover-bg-color": "#ffffff", "thumbnail-bg-color": "#ffffff",
             "red-1": "#f66151", "green-1": "#8ff0a4", "yellow-1": "#f9f06b"},
     True: {"window-bg-color": "#222226", "view-bg-color": "#1d1d20", "headerbar-bg-color": "#2e2e32",
            "sidebar-bg-color": "#2e2e32", "secondary-sidebar-bg-color": "#28282c", "dialog-bg-color": "#36363a",
            "window-fg-color": "#ffffff", "card-bg-color": "#38383b",
+           "popover-bg-color": "#36363a", "thumbnail-bg-color": "#39393d",
            "red-1": "#f66151", "green-1": "#8ff0a4", "yellow-1": "#f9f06b"},
 }
 
@@ -121,21 +130,31 @@ def transparent(version, c, alpha=ALPHA):
     hb = rgba(c["headerbar-bg-color"], alpha)
     sb = rgba(c["sidebar-bg-color"], alpha)
     ssb = rgba(c["secondary-sidebar-bg-color"], alpha)
+    # the surfaces over the window: slightly see-through, half as much
+    fa = 1 - (1 - alpha) * 0.5
+    card = rgba(c.get("card-bg-color", c["view-bg-color"]), fa)
+    dlg = rgba(c.get("dialog-bg-color", c["window-bg-color"]), fa)
+    pop = rgba(c.get("popover-bg-color", c.get("dialog-bg-color", c["window-bg-color"])), fa)
+    thumb = rgba(c.get("thumbnail-bg-color", c.get("card-bg-color", c["view-bg-color"])), fa)
     if version == "gtk4":
         # libadwaita's colours with their alpha: every surface that paints
         # them lets the blur behind the window through
         return ("/* Window Effect: see-through backgrounds */\n:root {\n"
                 "  --window-bg-color: %s;\n  --view-bg-color: %s;\n  --headerbar-bg-color: %s;\n"
                 "  --headerbar-backdrop-color: %s;\n  --sidebar-bg-color: %s;\n  --sidebar-backdrop-color: %s;\n"
-                "  --secondary-sidebar-bg-color: %s;\n  --secondary-sidebar-backdrop-color: %s;\n}\n"
+                "  --secondary-sidebar-bg-color: %s;\n  --secondary-sidebar-backdrop-color: %s;\n"
+                "  --card-bg-color: %s;\n  --dialog-bg-color: %s;\n  --popover-bg-color: %s;\n  --thumbnail-bg-color: %s;\n}\n"
                 "window.background, window.background:backdrop {\n  background-color: var(--window-bg-color);\n}\n"
-                % (w, v, hb, hb, sb, sb, ssb, ssb))
+                % (w, v, hb, hb, sb, sb, ssb, ssb, card, dlg, pop, thumb))
     return ("/* Window Effect: see-through backgrounds */\n"
             "window.background, window.background:backdrop, .background {\n  background-color: %s;\n}\n"
             "headerbar, .titlebar, headerbar:backdrop, .titlebar:backdrop {\n  background-color: %s;\n  background-image: none;\n}\n"
             ".view, textview text, treeview.view, iconview, scrolledwindow > viewport, list, row {\n  background-color: %s;\n}\n"
             ".sidebar, placessidebar, placessidebar list, stacksidebar, .navigation-sidebar {\n  background-color: %s;\n}\n"
-            % (w, hb, v, sb))
+            ".card, list.boxed-list, list.content, frame > list, .frame > list {\n  background-color: %s;\n}\n"
+            "messagedialog.background, dialog.background, .dialog-vbox {\n  background-color: %s;\n}\n"
+            "popover.background, popover.background > contents, popover.menu, menu, .menu, .context-menu {\n  background-color: %s;\n}\n"
+            % (w, hb, v, sb, card, dlg, pop))
 
 
 def gtk3_names(c):
@@ -262,10 +281,41 @@ def darkly(on, alpha=ALPHA):
         os.remove(DARKLY_BACKUP)
 
 
+KDEGLOBALS = os.path.join(CONF, "kdeglobals")
+KDE_ALPHA = ("Colors:Window", "Colors:View")
+
+
+def kde_alpha(on, alpha):
+    """Qt's window and view backgrounds with the effect's alpha, or without."""
+    changed = False
+    for sec in KDE_ALPHA:
+        v = ini_get(KDEGLOBALS, sec, "BackgroundNormal")
+        if not v:
+            continue
+        parts = [p.strip() for p in v.split(",")]
+        if len(parts) not in (3, 4) or not all(p.isdigit() for p in parts):
+            continue
+        want = ",".join(parts[:3] + ([str(int(round(alpha * 255)))] if on and alpha < 1 else []))
+        if want != v:
+            ini_set(KDEGLOBALS, sec, {"BackgroundNormal": want})
+            changed = True
+    if changed:
+        # (KDE's programs read their palette again; Darkly makes a window
+        # see-through when it is made, so the ones open keep theirs)
+        try:
+            subprocess.run(["gdbus", "emit", "--session", "--object-path", "/KGlobalSettings", "--signal",
+                            "org.kde.KGlobalSettings.notifyChange", "0", "0"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+
+
 def apply(everything=True):
     s = settings() if everything else {}
     style = s.get("window_controls", "default")
     effect = s.get("window_effect", "none")
+    # (Effect › Blur Windows off: the shell keeps its glass, windows none)
+    if s.get("fx_windows") == "0":
+        effect = "none"
     # (Window Effect's fine tuning: how much of a window's background is left)
     try:
         alpha = min(max(float(s.get("fx_alpha", ALPHA)), 0.3), 1.0)
@@ -283,6 +333,7 @@ def apply(everything=True):
     changed = write("gtk-3.0", css3) or changed
     arrows(style == "breeze")
     darkly(effect in ("blur", "glass"), alpha)
+    kde_alpha(effect in ("blur", "glass"), alpha)
     if changed:
         # what Rewaita does: GTK programs read their style again when high
         # contrast flips (open windows take the new CSS at once)

@@ -8,7 +8,13 @@
 -- opens on it. Annotations come as points (shot.p0 / shot.pt / shot.p1, each x and y
 -- 0 … 1 of the picture, packed as x·10⁵ + y in ten-thousandths); Done draws
 -- them on the picture and copies (and saves) it again.
-return function()
+--
+-- Flamingo Lite (opt.lite): on Flamingo Plasma KWin takes the screen, and
+-- says where its windows are (filled into parts/lite/shotwins.plm's names);
+-- where neither KWin nor grim can take it, the desktop's own tools are
+-- asked instead (tools/lite-capture.py: Spectacle, the portal's colour).
+return function(bus, opt)
+	local LITE = type(opt) == "table" and opt.lite == true
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/screenshot.py"
 	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
@@ -51,6 +57,44 @@ return function()
 		ann, strokes, last = {}, {}, nil
 		show_ann()
 	end
+	-- KWin's windows (tools/screenshot.py grab's "wins" line), into the
+	-- slots the scene reads (Lite: parts/lite/shotwins.plm)
+	local function kwin_windows(out)
+		if not LITE then return end
+		local js = (out or ""):match("\nwins ([^\n]*)")
+		local ok, wins = pcall(json.decode, js or "[]")
+		if not ok or type(wins) ~= "table" then wins = {} end
+		-- (the topmost first: sixteen slots at most)
+		table.sort(wins, function(a, b) return (tonumber(a.z) or 0) > (tonumber(b.z) or 0) end)
+		local focus = -1
+		for i = 0, 15 do
+			local w = wins[i + 1]
+			local p = "win." .. i .. "."
+			fact[p .. "open"] = w ~= nil
+			if w then
+				fact[p .. "fullscreen"] = w.fs == true
+				fact["wm.stamp." .. i] = tonumber(w.z) or 0
+				fact["lsw.x." .. i] = tonumber(w.x) or 0
+				fact["lsw.y." .. i] = tonumber(w.y) or 0
+				fact["lsw.w." .. i] = math.max(tonumber(w.w) or 1, 1)
+				fact["lsw.h." .. i] = math.max(tonumber(w.h) or 1, 1)
+				if w.active == true then focus = i end
+			end
+		end
+		fact["lsw.focus"] = focus
+	end
+	-- (Lite, the screen not to be taken here: the desktop's own tools)
+	local CAP = home .. "/.config/pleamar/wm/tools/lite-capture.py"
+	local function fallback(pick)
+		run("python3", { CAP, pick and "pick" or "shot" }, function(out, code)
+			local c = (out or ""):match("#%x%x%x%x%x%x")
+			if pick and code == 0 and c then
+				text["pick.sub"] = c
+				fact["pick.has"] = true
+			end
+			if code ~= 0 then log("screenshot: the desktop's own tool:", tostring(out)) end
+		end)
+	end
 	local function notify()
 		run("python3", { TOOL, "notify", saved }, function() end)
 	end
@@ -67,6 +111,10 @@ return function()
 			run("python3", { TOOL, "grab" }, function(out, code)
 				busy = false
 				if mine ~= gen then return end
+				if code ~= 0 and LITE and (out or ""):find("missing", 1, true) then
+					fallback(pick)
+					return
+				end
 				if code ~= 0 then
 					log("screenshot: " .. tostring(out))
 					text["shot.err"] = (out or ""):find("missing", 1, true) and "Screenshots need grim and wl-clipboard" or "The screen could not be taken"
@@ -74,6 +122,7 @@ return function()
 					after(4000, function() fact["shot.has_err"] = false end)
 					return
 				end
+				kwin_windows(out)
 				text["shot.img"] = home .. "/.cache/flamingo/screenshot/full.png?" .. mine
 				text["shot.imgc"] = home .. "/.cache/flamingo/screenshot/full-c.png?" .. mine
 				fact["shot.ed"] = false

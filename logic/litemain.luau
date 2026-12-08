@@ -30,7 +30,7 @@ return function(opt)
 	start("litewin", bus)
 	-- (greeter: the login screen in your colours and wallpaper, again on
 	-- every style change, as in the window manager's shell)
-	local later = { "today", "adaptapps", "autoupdate", "greeter", "searchprov", "walladapt", "clipboard", "pomodoro" }
+	local later = { "today", "adaptapps", "autoupdate", "greeter", "searchprov", "walladapt", "clipboard", "pomodoro", "autostyle", "lenswall" }
 	local started = false
 	on("shown", function()
 		if started then return end
@@ -61,17 +61,13 @@ return function(opt)
 			if done then done(out, code) end
 		end)
 	end
-	on("qs.screenshot", function() capture("shot") end)
-	on("qs.rec_toggle", function() capture("record") end)
-	on("lite.pick", function()
-		capture("pick", function(out, code)
-			local c = (out or ""):match("#%x%x%x%x%x%x")
-			if code == 0 and c then
-				text["pick.sub"] = c
-				fact["pick.has"] = true
-			end
-		end)
-	end)
+	-- (Screen Record: Flamingo's, logic/screenrec.luau; on Flamingo Plasma
+	-- the desktop portal's screen cast, recorded by GStreamer:
+	-- tools/screenrec.py; Spectacle where neither can record)
+	start("screenrec", { fallback = function() capture("record") end })
+	-- (Screenshot and Color Picker: Flamingo's screenshot tool, which falls
+	-- back to the same tool itself where the screen cannot be taken)
+	start("screenshot", bus, { lite = true })
 
 	-- Log Out (the end-session dialog, parts/modals/endsession.plm es.logout):
 	-- the desktop's own, never the shell quitting (it is not the window

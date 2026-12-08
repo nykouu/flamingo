@@ -175,6 +175,7 @@ part Icons {
     image iw_power_profile_performance = file "w/power-profile-performance-symbolic.svg", 16, 16
     image iw_power_profile_power_saver = file "w/power-profile-power-saver-symbolic.svg", 16, 16
     image iw_network_wireless_encrypted = file "w/network-wireless-encrypted-symbolic.svg", 16, 16
+    image iw_audio_input_microphone = file "w/audio-input-microphone-symbolic.svg", 16, 16
     image iw_microphone_low = file "w/microphone-sensitivity-low-symbolic.svg", 16, 16
     image iw_microphone_medium = file "w/microphone-sensitivity-medium-symbolic.svg", 16, 16
     image iw_microphone_high = file "w/microphone-sensitivity-high-symbolic.svg", 16, 16

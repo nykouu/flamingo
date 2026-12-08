@@ -282,6 +282,27 @@ FocusScope {
         anchors.fill: parent
         color: view.th.systemBase
     }
+    // Window Effect › Blurred Overview Background (mainline's
+    // parts/background/background.plm): the wallpaper blurred once
+    // (tools/lens-wall.py's lock-blur.png, the shell's bpic), dimmed 35 %
+    Item {
+        anchors.fill: parent
+        visible: view.shell.ovblur === true && String(view.shell.bpic || "") !== "" && view.t > 0.001
+        opacity: view.t
+        Image {
+            anchors.fill: parent
+            source: parent.visible ? "file://" + String(view.shell.bpic).replace(/\?.*$/, "") + "?" + String(view.shell.bpic).replace(/^[^?]*\??/, "") : ""
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            cache: false
+            asynchronous: true
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: 0.35
+        }
+    }
     // the empty overview: a click leaves it; the wheel changes workspace
     MouseArea {
         anchors.fill: parent
@@ -583,6 +604,7 @@ FocusScope {
                 }
                 delegate: WindowPreview {
                     sv: view
+                    backItem: cardBack
                     cardIndex: card.index
                     desk: card.desk
                     // (carried by a key: it stays where it is while the workspaces
@@ -639,6 +661,14 @@ FocusScope {
             }
         }
     }
+
+    // ---- Settings › Appearance › Effect on the windows' pictures (Flamingo
+    // Glass draws it behind the windows themselves, which the overview hides):
+    // each picture over a blurred, tinted copy of its card's wallpaper
+    // (WindowPreview glass)
+    readonly property int glassMode: Math.round(Number(view.fx.value("Glass", 0)) || 0)
+    readonly property color glassTint: String(view.fx.value("GlassTint", "#222226"))
+    readonly property real glassTintAmount: Number(view.fx.value("GlassTintAmount", 0.18)) || 0
 
     // ---- the shell's wallpaper surface (lite.plm lwall: the lowest of its
     // surfaces as large as the monitor), drawn in the cards

@@ -129,7 +129,8 @@ part SettingsFrame {
     // glass behind it through (as GTK programs' backgrounds do: tools/gtk-extras.py)
     fact ui.fx = 0
     fact ui.fx_alpha = 0.78
-    let st.bg_a = if(ui.fx > 0, ui.fx_alpha, 1)
+    fact ui.bwin = true                 // (Effect › Blur Windows: off, this window stays opaque)
+    let st.bg_a = if(ui.fx > 0 and ui.bwin, ui.fx_alpha, 1)
     box { from: 0, 0; size: st.W, st.H; color: adw.window_bg_color; opacity: st.bg_a }
     // The header bars carry the window, as libadwaita's do (a press moved
     // 8 px asks the window manager to move it: xdg-shell's move), and a

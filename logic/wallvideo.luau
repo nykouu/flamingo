@@ -175,7 +175,9 @@ return function(bus)
 		end)
 	end
 	read()
-	on("wall.reload", read)
+	-- (Settings' `emit wall.reload`, and logic/prefs.luau's after Select
+	-- Random on Login chose another: bus.changed("wall.reload"))
+	bus.heard({ "wall.reload" }, read)
 
 	-- the option, the theme or Dark Style changed: another table (or none)
 	on("wall.adapt", function() if playing ~= "" then restrip() end end)

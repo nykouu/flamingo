@@ -332,7 +332,7 @@ part Windows {
             // Blur / Liquid Glass, but not on the Immersive Workspace: a game
             // gets nothing drawn behind or around it (each glass is a blur
             // pass of what is behind, every frame the game draws)
-            let wfx = ui.fx > 0 and not (imm.ws > 0 and win.$i.workspace == imm.ws)
+            let wfx = ui.fx > 0 and ui.bwin and not (imm.ws > 0 and win.$i.workspace == imm.ws)
 
             // ---- Our frame, for programs that let us draw it
             group {

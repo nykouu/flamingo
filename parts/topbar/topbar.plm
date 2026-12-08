@@ -33,6 +33,9 @@ part TopBar {
     // workspace_next / workspace_previous, as the keys do: pleamar-wm's
     // (parts/wm/state.plm) or KWin's (logic/litewin.luau).
     prop tb.wcd = 0 ~0ms
+    // one of the bar's menus is open: the pointer onto another of its menu
+    // buttons switches to that one (popupMenu.js PopupMenuManager)
+    let tb.menu_any = menu.open == quick or menu.open == date or menu.open == tray or menu.open == kbd or menu.open == a11y
     let tb.wheel_ok = tb.wcd < 0.5 and menu.open == none and apm.open < 0
 
     let tb.h = if(tb.tk, lay.bar_h, shell.panel_h)                                // (48 as a taskbar: parts/layout.plm)
@@ -77,7 +80,7 @@ part TopBar {
     // InputIndicator, $privacy_indicator_color while unmuted), then network,
     // Do Not Disturb (while on), Bluetooth (while a device is connected:
     // bluetooth.js), volume, system
-    let tb.mic_vis = if(mic.rec, 1, 0)
+    let tb.mic_vis = if(mic.rec and mic.ind, 1, 0)
     let tb.dnd_vis = if(dnd, 1, 0)
     let tb.bt_vis = if(sys.bt_powered and qs.bt_n_on > 0.5, 1, 0)
     let tb.qn = tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio + 1
@@ -98,8 +101,9 @@ part TopBar {
     let tb.qx.bt = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis) * tb.qstep
     let tb.qx.vol = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis) * tb.qstep
     let tb.qx.sys = tb.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio) * tb.qstep
-    // $privacy_indicator_color: $orange_3 (the shell is dark)
-    let tb.privacy = #ff7800
+    // $privacy_indicator_color: $orange_3 (the shell is dark), or the
+    // palette theme's orange (theme/palette.plm shell.privacy_color)
+    let tb.privacy = shell.privacy_color
 
     // Flamingo's own battery (redesigned flyouts; the owner's design, not
     // GNOME's): a grey outline with its nub, the level filled inside it, red
@@ -140,7 +144,7 @@ part TopBar {
         // ---- The clock (dateMenu.js): "Nov 27 21:58", bold, in the middle.
         // The pill is on the .clock label only (highlighted child): 12 px
         // padding each side inside a 3 px border, inside the button's 12 px.
-        PanelButton(tb.clock_x, tb.clock_w, tb.h, tb.hpad + 3, tb.dm_open, tb.datemenu, "Date and time", tb.fg) {
+        PanelButton(tb.clock_x, tb.clock_w, tb.h, tb.hpad + 3, tb.dm_open, tb.datemenu, "Date and time", tb.fg, tb.menu_any) {
             text tb.clock { at: tb.clock_x + tb.clock_w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.clockm }
         }
 
@@ -155,7 +159,7 @@ part TopBar {
         // system-shutdown on a machine without one
 
 
-        PanelButton(tb.qs_x, tb.qs_w, tb.h, 3, tb.qs_open, tb.quicksettings, "System", tb.fg) {
+        PanelButton(tb.qs_x, tb.qs_w, tb.h, 3, tb.qs_open, tb.quicksettings, "System", tb.fg, tb.menu_any) {
             group {
                 show: tb.mic_vis > 0.5
                 let mc = if(sys.mic_muted, tb.fg, tb.privacy)

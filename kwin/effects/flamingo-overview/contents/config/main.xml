@@ -13,6 +13,19 @@
         <entry name="HotEdge" type="Bool">
             <default>false</default>
         </entry>
+        <!-- Settings › Appearance › Effect, as Flamingo Glass (kwin/native/
+             flamingo-glass) draws it behind the windows, kept on their
+             pictures here: 0 none, 1 Blur, 2 Liquid Glass; the tint's colour
+             and amount (the shell writes them: logic/litewin.luau) -->
+        <entry name="Glass" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="GlassTint" type="String">
+            <default>#222226</default>
+        </entry>
+        <entry name="GlassTintAmount" type="Double">
+            <default>0.18</default>
+        </entry>
         <!-- a folder with a newer copy of contents/ui, for this session
              (tools/plasma-reload.sh; main.qml says why) -->
         <entry name="Live" type="String">

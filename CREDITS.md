@@ -30,6 +30,7 @@ this repository.
 | Adwaita Sans and Adwaita Mono fonts | `theme/fonts/` | [adwaita-fonts](https://gitlab.gnome.org/GNOME/adwaita-fonts) (based on Inter and Iosevka) | SIL Open Font License 1.1 (`theme/fonts/LICENSE`) |
 | GTK 3 colour template | `themes/gtk3-template.css` | [Rewaita](https://github.com/SwordPuffin/Rewaita) (`src/themes/gtk3-template.css`) | GPL-3.0 |
 | Theme palettes (colour values) | `themes/rewaita.json` | Rewaita (`src/themes/dark`, `light`) | GPL-3.0 |
+| Everblush's palette (colour values, set out in libadwaita's roles) | `themes/everblush.json`, its accents in `themes/accents.json` | [Everblush](https://github.com/Everblush/everblush) (`README.md`) | MIT |
 | Window Controls styles (GTK 4 and GTK 3 CSS, Breeze's two arrows; the arrows recoloured for the shell in `icons/w/breeze-*-symbolic.svg`) | `themes/window-controls/` | Rewaita (`src/themes/window-controls/`, `data/icons/hicolor/scalable/actions/`) | GPL-3.0 |
 | Dual Kawase blur (the algorithm, reimplemented in WGSL) | `shaders/dual-kawase.wgsl` | Marius Bjørge, “Bandwidth-Efficient Rendering”, SIGGRAPH 2015 | (an algorithm: no licence) |
 | Yaru palette and accents | `themes/yaru.json` | [Yaru](https://github.com/ubuntu/yaru) (`gtk/src/default/gtk-4.0/_colors.scss`, `common/accent-colors.scss.in`) | GPL-3.0 (Yaru's code; its icons are CC BY-SA 4.0 and none are bundled) |
@@ -107,6 +108,9 @@ projects onto the user's machine, under their own terms.
 | Obsidian Adwaita theme (Obsidian's look with Appearance › Adapt Applications; copied into vaults) | [birneee/obsidian-adwaita-theme](https://github.com/birneee/obsidian-adwaita-theme) | MIT |
 | Ziro (Spotify's look with Appearance › Adapt Applications, through Spicetify) | [spicetify/spicetify-themes Ziro](https://github.com/spicetify/spicetify-themes/tree/master/Ziro), by schnensch | MIT |
 | Catppuccin userstyles (websites' look with Appearance › Adapt Applications › Websites; compiled with Flamingo's colours into Firefox's and Zen's userContent.css) | [catppuccin/userstyles](https://github.com/catppuccin/userstyles) | MIT |
+| Flamingo Glass (`kwin/native/flamingo-glass`): forked from KWin's blur effect (its dual Kawase blur, render targets and shaders), with Flamingo's own glass pass | [KDE/kwin](https://invent.kde.org/plasma/kwin) 6.8.3, `src/plugins/blur` | GPL-2.0-or-later |
+| Catppuccin for OBS's layout (OBS Studio's look with Appearance › Adapt Applications: which of Yami's roles take which layer of the palette, its selection, meter and mixer rules, written again in `tools/adapt-apps.py` with Flamingo's colours) | [catppuccin/obs](https://github.com/catppuccin/obs) | MIT |
+| Catppuccin for Blender's layout (Blender's look with Appearance › Adapt Applications: its layers of base, mantle and crust, its flat Properties tabs and muted icon colours, set again by `tools/adapt-apps.py` with Flamingo's colours) | [WalkQuackBack/ctp-blender](https://github.com/WalkQuackBack/ctp-blender) | MIT |
 | LESS (compiles the userstyles; installed with npm into ~/.local/share/flamingo/node) | [less/less.js](https://github.com/less/less.js) | Apache-2.0 |
 | YouTube DeepDark Material (YouTube's look with Websites, its Custom preset in Flamingo's colours, in place of Catppuccin's) | [RaitaroH/YouTube-DeepDark](https://github.com/RaitaroH/YouTube-DeepDark) | GPL-3.0 |
 | Stylus, the CSS preprocessor (compiles YouTube DeepDark; installed with npm into ~/.local/share/flamingo/node) | [stylus/stylus](https://github.com/stylus/stylus) | MIT |

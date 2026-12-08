@@ -14,6 +14,10 @@
 // checked  whether its menu is open / its state is on
 // press    the event it fires
 // label    what it is, for agents and screen readers
+// switch   another of the bar's menus is open: the pointer coming onto this
+//          button opens its own in that one's place, as GNOME's panel menus
+//          do (popupMenu.js PopupMenuManager: _onMenuSourceEnter); false for
+//          a button with no menu
 
 part PanelButtonLib {
     // every button's pointer forgotten (hovered, held): Flamingo Lite says it
@@ -21,7 +25,7 @@ part PanelButtonLib {
     // the press that opened it never gets its release, nor the pointer its
     // leave, and Activities stayed lit)
     event pb.reset
-    component PanelButton(x: number, w: number, h: number, inset: number, checked: bool, press: event, label: text, fg: color) {
+    component PanelButton(x: number, w: number, h: number, inset: number, checked: bool, press: event, label: text, fg: color, switch: bool) {
         size: w, h
         fact hot = false
         fact down = false
@@ -33,6 +37,7 @@ part PanelButtonLib {
 
         zone box touch { from: x, 0; size: w, h; cursor: default; label: label; role: button; checked: checked }
         on enter touch { hot = true }
+        on enter touch while switch and not checked { emit press }
         on leave touch { hot = false }
         on press touch { down = true; emit press }
         on release touch { down = false }

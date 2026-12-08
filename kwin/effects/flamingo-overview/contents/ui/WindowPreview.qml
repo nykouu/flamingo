@@ -33,6 +33,7 @@ Item {
     property bool isStatic: false
     property var clipRect: null     // the card, where its picture is cut (this view's coordinates)
     property real cornerR: 0        // the card's corners: a whole one's picture is rounded with them
+    property Item backItem: null    // its card's wallpaper (ScreenView cardBack): the glass's backdrop
     // (a fullscreen window fills the card: it is the whole monitor, as the card is)
     readonly property bool whole: isStatic && window.fullScreen
 
@@ -143,6 +144,79 @@ Item {
                 maskSource: roundMask
                 maskThresholdMin: 0.5
                 maskSpreadAtMin: 1.0
+            }
+            // Settings › Appearance › Effect (ScreenView glassMode): what
+            // Flamingo Glass draws behind the window on the desktop, kept
+            // under its picture here: its card's wallpaper behind it, blurred
+            // (Liquid Glass less, 45 %, with a faint rim of light), the
+            // style's tint over it, cut to the window's corners (15 px at its
+            // own size). A program's own window only, not a fullscreen one.
+            Item {
+                id: glass
+                readonly property bool on: preview.sv.glassMode > 0 && preview.backItem !== null && !preview.whole
+                                           && !preview.window.fullScreen && preview.window.normalWindow
+                                           && !preview.window.skipTaskbar && !preview.window.skipSwitcher
+                readonly property real k: preview.width / Math.max(preview.window.width, 1)
+                x: -cut.x
+                y: -cut.y
+                width: preview.width
+                height: preview.height
+                visible: on
+                layer.enabled: on
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: glassMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
+                ShaderEffectSource {
+                    id: backdrop
+                    anchors.fill: parent
+                    visible: false
+                    live: true
+                    sourceItem: glass.on ? preview.backItem : null
+                    // (where the preview is over its card's wallpaper)
+                    sourceRect: {
+                        preview.x; preview.y; preview.width; preview.height; preview.sv.t;
+                        const b = preview.backItem;
+                        if (!glass.on || !b) {
+                            return Qt.rect(0, 0, 0, 0);
+                        }
+                        b.width; b.height;
+                        return b.mapFromItem(preview, 0, 0, preview.width, preview.height);
+                    }
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: backdrop
+                    blurEnabled: true
+                    blur: 1
+                    blurMax: Math.max(4, Math.round((preview.sv.glassMode === 2 ? 14 : 32) * Math.min(1, glass.k * 1.6)))
+                    saturation: 0.3
+                    autoPaddingEnabled: false
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: preview.sv.glassTint
+                    opacity: preview.sv.glassMode === 2 ? preview.sv.glassTintAmount * 0.66 : preview.sv.glassTintAmount
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: preview.sv.glassMode === 2
+                    color: "transparent"
+                    radius: glassMask.radius
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.18)
+                }
+            }
+            Rectangle {
+                id: glassMask
+                width: glass.width
+                height: glass.height
+                radius: 15 * glass.k
+                antialiasing: true
+                visible: false
+                layer.enabled: true
             }
             KWin.WindowThumbnail {
                 x: preview.whole ? (preview.width - width) / 2 : -cut.x

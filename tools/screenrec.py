@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """Flamingo's screen recording (Quick Settings › Screen Record; logic/screenrec.luau).
 
-wf-recorder records the screen (wlr-screencopy, which pleamar-wm has);
-the sound comes from PulseAudio / PipeWire: the default output's monitor
+wf-recorder records the screen (wlr-screencopy, which pleamar-wm has); on
+KDE Plasma (Flamingo Plasma), where there is no wlr-screencopy, the desktop
+portal's ScreenCast does: the first monitor, asked once (Plasma's own dialog;
+the answer is kept, a restore token in ~/.cache/flamingo/screenrec, so later
+recordings start at once), its PipeWire stream recorded by GStreamer
+(pipewiresrc, H.264 through VA-API, else x264, else OpenH264) with the system's sound; the
+sound comes from PulseAudio / PipeWire: the default output's monitor
 (the system's sound) and, with the microphone, the default input recorded
 beside it by ffmpeg and mixed in when it stops.
 
   screenrec.py start AUDIO    AUDIO 0 none, 1 the system's, 2 the system's and the microphone
   screenrec.py stop           ends it; prints the file (~/Videos/Screencasts)
   screenrec.py check          "ok", or what is missing
+  screenrec.py portal AUDIO   (start's, on Plasma: the portal's session and
+                              GStreamer, for as long as the recording goes)
 """
 import datetime, json, os, shutil, signal, subprocess, sys, time
 
@@ -52,7 +59,186 @@ def fail(msg, body):
         subprocess.Popen(["notify-send", "--app-name=Screen Recording", "Screen recording could not start", body], start_new_session=True)
     sys.exit(msg)
 
+def kde_here():
+    return "KDE" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper().split(":") or bool(os.environ.get("KDE_FULL_SESSION"))
+
+
+TOKEN = os.path.join(DIR, "restore-token")
+STATUS = os.path.join(DIR, "portal.status")
+
+
+def portal_start(audio):
+    """Start's way on Plasma: the portal's recorder, detached, waited for
+    until it records (the first time, Plasma asks which monitor: a minute)."""
+    for c in ("gst-launch-1.0",):
+        if not shutil.which(c):
+            fail("missing: " + c, "It needs GStreamer (gst-launch-1.0, gst-plugin-pipewire).")
+    os.makedirs(DIR, exist_ok=True)
+    for f in (os.path.join(DIR, "video.mkv"), os.path.join(DIR, "mic.ogg"), STATUS):
+        if os.path.exists(f):
+            os.remove(f)
+    log = open(os.path.join(DIR, "portal.log"), "w")
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "portal", str(audio)], stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=log, start_new_session=True)
+    end = time.time() + 120
+    while time.time() < end:
+        try:
+            st = open(STATUS).read().strip()
+        except OSError:
+            st = ""
+        if st == "recording":
+            break
+        if st.startswith("failed") or st == "cancelled" or p.poll() is not None:
+            if st == "cancelled":
+                sys.exit("cancelled")
+            fail("the portal's recording did not start: " + (st or "see %s" % os.path.join(DIR, "portal.log")),
+                 "See ~/.cache/flamingo/screenrec/portal.log.")
+        time.sleep(0.2)
+    else:
+        p.send_signal(signal.SIGINT)
+        sys.exit("the portal did not answer")
+    st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True}
+    if audio == 2 and shutil.which("ffmpeg"):
+        src = default_node("source") or "@DEFAULT_SOURCE@"
+        m = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "pulse", "-i", src, "-c:a", "libopus",
+                              os.path.join(DIR, "mic.ogg")], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                             stderr=open(os.path.join(DIR, "mic.log"), "w"), start_new_session=True)
+        st["mic"] = m.pid
+    json.dump(st, open(STATE, "w"))
+    print("ok")
+
+
+def portal_record(audio):
+    """The portal's ScreenCast session and GStreamer, until SIGINT (stop)."""
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    sender = bus.get_unique_name()[1:].replace(".", "_")
+    loop = GLib.MainLoop()
+    n = [0]
+
+    def status(v):
+        with open(STATUS + ".part", "w") as f:
+            f.write(v)
+        os.replace(STATUS + ".part", STATUS)
+
+    def request(method, args, sig, opts_at):
+        """A portal call that answers through a Request's Response signal."""
+        n[0] += 1
+        tok = "flamingo%d_%d" % (os.getpid(), n[0])
+        path = "/org/freedesktop/portal/desktop/request/%s/%s" % (sender, tok)
+        got = {}
+
+        def on_response(conn, snd, obj, iface, sig_, params):
+            code, results = params.unpack()
+            got["code"], got["results"] = code, results
+            loop.quit()
+        sub = bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response",
+                                   path, None, Gio.DBusSignalFlags.NO_MATCH_RULE, on_response)
+        args = list(args)
+        args[opts_at] = dict(args[opts_at], handle_token=GLib.Variant("s", tok))
+        bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                      "org.freedesktop.portal.ScreenCast", method, GLib.Variant(sig, tuple(args)), None,
+                      Gio.DBusCallFlags.NONE, 10000, None)
+        timer = GLib.timeout_add_seconds(110, lambda: (loop.quit(), False)[1])
+        loop.run()
+        GLib.source_remove(timer) if "code" in got else None
+        bus.signal_unsubscribe(sub)
+        return got.get("code", 2), got.get("results", {})
+
+    try:
+        code, res = request("CreateSession", ({"session_handle_token": GLib.Variant("s", "flamingo%d" % os.getpid())},),
+                            "(a{sv})", 0)
+        if code != 0:
+            status("failed: CreateSession")
+            return 1
+        session = res["session_handle"]
+        try:
+            token = open(TOKEN).read().strip()
+        except OSError:
+            token = ""
+        opts = {"types": GLib.Variant("u", 1), "multiple": GLib.Variant("b", False),
+                "cursor_mode": GLib.Variant("u", 2), "persist_mode": GLib.Variant("u", 2)}
+        if token:
+            opts["restore_token"] = GLib.Variant("s", token)
+        code, _ = request("SelectSources", (session, opts), "(oa{sv})", 1)
+        if code != 0:
+            status("cancelled" if code == 1 else "failed: SelectSources")
+            return 1
+        code, res = request("Start", (session, "", {}), "(osa{sv})", 2)
+        if code != 0:
+            status("cancelled" if code == 1 else "failed: Start")
+            return 1
+        if res.get("restore_token"):
+            with open(TOKEN, "w") as f:
+                f.write(res["restore_token"])
+        streams = res.get("streams") or []
+        if not streams:
+            status("failed: no stream")
+            return 1
+        node = streams[0][0]
+        ret, fdl = bus.call_with_unix_fd_list_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                                   "org.freedesktop.portal.ScreenCast", "OpenPipeWireRemote",
+                                                   GLib.Variant("(oa{sv})", (session, {})), GLib.VariantType("(h)"),
+                                                   Gio.DBusCallFlags.NONE, 10000, None, None)
+        fd = fdl.steal_fds()[ret.unpack()[0]]
+    except GLib.Error as e:
+        status("failed: " + e.message)
+        return 1
+
+    video = os.path.join(DIR, "video.mkv")
+    src = "pipewiresrc fd=%d path=%d do-timestamp=true keepalive-time=1000 always-copy=true" % (fd, node)
+
+    def pipeline(enc):
+        p = [src, "!", "videoconvert", "!", "video/x-raw,format=NV12", "!", "queue", "max-size-buffers=0",
+             "max-size-time=0", "max-size-bytes=0", "!"] + enc + ["!", "h264parse", "!", "queue", "!",
+             "matroskamux", "name=mux", "!", "filesink", "location=" + video]
+        if audio >= 1:
+            sink = default_node("sink")
+            dev = (sink + ".monitor") if sink else ""
+            p += ["pulsesrc"] + (["device=" + dev] if dev else []) + ["do-timestamp=true", "!", "audioconvert", "!",
+                  "audioresample", "!", "queue", "!", "opusenc", "!", "mux."]
+        return " ".join(p).split(" ")
+    encoders = []
+    if subprocess.run(["gst-inspect-1.0", "vah264enc"], capture_output=True).returncode == 0:
+        encoders.append(["vah264enc"])
+    if subprocess.run(["gst-inspect-1.0", "x264enc"], capture_output=True).returncode == 0:
+        encoders.append(["x264enc", "speed-preset=veryfast", "tune=zerolatency", "key-int-max=120"])
+    # (Fedora's: Cisco's OpenH264, where x264 is not packaged)
+    encoders.append(["openh264enc"])
+    gst = None
+    for enc in encoders:
+        gst = subprocess.Popen(["gst-launch-1.0", "-e"] + pipeline(enc), pass_fds=(fd,),
+                               stdin=subprocess.DEVNULL)
+        time.sleep(1.2)
+        if gst.poll() is None:
+            break
+        print("screenrec: %s did not start" % enc[0], flush=True)
+    if gst.poll() is not None:
+        status("failed: GStreamer (see portal.log)")
+        return 1
+    os.close(fd)
+    status("recording")
+
+    # stop: SIGINT, handed to GStreamer (-e: it ends the file first)
+    def on_int(*_):
+        try:
+            gst.send_signal(signal.SIGINT)
+        except OSError:
+            pass
+    signal.signal(signal.SIGINT, on_int)
+    signal.signal(signal.SIGTERM, on_int)
+    gst.wait()
+    try:
+        bus.call_sync("org.freedesktop.portal.Desktop", session, "org.freedesktop.portal.Session", "Close",
+                      None, None, Gio.DBusCallFlags.NONE, 3000, None)
+    except GLib.Error:
+        pass
+    return 0
+
+
 def start(audio):
+    if kde_here():
+        return portal_start(audio)
     if not shutil.which("wf-recorder"):
         fail("missing: wf-recorder", "It needs wf-recorder.")
     os.makedirs(DIR, exist_ok=True)
@@ -107,7 +293,7 @@ def stop():
     for key in ("rec", "mic"):
         pid = st.get(key)
         if pid:
-            wait_gone(pid, 15)
+            wait_gone(pid, 30 if st.get("portal") else 15)
     video = os.path.join(DIR, "video.mkv")
     mic = os.path.join(DIR, "mic.ogg")
     if not os.path.exists(video):
@@ -142,12 +328,14 @@ def stop():
 
 def main(a):
     if not a or a[0] == "check":
-        miss = [c for c in ("wf-recorder", "ffmpeg") if not shutil.which(c)]
+        miss = [c for c in (("gst-launch-1.0",) if kde_here() else ("wf-recorder",)) + ("ffmpeg",) if not shutil.which(c)]
         print("missing: " + " ".join(miss) if miss else "ok")
     elif a[0] == "start":
         start(int(a[1]) if len(a) > 1 else 1)
     elif a[0] == "stop":
         stop()
+    elif a[0] == "portal":
+        sys.exit(portal_record(int(a[1]) if len(a) > 1 else 1))
     else:
         sys.exit("unknown: " + a[0])
 

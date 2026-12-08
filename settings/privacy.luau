@@ -26,11 +26,12 @@ return function()
 	local PRIV = "org.gnome.desktop.privacy"
 	local SS = "org.gnome.desktop.screensaver"
 	local v = {}
-	local page = 0      -- 0 the panel, 1 Screen Lock, 2 Location, 3 File History & Trash, 4 Cameras, 5 Device Security
+	local page = 0      -- 0 the panel, 1 Screen Lock, 2 Location, 3 File History & Trash, 4 Cameras, 5 Device Security, 6 Microphone
 	local fw = nil      -- tools/fw-security.py state (nil: not read yet)
 	local has_fw = false
 	local open_ev = {}  -- the security events expanded
-	local cams, locs = {}, {}
+	local cams, locs, mics = {}, {}, {}
+	local mic_ind = true  -- (Microphone › In-Use Indicator: settings.conf mic_indicator)
 	local has_geo = false
 
 	local function gget(schema, key, f)
@@ -85,6 +86,8 @@ return function()
 				act = function() go(3, "File History & Trash") end })
 			add({ kind = 1, group = true, head = "Devices", icon = 13, title = "Cameras", sub = "Control camera access",
 				act = function() go(4, "Cameras") end })
+			add({ kind = 1, icon = 18, title = "Microphone", sub = "Control microphone access",
+				act = function() go(6, "Microphone") end })
 			if has_fw then
 				add({ kind = 1, icon = 15, title = "Device Security", sub = "Hardware security status and information",
 					act = function() go(5, "Device Security") end })
@@ -172,6 +175,38 @@ return function()
 					desc = "The following sandboxed apps have been given permission to use cameras. Apps that are not sandboxed can use cameras without asking for permission.",
 					title = "No sandboxed apps have asked for camera access" })
 			end
+		elseif page == 6 then
+			-- Microphone (gnome-control-center's microphone page: its switch,
+			-- org.gnome.desktop.privacy disable-microphone, and the sandboxed
+			-- apps' permissions, devices / microphone), and Flamingo's own:
+			-- the top bar's indicator while something records (settings.conf
+			-- mic_indicator; the shell's mic.ind)
+			local on = v.mic ~= "true"
+			add({ kind = 0, group = true, title = "Microphone Access", sub = "Allow permitted apps to use the microphone", on = on,
+				act = function() gset(PRIV, "disable-microphone", tostring(on), refresh) end })
+			local ind = mic_ind
+			add({ kind = 0, title = "In-Use Indicator", sub = "Show an icon in the top bar while the microphone is in use", on = ind,
+				act = function()
+					mic_ind = not ind
+					run("python3", { TOOLS .. "flamingo-conf.py", "set", "mic_indicator", mic_ind and "1" or "0" }, function() end)
+					say("fact mic.ind " .. tostring(mic_ind))
+					build()
+				end })
+			local first = true
+			for _, a in ipairs(mics) do
+				local id, cur = a.id, a.on
+				add({ kind = 0, group = first, head = "Permitted Apps",
+					desc = "The following sandboxed apps have been given permission to use the microphone. Apps that are not sandboxed can use the microphone without asking for permission.",
+					title = a.name, pic = a.icon, on = a.on, sens = on, act = function()
+						run("python3", { TOOL, "microphone", id, cur and "off" or "on" }, function() refresh() end)
+					end })
+				first = false
+			end
+			if #mics == 0 then
+				add({ kind = 7, group = true, head = "Permitted Apps",
+					desc = "The following sandboxed apps have been given permission to use the microphone. Apps that are not sandboxed can use the microphone without asking for permission.",
+					title = "No sandboxed apps have asked for microphone access" })
+			end
 		end
 		if page == 5 then
 			rows = {}
@@ -223,7 +258,7 @@ return function()
 			{ "org.gnome.desktop.session", "idle-delay", "idle" }, { SS, "lock-enabled", "lock" }, { SS, "lock-delay", "delay" },
 			{ PRIV, "remember-recent-files", "recent" }, { PRIV, "recent-files-max-age", "recent_age" },
 			{ PRIV, "remove-old-trash-files", "trash" }, { PRIV, "remove-old-temp-files", "temp" }, { PRIV, "old-files-age", "age" },
-			{ PRIV, "disable-camera", "cam" }, { "org.gnome.system.location", "enabled", "geo" },
+			{ PRIV, "disable-camera", "cam" }, { PRIV, "disable-microphone", "mic" }, { "org.gnome.system.location", "enabled", "geo" },
 		}
 		local n = 0
 		for _, k in ipairs(keys) do
@@ -237,6 +272,15 @@ return function()
 			run("python3", { TOOL, "cameras" }, function(out)
 				local ok, l = pcall(json.decode, out or "")
 				if ok and type(l) == "table" then cams = l; build() end
+			end)
+		elseif page == 6 then
+			run("python3", { TOOL, "microphones" }, function(out)
+				local ok, l = pcall(json.decode, out or "")
+				if ok and type(l) == "table" then mics = l; build() end
+			end)
+			run("python3", { TOOLS .. "flamingo-conf.py", "get-all" }, function(out)
+				mic_ind = not (out or ""):match("mic_indicator=0")
+				build()
 			end)
 		elseif page == 2 then
 			run("python3", { TOOL, "locations" }, function(out)

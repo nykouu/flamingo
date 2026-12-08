@@ -104,6 +104,10 @@ part Palette {
     let th.red = rgb(th.red.r, th.red.g, th.red.b)
     let th.green = rgb(th.green.r, th.green.g, th.green.b)
     let th.yellow = rgb(th.yellow.r, th.yellow.g, th.yellow.b)
+    // the shell's privacy indicator (the microphone in use):
+    // $privacy_indicator_color, $orange_3 in GNOME's; a palette theme's
+    // orange, between its red and its yellow
+    let shell.privacy_color = if(th.on, mix(th.red, th.yellow, 0.5), #ff7800)
 
     // dk: the programs (adw.*) are dark; sdk: the shell (shell.*) is dark
     let dk = if(th.on, if(th.dark, 1, 0), if(style == dark, 1, if(style == light or style == default, 0, if(color.scheme == 1, 1, 0))))
@@ -158,7 +162,10 @@ part Palette {
     let adw.dark_5 = #000000
     let adw.sidebar_bg_color = if(th.on, th.side, mix(#ebebed, #2e2e32, dk))
     let adw.card_bg_color = if(th.on, th.card, #ffffff)                          // dark: white at 8 %
-    let adw.card_bg_a = if(th.on, 1, mix(1, 0.08, dk))
+    // (with Window Effect's Blur or Liquid Glass, slightly see-through: half
+    // as much as the window under them, ui.fx_alpha; as GTK's cards are then,
+    // tools/gtk-extras.py)
+    let adw.card_bg_a = if(th.on, 1, mix(1, 0.08, dk)) * if(ui.fx > 0 and ui.bwin, 1 - (1 - ui.fx_alpha) * 0.5, 1)
     let adw.dialog_bg_color = if(th.on, th.pop, mix(#fafafb, #36363a, dk))
     let adw.popover_bg_color = if(th.on, th.pop, mix(#ffffff, #36363a, dk))
     let adw.destructive_bg_color = if(th.on, th.red, mix(#e01b24, #c01c28, dk))

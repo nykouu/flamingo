@@ -20,6 +20,13 @@
                       the monitor's top left corner (GNOME's with no icon
                       geometry), or a taskbar's or dock's middle.
 
+    Tiling (Flamingo's Quick Settings › Tiling, kwin/scripts/flamingo-wm):
+    while it is on (Tiling, said by the shell), a window the layout moves or
+    resizes eases from its old box to its new one, 250 ms, as mainline's
+    tiled windows (parts/wm/geometry.plm wm.tl ~250ms): its size, and the
+    move of its middle (as Peter Fajdiga's Geometry Change effect does it).
+    Not a window being dragged or resized by hand.
+
     Shaped after KWin's own scale and squash effects (the same calls).
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -31,6 +38,7 @@ const DIALOG_SHOW_TIME = 100;       // DIALOG_SHOW_WINDOW_ANIMATION_TIME
 const DESTROY_TIME = 150;           // DESTROY_WINDOW_ANIMATION_TIME
 const DIALOG_DESTROY_TIME = 100;    // DIALOG_DESTROY_WINDOW_ANIMATION_TIME
 const MINIMIZE_TIME = 400;          // MINIMIZE_WINDOW_ANIMATION_TIME
+const TILE_TIME = 250;              // parts/wm/geometry.plm wm.tl
 
 class FlamingoWindows {
     constructor() {
@@ -47,6 +55,7 @@ class FlamingoWindows {
 
     loadConfig() {
         this.target = String(effect.readConfig("Target", "corner"));
+        this.tiling = String(effect.readConfig("Tiling", false)) === "true";
         const n = String(effect.readConfig("Icons", "")).split(",").map(Number);
         this.icons = n.length === 6 && n.every((v) => !isNaN(v)) && n[5] > 0
             ? { x: n[0], y: n[1], sx: n[2], sy: n[3], size: n[4] } : null;
@@ -80,11 +89,49 @@ class FlamingoWindows {
             && !window.popupWindow && !window.lockScreen;
     }
 
+    // tiling: the layout moved or resized a window
+    moved(window, old) {
+        if (!this.tiling || effects.hasActiveFullScreenEffect || !this.ours(window) || !window.visible) {
+            return;
+        }
+        if (window.move || window.resize || window.minimized || window.fullScreen || window.flamingoIn || window.flamingoOut) {
+            return;
+        }
+        const now = window.geometry;
+        if (!old || old.width <= 0 || old.height <= 0 || (old.x === now.x && old.y === now.y
+                && old.width === now.width && old.height === now.height)) {
+            return;
+        }
+        if (window.flamingoTile) {
+            cancel(window.flamingoTile);
+            delete window.flamingoTile;
+        }
+        const dx = (old.x + old.width / 2) - (now.x + now.width / 2);
+        const dy = (old.y + old.height / 2) - (now.y + now.height / 2);
+        window.flamingoTile = animate({
+            window: window,
+            curve: QEasingCurve.OutCubic,
+            duration: animationTime(TILE_TIME),
+            keepAlive: false,
+            animations: [
+                { type: Effect.Size, from: { value1: old.width, value2: old.height }, to: { value1: now.width, value2: now.height } },
+                { type: Effect.Translation, from: { value1: dx, value2: dy }, to: { value1: 0, value2: 0 } }
+            ]
+        });
+    }
+
     ended(window) {
+        if (window.flamingoTile) {
+            delete window.flamingoTile;
+        }
         window.setData(Effect.WindowForceBlurRole, null);
     }
 
     watch(window) {
+        // (KWin 6: the window's own signal, EffectWindow::windowFrameGeometryChanged)
+        if (window.windowFrameGeometryChanged) {
+            window.windowFrameGeometryChanged.connect((w, old) => this.moved(w || window, old));
+        }
         window.minimizedChanged.connect(() => {
             if (window.minimized) {
                 this.minimized(window);

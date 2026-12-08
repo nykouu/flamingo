@@ -76,16 +76,20 @@ part LiteCompat {
     model lknt max 6 { icon: image 32, 32; app: text; many: number }
     // Lock (Quick Settings, the start menu): the desktop's own lock screen (logic/lite.luau)
     event lock ->
-    // (no glass: a layer surface cannot see the windows under it)
-    let sh.can = false
-    let sh.glass = 0%
+    // Blur Shell: the shell's glass as mainline's (parts/wm/geometry.plm).
+    // A layer surface cannot see the windows under it, so pleamar asks the
+    // compositor to blur behind the glass's silhouette (ext-background-effect),
+    // which KWin's Flamingo Glass does (kwin/native/flamingo-glass, its blur
+    // capability), plainly: no bent edge on Liquid Glass (2026-12-07)
+    let sh.can = true
+    let sh.glass = if(ui.bshell and ui.fx > 0, 100%, 0%)
     let sh.tint = 60%
     let sh.hi = 0%
-    let wm.fx_tint = ui.fx_tint
-    let wm.fx_frost = 100%
+    let wm.fx_tint = if(ui.fx == 2, ui.fx_tint * 0.66, ui.fx_tint)
+    let wm.fx_frost = if(ui.fx == 2, 45%, 100%)
     let wm.fx_refr = 0%
     let wm.fx_disp = 0%
-    let wm.fx_hi = 25%
+    let wm.fx_hi = if(ui.fx == 2, 100%, 25%)
     let wm.fx_shx = screen.width / 2
     let wm.fx_shy = -screen.height
     let wm.fs_here = 0
@@ -125,6 +129,11 @@ part LiteCompat {
     event move_to_workspace_previous
     // the wallpaper (logic/prefs.luau, logic/walladapt.luau)
     fact wall.fit = 0
+    // Window Effect's pictures (logic/lenswall.luau, tools/lens-wall.py):
+    // the wallpaper for KWin's Flamingo Glass with Blur Windows Behind off,
+    // its blurred copy for the overview's Blurred Overview Background
+    text lk.bpic = ""
+    fact lk.bok = false
     text wall.path = ""
     text wall.shown = ""
     event wall.adapt ->

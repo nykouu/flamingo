@@ -72,13 +72,13 @@ part Indicators {
         }
         group {
             show: kb.vis > 0.5
-            PanelButton(kb.x, kb.w, tb.h, 3, menu.open == kbd, kb.press, "Keyboard", tb.fg) {
+            PanelButton(kb.x, kb.w, tb.h, 3, menu.open == kbd, kb.press, "Keyboard", tb.fg, tb.menu_any) {
                 text kb.short { at: kb.x + kb.w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: kb.lm }
             }
         }
         group {
             show: ax.vis > 0.5
-            PanelButton(ax.x, ax.w, tb.h, 3, menu.open == a11y, ax.press, "Accessibility", tb.fg) {
+            PanelButton(ax.x, ax.w, tb.h, 3, menu.open == a11y, ax.press, "Accessibility", tb.fg, tb.menu_any) {
                 image iw_accessibility { at: ax.x + ax.w / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
             }
         }

@@ -151,6 +151,23 @@ func (s *System) pkgsAurorae() []string {
 	return nil
 }
 
+// Flamingo Plasma's screen recording (tools/screenrec.py): the desktop
+// portal's screen cast recorded by GStreamer (pipewiresrc; x264enc, else
+// VA-API's vah264enc; pulsesrc, matroskamux, opusenc)
+func (s *System) pkgsPlasmaRecord() []string {
+	switch s.Family {
+	case "arch":
+		return []string{"xdg-desktop-portal-kde", "gst-plugin-pipewire", "gst-plugins-good", "gst-plugins-bad", "gst-plugins-ugly"}
+	case "fedora":
+		return []string{"xdg-desktop-portal-kde", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "gstreamer1-plugin-openh264", "pipewire-gstreamer"}
+	case "suse":
+		return []string{"xdg-desktop-portal-kde6", "gstreamer-plugin-pipewire", "gstreamer-plugins-good", "gstreamer-plugins-bad", "gstreamer-plugins-ugly"}
+	case "debian":
+		return []string{"xdg-desktop-portal-kde", "gstreamer1.0-pipewire", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-tools"}
+	}
+	return nil
+}
+
 // Recommended: the Settings pages that need them hide without them. (Node.js
 // and npm: Adapt Applications › Websites compiles Catppuccin's userstyles.
 // Flatpak: Resources, the system monitor on Ctrl+Shift+Esc, from Flathub:
