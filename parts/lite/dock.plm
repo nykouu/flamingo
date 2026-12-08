@@ -28,6 +28,11 @@ part LiteDock {
         show: (lay.dock or ov.t > 0.01) and screen.index == 0
         opacity: if(lay.dock, 1, ov.t)
         box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color; opacity: if(lay.dock, lay.op, 1) }
+        // the wheel over the dock: the next or the previous workspace, as over
+        // the top bar (parts/topbar/topbar.plm)
+        zone box ldk.wz { from: dk.bx, dk.by; size: dk.bw, dk.bh; active: lay.dock and not ov.open and menu.open == none and apm.open < 0; label: "Dock"; role: region }
+        on scroll ldk.wz while tb.wheel_ok and wheel <= -0.5 { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
+        on scroll ldk.wz while tb.wheel_ok and wheel >= 0.5 { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         repeat k in 0..12 {
             let along = k * dk.item + shell.margin * 0.5
             let ix = if(dk.vert, dk.vx, dk.x0 + along)

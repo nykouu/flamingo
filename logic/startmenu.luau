@@ -119,12 +119,37 @@ return function()
 	find_icons(16, flat, function()
 		for k, n in ipairs(PLACE_ICONS) do text["sm.ic." .. (k - 1)] = first(n) end
 	end)
-	-- the start button: the distribution's logo, as the theme has it
-	local START = { "start-here", "start-here-kde", "distributor-logo", "distributor-logo-cachyos", "cachyos", "archlinux-logo" }
-	find_icons(32, START, function()
-		local p = first(START)
-		text["sm.start_icon"] = p
-		fact["sm.has_start"] = p ~= ""
+	-- the start button: the distribution's logo (os-release's LOGO, its
+	-- symbolic form first, then the distribution's own names), before the
+	-- icon theme's start-here: Adwaita's is GNOME's foot, whatever the
+	-- distribution (2026-12-07); drawn in the accent colour (taskbar.plm)
+	local function start_logo(logo, id)
+		local START = {}
+		local function add(n) if n and n ~= "" then START[#START + 1] = n end end
+		if logo ~= "" then add(logo .. "-symbolic"); add(logo) end
+		if id ~= "" then add("distributor-logo-" .. id .. "-symbolic"); add("distributor-logo-" .. id); add(id .. "-logo"); add(id) end
+		for _, n in ipairs({ "distributor-logo-symbolic", "distributor-logo", "start-here-symbolic", "start-here", "start-here-kde" }) do add(n) end
+		find_icons(32, START, function()
+			local p = first(START)
+			text["sm.start_icon"] = p
+			fact["sm.has_start"] = p ~= ""
+		end)
+	end
+	run("python3", { "-c", [[
+import shlex
+d = {}
+try:
+    for l in open("/etc/os-release"):
+        k, _, v = l.strip().partition("=")
+        if k and v:
+            d[k] = (shlex.split(v) or [""])[0]
+except OSError:
+    pass
+print(d.get("LOGO", ""))
+print(d.get("ID", ""))
+]] }, function(out)
+		local logo, id = (out or ""):match("^([^\n]*)\n([^\n]*)")
+		start_logo(logo or "", id or "")
 	end)
 
 	-- who is logged in: the name, the picture (~/.face, AccountsService's)
@@ -154,8 +179,11 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		local lines = {}
 		for line in ((out or "") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
 		if lines[1] and lines[1] ~= "" then text["sm.user"] = lines[1] end
-		text["sm.avatar"] = lines[2] or ""
-		fact["sm.has_avatar"] = (lines[2] or "") ~= ""
+		-- (only one it found: tools/user-face.py, below, may have answered first)
+		if (lines[2] or "") ~= "" then
+			text["sm.avatar"] = lines[2]
+			fact["sm.has_avatar"] = true
+		end
 		local fallback = { "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos" }
 		for k = 1, #XDG do
 			local p = lines[2 + k] or ""
@@ -163,6 +191,15 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		end
 	end)
 
+	-- (the picture AccountsService has, which KDE's and GNOME's account
+	-- settings set and need not copy into its icons folder: tools/user-face.py)
+	run("python3", { home .. "/.config/pleamar/wm/tools/user-face.py", user }, function(out, code)
+		local pic = code == 0 and ((out or ""):match("^[^\n]*\n([^\n]*)") or "") or ""
+		if pic ~= "" then
+			text["sm.avatar"] = pic
+			fact["sm.has_avatar"] = true
+		end
+	end)
 	on("sm.opened", function()
 		fact["sm.view"] = 0
 		fact["sm.scroll"] = 0

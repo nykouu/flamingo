@@ -112,6 +112,12 @@ tiling() {
 }
 tiling true; sleep 1.5; shot 4-tiled
 tiling false; sleep 1.5; shot 5-untiled
+# the focused window carried to the next workspace (kwin/scripts/flamingo-wm
+# carryTo): mid-slide it stays still over the sliding workspaces (Core.qml
+# carried), then it is there; and back
+key "FlamingoWindowToNext"; sleep 0.12; shot 7-carrying
+sleep 1.5; shot 8-carried
+key "FlamingoWindowToPrevious"; sleep 1.5; shot 9-back
 log done
 IN
 cat > "$W/inner.sh" << IN

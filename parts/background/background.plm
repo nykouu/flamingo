@@ -270,5 +270,9 @@ part Background {
         ov.wcd: 0 after 300ms
     }
 
+    let dsk.mW = dsk.W
+    let dsk.mH = dsk.H
+    let dsk.mopen = dsk.ovopen
+    let dsk.mws = win.shown.0
     include "desktop-menu.plm"
 }

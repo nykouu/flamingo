@@ -1,6 +1,11 @@
-// The desktop's menus (desktop.plm says what it reads: dsk.W, dsk.H,
-// dsk.ovopen), drawn over everything of its surface: an icon's and the
-// desktop's.
+// The desktop's menus: an icon's and the desktop's, drawn over everything
+// of their surface. The includer defines, before including this part:
+//   dsk.mW, dsk.mH   the surface's size (its top left the monitor's)
+//   dsk.mopen        the overview is open (it closes them)
+//   dsk.mws          the workspace shown (another one closes them too)
+// Mainline draws them with the desktop (parts/background/background.plm);
+// Flamingo Lite on the bar's surface, over the bar and the windows
+// (lite.plm), not on the wallpaper's, which is under everything.
 part DesktopMenu {
     // ---- the desktop's menus: an icon's (Open, Copy, Move to Trash), the
     // desktop's (New Folder, Paste, Open Desktop in Files, Change
@@ -9,19 +14,21 @@ part DesktopMenu {
     // files to the desktop, as Desktop Icons NG's do: the way to hand a
     // desktop file to another program, while pleamar-wm cannot start a drag
     // from its own scene (docs/pleamar-workarounds.md)
-    on change dsk.ovopen while dsk.ovopen { dsk.menu = -3 }
+    on change dsk.mopen while dsk.mopen { dsk.menu = -3 }
+    // (another workspace shown closes them too: dsk.mws, the includer's)
+    on change dsk.mws while dsk.menu > -3 { dsk.menu = -3 }
     on key Escape while dsk.menu > -3 { dsk.menu = -3 }
     let dsk.n = if(dsk.menu >= 0, 3, 7)
     let dsk.ih = 36
     let dsk.w = round(17 * font.base)
     let dsk.sep = if(dsk.menu == -2, 9, 0)                // a separator before the icons' options
     let dsk.h = dsk.n * dsk.ih + 14 + dsk.sep
-    let dsk.px = clamp(dsk.mx, 6, dsk.W - 6 - dsk.w)
-    let dsk.py = clamp(dsk.my, 6, dsk.H - 6 - dsk.h)
+    let dsk.px = clamp(dsk.mx, 6, dsk.mW - 6 - dsk.w)
+    let dsk.py = clamp(dsk.my, 6, dsk.mH - 6 - dsk.h)
     group {
         z: 1000001
         show: dsk.menu > -3 and screen.index == 0
-        zone box dsk.catch { from: 0, 0; size: dsk.W, dsk.H; label: "Close menu"; role: region }
+        zone box dsk.catch { from: 0, 0; size: dsk.mW, dsk.mH; label: "Close menu"; role: region }
         body {
             color: shell.bg_color
             shadow: 0, 2, 4, shell.shadow_a

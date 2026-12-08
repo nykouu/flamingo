@@ -54,7 +54,7 @@ Checked against a headless screenshot (dark style), 2026-11-27.
 | Toggle menus open under their own row, the rows below move down | `quickSettings.js` QuickSettingsLayout | ✅ |
 | Wi-Fi password dialog: Authentication required, the network's sentence, one password entry (20em), Cancel / Connect | `components/networkAgent.js` | ✅ asked for new secure networks, again after a wrong password (iwd reports it; NetworkManager does not) · 🟡 no peek icon (`secret:` is fixed in pleamar) |
 | Power Mode, Night Light, Keyboard backlight, Airplane mode toggles | | ✅ read and set by logic/qsmore.luau (power-profiles-daemon, the night-light state, the keyboard backlight, rfkill), each shown only where the machine has it; Power Mode's menu lists the profiles |
-| Background apps section | `status/backgroundApps.js` | 🟡 lists the tray's programs (StatusNotifierItem), not the background portal's; each with its menu (⋮) instead of a close button |
+| Background apps section | `status/backgroundApps.js`, `_quick-settings.scss` | ✅ the toggle: "N Background Apps" as a quick toggle's title (bold), flat (background on hover only), 40 px, the arrow at its end · ✅ the menu: background-app-ghost header, "Apps known to be running without a window" (inactive), each app with its 32 px icon in colour and its name as a heading, a separator, App Settings (2026-12-06; not yet compared side by side) · 🟡 lists the tray's programs (StatusNotifierItem), not the background portal's, with no message line; each with its menu (⋮) instead of a close button |
 
 ## Date menu (`parts/datemenu/datemenu.plm`)
 
@@ -210,12 +210,13 @@ Reference: gnome-shell main (51) `js/ui/workspaceSwitcherPopup.js`,
   middle (margin-bottom 4em), padding 12 × 18, spacing 12, 32 px cells, dots
   32/6 (50 % of the OSD foreground) and 32/3 for the active one, a 1 px border
   of the OSD foreground at 2 %; fades in 100 ms ease-out-quad (at once when
-  already shown), out 100 ms after 2 s (the source on main says 600 ms,
-  `DISPLAY_TIMEOUT`; a real GNOME session was seen to keep it about 2 s, and
-  that is followed); not in the overview; shown by the
+  already shown), out 100 ms after 6 s; not in the overview; shown by the
   keys' switches and moves only.
 - Super+N past the last workspace does nothing (no workspace made, no popup),
   as `_showWorkspaceSwitcher` returns there.
+- Differs on purpose: it stays 6 s, three times what a real GNOME session
+  was seen to keep it (about 2 s; the source on main says 600 ms,
+  `DISPLAY_TIMEOUT`): the owner's request, 2026-12-07.
 - Not measured with `--record`; not compared with a GNOME 51 screenshot.
   The shadow is the OSD's (as `osd.plm`), not from the sass.
 
@@ -979,6 +980,12 @@ Corrections to the round above:
   the whole desktop (`gamemoded -r` held while on). The Immersive Workspace
   turns it on going in and off coming out, unless it was turned on by hand.
   Not tested: GameMode is not installed on this machine.
+- **Lock Screen › Use Wallpaper** (Appearance, under Background; settings.conf
+  lock_wallpaper, the shell's ui.lockwall; not GNOME's, which always uses
+  the wallpaper): off, the lock screen is over a plain dark background (a
+  dark palette's window colour, else Adwaita's dark #222226), in
+  parts/lock/lock.plm and Plasma's lock screen (tools/plasma-lock.py).
+  Not checked in a screenshot.
 - **Static Workspace** (Appearance › More; settings.conf static_workspace,
   the shell's ui.static): in the overview the windows are not laid out
   again (GNOME's workspace.js layout is skipped): each stays where it is,
@@ -1390,3 +1397,9 @@ windows are the desktop's) and the dash. Checked headless under pleamar-wm
 (a screenshot of it open). It fades in over 250 ms (ov.t); GNOME's slides
 the grid up from below as the window picker shrinks, which mainline does
 and this does not show (there is no window picker under it).
+
+- 2026-12-07 · Appearance › Accent Color: a Custom swatch and dialog (hue,
+  saturation, lightness, hex code) is Flamingo's own, not GNOME 51's
+  (GNOME has only its nine named accents). Its derived shell colours
+  (hover, active, checked) are mixes of the colour, close to but not
+  exactly libadwaita's per-accent values.

@@ -118,8 +118,8 @@ part LiteCompat {
     // (logic/litewin.luau sets lite.ws_seen with the first; the rule reads it as it was)
     on change lite.ws_cur while not lite.ws_seen { ws.pos: lite.ws_cur ~0ms }
     event workspace
-    event workspace_next
-    event workspace_previous
+    event workspace_next ->             // (the wheel over the bar or the dock: logic/litewin.luau)
+    event workspace_previous ->
     event move_to_workspace
     event move_to_workspace_next
     event move_to_workspace_previous

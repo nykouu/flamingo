@@ -8,6 +8,12 @@
 
   python3 session-conf.py get                  SECTION.KEY=VALUE, one a line
   python3 session-conf.py set SECTION KEY VAL  change one; VAL "" takes it out
+  python3 session-conf.py dock                 the dock line's programs (pleamar-wm's
+                                               pinned ones, its app ids), one line;
+                                               exit 1 when there is no dock line
+  python3 session-conf.py set-dock [ID...]     the dock line written (no ID: taken out):
+                                               Flamingo Plasma and Lite pin and unpin
+                                               in it too, so all editions share one list
 
 Only that section's line is touched (the last one, if there are several);
 every other line, comments included, stays as it was. A section with nothing
@@ -55,7 +61,44 @@ def find(ls, section):
     return idx
 
 
+def write(ls):
+    d = os.path.dirname(PATH)
+    fd, tmp = tempfile.mkstemp(dir=d)
+    with os.fdopen(fd, "w") as f:
+        f.write("\n".join(ls) + "\n")
+    os.replace(tmp, PATH)
+
+
+def locked():
+    d = os.path.dirname(PATH)
+    os.makedirs(d, exist_ok=True)
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or d, "flamingo-session-conf.lock"), "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main(argv):
+    if len(argv) == 2 and argv[1] == "dock":
+        ls = lines()
+        n = find(ls, "dock")
+        if n is None:
+            return 1
+        print(" ".join(ls[n].split()[1:]))
+        return 0
+    if len(argv) >= 2 and argv[1] == "set-dock" and all(VALUE.match(a) and a for a in argv[2:]):
+        with locked():
+            ls = lines()
+            n = find(ls, "dock")
+            new = ("dock " + " ".join(argv[2:])) if len(argv) > 2 else None
+            if n is not None:
+                if new is None:
+                    del ls[n]
+                else:
+                    ls[n] = new
+            elif new is not None:
+                ls.append(new)
+            write(ls)
+        return 0
     if len(argv) == 2 and argv[1] == "get":
         ls = lines()
         for sec in SECTIONS:

@@ -16,6 +16,11 @@
 // label    what it is, for agents and screen readers
 
 part PanelButtonLib {
+    // every button's pointer forgotten (hovered, held): Flamingo Lite says it
+    // when KWin's overview takes the pointer over the bar (Flamingo Plasma:
+    // the press that opened it never gets its release, nor the pointer its
+    // leave, and Activities stayed lit)
+    event pb.reset
     component PanelButton(x: number, w: number, h: number, inset: number, checked: bool, press: event, label: text, fg: color) {
         size: w, h
         fact hot = false
@@ -31,5 +36,6 @@ part PanelButtonLib {
         on leave touch { hot = false }
         on press touch { down = true; emit press }
         on release touch { down = false }
+        on pb.reset { hot = false; down = false }
     }
 }

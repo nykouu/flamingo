@@ -65,6 +65,7 @@ something newer). Done on this machine (0.8.3).
 | Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
 | Flamingo Plasma where Plasma is missing: KWin and Plasma's session | `kwin plasma-workspace` | same | `kwin6 plasma6-workspace` | `kwin-wayland plasma-workspace` |
 | Flamingo Plasma's title bars: KWin's Aurorae engine (also where Plasma is there without it) | `aurorae` | `aurorae` | `aurorae6` | `kwin-style-aurorae` |
+| the system monitor on Ctrl+Shift+Esc: Resources (`net.nokyan.Resources`) from Flathub, for the user (`flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; flatpak install --user -y flathub net.nokyan.Resources`, `installer/steps.go` stepResources; skipped when `resources` or the Flatpak is already there) | `flatpak` | `flatpak` | `flatpak` | `flatpak` |
 | Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
 
 When something new needs a package, add it here **and** to `installer/system.go`'s
@@ -1004,3 +1005,339 @@ under `$XDG_RUNTIME_DIR`), which the uninstall deletes. Nothing to install.
   Record buttons, and the desktop portal plus wl-copy (wl-clipboard, already
   in every core list) for the Color Picker. Nothing to install on this
   machine; an install script need not add Spectacle (Plasma's own).
+
+## Flamingo Plasma's blur and rounded corners (2026-12-06)
+
+Two KWin effects by others, built from source by the installer
+(`installer/kwinfx.go`, a stage of Dependencies when Flamingo Plasma is
+chosen or installed): **Better Blur DX** (xarblu/kwin-effects-better-blur-dx)
+and **Rounded Corners** (matinlotfali/KDE-Rounded-Corners). A KWin C++ effect
+loads only in the KWin version it was built for, so the installer records
+that version (`~/.config/flamingo/plasma.json` "fx") and `flamingo update`
+builds them again (asking for sudo) when KWin has changed or one is missing.
+
+- Packages to build them: `installer/kwinfx.go` `pkgsKwinFxBuild` (both
+  projects' READMEs, Wayland): pacman, dnf, zypper and apt lists. Debian and
+  Ubuntu without `kwin-dev` are skipped with a warning.
+- The build, each: `git clone --depth 1 REPO`; `cmake -S DIR -B DIR/build
+  -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release`; `cmake --build
+  DIR/build -j N`; `sudo cmake --install DIR/build` (root: KDE's plugin folder,
+  `/usr/lib*/qt6/plugins/kwin/effects/{plugins,configs}`). Its
+  `install_manifest.txt` is kept in `~/.config/flamingo/kwinfx/ID.manifest`;
+  Uninstall removes those files (`sudo -n rm`, else it says the command).
+- kwinrc, kept in plasma.json for Uninstall: `[Plugins] blurEnabled=false`,
+  `better_blur_dxEnabled=true`, `kwin4_effect_shapecornersEnabled=true`; once
+  (then their settings pages'): `[Effect-better-blur-dx]` BlurStrength 7,
+  NoiseStrength 0, CornerRadius 15, BlurMatching / BlurNonMatching false;
+  `[Round-Corners]` Size and InactiveCornerRadius 15, no squircle, no
+  outlines, the decoration's own shadows, square when maximized, tiled or
+  fullscreen (Flamingo Desktop's windows, parts/wm/windows.plm).
+- The shell writes `[Effect-better-blur-dx]` BlurNonMatching and
+  BlurDecorations from Settings › Appearance › Effect (Blur, Liquid Glass:
+  every window blurred), and RefractionStrength (10 for Liquid Glass, 0
+  otherwise) when the choice changes (logic/litewin.luau). Effect's cog in
+  Flamingo Settings opens Better Blur DX's settings
+  (`kcmshell6 kwin/effects/configs/kwin_better_blur_dx_config`) when it is
+  installed.
+- On this machine: not built yet (the installer was not run here).
+
+## Icon themes inherit Breeze (2026-12-07)
+
+The icon themes the installer puts in place end their `Inherits` with
+`breeze` (KDE's icon theme, installed with Plasma), so KDE's programs find
+the icons Adwaita lacks (installer/steps.go stepIconInherits, on install and
+every update): Adwair's index.theme files in ~/.local/share/icons are changed
+in place; Adwaita's is the system's, so a copy with Breeze added goes in
+~/.local/share/icons/Adwaita/index.theme (marked, written again from
+/usr/share/icons/Adwaita on each update); Flamingo-Tinted (tools/icon-tint.py)
+writes it itself. On this machine: Flamingo-Tinted and Adwair-dark changed by
+hand the same way (Adwair already had it).
+
+## GNOME's look for Firefox and Zen (2026-12-07)
+
+Appearance › Adapt Applications gives Firefox rafaelmardojai/firefox-gnome-theme
+and Zen Browser ClixTW/zen-gnome-theme, with the style's colours over them
+(tools/adapt-apps.py Firefox, Zen):
+- The themes are kept in `~/.local/share/flamingo/app-themes/` (until
+  2026-12-07 `browser-themes/`, renamed by both on first use; the
+  installer's stepAppThemes clones them for the browsers installed and
+  pulls them on every `flamingo update`; adapt-apps.py clones one itself the
+  first time it is wanted without it).
+- Each profile gets a copy in `chrome/<theme>/` (copied again when the
+  theme's commit changes; Flatpak browsers cannot read outside their
+  folders), imported first by `chrome/userChrome.css` (and for Firefox
+  `chrome/userContent.css`), then `chrome/flamingo-colors.css`: the themes'
+  `--gnome-*` colour variables from the style (GNOME's own: the accent only).
+- user.js lines, marked: Firefox's configuration/user.js
+  (legacy stylesheets, SVG context properties, UI density 0, no dark private
+  windows, rounded bottom corners); Zen's README (legacy stylesheets, SVG
+  context properties, `zen.theme.content-element-separation` 0).
+- Turning the program (or the option) off removes the imports, the copy,
+  the colours and the lines. The browsers read all of it when they start.
+
+## More programs in Adapt Applications (2026-12-07)
+
+tools/adapt-apps.py also adapts these (each only when installed; turning it
+off puts back what it changed, from the state file):
+- **Godot**: `editor_settings-*.tres` (~/.config/godot, and the Flatpak's):
+  theme preset Custom, base colour the style's window, accent the style's.
+- **Unity Editor**: the editor's prefs UserSkin (dark or light;
+  `~/.local/share/unity3d/prefs`, and with the Flatpak Hub
+  `~/.var/app/com.unity.UnityHub/data/unity3d/prefs`; written after Unity's
+  first run), and in each project Unity Hub lists (Hub 3's `hub.db`
+  projects table, read only, or the older `projects-v1.json`; in
+  `~/.config/UnityHub` or the Flatpak's `config/unityhub`) or the editor's
+  last and recent projects, `Assets/Editor/Flamingo/StyleSheets/Extensions/common.uss`
+  setting the editor's `--unity-colors-*` variables (Unity adds any
+  `Editor/…/StyleSheets/Extensions/common.uss` to its own style). It is
+  written into the project's folder, so a project in git sees it: ignore
+  `Assets/Editor/Flamingo*` there if it should not be committed. A sheet
+  there without Flamingo's mark is left alone. Not tested: no Unity here.
+- **VS Code / VSCodium** (Code, VSCodium, Code - OSS, Cursor, and the
+  Flatpaks): settings.json `workbench.colorTheme` (Default Dark/Light Modern)
+  and `workbench.colorCustomizations` (the style's colours and terminal
+  palette), edited as JSONC: the user's comments and other keys stay.
+- **Audacity 4**: `~/.config/Audacity/Audacity4.conf` (or `.ini`, as the
+  Flatpak's `~/.var/app/org.audacityteam.Audacity/config/Audacity/Audacity4.ini`) [ui]
+  `application\themes` (its theme's colours), `currentThemeCode`,
+  `followSystemTheme=false`.
+- **Tenacity** (1.3): its Custom theme, `Theme/ImageCache.png` in
+  `~/.config/tenacity` (or the Flatpak's), recoloured from Tenacity 1.3.5's
+  Audacium Dark Blue or Light Blue (`tools/data/tenacity/`), and tenacity.cfg
+  [GUI] Theme=custom. A picture that was there is kept as
+  `ImageCache.png.before-flamingo` and put back. Tenacity 1.4's theme
+  packages are another format: not done. Not tested: no Tenacity here.
+- **Discord**: Midnight 2 (refact0r/midnight-discord, which
+  MoriitoDev/midnight-discord-releases mirrors at its older 1.4) with the
+  style's colours and the owner's options (their catppuccin mocha flavour:
+  Midnight's own window controls, DMs icon and DMs background off; the
+  accent in Midnight's purple), its `build/midnight.css` inlined from
+  Flamingo's copy (else imported from its site), as
+  `flamingo-midnight.theme.css` in each client mod's
+  themes folder (Vesktop, Vencord, Equicord, Equibop: enabled in their
+  settings.json; BetterDiscord: themes.json). **Plain Discord loads no
+  themes**: with no mod it does nothing.
+- **Steam**: tkashkin/adwaita-for-steam's own installer (`install.py -c
+  flamingo -s dark|light -a ACCENT -t default flatpak`), with a colour theme
+  written into Flamingo's copy (`adwaita/colorthemes/flamingo`); run again
+  only when the colours or the theme's commit change. It patches Steam's
+  files: a Steam update undoes it until the next change; off runs
+  `install.py --uninstall`.
+- **Heroic**: `flamingo-themes/flamingo.css` in its config folder,
+  `config.json` defaultSettings.customThemesPath and `store/config.json`
+  theme.
+- **OBS Studio**: `themes/Flamingo.ovt` (a Yami / Yami Light variant with
+  the style's greys and accent), chosen in user.ini (or global.ini)
+  [Appearance] Theme.
+- **Obsidian**: birneee/obsidian-adwaita-theme copied into each vault
+  obsidian.json lists (`.obsidian/themes/Adwaita`), the snippet
+  `flamingo-colors.css`, appearance.json (cssTheme, light/dark, snippet).
+- **Spotify**: Ziro from spicetify/spicetify-themes (sparse clone of that
+  folder) copied to `~/.config/spicetify/Themes/Ziro` with a `[flamingo]`
+  colour scheme, then `spicetify config current_theme Ziro color_scheme
+  flamingo` and `spicetify apply`. **Needs Spicetify** (`spicetify` on PATH
+  or ~/.spicetify); without it nothing happens. Spicetify restarts Spotify.
+  Flatpak Spotify needs Spicetify's `spotify_path`/`prefs_path` pointed at
+  the Flatpak (Spicetify's docs) and write access to its files.
+- **DaVinci Resolve** (and Fusion Studio): its skin, `Fusion.fuskin`
+  (/opt/resolve/libs/Fusion/Skins, the older /opt/resolve/Fusion/Skins and
+  /opt/resolve/Skins, /home/resolve/…, /opt/BlackmagicDesign/Fusion*/Skins,
+  and the Flatpak's ~/.var/app/com.blackmagic.Resolve/data/libs/Fusion/Skins,
+  where its launcher unpacks Resolve), a zip of Fusion.skin, Neutral.skin and
+  Tablet.skin (Lua; colours as `{ r, g, b[, a] }`, named and reused) and
+  about 7200 PNGs. adapt-apps.py keeps Resolve's own in
+  `~/.local/share/flamingo/resolve/` (again whenever the installed one is not
+  Flamingo's, marked by the zip's comment: after a Resolve update) and
+  writes a recoloured copy in its place (about 20 s):
+  - greys: Fusion.skin's window grey (PenguinGray) → the style's window
+    colour, its text grey (SmokeGray) → the style's text at 80 %, white →
+    the style's text; darker greys (wells, borders) towards black, on a light
+    style a little darker than the window;
+  - Fusion's coral red (CoralRed, HalfCoralRed; in the pictures, every
+    pixel of its hue) → the accent, as much lighter, darker and less vivid;
+  - the pictures named Blue… (selected check boxes, radio buttons) → the
+    accent, their main blue the accent itself;
+  - other colours (tool categories, warnings, errors) and the colour
+    wheels, checkers and histograms stay.
+  The /opt file is root's: the installer's stepResolveSkin `sudo chown $UID`
+  it (on install and every update that finds it root's again, which asks
+  for sudo); the Flatpak's is the user's already. Off puts Resolve's back.
+  Resolve reads it when it starts. Checked against the real skin (Resolve
+  21's, from the Flatpak) with pictures of its buttons; not yet looked at in
+  Resolve itself.
+
+The installer's stepAppThemes clones midnight-discord,
+adwaita-for-steam, obsidian-adwaita-theme and spicetify-themes (Ziro only)
+next to the browser themes for the programs installed, and pulls them on
+each update. On this machine: Discord (no mod), Steam, Heroic (never run:
+no config yet), OBS, Obsidian, Spotify (Flatpak, no Spicetify) installed.
+
+## Websites in Adapt Applications (2026-12-07)
+
+Appearance › Adapt Applications › Websites gives sites Catppuccin's
+userstyles (github.com/catppuccin/userstyles, 136 sites) in the style's
+colours, in Firefox and Zen without an extension:
+- The repository is kept in `~/.local/share/flamingo/app-themes/catppuccin-userstyles`
+  (stepAppThemes clones it where Firefox or Zen is installed, pulls it on
+  every update; `adapt-apps.py update`, which the shell runs a minute after
+  it starts and then daily, pulls it when a week old and applies it again if
+  it changed).
+- They are LESS: compiled by tools/userstyles.cjs with the `less` package
+  in `~/.local/share/flamingo/node` (`npm install --prefix … less@4`, by
+  stepAppThemes or by adapt-apps.py the first time). Needs **Node.js and
+  npm** (pkgsExtra: nodejs npm; Fedora nodejs-npm; openSUSE
+  nodejs-default npm-default).
+- Catppuccin's library is copied with the style's palette in the flavour
+  used (mocha, latte on a light style): the layers as Catppuccin spaces them
+  from base to text, the colours from the style's hues, the accent as
+  `@flamingo-accent` (in every flavour, for styles that read the inverse
+  one); the `-filter` values (CSS filters that tint icons) worked out for
+  each colour (a search, as Barrett Sonntag's solver). Every style's options
+  keep their defaults; its imports of Catppuccin's palettes from the web are
+  left out.
+- The result (about 7 MB, each site's rules under its `@-moz-document`) is
+  written to `~/.local/share/flamingo/websites/flamingo-websites.css` and
+  copied to each profile's `chrome/`, imported by `chrome/userContent.css`;
+  user.js gets `toolkit.legacyUserProfileCustomizations.stylesheets` (its own
+  marked line). Compiled again only when the colours or the styles change
+  (about 7 s). The browsers read it when they start. Off takes it all out.
+- YouTube gets RaitaroH's YouTube DeepDark (Material) in place of
+  Catppuccin's: cloned to `app-themes/youtube-deepdark` (stepAppThemes,
+  pulled with Catppuccin's), compiled with the `stylus` package (installed
+  beside `less`), its Custom preset in the style's colours (main colour the
+  accent, backgrounds base / a step up / surface0, text and subtext0), the
+  owner's rules for the header bar, side bar and video description after it.
+- Every declaration is made `!important` (not in @keyframes, @font-face,
+  @page, @property): userContent.css is a user stylesheet, which loses to a
+  site's own CSS otherwise (Stylus puts styles in as the site's).
+- A palette theme's own colours named as Catppuccin's (Rosewater …
+  Lavender) are used as they are.
+- Stylus and Tampermonkey are not used: their styles live in the
+  extension's own database, which nothing outside the browser can write.
+  Chromium browsers would need them (by hand): not done.
+
+## Plasma's lock screen in Flamingo's look (2026-12-07)
+
+tools/plasma-lock.py copies kwin/lockscreen/org.flamingo.lockscreen to
+`~/.local/share/plasma/shells/org.flamingo.lockscreen` and sets
+`plasmashellrc [Shell] ShellPackage=org.flamingo.lockscreen` (the old value
+kept in ~/.config/flamingo/plasma-lock.json; `plasma-lock.py remove` puts it
+back, which Uninstall runs). Its Style.qml and background.jpg are written
+again on each style or wallpaper change (logic/greeter.luau). Only under
+Flamingo Plasma (plasma.json, and kscreenlocker_greet installed). On this
+machine: installed 2026-12-07.
+
+
+## The shell started again when it ends (2026-12-07)
+
+tools/flamingo-lite.sh `start` (the autostart entry, `restart`,
+tools/plasma-reload.sh) is now a watcher: it runs the shell and starts it
+again a second after it ends without being asked to (killed, crashed); five
+ends within a minute and it stops trying. `stop`, `restart` and the session's
+end stop the watcher first. Its pid is in $XDG_RUNTIME_DIR/flamingo-lite.pid,
+the shell's in flamingo-lite.child.
+
+## The taskbar's start button (2026-12-07)
+
+The distribution's logo is found from /etc/os-release (LOGO, its -symbolic
+form first, then distributor-logo-ID) before the icon theme's start-here
+(Adwaita's is GNOME's), in the icon themes and then the unthemed icons
+(/usr/share/icons/NAME.svg, as CachyOS installs cachyos.svg; tools/icon-path.py),
+and drawn in the accent colour. Settings › Appearance › Advanced Layout
+Settings › Icon › Custom… takes a picture (the portal's file chooser),
+copied to ~/.config/flamingo/start-icon-*.EXT (settings.conf
+menu_button_icon=custom, menu_button_icon_path).
+
+## Ctrl+Shift+Esc, Settings brought forward, Steam games on Plasma, folder tint (2026-12-07)
+
+- **The system monitor on Ctrl+Shift+Esc**, every edition, opens
+  `tools/system-monitor.sh`: Resources (its own package's `resources`, else
+  the Flatpak `net.nokyan.Resources`), else Mission Center, GNOME's or
+  Plasma's monitor. The installer installs Flatpak (§1) and Resources from
+  Flathub for the user (no password; done again by `flamingo update` only
+  when it is missing). Not done on this machine (the installer is not run
+  from here).
+  - Flamingo Desktop: keys.conf `bind Ctrl+Shift+Escape system_monitor`
+    (`# flamingo-system-monitor`, added once by `tools/keys-conf.py sync`,
+    which the installer runs; a key of the user's own there stays theirs),
+    the event in `parts/wm/state.plm`. Settings › Keyboard › Keyboard
+    Shortcuts › System › Show the system monitor.
+  - Flamingo Plasma: kwin/scripts/flamingo-wm's `FlamingoSystemMonitor`
+    (Ctrl+Shift+Esc, given by `tools/plasma-shortcuts.py apply`), which asks
+    the shell's bridge (`tools/lite-windows.py` SystemMonitor).
+  - Flamingo Lite on another compositor: a key is the compositor's own; the
+    installer says the line to add (Hyprland `bind = CTRL SHIFT, Escape,
+    exec, sh ~/…/tools/system-monitor.sh`, Sway `bindsym`, niri `spawn`).
+- **Flamingo Settings brought forward** when started again (its .desktop
+  file, `flamingo settings`, Quick Settings' button on Plasma):
+  `tools/open-settings.py` raises the open one, through pleamar-wm or, on
+  Plasma, a KWin script (its window to the current workspace, unminimized,
+  activated). `flamingo settings` goes through it too.
+- **Steam games in Flamingo Plasma's dock and taskbar**: `tools/lite-windows.py`
+  finds a window's .desktop file as mainline's logic/wm.luau does (Steam's
+  shortcut by `rungameid/<id>`, names without spaces, the Exec's program),
+  names a Steam game with no shortcut from its library's
+  `appmanifest_<id>.acf`, and asks `tools/window-icon.py` for an icon when the
+  one found is generic or missing (Steam's `steam_icon_<id>`, its library
+  cache). The .desktop files are read again (at most every 30 s) when a
+  program has none.
+- **Tint Icons recolours folders entirely** (`tools/icon-tint.py`): the icon
+  theme's folder icons (`folder*`, `inode-directory`, `user-home`,
+  `user-desktop`; not the symbolic ones) go in Flamingo-Tinted's
+  `256x256/places`, every colour turned to the accent's hue and kept as far
+  from it as from the folder's own back colour.
+
+## cool-retro-term, Limine, Unity's UI Toolkit windows (2026-12-07)
+
+- **cool-retro-term** (Adapt Applications): its current profile's
+  background, phosphor (the accent) and frame colours, in its Qt
+  LocalStorage database (`~/.local/share/cool-retro-term/…/QML/OfflineStorage/Databases/*.sqlite`,
+  settings `_CURRENT_PROFILE`). It writes its settings back as it quits, so
+  a style change reaches it when it is closed. Not tested: not installed here.
+- **Limine** (Adapt Applications): the boot menu's colours (`term_palette`,
+  `term_palette_bright`, `term_background`/`_bright`, `term_foreground`/`_bright`,
+  `interface_branding_colour`, `interface_help_colour`, `backdrop`) as one
+  block of global options in every limine.conf (ESP or /boot). Root's file:
+  - `sudo install -D -o root -g root -m 755 tools/limine-theme.py /usr/local/libexec/flamingo-limine-theme`
+  - `sudo install -D -o root -g root -m 644 tools/org.flamingo.limine-theme.policy /usr/share/polkit-1/actions/org.flamingo.limine-theme.policy`
+    (polkit: the active user runs it through pkexec without a password)
+  - installer/steps.go stepLimineTheme, only where Limine is installed
+    (`limine`, `limine-entry-tool`, `limine-update` or /usr/share/limine);
+    again when either file changed. adapt-apps.py runs it only when the
+    colours changed. What the file said is kept in
+    /var/lib/flamingo/limine-theme.json and put back when the option is off.
+  - A config whose hash is enrolled in Limine's EFI program is enrolled
+    again (`limine enroll-config`); with Secure Boot on, or without
+    `limine`/`b2sum`, it is left alone (Limine would stop at boot).
+  - A tool that writes limine.conf again (CachyOS's limine-entry-tool) may
+    drop the block; the next style change writes it again.
+  - Not done on this machine: Limine is not installed here.
+- **Unity Editor**: also `Assets/Editor/Flamingo/FlamingoTheme.cs` in each
+  project, an editor script that adds Flamingo's sheet to every editor
+  window's UI Toolkit panel (Unity 6's Hierarchy is UI Toolkit: the
+  editor's own style sheet extensions do not reach it). Removed with the
+  sheet.
+
+## Custom accent, tiling border on Plasma, Settings' window buttons (2026-12-07)
+
+- **Custom accent color** (Settings › Appearance › Accent Color, the last
+  swatch; Flamingo's own, GNOME has none): a dialog of hue, saturation,
+  lightness and a hex code. `tools/theme.py apply ID ACCENT` takes a colour
+  (`#rrggbb`) in ACCENT: theme.json gets `accent_custom`. With GNOME's
+  styles: `~/.config/gtk-4.0/flamingo-theme.css` sets libadwaita's
+  `--accent-bg-color` (libadwaita works out the rest), GTK 3 and Qt take
+  it, gsettings accent-color the nearest of GNOME's nine; the shell's
+  palette `acc.*` facts (logic/prefs.luau acc_facts: the colour as text by
+  OKLab, as libadwaita). With a palette theme: its accent. It stays through
+  a change of style or theme until a named accent is chosen. The login
+  screen, Plasma's lock screen, Tint Icons and Adapt Applications read it
+  from theme.json. Nothing outside Flamingo's folder.
+- **Focused Window Border on Plasma** (Settings › Multitasking › Tiling):
+  KDE Rounded Corners' outline (kwinrc [Round-Corners] OutlineThickness,
+  OutlineColor, ActiveOutlineUseCustom, DisableOutlineTile,
+  InactiveOutlineThickness 0), written by the shell (logic/litewin.luau)
+  while Tiling is on, 0 otherwise; needs the Rounded Corners effect
+  (installer: Flamingo Plasma's KWin effects).
+- **Tint Icons on Plasma**: the dock and taskbar find their icons again on
+  `icons.reload`; tools/icon-tint.py tells KDE (KIconLoader iconChanged,
+  KGlobalSettings IconChanged) and removes `~/.cache/icon-cache.kcache`.

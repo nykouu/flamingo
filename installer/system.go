@@ -151,19 +151,24 @@ func (s *System) pkgsAurorae() []string {
 	return nil
 }
 
-// Recommended: the Settings pages that need them hide without them.
+// Recommended: the Settings pages that need them hide without them. (Node.js
+// and npm: Adapt Applications › Websites compiles Catppuccin's userstyles.
+// Flatpak: Resources, the system monitor on Ctrl+Shift+Esc, from Flathub:
+// stepResources.)
 func (s *System) pkgsExtra() []string {
 	switch s.Family {
 	case "arch":
-		return []string{"power-profiles-daemon", "bluez", "bluez-utils", "fwupd"}
+		return []string{"power-profiles-daemon", "bluez", "bluez-utils", "fwupd", "nodejs", "npm", "flatpak"}
 	case "fedora":
-		p := []string{"bluez", "fwupd"}
+		p := []string{"bluez", "fwupd", "nodejs", "nodejs-npm", "flatpak"}
 		if !have("powerprofilesctl") { // Fedora may have tuned-ppd instead
 			p = append(p, "power-profiles-daemon")
 		}
 		return p
-	case "suse", "debian":
-		return []string{"power-profiles-daemon", "bluez", "fwupd"}
+	case "suse":
+		return []string{"power-profiles-daemon", "bluez", "fwupd", "nodejs-default", "npm-default", "flatpak"}
+	case "debian":
+		return []string{"power-profiles-daemon", "bluez", "fwupd", "nodejs", "npm", "flatpak"}
 	}
 	return nil
 }

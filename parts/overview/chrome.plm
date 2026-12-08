@@ -173,6 +173,12 @@ part OverviewChrome {
         group {
             box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
                   opacity: if(dk.pers, lay.op, 1); glass: sh.glass; tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
+            // the wheel over the dock: the next or the previous workspace, as
+            // over the top bar (parts/topbar/topbar.plm); the dock's own, not
+            // the overview's dash (the background hears it there)
+            zone box dk.wz { from: dk.bx, dk.by; size: dk.bw, dk.bh; active: dk.pers and not ov.open and menu.open == none and apm.open < 0; label: "Dock"; role: region }
+            on scroll dk.wz while tb.wheel_ok and wheel <= -0.5 { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
+            on scroll dk.wz while tb.wheel_ok and wheel >= 0.5 { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
             repeat k in 0..12 {
                 // the program's icon, or a better one the logic found (logic/wm.luau)
                 text dk.ic.$k = ""

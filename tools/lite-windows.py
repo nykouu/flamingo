@@ -182,14 +182,15 @@ def data_dirs():
 
 
 _entries = None
+_entries_at = 0.0
 
 
 def entries():
     """Every .desktop file once: {id: (path, name, icon, wmclass, exec)}."""
-    global _entries
+    global _entries, _entries_at
     if _entries is not None:
         return _entries
-    _entries = {}
+    _entries, _entries_at = {}, time.time()
     for d in data_dirs():
         base = os.path.join(d, "applications")
         for dp, _, fs in os.walk(base):
@@ -212,22 +213,93 @@ def entries():
     return _entries
 
 
+def _squash(v):
+    return re.sub(r"[^0-9a-z]", "", (v or "").lower())
+
+
+def _exec_base(e):
+    e = re.sub(r"^env\s+", "", e or "")
+    e = re.sub(r"^\S+=\S+\s+", "", e)
+    m = re.match(r'^"([^"]+)"', e) or re.match(r"^(\S+)", e)
+    return os.path.basename(m.group(1)).lower() if m else ""
+
+
 def find(app):
-    """The .desktop id for an app id or a window class, or None."""
+    """The .desktop id for an app id or a window class, or None: matched as
+    mainline's logic/wm.luau match_app does (gnome-shell's window tracker,
+    then further): the id, StartupWMClass, the class as a file name with
+    spaces as dashes; a Steam game's steam_app_<id> to the shortcut Steam
+    made (Exec …rungameid/<id>); a program named as a .desktop Name without
+    spaces or punctuation, or as its Exec."""
     es = entries()
     a = app[:-8] if app.endswith(".desktop") else app
     if a in es:
         return a
     low = a.lower()
+    if not low:
+        return None
+    for want in (low, low.replace(" ", "-")):
+        for did, (_, name, _, wmclass, ex) in es.items():
+            if did.lower() == want or wmclass.lower() == want:
+                return did
+    m = re.fullmatch(r"steam_app_(\d+)", low)
+    if m:
+        for did, (_, name, _, wmclass, ex) in es.items():
+            if re.search(r"rungameid/%s(?!\d)" % m.group(1), ex or ""):
+                return did
     for did, (_, name, _, wmclass, ex) in es.items():
-        if did.lower() == low or wmclass.lower() == low:
+        if did.rsplit(".", 1)[-1].lower() == low:
             return did
+    sq = _squash(low)
+    if sq:
+        for did, (_, name, _, wmclass, ex) in es.items():
+            if _squash(name) == sq:
+                return did
     for did, (_, name, _, wmclass, ex) in es.items():
-        last = did.rsplit(".", 1)[-1].lower()
-        first = os.path.basename(ex.split(" ")[0]).lower() if ex else ""
-        if low and (last == low or first == low or name.lower() == low):
+        if _exec_base(ex) == low:
             return did
     return None
+
+
+def steam_name(appid):
+    """A Steam game's name from its library's appmanifest_<id>.acf (a game
+    Steam made no shortcut for)."""
+    roots = [os.path.expanduser(d) for d in ("~/.local/share/Steam", "~/.steam/steam",
+                                             "~/.var/app/com.valvesoftware.Steam/data/Steam")]
+    libs = []
+    for r in roots:
+        if not os.path.isdir(r):
+            continue
+        libs.append(r)
+        try:
+            with open(os.path.join(r, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="replace") as f:
+                libs += re.findall(r'"path"\s+"([^"]+)"', f.read())
+        except OSError:
+            pass
+    for lib in libs:
+        try:
+            with open(os.path.join(lib, "steamapps", "appmanifest_%s.acf" % appid), encoding="utf-8", errors="replace") as f:
+                m = re.search(r'"name"\s+"([^"]+)"', f.read())
+            if m:
+                return m.group(1)
+        except OSError:
+            continue
+    return None
+
+
+def capturing():
+    """A capture the shell started (tools/lite-capture.py) is choosing its
+    region: Spectacle still running, or started under 3 s ago (one already
+    running takes the request and the new one ends at once)."""
+    f = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-capture.pid")
+    try:
+        if time.time() - os.path.getmtime(f) < 3:
+            return True
+        with open(f) as fh:
+            pid = int(fh.read().strip() or "0")
+        return pid > 0 and os.path.exists("/proc/%d" % pid)
+    except (OSError, ValueError):
+        return False
 
 
 def kind(app):
@@ -255,14 +327,25 @@ def kind(app):
     return 2
 
 
+GENERIC = {"", "application-x-executable", "application-default-icon", "wine", "steam_app", "xorg"}
+
+
 def resolve(apps):
+    global _entries
+    # (a program no .desktop file names: read them again, at most every 30 s,
+    # for a shortcut made since, as Steam's for a game just installed)
+    if _entries is not None and time.time() - _entries_at > 30 and any(not find(a) for a in apps):
+        _entries = None
     out, names = [], []
     for app in apps:
         did = find(app)
+        game = re.fullmatch(r"steam_app_(\d+)", app.lower())
         if did:
             _, name, icon, _, ex = entries()[did]
         else:
             name, icon, ex = app, app, ""
+            if game:
+                name = steam_name(game.group(1)) or name
         out.append({"app": app, "id": did or "", "name": name, "icon": "", "exec": ex})
         names.append(icon or "application-x-executable")
     try:
@@ -272,6 +355,19 @@ def resolve(apps):
             o["icon"] = line.strip()
     except Exception:
         pass
+    # (an icon that is generic or nowhere: what window-icon.py finds, as
+    # mainline's icon_for: Steam's own icon for a game, its library cache)
+    for o, n in zip(out, names):
+        if o["icon"] and n not in GENERIC and not (re.fullmatch(r"steam_app_\d+", o["app"].lower()) and not o["id"]):
+            continue
+        try:
+            r = subprocess.run([sys.executable, os.path.join(HERE, "window-icon.py"), "-", "-", o["app"]],
+                               capture_output=True, text=True, timeout=10)
+            got = r.stdout.strip()
+            if got:
+                o["icon"] = got
+        except Exception:
+            pass
     return out
 
 
@@ -330,6 +426,9 @@ def watch_kwin():
         "<method name='SearchResults'><arg type='s' direction='out'/></method>"
         "<method name='SearchActivate'><arg type='s' direction='in'/></method>"
         "<method name='Kind'><arg type='s' direction='in'/><arg type='i' direction='out'/></method>"
+        "<method name='Terminal'/>"
+        "<method name='SystemMonitor'/>"
+        "<method name='Kill'><arg type='s' direction='in'/></method>"
         "<method name='Apps'><arg type='s' direction='out'/></method>"
         "<method name='AppLaunch'><arg type='s' direction='in'/></method>"
         "<method name='SearchText'><arg type='s' direction='in'/></method>"
@@ -396,7 +495,14 @@ def watch_kwin():
             # menus close then: lite.plm). Pressed again while it is still
             # opening, its app grid (as lite.plm's double tap).
             if not super_fast():
-                say({"super": True})
+                # (the Taskbar's start menu: a second press within 400 ms
+                # (GTK's double-click time) is a double tap, timed here,
+                # where the key arrives, not in the shell after the trip
+                # through its logic, which made it come and go: 2026-12-07)
+                now = time.monotonic()
+                double = now - shell.get("super_prev", 0.0) < 0.4
+                shell["super_prev"] = 0.0 if double else now
+                say({"super": True, "double": double})
         elif method == "Search":
             say({"search": True})
         elif method == "State":
@@ -423,10 +529,46 @@ def watch_kwin():
                     say({"sact": {"k": c["k"], "i": c["i"]}})
             except ValueError:
                 pass
+        elif method == "Kill":
+            # Alt+F4 (kwin/scripts/flamingo-wm FlamingoKill): the focused
+            # program's process ended at once, if it is this user's and not
+            # pleamar (the shell, Flamingo Settings), KWin, Xwayland or this
+            try:
+                pid = int(params.unpack()[0])
+                comm = open("/proc/%d/comm" % pid).read().strip().lower()
+                exe = os.path.basename(os.path.realpath("/proc/%d/exe" % pid)).lower()
+                spared = ("pleamar", "kwin", "xwayland", "systemd", "dbus", "plasma", "startplasma", "ksmserver")
+                if pid > 1 and pid != os.getpid() and os.stat("/proc/%d" % pid).st_uid == os.getuid() \
+                        and not any(comm.startswith(n) or exe.startswith(n) for n in spared):
+                    os.kill(pid, 9)
+                else:
+                    print("lite-windows: not killed:", pid, comm, file=sys.stderr)
+            except (ValueError, OSError) as e:
+                print("lite-windows: kill:", e, file=sys.stderr)
+        elif method == "SystemMonitor":
+            # Ctrl+Shift+Esc (kwin/scripts/flamingo-wm): Resources, as
+            # Flamingo Desktop's (tools/system-monitor.sh)
+            try:
+                subprocess.Popen(["sh", os.path.join(HERE, "system-monitor.sh")], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as e:
+                print("lite-windows: the system monitor:", e, file=sys.stderr)
+        elif method == "Terminal":
+            # Super+Return (kwin/scripts/flamingo-wm): the terminal Flamingo
+            # Desktop's opens, tools/terminal.py's choice
+            try:
+                cmd = subprocess.run([sys.executable, os.path.join(HERE, "terminal.py"), "cmd"],
+                                     capture_output=True, text=True, timeout=5).stdout.strip()
+                if cmd:
+                    subprocess.Popen(["sh", "-c", cmd], start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError) as e:
+                print("lite-windows: the terminal:", e, file=sys.stderr)
         elif method == "Kind":
             # (kwin/scripts/flamingo-wm: may this window have the Immersive Workspace)
+            # 4: the shell's own capture's region chooser (never there)
             try:
-                k = kind(params.unpack()[0])
+                k = 4 if capturing() else kind(params.unpack()[0])
             except Exception:
                 k = 0
             inv.return_value(GLib.Variant("(i)", (k,)))
@@ -552,9 +694,18 @@ def watch_kwin():
                                    acquired, lambda *_: loop.quit())
 
     def word(v):
+        # (a colour as #rrggbb too: Rounded Corners' outline)
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            return True
         return v != "" and v.replace("-", "").replace("_", "").replace(".", "").isalnum()
 
-    pending = {"reconf": 0}
+    pending = {"reconf": 0, "effects": set()}
+    # kwinrc's effect groups the shell writes, and the effect that reads each:
+    # KWin's reconfigure does not tell a loaded effect its settings changed
+    # (an effect's own reconfigure is reconfigureEffect), so the overview's
+    # hot corner and hot edge stayed as they were at login
+    EFFECT_OF = {"Effect-flamingo-overview": "flamingo-overview", "Effect-flamingo-windows": "flamingo-windows",
+                 "Effect-better-blur-dx": "better_blur_dx", "Round-Corners": "kwin4_effect_shapecorners"}
 
     def reconfigure():
         pending["reconf"] = 0
@@ -562,6 +713,12 @@ def watch_kwin():
             kwin("/KWin", "org.kde.KWin", "reconfigure")
         except GLib.Error as e:
             print("lite-windows:", e.message, file=sys.stderr)
+        for name in sorted(pending["effects"]):
+            try:
+                kwin("/Effects", "org.kde.kwin.Effects", "reconfigureEffect", (name,), "(s)")
+            except GLib.Error as e:
+                print("lite-windows: " + name + ":", e.message, file=sys.stderr)
+        pending["effects"].clear()
         return False
 
     def handle(line):
@@ -591,6 +748,13 @@ def watch_kwin():
                               GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None)
             except GLib.Error as e:
                 print("lite-windows: the overview's shortcut:", e.message, file=sys.stderr)
+        elif len(f) == 2 and f[0] == "desk" and f[1].isdigit():
+            # the wheel over the shell's bar or dock (logic/litewin.luau): a
+            # workspace, counted from 1; the overview effect slides to it
+            try:
+                kwin("/KWin", "org.kde.KWin", "setCurrentDesktop", (int(f[1]),), "(i)")
+            except GLib.Error as e:
+                print("lite-windows: the workspace:", e.message, file=sys.stderr)
         elif len(f) == 2 and f[0] == "nightlight" and f[1].isdigit():
             # Night Light (logic/litewin.luau): KWin's own, constant at the
             # temperature the shell's schedule says (0: off); --notify, which
@@ -621,6 +785,8 @@ def watch_kwin():
             if tool:
                 subprocess.run([tool, "--file", "kwinrc", "--group", f[1], "--key", f[2], f[3]],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                if f[1] in EFFECT_OF:
+                    pending["effects"].add(EFFECT_OF[f[1]])
                 # (once for a burst of keys)
                 if not pending["reconf"]:
                     pending["reconf"] = GLib.timeout_add(150, reconfigure)

@@ -668,7 +668,9 @@ Item {
                         anchors.centerIn: parent
                         width: 16
                         height: 16
-                        source: fbutton.index === 0 ? "document-edit-symbolic" : "user-trash-symbolic"
+                        // (Adwaita's own, beside this file: an icon theme without
+                        // the symbolic ones gave the coloured trash, a square as a mask)
+                        source: Qt.resolvedUrl(fbutton.index === 0 ? "document-edit-symbolic.svg" : "user-trash-symbolic.svg")
                         isMask: true
                         color: grid.th.systemFg
                     }

@@ -114,10 +114,11 @@ part SettingsFwSec {
     // the header bar's About Device Security (before the window buttons)
     let fs.hx = st.cx + st.cw - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 34
     group {
+        z: if(st.free, 1, 0)
         show: fs.here and not fs.unavail
+        zone box fshb { from: fs.hx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: fs.act and not fs.unavail; label: "About Device Security"; role: button }
         box { from: fs.hx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * fshb.hover + 0.09 * fshb.pressed }
         image iw_help_about { at: fs.hx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-        zone box fshb { from: fs.hx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: fs.act and not fs.unavail; label: "About Device Security"; role: button }
         on press fshb { fs.dlg = 3 }
     }
 

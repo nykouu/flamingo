@@ -31,6 +31,16 @@ PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".apng", ".bmp", ".tif", "
 VIDEOS = (".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi", ".ogv")
 
 
+
+def custom_accent():
+    """Settings › Appearance › Accent Color › Custom: theme.json accent_custom (#rrggbb), or None."""
+    try:
+        v = json.load(open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                                        "flamingo", "theme.json"))).get("accent_custom")
+        return v if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
 def gget(schema, key):
     try:
         out = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=5).stdout
@@ -140,7 +150,7 @@ def main(a):
         # (Flamingo's Default style keeps the shell dark, and GDM is always dark:
         # only an explicit Light makes the login screen light)
         conf["dark"] = "false" if gget("org.gnome.desktop.interface", "color-scheme") == "prefer-light" else "true"
-        conf["accent"] = ACCENTS.get(gget("org.gnome.desktop.interface", "accent-color"), ACCENTS["blue"])
+        conf["accent"] = custom_accent() or ACCENTS.get(gget("org.gnome.desktop.interface", "accent-color"), ACCENTS["blue"])
     conf["clock24"] = "true" if gget("org.gnome.desktop.interface", "clock-format") == "24h" else "false"
 
     src = picture(wall)

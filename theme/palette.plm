@@ -19,6 +19,22 @@ part Palette {
     // 2 light, 0 none = default).
     fact style: system | light | dark | default = system
     fact accent: blue | teal | green | yellow | orange | red | pink | purple | slate = blue
+    // a custom accent (Settings › Appearance › Accent Color › Custom, with
+    // GNOME's styles; a palette theme's is its th.acc): its colour, whether
+    // its text is dark, and its colour as text on light and on dark
+    // (libadwaita's accent_color: OKLab lightness <= 0.5, >= 0.85), worked
+    // out by the logic (logic/prefs.luau, settings/appearance.luau acc_facts)
+    fact acc.on = false
+    fact acc.r = 0
+    fact acc.g = 0
+    fact acc.b = 0
+    fact acc.fg = false
+    fact acc.lt.r = 0
+    fact acc.lt.g = 0
+    fact acc.lt.b = 0
+    fact acc.dt.r = 0
+    fact acc.dt.g = 0
+    fact acc.dt.b = 0
 
     // ---- A theme (Settings › Appearance: Rewaita's palettes, or Adaptive from
     // the wallpaper; tools/theme.py writes ~/.config/flamingo/theme.json and
@@ -109,12 +125,15 @@ part Palette {
     // ---- Accent (libadwaita adw-accent-color.c). accent_color is the
     // standalone (text) colour: OKLab lightness clamped to <= 0.5 light,
     // >= 0.85 dark, worked out for each accent (tools: see docs/tokens.md).
-    let accent_bg_color = if(th.on, th.acc, pick(accent, #3584e4, #2190a4, #3a944a, #c88800, #ed5b00, #e62d42, #d56199, #9141ac, #6f8396))
-    let accent_fg_color = if(th.on, th.accfg, #ffffff)
-    let accent_color = if(th.on, th.acc, mix(pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678), pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5), dk))
+    let acc.c = rgb(acc.r, acc.g, acc.b)
+    let acc.lt = rgb(acc.lt.r, acc.lt.g, acc.lt.b)
+    let acc.dt = rgb(acc.dt.r, acc.dt.g, acc.dt.b)
+    let accent_bg_color = if(th.on, th.acc, if(acc.on, acc.c, pick(accent, #3584e4, #2190a4, #3a944a, #c88800, #ed5b00, #e62d42, #d56199, #9141ac, #6f8396)))
+    let accent_fg_color = if(th.on, th.accfg, if(acc.on and acc.fg, #000006, #ffffff))
+    let accent_color = if(th.on, th.acc, mix(if(acc.on, acc.lt, pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678)), if(acc.on, acc.dt, pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5)), dk))
 
     // the accent as text in the shell's dialogs
-    let shell.accent_color = if(th.on, th.acc, mix(pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678), pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5), sdk))
+    let shell.accent_color = if(th.on, th.acc, mix(if(acc.on, acc.lt, pick(accent, #0461be, #007184, #15772e, #905300, #b62200, #c00023, #a2326c, #8939a4, #526678)), if(acc.on, acc.dt, pick(accent, #81d0ff, #7bdff4, #8de698, #ffc057, #ff9c5b, #ff888c, #ffa0d8, #fba7ff, #bbd1e5)), sdk))
 
     // ---- libadwaita roles (light, dark)
     let adw.window_bg_color = if(th.on, th.bg, mix(#fafafb, #222226, dk))
@@ -220,15 +239,15 @@ part Palette {
     let shell.message_stack3 = if(th.on, mix(th.card, #000000, 0.08), mix(#ededed, #3d3d41, sdk))  // .message:lower-in-stack: darken($card_bg_color, 7 % light, 4 % dark)
     let shell.slider_color = if(th.on, th.fg, mix(#222226, #e8e8e8, sdk))     // .slider color
     // default button hover (accent +4 %)
-    let shell.accent_hover = if(th.on, mix(th.acc, th.accfg, 0.1), mix(pick(accent, #2379e2, #1e8193, #348543, #b47a00, #d95300, #e41b32, #d1518f, #853b9d, #65798b), pick(accent, #478fe6, #249fb5, #40a351, #dc9600, #ff6302, #e83f52, #d971a3, #9d48ba, #7b8d9f), sdk))
+    let shell.accent_hover = if(th.on, mix(th.acc, th.accfg, 0.1), if(acc.on, mix(mix(acc.c, #000000, 0.04), mix(acc.c, #ffffff, 0.08), sdk), mix(pick(accent, #2379e2, #1e8193, #348543, #b47a00, #d95300, #e41b32, #d1518f, #853b9d, #65798b), pick(accent, #478fe6, #249fb5, #40a351, #dc9600, #ff6302, #e83f52, #d971a3, #9d48ba, #7b8d9f), sdk)))
     // +9 %
-    let shell.accent_active = if(th.on, mix(th.acc, th.accfg, 0.2), mix(pick(accent, #1c6dcf, #196e7e, #2d733a, #9a6900, #bf4900, #cd182d, #cb3d82, #75348b, #5b6c7c), pick(accent, #5d9de9, #29b2ca, #47b55a, #f6a700, #ff731c, #eb5667, #df85b0, #a75ac1, #8a9aa9), sdk))
+    let shell.accent_active = if(th.on, mix(th.acc, th.accfg, 0.2), if(acc.on, mix(mix(acc.c, #000000, 0.08), mix(acc.c, #ffffff, 0.16), sdk), mix(pick(accent, #1c6dcf, #196e7e, #2d733a, #9a6900, #bf4900, #cd182d, #cb3d82, #75348b, #5b6c7c), pick(accent, #5d9de9, #29b2ca, #47b55a, #f6a700, #ff731c, #eb5667, #df85b0, #a75ac1, #8a9aa9), sdk)))
     // menu button, checked
-    let shell.qs_menubtn_checked = if(th.on, mix(th.acc, th.bg, 0.15), mix(pick(accent, #337cd5, #21879a, #388b47, #bb8003, #dd5603, #d62c40, #c75c90, #883fa1, #697b8d), pick(accent, #5396e8, #42a1b2, #58a465, #d09a26, #f07426, #ea4d5e, #db79a8, #a25eb8, #8596a6), sdk))
+    let shell.qs_menubtn_checked = if(th.on, mix(th.acc, th.bg, 0.15), if(acc.on, mix(mix(acc.c, #000000, 0.06), mix(acc.c, #ffffff, 0.13), sdk), mix(pick(accent, #337cd5, #21879a, #388b47, #bb8003, #dd5603, #d62c40, #c75c90, #883fa1, #697b8d), pick(accent, #5396e8, #42a1b2, #58a465, #d09a26, #f07426, #ea4d5e, #db79a8, #a25eb8, #8596a6), sdk)))
     //
-    let shell.qs_menubtn_checked_hover = if(th.on, mix(th.acc, th.bg, 0.25), mix(pick(accent, #2a72ca, #1d7889, #327c40, #a77203, #c94e03, #c7273a, #c24d86, #7c3992, #607181), pick(accent, #65a1ea, #4cabbd, #64ac71, #d9a431, #f18039, #ec5f6f, #df89b2, #aa6cbe, #91a0af), sdk))
+    let shell.qs_menubtn_checked_hover = if(th.on, mix(th.acc, th.bg, 0.25), if(acc.on, mix(mix(acc.c, #000000, 0.12), mix(acc.c, #ffffff, 0.2), sdk), mix(pick(accent, #2a72ca, #1d7889, #327c40, #a77203, #c94e03, #c7273a, #c24d86, #7c3992, #607181), pick(accent, #65a1ea, #4cabbd, #64ac71, #d9a431, #f18039, #ec5f6f, #df89b2, #aa6cbe, #91a0af), sdk)))
     // separator, checked
-    let shell.qs_sep_checked = if(th.on, mix(th.acc, th.accfg, 0.25), mix(pick(accent, #5d9de9, #4da6b6, #61a96e, #d3a033, #f17c33, #eb5768, #dd81ad, #a767bd, #8c9cab), pick(accent, #72a9ec, #64b1bf, #75b480, #d8ac4c, #f28c4c, #ee6c7b, #e290b8, #b27ac5, #9aa8b5), sdk))
+    let shell.qs_sep_checked = if(th.on, mix(th.acc, th.accfg, 0.25), if(acc.on, mix(mix(acc.c, #ffffff, 0.17), mix(acc.c, #ffffff, 0.24), sdk), mix(pick(accent, #5d9de9, #4da6b6, #61a96e, #d3a033, #f17c33, #eb5768, #dd81ad, #a767bd, #8c9cab), pick(accent, #72a9ec, #64b1bf, #75b480, #d8ac4c, #f28c4c, #ee6c7b, #e290b8, #b27ac5, #9aa8b5), sdk)))
 
     // ---- Shell metrics (_common.scss)
     let shell.font = font.base                             // $base_font_size: 11pt

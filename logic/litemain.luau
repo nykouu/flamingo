@@ -28,7 +28,9 @@ return function(opt)
 	start("qsmore", bus)
 	start("endsession")
 	start("litewin", bus)
-	local later = { "today", "adaptapps", "autoupdate", "searchprov", "walladapt", "clipboard", "pomodoro" }
+	-- (greeter: the login screen in your colours and wallpaper, again on
+	-- every style change, as in the window manager's shell)
+	local later = { "today", "adaptapps", "autoupdate", "greeter", "searchprov", "walladapt", "clipboard", "pomodoro" }
 	local started = false
 	on("shown", function()
 		if started then return end

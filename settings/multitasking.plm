@@ -297,7 +297,7 @@ part SettingsMultitasking {
     on mt.htog while mt.hot_on or mt.he_on { mt.hot_on = false; mt.he_on = false; emit mt.hot; emit mt.he }
     on mt.htog while not (mt.hot_on or mt.he_on) { mt.hot_on = mt.hsel == 0; mt.he_on = mt.hsel == 1; emit mt.hot; emit mt.he }
     on mt.dyn(k) { mt.dynamic = k == 0 }
-    on scroll mt.sz { mt.scroll = clamp(mt.scroll - wheel * 48, 0, mt.max) }
+    on scroll mt.sz while st.free { mt.scroll = clamp(mt.scroll - wheel * 48, 0, mt.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event mt.sbset ->
     on mt.sbset(v) { mt.scroll = v * mt.max }

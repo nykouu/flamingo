@@ -39,6 +39,12 @@ part Polkit {
     on change pk.error while pk.error == wrong { play pk.wiggle }
     fact pk.filled = false
     fact pk.root = false                // the password asked is root's
+    // whose it is (userWidget.js): the account's real name and picture
+    // (AccountsService's, else ~/.face), from logic/polkit.luau
+    text pk.uname = ""
+    text pk.avatar = ""
+    fact pk.has_av = false
+    image pk.face = from pk.avatar, 192, 192
     event pk.answer ->
     event pk.cancel ->
     prop pk.t = 0 ~100ms
@@ -88,8 +94,13 @@ part Polkit {
             // the user
             let pk.uy = pk.ty + pk.title_h + shell.padding * 3 + pk.descm.height + shell.padding * 3
             ellipse { at: pk.x + pk.w / 2, pk.uy + pk.av / 2; radius: pk.av / 2; color: shell.fg_color; opacity: 0.05 }
-            image iw_avatar_default_72 { at: pk.x + pk.w / 2 - 36, pk.uy + pk.av / 2 - 36; size: 72, 72; tint: shell.fg_color }
-            text pick(if(pk.root, 1, 0), "{lk.user}", "Administrator") { at: pk.x + pk.w / 2, pk.uy + pk.av + shell.margin * 2 + round(pk.name_size * 1.25) / 2; anchor: center
+            image iw_avatar_default_72 { at: pk.x + pk.w / 2 - 36, pk.uy + pk.av / 2 - 36; size: 72, 72; tint: shell.fg_color; show: not pk.has_av or pk.root }
+            group {
+                show: pk.has_av and not pk.root
+                clip ellipse { at: pk.x + pk.w / 2, pk.uy + pk.av / 2; radius: pk.av / 2 }
+                image pk.face { at: pk.x + pk.w / 2 - pk.av / 2, pk.uy; size: pk.av, pk.av; fit: cover }
+            }
+            text pick(if(pk.root, 1, 0), "{pk.uname}", "Administrator") { at: pk.x + pk.w / 2, pk.uy + pk.av + shell.margin * 2 + round(pk.name_size * 1.25) / 2; anchor: center
                  width: pk.w - 2 * pk.pad; lines: 1; align: center; size: pk.name_size; weight: 700; family: font.ui
                  color: if(pk.root, adw.warning_bg_color, shell.fg_color) }
 

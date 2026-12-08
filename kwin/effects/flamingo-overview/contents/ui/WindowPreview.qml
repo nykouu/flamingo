@@ -12,6 +12,7 @@
 */
 
 import QtQuick
+import QtQuick.Effects
 import org.kde.kwin as KWin
 import org.kde.kirigami as Kirigami
 import "layout.js" as Layout
@@ -31,6 +32,7 @@ Item {
     // is on the whole monitor, scaled into the card (mainline's ui.static)
     property bool isStatic: false
     property var clipRect: null     // the card, where its picture is cut (this view's coordinates)
+    property real cornerR: 0        // the card's corners: a whole one's picture is rounded with them
     // (a fullscreen window fills the card: it is the whole monitor, as the card is)
     readonly property bool whole: isStatic && window.fullScreen
 
@@ -126,15 +128,40 @@ Item {
             y: on ? Math.max(0, preview.clipRect.y - preview.y) : 0
             width: on ? Math.max(0, Math.min(preview.width, preview.clipRect.x + preview.clipRect.width - preview.x) - x) : preview.width
             height: on ? Math.max(0, Math.min(preview.height, preview.clipRect.y + preview.clipRect.height - preview.y) - y) : preview.height
-            clip: on
+            // (a fullscreen window that fills its card, the Immersive
+            // Workspace's game: its picture covers the card, cut at its edges,
+            // as the wallpaper does; a thumbnail keeps its own shape, so
+            // sized to the card it left bars where the shapes differ)
+            readonly property real coverK: Math.max(preview.width / Math.max(preview.window.width, 1), preview.height / Math.max(preview.window.height, 1))
+            clip: on || preview.whole
+            // (rounded as the card is: masked, not covered by rings of the
+            // overview's colour, which showed as square corners over the
+            // Immersive Workspace's glow)
+            layer.enabled: preview.whole && preview.cornerR > 0.5
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: roundMask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
             KWin.WindowThumbnail {
-                x: -cut.x
-                y: -cut.y
-                width: preview.width
-                height: preview.height
+                x: preview.whole ? (preview.width - width) / 2 : -cut.x
+                y: preview.whole ? (preview.height - height) / 2 : -cut.y
+                width: preview.whole ? preview.window.width * cut.coverK : preview.width
+                height: preview.whole ? preview.window.height * cut.coverK : preview.height
                 wId: preview.window.internalId
             }
         }
+    }
+
+    Rectangle {
+        id: roundMask
+        width: cut.width
+        height: cut.height
+        radius: preview.cornerR
+        antialiasing: true
+        visible: false
+        layer.enabled: true
     }
 
     MouseArea {

@@ -233,6 +233,7 @@ part Icons {
     image iw_gs_a11y_typing = file "w/org.gnome.Settings-accessibility-typing-symbolic.svg", 16, 16
     image iw_gs_a11y_pointing = file "w/org.gnome.Settings-accessibility-pointing-symbolic.svg", 16, 16
     image iw_view_more = file "w/view-more-symbolic.svg", 16, 16
+    image iw_background_app_ghost = file "w/background-app-ghost-symbolic.svg", 24, 24     // gnome-shell data/icons (Background Apps)
     image iw_preferences_system_time = file "w/preferences-system-time-symbolic.svg", 16, 16
     image iw_computer_96 = file "w/computer-symbolic.svg", 96, 96
 }

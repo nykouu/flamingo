@@ -135,7 +135,10 @@ part SettingsFrame {
     // 8 px asks the window manager to move it: xdg-shell's move), and a
     // double press maximizes it or brings it back (GNOME's
     // action-double-click-titlebar, toggle-maximize). Declared first, so
-    // every button, switch and entry on them is over it.
+    // every button, switch and entry on them is over it; and again last
+    // (settings/hdrshield.plm), over the pages, whose rows scrolled under
+    // the header bar would take its presses otherwise: the header bars'
+    // own buttons are in groups of z 1, over both.
     zone box st.hdr { from: 0, 0; size: st.W, st.hb; label: "Settings"; role: region; handle: self }
     on double st.hdr { toggle maximize self }
     box { from: 0, 0; size: st.sbw, st.H; color: adw.sidebar_bg_color; opacity: st.bg_a }
@@ -143,18 +146,24 @@ part SettingsFrame {
 
     // ---- the sidebar's header bar: search (start), main menu (end), "Settings"
     text "Settings" { at: st.sbw / 2, st.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+    group {
+        z: 1
+        zone box st.search { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon and st.free; label: "Search"; role: toggle; checked: st.find }
+    }
     box { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.search.hover + 0.09 * st.search.pressed + if(st.find, 0.1, 0) }
     image iw_edit_find { at: st.lx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-    zone box st.search { from: st.lx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon; label: "Search"; role: toggle; checked: st.find }
     // (narrow: the one header bar carries the end window buttons too)
     let st.mx = st.sbw - 41 - if(st.narrow and st.brn > 0, st.brn * 34 + 6, 0)
+    group {
+        z: 1
+        zone box st.menu { from: st.mx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon and st.free; label: "Main Menu"; role: button }
+    }
     box { from: st.mx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.menu.hover + 0.09 * st.menu.pressed }
     image iw_open_menu { at: st.mx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-    zone box st.menu { from: st.mx, 6; size: 34, 34; corner: adw.button_radius; active: st.sbon; label: "Main Menu"; role: button }
 
     // ---- the sidebar's rows (a scrolled window under its header bar)
     zone box st.sbz { from: 0, st.hb + st.sbar; size: st.sbw - 1, st.H - st.hb - st.sbar; active: st.sbon; label: "Sidebar"; role: list }
-    on scroll st.sbz { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
+    on scroll st.sbz while st.free { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
     // the search bar (it slides down under the header bar)
     group {
         show: st.fr > 0.01
@@ -204,7 +213,7 @@ part SettingsFrame {
                           size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text f.desc { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) + 3; anchor: left top; width: st.sbw - 12 - 50; lines: 1
                           size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            zone box stf { from: 6, y; size: st.sbw - 12, st.res_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon; label: "{f.name}"; role: tab; selected: st.page == f.k }
+            zone box stf { from: 6, max(y, st.hb + st.sbar); size: st.sbw - 12, max(0, st.res_h - max(0, st.hb + st.sbar - y)); corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.res_h > st.hb + st.sbar; label: "{f.name}"; role: tab; selected: st.page == f.k }
             on press stf while not (st.plasma and (f.k == pg.mouse or f.k == pg.keyboard or f.k == pg.displays)) { st.page = f.k; st.showc = true }
             on press stf while st.plasma and (f.k == pg.mouse or f.k == pg.keyboard or f.k == pg.displays) { emit st.kcm(f.k) }
         }
@@ -251,11 +260,13 @@ part SettingsFrame {
         image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 15 }
         text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
-        zone box str.$d { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
+        // (only its part below the header bar and the search entry: a row
+        // scrolled under them must not take a press meant for them)
+        zone box str.$d { from: 6, max(y, st.hb + st.sbar); size: st.sbw - 12, max(0, st.row_h - max(0, st.hb + st.sbar - y)); corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
                           label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays"); role: tab; selected: st.page == k }
         on press str.$d while not (st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays)) { st.page = k; st.showc = true }
         on press str.$d while st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays) { emit st.kcm(k) }
-        on scroll str.$d { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
+        on scroll str.$d while st.free { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
     }
     }
 
@@ -278,11 +289,14 @@ part SettingsFrame {
     let st.bx = st.cx + 7 + if(st.narrow, st.bln * 34 + if(st.bln > 0, 6, 0), 0)
     let st.bk = (st.sub and not st.noback) or (st.narrow and not st.sub)
     group {
+        z: 1
+        zone box st.back { from: st.bx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: st.bk and st.free and (not st.narrow or st.showc); label: "Back"; role: button }
+    }
+    group {
         show: st.bk
         box { from: st.bx, 6; size: 34, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * st.back.hover + 0.09 * st.back.pressed }
         image iw_go_previous { at: st.bx + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
     }
-    zone box st.back { from: st.bx, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: st.bk and st.free and (not st.narrow or st.showc); label: "Back"; role: button }
     on press st.back while st.sub and not st.sub2 { st.sub = false }
     on press st.back while st.sub2 { st.sub2 = false }
     on press st.back while st.narrow and not st.sub { st.showc = false }
@@ -300,6 +314,10 @@ part SettingsFrame {
     // (xdg-shell: `minimize self`, `toggle maximize self`); it says back
     // whether it has the window maximized (`self.maximized`: the restore
     // icon, as libadwaita's), close ends Settings
+    group {
+        z: 1
+        zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0 and ap.wc != 5; label: pick(if(ap.bl.0 == 2 and self.maximized, 4, ap.bl.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.bl.0 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -319,10 +337,13 @@ part SettingsFrame {
         image iw_breeze_maximize { at: 7 + 17 + 0 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic0; opacity: sia0; show: ap.bl.0 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 0 * 34 - sis0 / 2, st.hb / 2 - sis0 / 2; size: sis0, sis0; tint: sic0; opacity: sia0; show: ap.bl.0 == 3 }
     }
-    zone ellipse stwb.0 { at: 7 + 17 + 0 * 34, st.hb / 2; radius: 17; active: ap.bl.0 > 0 and ap.wc != 5; label: pick(if(ap.bl.0 == 2 and self.maximized, 4, ap.bl.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.0 while ap.bl.0 == 1 { minimize self }
     on press stwb.0 while ap.bl.0 == 2 { toggle maximize self }
     on press stwb.0 while ap.bl.0 == 3 { quit }
+    group {
+        z: 1
+        zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0 and ap.wc != 5; label: pick(if(ap.bl.1 == 2 and self.maximized, 4, ap.bl.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.bl.1 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -342,10 +363,13 @@ part SettingsFrame {
         image iw_breeze_maximize { at: 7 + 17 + 1 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic1; opacity: sia1; show: ap.bl.1 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 1 * 34 - sis1 / 2, st.hb / 2 - sis1 / 2; size: sis1, sis1; tint: sic1; opacity: sia1; show: ap.bl.1 == 3 }
     }
-    zone ellipse stwb.1 { at: 7 + 17 + 1 * 34, st.hb / 2; radius: 17; active: ap.bl.1 > 0 and ap.wc != 5; label: pick(if(ap.bl.1 == 2 and self.maximized, 4, ap.bl.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.1 while ap.bl.1 == 1 { minimize self }
     on press stwb.1 while ap.bl.1 == 2 { toggle maximize self }
     on press stwb.1 while ap.bl.1 == 3 { quit }
+    group {
+        z: 1
+        zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0 and ap.wc != 5; label: pick(if(ap.bl.2 == 2 and self.maximized, 4, ap.bl.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.bl.2 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -365,10 +389,13 @@ part SettingsFrame {
         image iw_breeze_maximize { at: 7 + 17 + 2 * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic2; opacity: sia2; show: ap.bl.2 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: 7 + 17 + 2 * 34 - sis2 / 2, st.hb / 2 - sis2 / 2; size: sis2, sis2; tint: sic2; opacity: sia2; show: ap.bl.2 == 3 }
     }
-    zone ellipse stwb.2 { at: 7 + 17 + 2 * 34, st.hb / 2; radius: 17; active: ap.bl.2 > 0 and ap.wc != 5; label: pick(if(ap.bl.2 == 2 and self.maximized, 4, ap.bl.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.2 while ap.bl.2 == 1 { minimize self }
     on press stwb.2 while ap.bl.2 == 2 { toggle maximize self }
     on press stwb.2 while ap.bl.2 == 3 { quit }
+    group {
+        z: 1
+        zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0 and ap.wc != 5; label: pick(if(ap.br.0 == 2 and self.maximized, 4, ap.br.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.br.0 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -388,10 +415,13 @@ part SettingsFrame {
         image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic3; opacity: sia3; show: ap.br.0 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34 - sis3 / 2, st.hb / 2 - sis3 / 2; size: sis3, sis3; tint: sic3; opacity: sia3; show: ap.br.0 == 3 }
     }
-    zone ellipse stwb.3 { at: st.W - 7 - 17 - (st.brn - 1 - 0) * 34, st.hb / 2; radius: 17; active: ap.br.0 > 0 and ap.wc != 5; label: pick(if(ap.br.0 == 2 and self.maximized, 4, ap.br.0), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.3 while ap.br.0 == 1 { minimize self }
     on press stwb.3 while ap.br.0 == 2 { toggle maximize self }
     on press stwb.3 while ap.br.0 == 3 { quit }
+    group {
+        z: 1
+        zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0 and ap.wc != 5; label: pick(if(ap.br.1 == 2 and self.maximized, 4, ap.br.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.br.1 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -411,10 +441,13 @@ part SettingsFrame {
         image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic4; opacity: sia4; show: ap.br.1 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34 - sis4 / 2, st.hb / 2 - sis4 / 2; size: sis4, sis4; tint: sic4; opacity: sia4; show: ap.br.1 == 3 }
     }
-    zone ellipse stwb.4 { at: st.W - 7 - 17 - (st.brn - 1 - 1) * 34, st.hb / 2; radius: 17; active: ap.br.1 > 0 and ap.wc != 5; label: pick(if(ap.br.1 == 2 and self.maximized, 4, ap.br.1), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.4 while ap.br.1 == 1 { minimize self }
     on press stwb.4 while ap.br.1 == 2 { toggle maximize self }
     on press stwb.4 while ap.br.1 == 3 { quit }
+    group {
+        z: 1
+        zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0 and ap.wc != 5; label: pick(if(ap.br.2 == 2 and self.maximized, 4, ap.br.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
+    }
     group {
         show: ap.br.2 > 0 and ap.wc != 5
         // Default and Colored: round; MacOS: a coloured dot; Breeze: a circle
@@ -434,7 +467,6 @@ part SettingsFrame {
         image iw_breeze_maximize { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - 8, st.hb / 2 - 8; size: 16, 16; tint: sic5; opacity: sia5; show: ap.br.2 == 2 and ap.wc == 3 and not self.maximized }
         image iw_window_close { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34 - sis5 / 2, st.hb / 2 - sis5 / 2; size: sis5, sis5; tint: sic5; opacity: sia5; show: ap.br.2 == 3 }
     }
-    zone ellipse stwb.5 { at: st.W - 7 - 17 - (st.brn - 1 - 2) * 34, st.hb / 2; radius: 17; active: ap.br.2 > 0 and ap.wc != 5; label: pick(if(ap.br.2 == 2 and self.maximized, 4, ap.br.2), "", "Minimize", "Maximize", "Close", "Restore"); role: button }
     on press stwb.5 while ap.br.2 == 1 { minimize self }
     on press stwb.5 while ap.br.2 == 2 { toggle maximize self }
     on press stwb.5 while ap.br.2 == 3 { quit }

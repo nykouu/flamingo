@@ -8,10 +8,20 @@ return function(bus)
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
 		return table.concat({ f("style"), f("accent"), f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b"),
-			f("th.acc.r"), f("th.acc.g"), f("th.acc.b") }, "|")
+			f("th.acc.r"), f("th.acc.g"), f("th.acc.b"), f("acc.on"), f("acc.r"), f("acc.g"), f("acc.b") }, "|")
 	end
+	-- (what is fetched from the web, Catppuccin's userstyles for Websites:
+	-- the tool pulls it when a week old and applies it again if it changed;
+	-- asked a minute after start and then once a day)
+	local function update()
+		run("python3", { TOOL, "update" }, function(out, code)
+			if code ~= 0 then log("adapt-apps update:", out) end
+		end, { errors = true })
+	end
+	after(60000, update)
+	every(24 * 3600 * 1000, update)
 	local last, gen = key(), 0
-	bus.heard({ "fact:style", "fact:accent", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, function()
+	bus.heard({ "fact:style", "fact:accent", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b", "fact:acc.on" }, function()
 		local k = key()
 		if k == last then return end
 		last = k

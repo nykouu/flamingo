@@ -9,9 +9,10 @@
 // .ws-switcher-indicator: a 32 px cell; its dot is 32/6 across in the OSD's
 // foreground at 50 %, the active one 32/3 across and solid.
 // It fades in over 100 ms (ANIMATION_TIME, EASE_OUT_QUAD) when it was not
-// shown, at once when it already was, and fades out over 100 ms once 2 s
+// shown, at once when it already was, and fades out over 100 ms once 6 s
 // pass with no further switch. (The source on main says DISPLAY_TIMEOUT
-// 600 ms; a real GNOME session shows it for about 2 s, which is followed.)
+// 600 ms; a real GNOME session shows it for about 2 s; the owner asked for
+// three times that, 2026-12-07.)
 //
 // Needs before it: ws.n, win.shown.0, win.focus, imm.ws, ov.open and the
 // workspace events (parts/wm/state.plm), the palette.
@@ -19,7 +20,7 @@
 part WorkspaceSwitcherPopup {
     fact wso.on = false
     fact wso.at = 1                       // the workspace switched to (from 1)
-    fact wso.k = 0                        // counts the switches, so the 2 s start again
+    fact wso.k = 0                        // counts the switches, so the 6 s start again
     pose wso.t = 0
     gesture wso.in asked {
         0ms { wso.t: 0 }
@@ -34,7 +35,7 @@ part WorkspaceSwitcherPopup {
     // (a switch steps wso.k; the popup answers the step)
     on change wso.k while wso.t < 0.01 { wso.on = true; play wso.in }
     on change wso.k while wso.t >= 0.01 { wso.on = true; play wso.now }
-    on still wso.k for 2000ms while wso.on { wso.on = false; play wso.out }
+    on still wso.k for 6000ms while wso.on { wso.on = false; play wso.out }
 
     // what shows it: the same keys.conf actions parts/wm/state.plm carries out,
     // with the same limits (a workspace past the last does nothing at all)

@@ -22,14 +22,29 @@ import subprocess
 import sys
 
 
-def start(argv):
-    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# a capture the shell started (its pid; the file's time: when): the region
+# chooser is a fullscreen window, which Flamingo Plasma's Immersive Workspace
+# must not take (tools/lite-windows.py capturing(), its Kind)
+CAPTURE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-capture.pid")
+
+
+def start(argv, capture=False):
+    p = subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if capture:
+        try:
+            with open(CAPTURE, "w") as f:
+                f.write(str(p.pid))
+        except OSError:
+            pass
     return 0
 
 
 def shot():
+    # Spectacle in the background (-b): the region chosen, it is saved (and
+    # said in a notification), with no Spectacle window after it, as
+    # GNOME's screenshot UI
     if shutil.which("spectacle"):
-        return start(["spectacle", "--region"])
+        return start(["spectacle", "--background", "--region"], capture=True)
     if shutil.which("flameshot"):
         return start(["flameshot", "gui"])
     if shutil.which("gnome-screenshot"):
@@ -40,7 +55,7 @@ def shot():
 
 def record():
     if shutil.which("spectacle"):
-        return start(["spectacle", "--record", "region"])
+        return start(["spectacle", "--background", "--record", "region"], capture=True)
     print("missing: spectacle", file=sys.stderr)
     return 1
 

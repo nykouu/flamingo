@@ -241,14 +241,20 @@ Window {
                 // KWin's slide effect off: the workspaces slide here, as the overview at t 0
                 KWin.Workspace.kwinSlide = false;
                 fx.checkSlide();
-                KWin.Workspace.currentDesktop = KWin.Workspace.currentDesktop === KWin.Workspace.d1 ? KWin.Workspace.d0 : KWin.Workspace.d1;
+                // (a window carried there by a key, just before: kept still)
+                const goingTo = KWin.Workspace.currentDesktop === KWin.Workspace.d1 ? KWin.Workspace.d0 : KWin.Workspace.d1;
+                fx.movedWin = { desktops: [goingTo], internalId: "carried-test" };
+                fx.movedAt = Date.now();
+                KWin.Workspace.currentDesktop = goingTo;
                 check("a workspace change slides here", fx.sliding && fx.visible && !fx.wanted && near(fx.t, 0));
+                check("the window carried by a key is kept still", fx.carried !== null && fx.carried.internalId === "carried-test");
                 check("the shell is told it slides here", KWin.Workspace.tells.some((x) => x.method === "Slide" && x.arguments[0] === "1"));
                 break;
             case 26:
                 break;
             case 27:
                 check("the slide over: gone", !fx.sliding && !fx.visible);
+                check("the carried window let go", fx.carried === null);
                 KWin.Workspace.kwinSlide = true;
                 fx.checkSlide();
                 break;
@@ -267,6 +273,12 @@ Window {
                 check("Live gone: the effect beside main.qml", gone.core !== null && gone.core.theme.time === 250);
                 const corner = (o) => { for (let i = 0; i < o.core.parts.length; i++) { if (o.core.parts[i].edge !== undefined) return o.core.parts[i].enabled; } return undefined; };
                 check("the hot corner follows its setting", corner(fresh) === true && corner(gone) === false);
+                // Settings › Multitasking changed while it runs (the bridge's
+                // reconfigureEffect: the scene's configuration says it again)
+                const hotEdge = (o) => { for (let i = 0; i < o.core.parts.length; i++) { if (o.core.parts[i].edge === KWin.ScreenEdgeHandler.BottomEdge) return o.core.parts[i].enabled; } return undefined; };
+                fresh.configuration = { HotCorner: "false", HotEdge: "true", Live: live };
+                check("the hot corner turned off while running", corner(fresh) === false);
+                check("the hot edge turned on while running", hotEdge(fresh) === true);
                 check("the first one is the one beside main.qml", shim.core.theme.time === 250);
                 console.log(win.failures.length === 0 ? "ALL OK" : "FAILED: " + win.failures.join("; "));
                 Qt.quit();

@@ -226,6 +226,11 @@ return function()
 			local style = fact["style"]
 			if style == "dark" then dark = true elseif style == "light" then dark = false end
 			local accent = ACCENT[tostring(fact["accent"] or "blue")] or ACCENT.blue
+			-- (a custom accent: theme/palette.plm acc.*)
+			if fact["acc.on"] == true then
+				local function h2(v) return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5)) end
+				accent = "#" .. h2(fact["acc.r"]) .. h2(fact["acc.g"]) .. h2(fact["acc.b"])
+			end
 			local fg = dark and "#ffffff" or "#323236" -- gpa:foreground: the window's text colour
 			local function one(i)
 				if mine ~= render_n or not PICS[i] then return end

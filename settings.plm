@@ -50,4 +50,5 @@ scene FlamingoSettings {
     include "settings/users.plm"
     include "settings/chooser.plm"
     include "settings/mainmenu.plm"
+    include "settings/hdrshield.plm"
 }

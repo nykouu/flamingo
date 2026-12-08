@@ -54,7 +54,7 @@ update)
     say "done. The shell and Settings reload by themselves; a new pleamar takes effect at the next login."
     ;;
 settings)
-    exec pleamar --scene "$conf/wm/settings.plm" --no-hud --answer-as flamingo-settings
+    exec python3 "$conf/wm/tools/open-settings.py"
     ;;
 version|--version)
     echo "Flamingo $(version)"

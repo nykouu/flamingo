@@ -297,7 +297,127 @@ FocusScope {
 
     // ---- the workspaces: a card each (the wallpaper, round corners in the
     // overview), the ones beside the shown one at 0.94 (WORKSPACE_INACTIVE_SCALE)
+    // ---- the Immersive Workspace's glow, under every card: drawn before
+    // them, so a neighbouring workspace's card covers it (mainline draws it
+    // first too: parts/background/background.plm)
     Repeater {
+        model: view.desks.length
+        delegate: Item {
+            id: glowCard
+            required property int index
+            anchors.fill: parent
+            readonly property var c: cardRepeater.count > index ? cardRepeater.itemAt(index) : null
+            opacity: c ? c.opacity : 0
+            visible: c !== null && c.visible
+        // the Immersive Workspace's glow (mainline's ambilight,
+        // parts/background/background.plm): its window's picture, made
+        // small and blurred (only its broad colours), a still of it taken
+        // every 1.5 s and faded over the last in 1.2 s (YouTube's ambient
+        // mode), drawn four times round the card, each larger, fainter and
+        // drifting its own way on a slow 24 s loop, so the glow has no edge
+        // of its own; brighter in colour, as mainline's vivid frost
+        Loader {
+            active: glowCard.c !== null && glowCard.c.imm && glowCard.c.seen && view.t > 0.01
+            sourceComponent: Item {
+                id: glow
+                readonly property var w: view.immWindow(glowCard.c.desk)
+                x: glowCard.c.cardX
+                y: glowCard.c.cardY
+                width: glowCard.c.cardW
+                height: glowCard.c.cardH
+                // the drift (mainline's amb.dx, amb.dy, amb.ds)
+                property real dx: 0
+                property real dy: 0
+                property real ds: 0
+                SequentialAnimation on dx { loops: Animation.Infinite
+                    NumberAnimation { to: 1; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.3; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: -1; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 6000; easing.type: Easing.InOutSine } }
+                SequentialAnimation on dy { loops: Animation.Infinite
+                    NumberAnimation { to: 0.5; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: -1; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: -0.4; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 6000; easing.type: Easing.InOutSine } }
+                SequentialAnimation on ds { loops: Animation.Infinite
+                    NumberAnimation { to: 1; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: -1; duration: 6000; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 6000; easing.type: Easing.InOutSine } }
+                // its picture, small (a cheap, wide blur once scaled up), in
+                // a clear margin the blur spreads into: the glow has no edge
+                readonly property real gw: 160
+                readonly property real gh: 100
+                readonly property real pw: 96
+                readonly property real ph: 54
+                Item {
+                    id: glowSource
+                    width: glow.gw
+                    height: glow.gh
+                    visible: false
+                    layer.enabled: true
+                    layer.smooth: true
+                    KWin.WindowThumbnail {
+                        x: (glow.gw - glow.pw) / 2
+                        y: (glow.gh - glow.ph) / 2
+                        width: glow.pw
+                        height: glow.ph
+                        wId: glow.w ? glow.w.internalId : ""
+                        visible: glow.w !== null
+                    }
+                }
+                MultiEffect {
+                    id: glowBlur
+                    width: glow.gw
+                    height: glow.gh
+                    visible: false
+                    layer.enabled: true
+                    source: glowSource
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blur: 1
+                    blurMax: 32
+                    saturation: 0.35
+                }
+                // the two stills, the newer faded in over the older
+                property real fade: 0
+                property int shown: 0
+                Behavior on fade { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
+                ShaderEffectSource { id: stillA; sourceItem: glowBlur; live: false; hideSource: false; visible: false; width: glow.gw; height: glow.gh }
+                ShaderEffectSource { id: stillB; sourceItem: glowBlur; live: false; hideSource: false; visible: false; width: glow.gw; height: glow.gh }
+                Timer {
+                    interval: 1500
+                    running: true
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: {
+                        if (glow.shown === 0) { stillB.scheduleUpdate(); glow.shown = 1; glow.fade = 1; }
+                        else { stillA.scheduleUpdate(); glow.shown = 0; glow.fade = 0; }
+                    }
+                }
+                Repeater {
+                    model: 4
+                    delegate: Item {
+                        required property int index
+                        readonly property real sgn: 1 - 2 * (index % 2)
+                        readonly property real sc: 1.05 + index * 0.1 + 0.015 * glow.ds * (index + 1)
+                        readonly property real op: view.t * 0.8 * Math.pow(0.6, index)
+                        // (the picture's part of it covers the card scaled by sc)
+                        width: glow.width * sc * glow.gw / glow.pw
+                        height: glow.height * sc * glow.gh / glow.ph
+                        x: glow.width / 2 - width / 2 + glow.width * 0.02 * glow.dx * sgn * (0.6 + 0.3 * index)
+                        y: glow.height / 2 - height / 2 - glow.height * 0.02 * glow.dy * sgn * (0.6 + 0.3 * index)
+                        z: -index
+                        ShaderEffect { anchors.fill: parent; property variant source: stillA; opacity: parent.op * (1 - glow.fade) }
+                        ShaderEffect { anchors.fill: parent; property variant source: stillB; opacity: parent.op * glow.fade }
+                    }
+                }
+            }
+        }
+        }
+    }
+    Repeater {
+        id: cardRepeater
         model: view.desks.length
         delegate: Item {
             id: card
@@ -311,7 +431,10 @@ FocusScope {
             readonly property real cardH: view.mix(view.height, view.ch * k, view.t)
             // its corners (30 px at the overview's full size, scaled with it)
             readonly property real r: 30 * view.t * cardW / Math.max(view.width, 1)
-            readonly property bool seen: desk !== undefined && Math.abs(d) < (view.t > 0.001 ? 1.6 : 1)
+            // (a neighbour already there at the slide's first frame, one
+            // monitor away: made visible only once it moved in, its windows'
+            // pictures came a frame late, a flicker)
+            readonly property bool seen: desk !== undefined && Math.abs(d) < (view.t > 0.001 ? 1.6 : 1.01)
             // the Immersive Workspace: no wallpaper, a glow of what it shows;
             // its windows, and every window with Static Workspace on, stay as
             // they are, scaled into the card (no slots), cut at its edge
@@ -329,47 +452,16 @@ FocusScope {
             anchors.fill: parent
             // (GNOME 51's search results take its place: search.js; the
             // redesigned ones lie over it, the workspace and its windows
-            // still there, as mainline's)
-            readonly property real fade: view.shell.legacy === true ? view.fx.sr : 0
+            // see-through behind them, as mainline's: parts/layout.plm ov.srh,
+            // 45 % of the way)
+            readonly property real fade: view.shell.legacy === true ? view.fx.sr : view.fx.sr * 0.45
             visible: seen && fade < 0.999
             opacity: 1 - fade
             // (the card a preview is being carried from, over the others)
-            z: view.dragCard === index ? 1 : 0
+            // (the card a window carried to it by a key slides in with, over
+            // the one it leaves: that window stays still, drawn over both)
+            z: view.dragCard === index || (view.fx.sliding && view.fx.carried && view.t < 0.01 && card.desk === KWin.Workspace.currentDesktop) ? 1 : 0
 
-            // the Immersive Workspace's glow (mainline's ambilight): its window,
-            // stretched to 108 %, blurred, under the card, with the overview
-            Loader {
-                active: card.imm && view.t > 0.01
-                sourceComponent: Item {
-                    readonly property var w: view.immWindow(card.desk)
-                    x: card.cardX - card.cardW * 0.04
-                    y: card.cardY - card.cardH * 0.04
-                    width: card.cardW * 1.08
-                    height: card.cardH * 1.08
-                    opacity: 0.8 * view.t
-                    Item {
-                        id: glowSource
-                        anchors.fill: parent
-                        visible: false
-                        layer.enabled: true
-                        KWin.WindowThumbnail {
-                            anchors.fill: parent
-                            wId: parent.parent.w ? parent.parent.w.internalId : ""
-                            visible: parent.parent.w !== null
-                        }
-                    }
-                    MultiEffect {
-                        anchors.fill: parent
-                        source: glowSource
-                        autoPaddingEnabled: false
-                        paddingRect: Qt.rect(64, 64, 128, 128)
-                        blurEnabled: true
-                        blur: 1
-                        blurMax: 64
-                        saturation: 0.4
-                    }
-                }
-            }
             Item {
                 x: card.cardX
                 y: card.cardY
@@ -400,8 +492,11 @@ FocusScope {
                     id: cardBack
                     anchors.fill: parent
                     clip: true
+                    // (the Immersive Workspace's, under its game: round as the
+                    // card, as nothing covers its corners over the glow)
                     Rectangle {
                         anchors.fill: parent
+                        radius: card.imm ? card.r : 0
                         color: card.imm ? view.th.systemBase : view.th.systemBg
                     }
                     // the shell's wallpaper surface as it is (its desktop icons,
@@ -438,7 +533,7 @@ FocusScope {
                     }
                 }
                 Repeater {
-                    model: card.r > 0.5 ? 4 : 0
+                    model: card.r > 0.5 && !card.imm ? 4 : 0
                     delegate: Item {
                         required property int index
                         readonly property real cr: card.r
@@ -490,11 +585,16 @@ FocusScope {
                     sv: view
                     cardIndex: card.index
                     desk: card.desk
-                    deskDelta: card.d
+                    // (carried by a key: it stays where it is while the workspaces
+                    // slide, drawn once, with the card it goes to: it is on both
+                    // for that moment, kwin/scripts/flamingo-wm carryTo)
+                    deskDelta: view.fx.sliding && view.t < 0.001 && view.fx.carried === window ? 0 : card.d
+                    visible: wanted && !(view.fx.sliding && view.fx.carried === window && card.desk !== KWin.Workspace.currentDesktop)
                     deskScale: card.k
                     slot: card.slots[String(window.internalId)]
                     current: card.index === view.curIndex
                     isStatic: card.isStatic
+                    cornerR: card.r
                     // (a static card's windows are cut at its edge: their
                     // pictures, not their icon, title or close button)
                     clipRect: card.isStatic && view.t > 0.001 ? Qt.rect(card.cardX, card.cardY, card.cardW, card.cardH) : null
@@ -508,7 +608,9 @@ FocusScope {
                 width: card.cardW
                 height: card.cardH
                 z: 60000
-                visible: card.isStatic && card.r > 0.5
+                // (not the Immersive Workspace's: its game is masked round,
+                // WindowPreview cornerR, and the glow is round it)
+                visible: card.isStatic && !card.imm && card.r > 0.5
                 Repeater {
                     model: 4
                     delegate: Item {
@@ -575,6 +677,8 @@ FocusScope {
     // bar, dock, notifications and popups stay where they are, as mainline's)
     Loader {
         active: view.fx.sliding && view.shellWindow !== null
+        // (over the cards, the one a key carries a window to included, z 1)
+        z: 2
         sourceComponent: KWin.WindowThumbnail {
             x: view.shellWindow.x - view.sx0
             y: view.shellWindow.y - view.sy0

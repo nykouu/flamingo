@@ -55,7 +55,6 @@ part SettingsBluetooth {
 
     group {
         show: bt.here
-        SSwitch(st.sw_x, st.sw_y, bt.on, bt.present and bt.act, bt.toggle, "Bluetooth")
         group {
             show: not st.sub
             clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
@@ -114,6 +113,13 @@ part SettingsBluetooth {
             zone box bt.fz { from: bt.fx, bt.fy; size: bt.fw, 34; corner: adw.button_radius; cursor: pointer; active: bt.act and st.sub; label: "Forget Device"; role: button }
         }
     }
+    // (the header bar's: a group of z 1 of its own at the part's top, over the
+    //  header's carrying zone, settings/hdrshield.plm)
+    group {
+        z: if(st.free, 1, 0)
+        show: bt.here
+        SSwitch(st.sw_x, st.sw_y, bt.on, bt.present and bt.act, bt.toggle, "Bluetooth")
+    }
     // ---- the pairing dialog (over any page: a pairing can start from the shell's menu too)
     group {
         show: bt.pk > 0
@@ -152,7 +158,7 @@ part SettingsBluetooth {
     on submit bt.pk_entry while bt.pk > 0 { emit bt.ok }
     on key Escape while bt.pk > 0 { emit bt.no }
     on press bt.fz { st.sub = false; emit bt.forget }
-    on scroll bt.sz { bt.scroll = clamp(bt.scroll - wheel * 48, 0, bt.max) }
+    on scroll bt.sz while st.free { bt.scroll = clamp(bt.scroll - wheel * 48, 0, bt.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event bt.sbset ->
     on bt.sbset(v) { bt.scroll = v * bt.max }

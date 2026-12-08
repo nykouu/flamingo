@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Flamingo"
+            }
+        ],
+        "Description": "Flamingo's lock screen for Plasma's screen locker (kscreenlocker_greet); the rest falls back to Plasma's desktop shell",
+        "Id": "org.flamingo.lockscreen",
+        "License": "GPL-3.0-or-later",
+        "Name": "Flamingo Lock Screen",
+        "Version": "1.0"
+    },
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-FallbackPackage": "org.kde.plasma.desktop"
+}

@@ -90,18 +90,19 @@ part SettingsMouse {
     let ms.sww = ms.bw0 + if(ms.has_tp, 6 + ms.bw1, 0)
     let ms.swx = st.cx + st.cw / 2 - ms.sww / 2
     group {
+        z: if(st.free, 1, 0)
         show: ms.here and not st.sub
         repeat t in 0..2 {
             let bx = ms.swx + if(t == 0, 0, ms.bw0 + 6)
             let bw = if(t == 0, ms.bw0, ms.bw1)
             group {
                 show: t == 0 or ms.has_tp
+                zone box mst.$t { from: bx, 6; size: bw, 34; corner: adw.button_radius; cursor: pointer; active: ms.act and (t == 0 or ms.has_tp)
+                                  label: pick(t, "Mouse", "Touchpad"); role: tab; selected: ms.tab == t }
                 box { from: bx, 6; size: bw, 34; corner: adw.button_radius; color: st.fg
                       opacity: if(ms.tab == t, 0.10, adw.hover_a * mst.$t.hover) + 0.06 * mst.$t.pressed }
                 image iw_input_mouse { at: bx + 12, 15; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: t == 0 }
                 image iw_input_touchpad { at: bx + 12, 15; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: t == 1 }
-                zone box mst.$t { from: bx, 6; size: bw, 34; corner: adw.button_radius; cursor: pointer; active: ms.act and (t == 0 or ms.has_tp)
-                                  label: pick(t, "Mouse", "Touchpad"); role: tab; selected: ms.tab == t }
                 on press mst.$t { ms.tab = t; ms.scroll = 0 }
             }
         }
@@ -246,7 +247,7 @@ part SettingsMouse {
     on ms.tap { ms.t_tap = not ms.t_tap; st.relogin = true }
     on ms.speed(v) while ms.tab == 0 { ms.m_speed = v; st.relogin = true }
     on ms.speed(v) while ms.tab == 1 { ms.t_speed = v; st.relogin = true }
-    on scroll ms.sz { ms.scroll = clamp(ms.scroll - wheel * 48, 0, ms.max) }
+    on scroll ms.sz while st.free { ms.scroll = clamp(ms.scroll - wheel * 48, 0, ms.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event ms.sbset ->
     on ms.sbset(v) { ms.scroll = v * ms.max }

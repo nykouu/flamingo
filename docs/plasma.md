@@ -232,9 +232,23 @@ goes back to the window picker.
 - **Workspaces**: Settings' fixed number of workspaces is not applied to
   KWin (only Dynamic Workspaces on or off).
 - **Not there**: the Immersive Workspace, window previews on the taskbar,
-  the app switcher's redesign (KWin's own Alt+Tab stays), Flamingo's lock
-  screen (Plasma's own locks), quarter-tiling's own keys (KWin has its
-  own).
+  the app switcher's redesign (KWin's own Alt+Tab stays), quarter-tiling's
+  own keys (KWin has its own).
+- **The lock screen** (2026-12-07): KWin has no ext-session-lock, so
+  parts/lock/lock.plm cannot lock a Plasma session; Plasma's screen locker
+  locks, and draws Flamingo's look: kwin/lockscreen/org.flamingo.lockscreen,
+  a Plasma/Shell package with lockscreen/ only (the rest falls back to
+  org.kde.plasma.desktop), installed in ~/.local/share/plasma/shells and
+  named in plasmashellrc [Shell] ShellPackage by tools/plasma-lock.py (the
+  installer, and on every style or wallpaper change, logic/greeter.luau).
+  plasmashell is masked under Flamingo Plasma, so the name changes only the
+  lock. LockUi.qml: lock.plm's clock, hint, crossfade, prompt and shake, the
+  wallpaper blurred and darkened (made by the tool) or plain (Appearance ›
+  Lock Screen › Use Wallpaper). Not there: the indicators and Quick
+  Settings, the notifications' summary. kscreenlocker shows its built-in
+  lock screen if the QML fails to load. Tested in Qt's qml with a stand-in
+  authenticator (`sh kwin/tests/run.sh lock DIR`); not yet seen locking a
+  real session.
 - **Colours without a palette theme**: the overview is gnome-shell's dark
   one; with the Light style only the search entry differs.
 - The shell's surfaces are found by the shell's process id; if KWin does
@@ -552,3 +566,141 @@ real press is the owner's to try.
   org.kde.Shutdown logout; GNOME's session manager; logind), not the shell
   quitting (parts/modals/endsession.plm es.logout; mainline still quits the
   window manager).
+
+## The wheel over the bar and the dock (2026-12-06)
+
+Scrolling over the top bar, the taskbar or the dock goes to the next
+workspace (down) or the one before (up), a step per 300 ms, none past the
+ends; not over the tray's icons (their own scroll) or while a menu is open.
+GNOME's panel does not do this (only its workspace indicator); it is the
+owner's request, in both editions. The bar and the dock say
+`workspace_next` / `workspace_previous`, the keys' events: on pleamar-wm
+parts/wm/state.plm does them, on Plasma logic/litewin.luau asks the bridge
+(`desk N` → KWin's `setCurrentDesktop`), and the overview effect slides.
+Tested on Plasma by emitting the events (next, previous, previous at the
+first: KWin's workspace followed and stopped at the first); the wheel itself
+was not sent there.
+
+## Minimize into the item, and the desktop's menus (2026-12-06)
+
+- The minimize animation went to the corner whatever the shell wrote: a
+  scripted effect's `readConfig` only knows the keys its
+  `contents/config/main.xml` names and gives the default for any other, and
+  flamingo-windows had none. It has one now (Target, Icons, Apps), so a
+  window goes into its taskbar or dock item. Checked: the effect loads with
+  it; the animation itself not yet watched.
+- The desktop's menus (an icon's, the desktop's) are drawn on the bar's
+  surface (lite.plm, level top, overlay while one is open) instead of the
+  wallpaper's, which is under everything: over the taskbar, the dock and
+  the windows. Mainline draws them with the desktop as before
+  (desktop-menu.plm takes dsk.mW, dsk.mH, dsk.mopen from its includer).
+
+## The blur and the rounded corners (2026-12-06)
+
+Flamingo Plasma uses two KWin effects by others, which the installer builds
+for the KWin installed (docs/deploy.md, installer/kwinfx.go): Better Blur DX
+in KWin's blur's place, and Rounded Corners for all four corners of a window
+(Aurorae could only round the title bar's). Rounded Corners starts out as
+Flamingo Desktop's windows look (15 px, no outline, square when maximized,
+tiled or fullscreen); Better Blur DX blurs every window with Settings ›
+Appearance › Effect set to Blur or Liquid Glass (Liquid Glass adds its
+refraction), and Effect's cog opens its own settings instead of Flamingo's
+dialog. Not yet run: neither has been built on this machine, and the
+mapping of Flamingo's Blur Strength, Window Opacity and Glass Tint onto it
+is left to its settings page.
+
+## Fixes of 2026-12-06 (night)
+
+- **Hot corner, Hot Edge**: the shell wrote kwinrc and asked KWin to
+  reconfigure, which does not tell a loaded effect; the bridge now also calls
+  `reconfigureEffect` for the effect whose group changed
+  (tools/lite-windows.py EFFECT_OF), and Core.qml works its settings out again
+  when the scene's configuration changes (kwin/tests/states.qml checks it).
+- **Window Resize** (GNOME's Active Screen Edges, Settings › Multitasking):
+  KWin's `[Windows] ElectricBorderMaximize` and `ElectricBorderTiling`
+  (logic/litewin.luau).
+- **Maximized title bars**: Aurorae draws a maximized frame with no borders
+  (KSvg NoBorder: the centre alone); the theme's `decoration-maximized-center`
+  is now the title bar (tools/plasma-deco.py), it was empty and see-through.
+- **Delete Folder's icon** in the app grid: Adwaita's SVGs beside the effect's
+  QML (an icon theme without the symbolic trash gave the coloured one, a
+  square as a mask).
+- **The polkit dialog's picture** (both editions): tools/user-face.py asks
+  AccountsService for the account's IconFile (KDE's stock avatars stay in
+  /usr/share/plasma/avatars, never copied to its icons folder), else ~/.face;
+  the start menu uses it too. The name is the account polkit asks for.
+- **Screenshots**: Spectacle in the background (`--background --region`,
+  `--record region` too): saved with a notification, no Spectacle window
+  after. Its region chooser is a fullscreen window, which the Immersive
+  Workspace took (and switched to): while a capture the shell started is
+  running (or for 3 s after), the bridge's Kind answers 4, never immersive.
+
+## Fixes of 2026-12-07
+
+- **Pinned programs**: one list for every edition, pleamar-wm's `dock` line
+  in session.conf (Flamingo Desktop pins there; tools/session-conf.py `dock`,
+  `set-dock`). Plasma and Lite read it and pin and unpin in it; settings.conf
+  `dock_pins` (theirs before) is moved there once when there is no dock line,
+  then emptied. The app grid's folders were already one file
+  (~/.config/flamingo/app-folders.json, tools/app-folders.py).
+- **Keys**: Super+Q closes the window (kwin/scripts/flamingo-wm
+  FlamingoClose: programs' windows only; KWin's Window Close, left with no
+  key, also closed the shell itself when it had the keyboard), Alt+F4 kills
+  the focused program (FlamingoKill → the bridge's Kill: SIGKILL to its
+  process, this user's, never pleamar, KWin, Xwayland or Plasma's session)
+  and
+  Super+Return opens the terminal (kwin/scripts/flamingo-wm FlamingoTerminal
+  → the bridge's Terminal → tools/terminal.py's choice), given by
+  tools/plasma-shortcuts.py (the installer runs it).
+- **Search in the overview** (redesigned flyouts): the workspaces and their
+  windows stay behind the results at 55 % (mainline's ov.srh, 45 % of the
+  way); the legacy results still replace them.
+- **The Immersive Workspace's game in its card**: a fullscreen window's
+  thumbnail covers the card (cut at its edges) instead of keeping its shape
+  inside it, which left bars.
+- **Video wallpapers adapted to the theme** (both editions,
+  logic/wallvideo.luau): the shader goes on or off when the file just opened
+  shows its first picture (wv.ld), not when it is asked for; the adapted copy
+  under the new table (colours mapped twice) or the original without it
+  showed for a few seconds after a style change.
+- **A window moved to another workspace by a key** (Super+Shift+Page Up /
+  Down, Super+Shift+1…9): kwin/scripts/flamingo-wm carryTo moves it, then
+  the screen, in one step each (before: KWin's "Window to Next Desktop" once
+  per workspace between, a slide each), and the overview effect keeps that
+  window still, over both workspaces, while they slide under it (Core.qml
+  `carried`, ScreenView), as mutter's workspaceAnimation.js movingWindow.
+  kwin/tests/states.qml checks it is taken and let go; kwin/tests/virtual.sh
+  carries a window there and back (7-carrying, 8-carried, 9-back: the window
+  where it was, the others left behind). The slide itself is quicker than a
+  picture can be taken there, so the frames in between have not been seen.
+  A flicker at its start (2026-12-07): the window was taken off the shown
+  workspace before the screen moved (a frame without it), and the workspace
+  coming in was made visible only once it moved (its windows' pictures a
+  frame late). Now carryTo puts it on both for that moment, the effect draws
+  it once (with the card it goes to), and the neighbour one monitor away is
+  there from the first frame.
+- **The Immersive Workspace's card** (2026-12-07): its game is rounded with
+  the card by a mask (WindowPreview cornerR), not by rings of the overview's
+  colour over its corners, which showed square over the glow; the glow was a
+  single blurred, card-sized picture whose own square corners peeked out. It
+  is now mainline's ambilight: the picture small and blurred in a clear
+  margin (no edge), a still every 1.5 s faded over the last in 1.2 s, drawn
+  four times round the card, larger, fainter and drifting on a 24 s loop,
+  more saturated. kwin/tests/look.qml takes `immersive.png` (the stubs draw
+  no glow: only the rounding shows there).
+- **The desktop's menus close when another workspace is shown** (both
+  editions: desktop-menu.plm dsk.mws).
+  The glow is drawn before every card (its own Repeater, ScreenView), so a
+  neighbouring workspace's card covers it, as mainline's; the card's own
+  background is round on the Immersive Workspace (its square one showed at
+  the corners under the rounded game).
+- **Activities stayed lit** (2026-12-07): its press opened KWin's overview,
+  which took the pointer, so the button never got the release or the leave;
+  lite.plm emits `pb.reset` whenever KWin's overview opens or closes, and
+  every PanelButton (lib/panel-button.plm) forgets its hover and press.
+- **The end-session and display-change dialogs take the keyboard** (both
+  editions): Left, Right, Tab and Shift+Tab move between their buttons (the
+  first focused, as modalDialog.js's initial key focus; the 2 px accent ring
+  shown once a key moved it), Return or Space presses the focused one. The
+  end-session dialog now asks for the keyboard (session.plm, lite.plm), so
+  its Escape works there too. Not yet seen: opening it starts its countdown.

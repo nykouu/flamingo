@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -137,6 +139,7 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 	}
 	parts := []part{
 		{0.40, "Flamingo's packages", stepPackages, true},
+		{0.04, "Resources, the system monitor (Ctrl+Shift+Esc)", stepResources, true},
 		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
 		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
 		{0.05, "the brightness keys and the mouse buttons", stepHotkeys, false},
@@ -145,9 +148,15 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.04, "the flamingo command", stepCommand, true},
 		{0.02, "the login screen's theme", stepLoginTheme, true},
 		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
+		{0.01, "icon themes: Breeze for the icons they lack", stepIconInherits, true},
+		{0.03, "Themes for Adapt Applications", stepAppThemes, true},
+		{0.01, "DaVinci Resolve's skin for Adapt Applications", stepResolveSkin, true},
+		{0.01, "Limine's colours for Adapt Applications", stepLimineTheme, true},
 	}
 	if x.wants("plasma") {
 		parts = append(parts, part{0.04, "Flamingo Plasma: KWin's effects, Plasma's own shell replaced", stepPlasma, true})
+		// (on an update: only when KWin has changed or one is missing)
+		parts = append(parts, part{0.12, "Flamingo Plasma: the blur and the rounded corners (KWin effects built for this KWin)", stepKwinFx, true})
 	}
 	if x.wants("lite") {
 		parts = append(parts, part{0.02, "Flamingo Lite: the shell started with your desktops", stepLite, true})
@@ -682,6 +691,7 @@ func stepIcons(ctx context.Context, x *Install, r Reporter) error {
 		x.Sys.Install(ctx, r, []string{"adwaita-icon-theme"})
 		x.gset(r, "org.gnome.desktop.interface", "icon-theme", "Adwaita")
 		IniSet(kde, "Icons", "Theme", "Adwaita")
+		stepIconInherits(ctx, x, sub{r, 0.9, 1})
 		r.Ok("Adwaita")
 	case "adwair":
 		dir := filepath.Join(x.Work, "Adwair")
@@ -697,6 +707,7 @@ func stepIcons(ctx context.Context, x *Install, r Reporter) error {
 		}
 		x.gset(r, "org.gnome.desktop.interface", "icon-theme", "Adwair")
 		IniSet(kde, "Icons", "Theme", "Adwair")
+		stepIconInherits(ctx, x, sub{r, 0.9, 1})
 		r.Ok("Adwair, in " + filepath.Join(x.Data, "icons", "Adwair"))
 	}
 	r.Progress(1)
@@ -1029,7 +1040,8 @@ func (x *Install) NeedsSudo() bool {
 	if x.Mode != "update" {
 		return true
 	}
-	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x)
+	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x) || kwinFxOutdated(x) || len(resolveSkinsNotMine()) > 0 ||
+		limineThemeOutdated(x)
 }
 
 // readLines: a small helper for tests and the done screen
@@ -1048,4 +1060,353 @@ func readLines(path string, n int) []string {
 		all = all[len(all)-n:]
 	}
 	return all
+}
+
+// ── icon themes: Breeze last in their Inherits ──────────────────────
+
+// Breeze, KDE's icon theme, last in the Inherits of the icon themes the
+// installer puts in place, so KDE's programs (Flamingo Plasma's, and any
+// elsewhere) find the icons Adwaita has no copy of: Adwair's index.theme is
+// changed where it is (~/.local/share/icons); Adwaita's is the system's, so a
+// copy of it with Breeze added is put in ~/.local/share/icons/Adwaita (icon
+// lookups read the first index.theme found and its folders in every icon
+// folder), written again on each update from the system's. Breeze itself
+// comes with Plasma; without it the line is harmless.
+const breezeMarker = "# Flamingo: Breeze last in Inherits (installer/steps.go); the system's own is "
+
+func inheritBreeze(text string) (string, bool) {
+	lines := strings.Split(text, "\n")
+	section, at, head := "", -1, -1
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[") {
+			section = t
+			if t == "[Icon Theme]" {
+				head = i
+			}
+			continue
+		}
+		if section == "[Icon Theme]" && strings.HasPrefix(t, "Inherits=") {
+			at = i
+		}
+	}
+	if head < 0 {
+		return text, false
+	}
+	if at >= 0 {
+		v := strings.TrimPrefix(strings.TrimSpace(lines[at]), "Inherits=")
+		for _, n := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(n), "breeze") {
+				return text, false
+			}
+		}
+		if strings.TrimSpace(v) == "" {
+			lines[at] = "Inherits=breeze"
+		} else {
+			lines[at] = "Inherits=" + v + ",breeze"
+		}
+	} else {
+		lines = append(lines[:head+1], append([]string{"Inherits=breeze"}, lines[head+1:]...)...)
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+func stepIconInherits(ctx context.Context, x *Install, r Reporter) error {
+	done := 0
+	// Adwair (and its variants), where its installer put them
+	themes, _ := filepath.Glob(filepath.Join(x.Data, "icons", "Adwair*", "index.theme"))
+	for _, p := range themes {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if t, changed := inheritBreeze(string(b)); changed && os.WriteFile(p, []byte(t), 0o644) == nil {
+			done++
+		}
+	}
+	// Adwaita: its copy, when the installer chose it (the copy is there)
+	// or chooses it now
+	own := filepath.Join(x.Data, "icons", "Adwaita", "index.theme")
+	b, _ := os.ReadFile(own)
+	ours := strings.Contains(string(b), breezeMarker)
+	if x.C["icons"] == "adwaita" || ours {
+		sys := "/usr/share/icons/Adwaita/index.theme"
+		if s, err := os.ReadFile(sys); err == nil {
+			t, _ := inheritBreeze(string(s))
+			t = breezeMarker + sys + "\n" + t
+			if string(b) != t {
+				os.MkdirAll(filepath.Dir(own), 0o755)
+				if os.WriteFile(own, []byte(t), 0o644) == nil {
+					done++
+				}
+			}
+		}
+	}
+	if done > 0 {
+		r.Ok("icon themes: Breeze last in their Inherits")
+	}
+	r.Progress(1)
+	return nil
+}
+
+// ── The themes Adapt Applications gives programs ───────────────────
+
+// Appearance › Adapt Applications gives some programs a look made by
+// another project (tools/adapt-apps.py copies or installs it, with the
+// style's colours over it): Firefox and Zen GNOME's, Discord Midnight,
+// Steam Adwaita for Steam, Obsidian Adwaita, Spotify Ziro, websites
+// Catppuccin's userstyles. Kept here,
+// fetched on install and pulled on each update, for the programs that are
+// installed; a change is applied at once (adapt-apps.py apply, which does
+// nothing for a program the option leaves out).
+type appTheme struct {
+	name, repo, sparse string
+	cmds, flatpaks     []string
+	paths              []string // (under home: a folder that says the program is there)
+}
+
+var appThemes = []appTheme{
+	{"firefox-gnome-theme", "https://github.com/rafaelmardojai/firefox-gnome-theme", "",
+		[]string{"firefox"}, []string{"org.mozilla.firefox"}, []string{".mozilla/firefox"}},
+	{"zen-gnome-theme", "https://github.com/ClixTW/zen-gnome-theme", "",
+		[]string{"zen-browser", "zen"}, []string{"app.zen_browser.zen"}, []string{".zen"}},
+	{"midnight-discord", "https://github.com/refact0r/midnight-discord", "",
+		[]string{"discord", "vesktop", "equibop"}, []string{"com.discordapp.Discord", "dev.vencord.Vesktop"},
+		[]string{".config/vesktop", ".config/Vencord", ".config/Equicord", ".config/BetterDiscord"}},
+	{"adwaita-for-steam", "https://github.com/tkashkin/adwaita-for-steam", "",
+		[]string{"steam"}, []string{"com.valvesoftware.Steam"}, []string{".local/share/Steam/steamui"}},
+	{"obsidian-adwaita-theme", "https://github.com/birneee/obsidian-adwaita-theme", "",
+		[]string{"obsidian"}, []string{"md.obsidian.Obsidian"}, []string{".config/obsidian"}},
+	{"spicetify-themes", "https://github.com/spicetify/spicetify-themes", "Ziro",
+		[]string{"spicetify"}, nil, []string{".spicetify/spicetify"}},
+	// (Websites: for Firefox and Zen, compiled with LESS, which goes in
+	// Flamingo's own node folder: stepAppThemes)
+	{"catppuccin-userstyles", "https://github.com/catppuccin/userstyles", "",
+		[]string{"firefox", "zen-browser", "zen"}, []string{"org.mozilla.firefox", "app.zen_browser.zen"},
+		[]string{".mozilla/firefox", ".config/mozilla/firefox", ".zen", ".config/zen"}},
+	{"youtube-deepdark", "https://github.com/RaitaroH/YouTube-DeepDark", "",
+		[]string{"firefox", "zen-browser", "zen"}, []string{"org.mozilla.firefox", "app.zen_browser.zen"},
+		[]string{".mozilla/firefox", ".config/mozilla/firefox", ".zen", ".config/zen"}},
+}
+
+// appThemeWanted: whether the program a theme is for is installed.
+func appThemeWanted(home string, t appTheme, cmd func(string) bool) bool {
+	for _, c := range t.cmds {
+		if cmd(c) {
+			return true
+		}
+	}
+	for _, f := range t.flatpaks {
+		if exists(filepath.Join(home, ".var", "app", f)) {
+			return true
+		}
+	}
+	for _, p := range t.paths {
+		if exists(filepath.Join(home, filepath.FromSlash(p))) {
+			return true
+		}
+	}
+	return false
+}
+
+func stepAppThemes(ctx context.Context, x *Install, r Reporter) error {
+	if !have("git") {
+		return nil
+	}
+	root := filepath.Join(x.Data, "flamingo", "app-themes")
+	// (its name until 2026-12-07)
+	if old := filepath.Join(x.Data, "flamingo", "browser-themes"); exists(old) && !exists(root) {
+		_ = os.Rename(old, root)
+	}
+	changed := false
+	for i, t := range appThemes {
+		if !appThemeWanted(x.Home, t, have) {
+			continue
+		}
+		d := filepath.Join(root, t.name)
+		s := sub{r, float64(i) / float64(len(appThemes)), float64(i+1) / float64(len(appThemes))}
+		if exists(filepath.Join(d, ".git")) {
+			before, _ := exec.Command("git", "-C", d, "rev-parse", "HEAD").Output()
+			if x.Sys.Run(ctx, s, parseGit, "git", "-C", d, "pull", "--ff-only", "-q") == nil {
+				after, _ := exec.Command("git", "-C", d, "rev-parse", "HEAD").Output()
+				changed = changed || string(before) != string(after)
+			}
+			continue
+		}
+		os.MkdirAll(root, 0o755)
+		args := []string{"clone", "--progress", "--depth", "1", t.repo, d}
+		if t.sparse != "" {
+			args = []string{"clone", "--progress", "--depth", "1", "--filter=blob:none", "--sparse", t.repo, d}
+		}
+		err := x.Sys.Run(ctx, s, parseGit, "git", args...)
+		if err == nil && t.sparse != "" {
+			err = x.Sys.Run(ctx, s, parseGit, "git", "-C", d, "sparse-checkout", "set", t.sparse)
+		}
+		if err == nil {
+			changed = true
+		} else {
+			r.Warn(t.name + " did not download (see the log)")
+		}
+	}
+	// (LESS and Stylus for the userstyles, once, where they are wanted)
+	if exists(filepath.Join(root, "catppuccin-userstyles")) && have("npm") {
+		node := filepath.Join(x.Data, "flamingo", "node")
+		if !exists(filepath.Join(node, "node_modules", "less", "package.json")) ||
+			!exists(filepath.Join(node, "node_modules", "stylus", "package.json")) {
+			os.MkdirAll(node, 0o755)
+			if x.Sys.Run(ctx, r, nil, "npm", "install", "--prefix", node, "--no-audit", "--no-fund", "less@4", "stylus") == nil {
+				changed = true
+			} else {
+				r.Warn("LESS and Stylus did not install (Websites stays off; see the log)")
+			}
+		}
+	}
+	if changed && have("python3") {
+		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
+		r.Ok("program themes for Adapt Applications (Appearance)")
+	}
+	r.Progress(1)
+	return nil
+}
+
+// ── DaVinci Resolve's skin ──────────────────────────────────────────
+
+// Appearance › Adapt Applications recolours DaVinci Resolve's skin
+// (Skins/Fusion.fuskin: tools/adapt-apps.py Resolve), a file of the
+// system's: it is given to the user, so the style can write it without root.
+// A Resolve update puts back its own (root's again): the next update gives
+// it back, and adapt-apps.py keeps the new one as the original. (The
+// Flatpak, com.blackmagic.Resolve, unpacks Resolve into the user's own data
+// folder: its skin needs nothing here.)
+var resolveSkinGlobs = []string{
+	"/opt/resolve/libs/Fusion/Skins/Fusion.fuskin", "/opt/resolve/Fusion/Skins/Fusion.fuskin",
+	"/opt/resolve/Skins/Fusion.fuskin", "/home/resolve/libs/Fusion/Skins/Fusion.fuskin",
+	"/home/resolve/Fusion/Skins/Fusion.fuskin",
+	"/opt/BlackmagicDesign/Fusion*/Skins/Fusion.fuskin",
+}
+
+func resolveSkins() []string {
+	var out []string
+	for _, g := range resolveSkinGlobs {
+		m, _ := filepath.Glob(g)
+		out = append(out, m...)
+	}
+	return out
+}
+
+func resolveSkinsNotMine() []string {
+	var out []string
+	for _, p := range resolveSkins() {
+		if syscall.Access(p, 0x2 /* W_OK */) != nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// stepResources: Resources (net.nokyan.Resources), the system monitor
+// Ctrl+Shift+Esc opens in every edition (tools/system-monitor.sh). Left as
+// it is when installed (its own package, or the Flatpak, the user's or the
+// system's); otherwise Flathub's, for this user (no password). Idempotent.
+func stepResources(ctx context.Context, x *Install, r Reporter) error {
+	defer r.Progress(1)
+	if have("resources") || flatpakHas("net.nokyan.Resources") {
+		r.Ok("Resources is installed (Ctrl+Shift+Esc)")
+		return nil
+	}
+	if !have("flatpak") {
+		r.Warn("Resources (Ctrl+Shift+Esc) comes from Flathub, and Flatpak is not installed: install net.nokyan.Resources yourself")
+		return nil
+	}
+	if x.Sys.Run(ctx, sub{r, 0, 0.1}, nil, "flatpak", "remote-add", "--user", "--if-not-exists",
+		"flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo") != nil {
+		r.Warn("Flathub could not be added for this user: Resources not installed")
+		return nil
+	}
+	if x.Sys.Run(ctx, sub{r, 0.1, 0.99}, nil, "flatpak", "install", "--user", "--noninteractive", "-y",
+		"flathub", "net.nokyan.Resources") != nil {
+		r.Warn("Resources could not be installed from Flathub (see the log): Ctrl+Shift+Esc opens the desktop's own monitor")
+		return nil
+	}
+	r.Ok("Resources installed from Flathub (Ctrl+Shift+Esc)")
+	return nil
+}
+
+// flatpakHas: a Flatpak app installed, for this user or the system.
+func flatpakHas(id string) bool {
+	return have("flatpak") && exec.Command("flatpak", "info", id).Run() == nil
+}
+
+// Limine (the boot loader): its menu in the style's colours, through a
+// root-owned helper (tools/limine-theme.py, which only writes Limine's
+// colour options) that polkit lets the active user run without a password
+// (tools/org.flamingo.limine-theme.policy). Only where Limine is installed.
+const limineHelper = "/usr/local/libexec/flamingo-limine-theme"
+const liminePolicy = "/usr/share/polkit-1/actions/org.flamingo.limine-theme.policy"
+
+func limineHere() bool {
+	return have("limine") || have("limine-entry-tool") || have("limine-update") || exists("/usr/share/limine")
+}
+
+func limineThemeOutdated(x *Install) bool {
+	if x.Src == "" || !limineHere() {
+		return false
+	}
+	for src, dst := range map[string]string{"limine-theme.py": limineHelper, "org.flamingo.limine-theme.policy": liminePolicy} {
+		a, err := os.ReadFile(filepath.Join(x.Src, "tools", src))
+		if err != nil {
+			return false
+		}
+		b, err := os.ReadFile(dst)
+		if err != nil || !bytes.Equal(a, b) {
+			return true
+		}
+	}
+	return false
+}
+
+func stepLimineTheme(ctx context.Context, x *Install, r Reporter) error {
+	defer r.Progress(1)
+	if !limineHere() {
+		return nil
+	}
+	if !limineThemeOutdated(x) {
+		r.Ok("Limine's colours: the helper is in place")
+		return nil
+	}
+	if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "755",
+		filepath.Join(x.Src, "tools", "limine-theme.py"), limineHelper) != nil ||
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "644",
+			filepath.Join(x.Src, "tools", "org.flamingo.limine-theme.policy"), liminePolicy) != nil {
+		r.Warn("Limine's colours: the helper could not be installed (Adapt Applications › Limine stays off)")
+		return nil
+	}
+	if have("python3") {
+		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
+	}
+	r.Ok("Limine's colours follow the style (Appearance › Adapt Applications)")
+	return nil
+}
+
+func stepResolveSkin(ctx context.Context, x *Install, r Reporter) error {
+	todo := resolveSkinsNotMine()
+	if len(todo) == 0 {
+		r.Progress(1)
+		return nil
+	}
+	u, err := user.Current()
+	if err != nil {
+		return nil
+	}
+	for _, p := range todo {
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "chown", u.Uid, p) != nil {
+			r.Warn("DaVinci Resolve's skin stays the system's: " + p)
+		}
+	}
+	if have("python3") {
+		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
+	}
+	r.Ok("DaVinci Resolve's skin follows the style (Appearance › Adapt Applications)")
+	r.Progress(1)
+	return nil
 }

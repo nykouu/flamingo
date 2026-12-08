@@ -44,6 +44,13 @@ return function(bus)
 		local f = function(v) return string.format("%02x", math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)) end
 		return "#" .. f(c[1]) .. f(c[2]) .. f(c[3])
 	end
+	-- GNOME's accent by its name, or the custom one (theme/palette.plm acc.*)
+	local function gnome_accent()
+		if fact["acc.on"] == true then
+			return hex({ tonumber(fact["acc.r"]) or 0, tonumber(fact["acc.g"]) or 0, tonumber(fact["acc.b"]) or 0 })
+		end
+		return ACCENT[tostring(fact["accent"])] or ACCENT.blue
+	end
 	-- the overview's colours, as theme/palette.plm works them out (a palette
 	-- theme's; without one the effect has gnome-shell's own, and only the
 	-- accent and the entry, lighter with the light style, are said)
@@ -66,7 +73,7 @@ return function(bus)
 		-- (sdk: light only with the light style, or the system's light scheme)
 		local style = tostring(fact["style"])
 		local light = style == "light" or (style ~= "dark" and style ~= "default" and tonumber(fact["color.scheme"]) == 2)
-		return { accent = ACCENT[tostring(fact["accent"])] or ACCENT.blue, entry = style == "light" and "#46464b" or "#404045",
+		return { accent = gnome_accent(), entry = style == "light" and "#46464b" or "#404045",
 			menu = light and "#fafafb" or "#36363a", menu_fg = light and "#222226" or "#ffffff",
 			menu_border = light and "#e6e6eb" or "#424247", menu_hover = light and "#ececf0" or "#424247",
 			menu_shadow = light and 0.05 or 0.2, borders_a = light and 0.15 or 0.1, osd = "#2e2e33", osd_fg = "#ffffff" }
@@ -104,7 +111,7 @@ return function(bus)
 			d.bg = dk and "#2e2e32" or "#ebebed"
 			d.bg_b = dk and "#28282c" or "#f2f2f4"
 			d.fg, d.fg_a = dk and "#ffffff" or "#000006", dk and 1 or 0.8
-			d.accent = ACCENT[tostring(fact["accent"])] or ACCENT.blue
+			d.accent = gnome_accent()
 		end
 		d.shade_a = dk and 0.36 or 0.12
 		local ok, js = pcall(json.encode, d)
@@ -231,6 +238,7 @@ return function(bus)
 	end
 	-- ---- kwinrc's keys of Flamingo's script and effects
 	local sent = {}
+	local last_fx = nil
 	local function conf(group, key, value)
 		local k = group .. "/" .. key
 		if sent[k] == value then return end
@@ -257,6 +265,37 @@ return function(bus)
 		conf("TabBox", "DesktopMode", fact["ui.sw_here"] == true and "1" or "0")
 		-- Settings › Multitasking › More › Immersive Workspace (kwin/scripts/flamingo-wm)
 		conf("Script-flamingo-wm", "Immersive", tostring(fact["imm.on"] == true))
+		-- Settings › Multitasking › Tiling › Focused Window Border (mainline's
+		-- parts/wm/windows.plm: the focused tiled window outlined in the
+		-- accent): Rounded Corners' outline (kwin4_effect_shapecorners) on the
+		-- active window, its size tile_border_width, only while tiling is on;
+		-- none otherwise (the installer's OutlineThickness 0)
+		local bw = (fact["tl.on"] == true and fact["tl.bon"] == true) and math.max(1, math.min(8, math.floor(tonumber(fact["tl.bw"]) or 2))) or 0
+		conf("Round-Corners", "ActiveOutlineUseCustom", "true")
+		conf("Round-Corners", "ActiveOutlineUsePalette", "false")
+		conf("Round-Corners", "ActiveOutlineAlpha", "255")
+		conf("Round-Corners", "DisableOutlineTile", "false")
+		conf("Round-Corners", "InactiveOutlineThickness", "0")
+		conf("Round-Corners", "OutlineColor", palette().accent)
+		conf("Round-Corners", "OutlineThickness", tostring(bw))
+		-- Settings › Multitasking › Window Resize (GNOME's Active Screen
+		-- Edges): a window dragged to the top maximizes, to a side takes its half
+		local edges = tostring(fact["wm.edge_tile"] ~= false)
+		conf("Windows", "ElectricBorderMaximize", edges)
+		conf("Windows", "ElectricBorderTiling", edges)
+		-- Settings › Appearance › Effect: Better Blur DX (the installer's, in
+		-- KWin's blur's place: installer/kwinfx.go) blurs every window behind
+		-- it, title bars too, with Blur and Liquid Glass; without, only those
+		-- that ask. Liquid Glass is its refraction, set when the choice
+		-- changes (not at each start: its strength and the rest are the
+		-- effect's own settings, which Effect's cog opens)
+		local fx = math.floor(tonumber(fact["ui.fx"]) or 0)
+		conf("Effect-better-blur-dx", "BlurNonMatching", tostring(fx > 0))
+		conf("Effect-better-blur-dx", "BlurDecorations", tostring(fx > 0))
+		if last_fx ~= nil and last_fx ~= fx then
+			conf("Effect-better-blur-dx", "RefractionStrength", fx == 2 and "10" or "0")
+		end
+		last_fx = fx
 	end
 	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
 	on("text:sw.here", function(v)
@@ -320,6 +359,24 @@ return function(bus)
 		resolve()
 		push()
 	end
+	-- Settings › Appearance › Tint Icons made its icons again (an accent or
+	-- a theme changed) or the icon theme changed: every program's icon found
+	-- again (the paths may be the same files, made anew: emptied, then set)
+	on("icons.reload", function()
+		local list = {}
+		for a in pairs(info) do list[#list + 1] = a end
+		if #list == 0 then return end
+		local args = { TOOL, "resolve" }
+		for _, a in ipairs(list) do args[#args + 1] = a end
+		run("python3", args, function(out, code)
+			local ok, v = pcall(json.decode, out or "")
+			if code == 0 and ok and type(v) == "table" then
+				for _, r in ipairs(v) do info[r.app] = { id = r.id or "", name = r.name or r.app, icon = r.icon or "" } end
+			end
+			for k = 0, 11 do text["dk.ic." .. k] = "" end
+			after(150, show)
+		end)
+	end)
 	local function took(list)
 		wins = {}
 		local cover = false
@@ -388,11 +445,18 @@ return function(bus)
 	-- An item's menu (logic/apps.luau builds it, for the dock and the taskbar
 	-- here, parts/overview/appmenu.plm, and for KWin's dash): its windows,
 	-- and what its rows ask that is the desktop's compositor's to do. Pin to
-	-- Dash and Unpin change settings.conf dock_pins (the .desktop ids).
+	-- Dash and Unpin change pleamar-wm's dock line (session.conf: the list
+	-- Flamingo Desktop pins in, so every edition has the same one; the
+	-- programs' app ids, tools/session-conf.py).
+	local SCONF = HOME .. "/.config/pleamar/wm/tools/session-conf.py"
 	local function save_pins()
-		run("python3", { CONF, "set", "dock_pins", table.concat(pins, ",") }, function(out, code)
-			if code ~= 0 then log("lite: dock_pins not saved:", out) end
+		local args = { SCONF, "set-dock" }
+		for _, p in ipairs(pins) do args[#args + 1] = p end
+		run("python3", args, function(out, code)
+			if code ~= 0 then log("lite: the dock line not saved:", out) end
 		end)
+		-- (settings.conf dock_pins, before 2026-12-07: emptied once moved)
+		run("python3", { CONF, "set", "dock_pins", "" }, function() end)
 	end
 	if bus then
 		bus.item_windows = function(k)
@@ -408,7 +472,8 @@ return function(bus)
 			elseif what == "new" then launch(it)
 			elseif what == "quit" then for _, w in ipairs(it.wins) do act("close", w.id) end
 			elseif what == "pin" then
-				local id = it.key
+				-- (its app id, as pleamar-wm names it; a pinned one's own name)
+				local id = it.app or it.key
 				for _, p in ipairs(pins) do if key_of(p) == id then return end end
 				pins[#pins + 1] = id
 				save_pins()
@@ -431,10 +496,18 @@ return function(bus)
 		fact["ui.sw_here"] = (out or ""):match("app_switch_current_workspace=([^\n]*)") == "1"
 		fact["imm.on"] = (out or ""):match("immersive_workspace=1") ~= nil
 		sync()
-		local v = (out or ""):match("dock_pins=([^\n]*)") or ""
-		pins = {}
-		for p in v:gmatch("[^,%s]+") do pins[#pins + 1] = p end
-		show()
+		local old = (out or ""):match("dock_pins=([^\n]*)") or ""
+		run("python3", { SCONF, "dock" }, function(dock, dcode)
+			pins = {}
+			if dcode == 0 then
+				for p in (dock or ""):gmatch("%S+") do pins[#pins + 1] = p end
+			else
+				-- no dock line yet: settings.conf's list, moved there
+				for p in old:gmatch("[^,%s]+") do pins[#pins + 1] = p end
+				if #pins > 0 then save_pins() end
+			end
+			show()
+		end)
 	end)
 
 	-- KWin's, or pleamar's own service
@@ -489,6 +562,7 @@ return function(bus)
 			ws_known = true
 			-- (from now on a change slides the wallpaper: parts/lite/compat.plm)
 			if fact["lite.ws_seen"] ~= true then fact["lite.ws_seen"] = true end
+		elseif v.super and v.double then emit("lite_super2")
 		elseif v.super then emit("lite_super")
 		elseif v.search then emit("search_open")
 		-- pressed in KWin's overview (Flamingo Plasma)
@@ -559,15 +633,24 @@ return function(bus)
 	-- Show Apps (the dock, the start menu): the overview's app grid
 	on("lite.apps", function() if helper then write(helper, "appgrid\n") end end)
 	on("tl.changed", sync)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode" }) do
+	-- the wheel over the bar or the dock (parts/topbar/topbar.plm): KWin's
+	-- next or previous workspace, none past the ends (as pleamar-wm's)
+	local function step(d)
+		local n, cur = tonumber(fact["lite.ws_n"]) or 1, tonumber(fact["lite.ws_cur"]) or 0
+		local to = math.max(0, math.min(n - 1, cur + d))
+		if helper and to ~= cur then write(helper, "desk " .. tostring(to + 1) .. "\n") end
+	end
+	on("workspace_next", function() step(1) end)
+	on("workspace_previous", function() step(-1) end)
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
 	if bus then
 		bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.on", "fact:th.dark",
-			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b" }, push)
+			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:acc.on" }, function() push(); sync() end)
 		bus.heard({ "fact:style", "fact:accent", "fact:th.on", "fact:th.dark", "fact:th.side.r", "fact:th.side.g",
-			"fact:th.side.b", "fact:th.hbfg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:color.scheme" }, deco)
+			"fact:th.side.b", "fact:th.hbfg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:color.scheme", "fact:acc.on" }, deco)
 	end
 	-- (Settings: the Window Controls style; button-layout, read again by
 	-- logic/prefs.luau after bl.reload)

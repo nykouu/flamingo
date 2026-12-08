@@ -235,7 +235,7 @@ part SettingsPower {
     on key Escape while pw.pop > 0 { pw.pop = 0 }
     on change st.page { pw.pop = 0 }
     on pw.mode(k) { pw.profile = k }
-    on scroll pw.sz { pw.scroll = clamp(pw.scroll - wheel * 48, 0, pw.max) }
+    on scroll pw.sz while st.free and pw.pop == 0 { pw.scroll = clamp(pw.scroll - wheel * 48, 0, pw.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event pw.sbset ->
     on pw.sbset(v) { pw.scroll = v * pw.max }

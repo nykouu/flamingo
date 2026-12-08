@@ -12,7 +12,7 @@ scene Flamingo {
     // lets (parts/overview/layout.plm alone: 15 s). One copy compiles in 0.3 s;
     // two took 23 to 43 s at every login (four never finished). A second
     // monitor gets no shell until pleamar fixes it: docs/pleamar-workarounds.md.
-    surface { size: full, full; screens: each max 1; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or shot.on }
+    surface { size: full, full; screens: each max 1; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or es.open or shot.on }
     // workspaces kept: pleamar-wm makes one when it is gone to and closes one
     // only when told (State closes the empty ones, as mutter's dynamic
     // workspaces do), so an empty second workspace can be gone to with no

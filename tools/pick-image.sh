@@ -7,6 +7,8 @@
 # chosen file is copied into ~/.local/share/backgrounds.
 #
 #   sh tools/pick-image.sh pick           prints the copy's path (nothing if cancelled)
+#   sh tools/pick-image.sh icon           the same for the taskbar's start button
+#                                         (~/.config/flamingo/start-icon-*.EXT)
 #   sh tools/pick-image.sh remove PATH    deletes a picture added before (only from that folder)
 #   sh tools/pick-image.sh folder         prints the folder
 #
@@ -29,7 +31,23 @@ remove)
 	exit 0
 	;;
 pick) ;;
-*) echo "usage: pick-image.sh pick | remove PATH | folder" >&2; exit 2 ;;
+icon)
+	# Settings › Appearance › Advanced Layout Settings › Icon › Custom: a
+	# picture for the taskbar's start button, copied to
+	# ~/.config/flamingo/start-icon.EXT (one at a time: the old one goes)
+	src=$(python3 "$(dirname -- "$0")/portal-open.py" "Select an Icon") || exit 5
+	[ -n "$src" ] || exit 0
+	[ -f "$src" ] || { echo "pick-image: not a file: $src" >&2; exit 7; }
+	cdir="${XDG_CONFIG_HOME:-$HOME/.config}/flamingo"
+	mkdir -p "$cdir" || exit 8
+	ext=$(printf '%s' "${src##*.}" | tr 'A-Z' 'a-z')
+	dst="$cdir/start-icon-$(date +%s).$ext"
+	cp -- "$src" "$dst" || exit 9
+	for o in "$cdir"/start-icon-*; do [ "$o" = "$dst" ] || rm -f -- "$o"; done
+	printf '%s\n' "$dst"
+	exit 0
+	;;
+*) echo "usage: pick-image.sh pick | icon | remove PATH | folder" >&2; exit 2 ;;
 esac
 
 # The portal's answer goes only to the connection that asked: one Python

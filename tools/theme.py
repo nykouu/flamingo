@@ -345,6 +345,39 @@ def adaptive_css(c, accent, accent_fg):
     return ":root {\n" + "".join("  --%s: %s;\n" % (k, c[k]) for k in keys) + "}\n"
 
 
+def legacy_names(css):
+    """libadwaita's named colours for the theme's variables. libadwaita
+    defines its variables from its named colours (--window-bg-color:
+    @window_bg_color), not the other way round, so a theme that sets only
+    the variables leaves the names at Adwaita's own: programs whose own CSS
+    still says @window_bg_color (Blanket's sounds, Resources' process list)
+    kept Adwaita's grey under the theme. Each --name set in a :root block is
+    said again as @define-color name (a var() inside worked out from the same
+    blocks; one that cannot be is left out)."""
+    found = {}
+    for block in re.findall(r":root\s*\{([^}]*)\}", css):
+        for k, v in re.findall(r"--([A-Za-z0-9-]+)\s*:\s*([^;]+);", block):
+            found[k] = v.strip()
+
+    def value(k, seen=()):
+        v = found.get(k)
+        if v is None or k in seen:
+            return None
+        for ref in re.findall(r"var\(--([A-Za-z0-9-]+)\)", v):
+            r = value(ref, seen + (k,))
+            if r is None:
+                return None
+            v = v.replace("var(--%s)" % ref, r)
+        return v
+
+    out = []
+    for k in found:
+        v = value(k)
+        if v and "url(" not in v:
+            out.append("@define-color %s %s;" % (k.replace("-", "_"), v))
+    return "\n".join(out) + ("\n" if out else "")
+
+
 # ---- the files
 def own_import(folder):
     path = os.path.join(CONF, folder, "gtk.css")
@@ -521,27 +554,56 @@ def kde_notify():
         pass
 
 
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def custom_of(accent_name):
+    """A custom accent (Settings › Appearance › Accent Color › Custom): a
+    part of ACCENT that is a colour, #rrggbb, or None."""
+    for x in (accent_name or "").split("/"):
+        if HEX_RE.match(x.strip()):
+            return x.strip().lower()
+    return None
+
+
+def saved_custom():
+    try:
+        return custom_of(json.load(open(STATE)).get("accent_custom"))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def adwaita_colors(dark, accent_name):
     c = dict(ADW_ROLES[dark])
     for hue, shades in GNOME_PALETTE.items():
         for n, h in enumerate(shades, 1):
             c["%s-%d" % (hue, n)] = h
     c = full(c)
-    accent = GNOME_HEX.get(accent_name, GNOME_HEX["blue"])
+    accent = custom_of(accent_name) or GNOME_HEX.get(accent_name, GNOME_HEX["blue"])
     c["accent-color"] = c["accent-bg-color"] = accent
-    c["accent-fg-color"] = "#ffffff"
+    c["accent-fg-color"] = on_color(accent) if custom_of(accent_name) else "#ffffff"
     return c, accent
 
 
-def default_look():
+def default_look(custom=None):
     """No theme: GTK 4 is libadwaita's own; GTK 3 (Rewaita's template) and Qt
-    (kdeglobals) take Adwaita's colours for the style and accent in use."""
+    (kdeglobals) take Adwaita's colours for the style and accent in use. A
+    custom accent (theme.json accent_custom) is libadwaita's accent too:
+    --accent-bg-color in GTK 4's CSS, from which libadwaita works out the
+    accent's text colour itself."""
     dark = gget("org.gnome.desktop.interface", "color-scheme") == "prefer-dark"
-    c, accent = adwaita_colors(dark, gget("org.gnome.desktop.interface", "accent-color") or "blue")
-    write("gtk-4.0", "/* no Flamingo theme */\n")
+    custom = custom or saved_custom()
+    c, accent = adwaita_colors(dark, custom or gget("org.gnome.desktop.interface", "accent-color") or "blue")
+    if custom:
+        fg = c["accent-fg-color"]
+        write("gtk-4.0", "/* Flamingo: GNOME's style, a custom accent */\n:root {\n  --accent-bg-color: %s;\n"
+              "  --accent-fg-color: %s;\n}\n@define-color accent_bg_color %s;\n@define-color accent_fg_color %s;\n"
+              % (accent, fg, accent, fg))
+    else:
+        write("gtk-4.0", "/* no Flamingo theme */\n")
     write("gtk-3.0", "/* Flamingo: GNOME's %s style (Rewaita's GTK 3 template) */\n%s"
           % ("dark" if dark else "light", gtk3(c)))
-    kde_apply(kde_values(c, accent, "#ffffff"))
+    kde_apply(kde_values(c, accent, c["accent-fg-color"]))
     outside()
     reload_gtk()
     kde_notify()
@@ -556,7 +618,7 @@ def reload_gtk():
     gsettings("org.gnome.desktop.a11y.interface", "high-contrast", "false")
 
 
-def state(theme_id, name, dark, c, accent, accent_fg, accents, names=None, chosen=None, back=None):
+def state(theme_id, name, dark, c, accent, accent_fg, accents, names=None, chosen=None, back=None, custom=None):
     roles = {k: c[k] for k in ("window-bg-color", "window-fg-color", "view-bg-color", "headerbar-bg-color",
                                "headerbar-fg-color", "card-bg-color", "popover-bg-color", "sidebar-bg-color",
                                "red-1", "green-1", "yellow-1")}
@@ -566,17 +628,28 @@ def state(theme_id, name, dark, c, accent, accent_fg, accents, names=None, chose
          "accent_names": names or [], "accent_name": chosen or "", "accent_gnome": nearest_gnome(accent)}
     if back:
         s["back"] = back
+    if custom:
+        s["accent_custom"] = custom
     os.makedirs(FLAMINGO, exist_ok=True)
     json.dump(s, open(STATE, "w"), indent=1)
     return s
 
 
 def apply(theme_id, accent_name, wall=None, back=None):
+    custom = custom_of(accent_name)
     if theme_id in ("default", "light", "dark", "none", ""):
         os.makedirs(FLAMINGO, exist_ok=True)
-        json.dump({"id": "default"}, open(STATE, "w"))
-        default_look()
-        return {"id": "default"}
+        st = {"id": "default"}
+        if custom:
+            st["accent_custom"] = custom
+            st["accent_gnome"] = nearest_gnome(custom)
+            gsettings("org.gnome.desktop.interface", "accent-color", nearest_gnome(custom))
+        json.dump(st, open(STATE, "w"))
+        default_look(custom)
+        if not custom:
+            # (back to GNOME's own accents: libadwaita's, gsettings')
+            write("gtk-4.0", "/* no Flamingo theme */\n")
+        return st
     if theme_id in ("adaptive", "adaptive-dark", "adaptive-light"):
         if not wall:
             raise SystemExit("adaptive needs the wallpaper")
@@ -602,6 +675,8 @@ def apply(theme_id, accent_name, wall=None, back=None):
             accents, names = [h for _, h in pal], [n for n, _ in pal]
             k = pick_accent(pal, accent_name)
             accent, chosen = accents[k], names[k]
+            if custom:
+                accent, chosen = custom, ""
             accent_fg = "#ffffff" if t["family"] == "yaru" else on_color(accent)
             css4 = t["css"] or adaptive_css(c, accent, accent_fg)
     c["accent-color"] = accent
@@ -611,7 +686,7 @@ def apply(theme_id, accent_name, wall=None, back=None):
     extra = ("\n:root {\n  --accent-bg-color: %s;\n  --accent-fg-color: %s;\n  --accent-color: %s;\n}\n"
              "@define-color accent_bg_color %s;\n@define-color accent_fg_color %s;\n@define-color accent_color %s;\n"
              % (accent, accent_fg, accent, accent, accent_fg, accent))
-    write("gtk-4.0", "/* Flamingo: %s */\n%s%s" % (name, css4, extra))
+    write("gtk-4.0", "/* Flamingo: %s */\n%s%s%s" % (name, css4, legacy_names(css4), extra))
     write("gtk-3.0", "/* Flamingo: %s (Rewaita's GTK 3 template) */\n%s" % (name, gtk3(c)))
     kde_apply(kde_values(c, accent, accent_fg))
     gsettings("org.gnome.desktop.interface", "color-scheme", "prefer-dark" if dark else "prefer-light")
@@ -619,7 +694,8 @@ def apply(theme_id, accent_name, wall=None, back=None):
     outside()
     reload_gtk()
     kde_notify()
-    return state(theme_id, name, dark, c, accent, accent_fg, accents, names, chosen, back)
+    return state(theme_id, name, dark, c, accent, accent_fg, accents, names, chosen, back,
+                 custom if (custom and theme_id not in ("adaptive", "adaptive-dark", "adaptive-light")) else None)
 
 
 # ---- what programs outside need to see it: Flatpak's, and Qt's environment
@@ -716,10 +792,11 @@ def toggle(wall=None):
     if cur.get("id", "default") == "default":
         return {"id": "default", "dark": None}
     to = other_variant(cur)
+    keep = cur.get("accent_custom") or ""
     if to is None:
-        s = apply("default", "blue")
+        s = apply("default", keep or cur.get("accent_gnome") or "blue")
         return dict(s, dark=not cur.get("dark", True))
-    return apply(to, "%s/%s" % (cur.get("accent_name") or "", cur.get("accent_gnome") or "blue"), wall, back=cur.get("id"))
+    return apply(to, "%s/%s/%s" % (cur.get("accent_name") or "", cur.get("accent_gnome") or "blue", keep), wall, back=cur.get("id"))
 
 
 def preview_of(pid, c, accent, bar, dots):

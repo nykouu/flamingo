@@ -231,7 +231,12 @@ part QuickSettings {
     // listing them (AppIndicators: trl, tr.*)
     let qs.bgv = if(tr.mode == 0 and tr.n > 0, 1, 0)
     let qs.bg_h = round(qs.th * 0.75)
-    let qs.card_bg = 2 * shell.padding * 2 + qs.head_h + tr.n * qs.item_h
+    // .background-apps-quick-toggle: min-height 40 px, flat
+    let qs.bga_h = shell.icon * 2.5
+    // its menu: the list's title (an inactive item), each app (.background-app-item:
+    // a 32 px icon, $large_icon_size), a separator, App Settings
+    let qs.bgi_h = shell.icon * 2 + 2 * shell.padding * 1.5
+    let qs.card_bg = 2 * shell.padding * 2 + qs.head_h + qs.item_h + tr.n * qs.bgi_h + qs.sep_h + qs.item_h
     // Tiling: its two layouts (as Power Mode's menu lists its profiles)
     let qs.card_tl = 2 * shell.padding * 2 + qs.head_h + 2 * qs.item_h
     // Power Mode: its profiles, a separator, Power Settings
@@ -443,7 +448,7 @@ part QuickSettings {
     let qs.sub_y = if(qs.mk == power, qs.r1 + qs.ib + qs.gap + shell.padding * 2,
                       if(qs.mk == vout, qs.r2 + qs.sb + qs.gap + shell.padding * 2,
                       if(qs.mk == vin, qs.rm + qs.sb + qs.gap + shell.padding * 2,
-                      if(qs.mk == bg, qs.bg_y + qs.bg_h + qs.gap + shell.padding * 2,
+                      if(qs.mk == bg, qs.bg_y + qs.bga_h + qs.gap + shell.padding * 2,
                       qs.r4 + qs.mrow * (qs.th + qs.gap) + qs.th + qs.gap + shell.padding * 2))))
     // ---- (redesigned) under the rest: what plays (the media card), then the
     // notifications (they leave the date menu); drawn by parts/quicksettings/qsnotes.plm
@@ -477,9 +482,9 @@ part QuickSettings {
     let qs.nhead = 34
     let qs.nmore = if(qs.n_nt > if(qs.cmp, 4, 2), 1, 0)
     let qs.nt_h = qs.nhead + qs.gap + qs.nview + qs.nmore * (qs.gap + qs.bg_h)
-    let qs.ext_y = qs.bg_y + qs.bgv * (qs.bg_h + qs.gap) + if(qs.mk == bg, qs.dy_tog, 0) - qs.bgv * qs.gap
+    let qs.ext_y = qs.bg_y + qs.bgv * (qs.bga_h + qs.gap) + if(qs.mk == bg, qs.dy_tog, 0) - qs.bgv * qs.gap
     let qs.ext_h = qs.has_mp * (qs.gap + qs.mp_h) + qs.has_xb * (qs.gap + qs.xb_h) + qs.has_nt * (qs.gap + qs.nt_h)
-    let qs.ch = qs.r4 + qs.gr_h + qs.dy_tog + qs.inact_h - qs.cy + qs.bgv * (qs.gap + qs.bg_h) + qs.ext_h
+    let qs.ch = qs.r4 + qs.gr_h + qs.dy_tog + qs.inact_h - qs.cy + qs.bgv * (qs.gap + qs.bga_h) + qs.ext_h
     let qs.h = qs.ch + 2 * qs.pad + 2
 
     // A toggle's place in the grid, by its turn.
@@ -1174,17 +1179,19 @@ part QuickSettings {
                 }
             }
 
-            // ---- Background Apps: "N Background Apps", flat, and its menu's arrow
+            // ---- Background Apps (BackgroundAppsToggle): a quick toggle's
+            // title, "N Background Apps" (its .title: %heading, bold), flat
+            // (background transparent but on hover), the arrow at its end
             group {
                 show: qs.bgv > 0.5
-                box { from: qs.cx, qs.bg_y; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; color: mix(shell.button, shell.button_hover, qs.bgz.hover); opacity: 0.6 + 0.4 * qs.bgz.hover }
-                text "1 Background App" { at: qs.cx + shell.padding * 2.5, qs.bg_y + qs.bg_h / 2; anchor: left center
-                     size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: tr.n == 1 }
-                text number(tr.n, 0, " Background Apps") { at: qs.cx + shell.padding * 2.5, qs.bg_y + qs.bg_h / 2; anchor: left center
-                     size: font.base; weight: 400; family: font.ui; color: shell.fg_color; show: tr.n != 1 }
-                image iw_go_next { at: qs.cx + qs.cw - shell.padding * 2.5 - shell.icon, qs.bg_y + qs.bg_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                box { from: qs.cx, qs.bg_y; size: qs.cw, qs.bga_h; corner: qs.bga_h / 2; color: mix(shell.button, shell.button_hover, qs.bgz.hover); opacity: qs.bgz.hover }
+                text "1 Background App" { at: qs.cx + shell.padding * 2.5, qs.bg_y + qs.bga_h / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; show: tr.n == 1 }
+                text number(tr.n, 0, " Background Apps") { at: qs.cx + shell.padding * 2.5, qs.bg_y + qs.bga_h / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; show: tr.n != 1 }
+                image iw_go_next { at: qs.cx + qs.cw - shell.padding * 2.5 - shell.icon, qs.bg_y + qs.bga_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
             }
-            zone box qs.bgz { from: qs.cx, qs.bg_y; size: qs.cw, qs.bg_h; corner: qs.bg_h / 2; active: qs.open and qs.bgv > 0.5; label: "Background Apps"; role: button }
+            zone box qs.bgz { from: qs.cx, qs.bg_y; size: qs.cw, qs.bga_h; corner: qs.bga_h / 2; active: qs.open and qs.bgv > 0.5; label: "Background Apps"; role: button }
 
             // ---- (redesigned) the media player (the concept's): the cover; the
             // title and artist; previous, play/pause (wider), next under them;
@@ -1264,7 +1271,9 @@ part QuickSettings {
                 // .header: a round icon (fg at 20 %; the accent while its
                 // toggle is on), the title (title_3)
                 let hon = (qs.mk == rec and rec.on) or (qs.mk == clip and clip.on) or (qs.mk == wifi and qs.wifi_on) or (qs.mk == bt and sys.bt_powered) or (qs.mk == tile and tl.on) or (qs.mk == pm and pp.cur != 1)
-                ellipse { at: hx + hd / 2, hy + hd / 2; radius: hd / 2; color: if(hon, accent_bg_color, shell.fg_color); opacity: if(hon, 1, 0.2); show: qs.mk != bg and qs.mk != kbl }
+                ellipse { at: hx + hd / 2, hy + hd / 2; radius: hd / 2; color: if(hon, accent_bg_color, shell.fg_color); opacity: if(hon, 1, 0.2); show: qs.mk != kbl }
+                // (Background Apps: background-app-ghost-symbolic, gnome-shell's own)
+                image iw_background_app_ghost { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == bg }
                 image iw_system_shutdown_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == power }
                 image iw_network_wireless_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: if(hon, accent_fg_color, shell.fg_color); show: qs.mk == wifi }
                 image iw_bluetooth_active_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: if(hon, accent_fg_color, shell.fg_color); show: qs.mk == bt }
@@ -1274,7 +1283,7 @@ part QuickSettings {
                 image iw_audio_input_microphone_24 { at: hx + hd / 2 - 12, hy + hd / 2 - 12; size: 24, 24; tint: shell.fg_color; show: qs.mk == vin }
                 image iw_media_record { at: hx + hd / 2 - 8, hy + hd / 2 - 8; size: 16, 16; tint: if(rec.on, accent_fg_color, shell.fg_color); show: qs.mk == rec }
                 image iw_edit_paste { at: hx + hd / 2 - 8, hy + hd / 2 - 8; size: 16, 16; tint: if(clip.on, accent_fg_color, shell.fg_color); show: qs.mk == clip }
-                text pick(if(qs.mk == power, 0, if(qs.mk == wifi, 1, if(qs.mk == bt, 2, if(qs.mk == tile, 4, if(qs.mk == pm, 5, if(qs.mk == vout, 6, if(qs.mk == vin, 7, if(qs.mk == rec, 8, if(qs.mk == clip, 9, 3))))))))), "Power Off", "Wi–Fi", "Bluetooth", "Background Apps", "Tiling", "Power Mode", "Sound Output", "Sound Input", "Screen Record", "Clipboard History") { at: hx + if(qs.mk == bg, 0, hd + shell.padding * 2), hy + hd / 2; anchor: left center
+                text pick(if(qs.mk == power, 0, if(qs.mk == wifi, 1, if(qs.mk == bt, 2, if(qs.mk == tile, 4, if(qs.mk == pm, 5, if(qs.mk == vout, 6, if(qs.mk == vin, 7, if(qs.mk == rec, 8, if(qs.mk == clip, 9, 3))))))))), "Power Off", "Wi–Fi", "Bluetooth", "Background Apps", "Tiling", "Power Mode", "Sound Output", "Sound Input", "Screen Record", "Clipboard History") { at: hx + hd + shell.padding * 2, hy + hd / 2; anchor: left center
                      size: 20; weight: 700; family: font.ui; color: shell.fg_color; show: qs.mk != kbl }
                 let iy = hy + qs.head_h
                 let ix = qs.cx + shell.padding * 2
@@ -1491,33 +1500,44 @@ part QuickSettings {
                     zone box wfset { from: ix, sy + qs.sep_h; size: iw, qs.item_h; corner: shell.radius * 1.5; active: qs.sub == wifi; label: "All Networks"; role: item }
                 }
 
-                // -- Background Apps: each program's icon and name (it opens the
-                // program: activate); its menu behind the round button at the end
+                // -- Background Apps: "Apps known to be running without a
+                // window" (an inactive item), each program (its 32 px icon in
+                // colour, its name as a heading; it opens the program: activate;
+                // its menu behind the round button at the end), a separator, App
+                // Settings (Settings › Apps)
                 group {
                     show: qs.mk == bg
+                    text "Apps known to be running without a window" { at: ix + shell.padding * 2, iy + qs.item_h / 2; anchor: left center
+                         width: iw - shell.padding * 4; lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.insensitive_fg_color }
                     for t in trl {
                         let k = t.index
-                        let y = iy + k * qs.item_h
-                        let icy = y + qs.item_h / 2 - shell.icon / 2
+                        let y = iy + qs.item_h + k * qs.bgi_h
+                        let isz = shell.icon * 2
+                        let icy = y + qs.bgi_h / 2 - isz / 2
                         let mbx = ix + iw - shell.padding - qs.sb / 2
-                        box { from: ix, y; size: iw, qs.item_h; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: bgz.hover }
-                        image t.icon { at: ix + shell.padding * 2, icy; size: shell.icon, shell.icon; show: not tr.mono }
-                        image t.icon { at: ix + shell.padding * 2, icy; size: shell.icon, shell.icon; tint: shell.fg_color; show: tr.mono }
-                        text t.title { at: ix + shell.padding * 2 + shell.icon + shell.padding * 2, y + qs.item_h / 2; anchor: left center
-                                       width: iw - shell.padding * 6 - shell.icon - qs.sb; lines: 1
-                                       size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                        box { from: ix, y; size: iw, qs.bgi_h; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: bgz.hover }
+                        image t.icon { at: ix + shell.padding * 2, icy; size: isz, isz }
+                        text t.title { at: ix + shell.padding * 2 + isz + shell.padding, y + qs.bgi_h / 2; anchor: left center
+                                       width: iw - shell.padding * 5 - isz - qs.sb; lines: 1
+                                       size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                         group {
                             show: t.menu
-                            ellipse { at: mbx, y + qs.item_h / 2; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.1 * bgm.hover + 0.07 }
-                            image iw_view_more { at: mbx - shell.icon / 2, icy; size: shell.icon, shell.icon; tint: shell.fg_color }
+                            ellipse { at: mbx, y + qs.bgi_h / 2; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.13 + 0.09 * bgm.hover }
+                            image iw_view_more { at: mbx - shell.icon / 2, y + qs.bgi_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
                         }
-                        zone box bgz { from: ix, y; size: iw - if(t.menu, qs.sb + shell.padding * 2, 0), qs.item_h; corner: shell.radius * 1.5; active: qs.sub == bg; label: "{t.title}"; role: item }
-                        zone ellipse bgm { at: mbx, y + qs.item_h / 2; radius: qs.sb / 2; active: qs.sub == bg and t.menu; label: "{t.title} menu"; role: button }
+                        zone box bgz { from: ix, y; size: iw - if(t.menu, qs.sb + shell.padding * 2, 0), qs.bgi_h; corner: shell.radius * 1.5; active: qs.sub == bg; label: "{t.title}"; role: item }
+                        zone ellipse bgm { at: mbx, y + qs.bgi_h / 2; radius: qs.sb / 2; active: qs.sub == bg and t.menu; label: "{t.title} menu"; role: button }
                         on press bgz { menu.open = none; emit tr.act(k) }
-                        on press right bgz { trm.x = mbx; trm.y = y + qs.item_h; trm.who = -1; emit tr.menu(k) }
-                        on press bgm { trm.x = mbx; trm.y = y + qs.item_h; trm.who = -1; emit tr.menu(k) }
+                        on press right bgz { trm.x = mbx; trm.y = y + qs.bgi_h; trm.who = -1; emit tr.menu(k) }
+                        on press bgm { trm.x = mbx; trm.y = y + qs.bgi_h; trm.who = -1; emit tr.menu(k) }
                         on press middle bgz { emit tr.sec(k) }
                     }
+                    let bgsy = iy + qs.item_h + tr.n * qs.bgi_h
+                    box { from: ix, bgsy + qs.sep_h / 2; size: iw, 1; color: shell.fg_color; opacity: shell.borders_a }
+                    box { from: ix, bgsy + qs.sep_h; size: iw, qs.item_h; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: bgset.hover }
+                    text "App Settings" { at: ix + shell.padding * 2, bgsy + qs.sep_h + qs.item_h / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
+                    zone box bgset { from: ix, bgsy + qs.sep_h; size: iw, qs.item_h; corner: shell.radius * 1.5; active: qs.sub == bg; label: "App Settings"; role: item }
+                    on press bgset { menu.open = none; emit st.open(11) }
                 }
 
                 // -- Bluetooth: the paired devices (icon, name, Connect /

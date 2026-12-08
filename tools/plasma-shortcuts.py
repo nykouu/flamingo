@@ -20,8 +20,8 @@ System Settings since stays theirs).
 Super on its own and the keyboard's own keys (volume, brightness, media)
 are the shell's bridge's (tools/lite-windows.py take_keys); Super+Space,
 Search, is its script's too. Not mapped: Print (Plasma's Spectacle stays),
-Alt+F2 (KRunner), Super+Return (Flamingo Lite has no terminal action); Alt+F4
-and Super+L (Lock Session) are KWin's and KDE's already.
+Alt+F2 (KRunner). Super+L is Flamingo's lock (FlamingoLock). Alt+F4 is
+Flamingo's kill (FlamingoKill), not KWin's Window Close.
 """
 import json
 import os
@@ -35,7 +35,8 @@ STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/
 # Qt's key codes
 META, SHIFT, ALT, CTRL = 0x10000000, 0x02000000, 0x08000000, 0x04000000
 KEY = {"Left": 0x01000012, "Up": 0x01000013, "Right": 0x01000014, "Down": 0x01000015,
-       "PgUp": 0x01000016, "PgDown": 0x01000017, "A": 0x41, "H": 0x48, "F": 0x46, "Tab": 0x01000001}
+       "PgUp": 0x01000016, "PgDown": 0x01000017, "A": 0x41, "H": 0x48, "F": 0x46, "Tab": 0x01000001,
+       "Q": 0x51, "F4": 0x01000033, "Return": 0x01000004, "L": 0x4c, "Esc": 0x01000000}
 # Shift and a digit: KDE keeps both forms (Meta+Shift+1, and the symbol a US
 # layout gives, Meta+!) so either matches
 SHIFTED = {1: 0x21, 2: 0x40, 3: 0x23, 4: 0x24, 5: 0x25, 6: 0x5e, 7: 0x26, 8: 0x2a, 9: 0x28}
@@ -69,6 +70,25 @@ def binds():
     kwin("FlamingoWider", [META | CTRL | KEY["Right"]], "Meta+Ctrl+Right", "Flamingo: Main Area Wider")
     kwin("FlamingoTilingFloat", [META | SHIFT | KEY["F"], META | ALT | KEY["F"]], "Meta+Shift+F, Meta+Alt+F", "Flamingo: Float or Tile Window")
     kwin("Window Minimize", [META | KEY["H"]], "Meta+H")
+    # fullscreen (pleamar-wm's Super+F)
+    kwin("Window Fullscreen", [META | KEY["F"]], "Meta+F")
+    # close (keys-flamingo.conf Super+Q): kwin/scripts/flamingo-wm's own,
+    # which closes programs' windows only (KWin's Window Close also closes
+    # what has the keyboard when it is the shell's: pleamar); and Alt+F4, its
+    # kill (the program's process, never pleamar's): KWin's Window Close is
+    # left with no key
+    kwin("FlamingoClose", [META | KEY["Q"]], "Meta+Q", "Flamingo: Close Window")
+    kwin("FlamingoKill", [ALT | KEY["F4"]], "Alt+F4", "Flamingo: Kill Window")
+    # terminal (keys-flamingo.conf Super+Return): kwin/scripts/flamingo-wm's
+    # action, which asks the shell's bridge (tools/terminal.py's choice)
+    kwin("FlamingoTerminal", [META | KEY["Return"]], "Meta+Return", "Flamingo: Open Terminal")
+    # lock (keys-flamingo.conf Super+L): kwin/scripts/flamingo-wm's own, which
+    # asks the screen locker (org.freedesktop.ScreenSaver Lock); the key is
+    # taken from ksmserver's Lock Session, which keeps its Screensaver key
+    kwin("FlamingoLock", [META | KEY["L"]], "Meta+L", "Flamingo: Lock Screen")
+    # system_monitor (keys-flamingo.conf Ctrl+Shift+Escape): Resources, through
+    # kwin/scripts/flamingo-wm's action and the shell's bridge
+    kwin("FlamingoSystemMonitor", [CTRL | SHIFT | KEY["Esc"]], "Ctrl+Shift+Esc", "Flamingo: System Monitor")
     # the workspaces
     kwin("Switch to Previous Desktop", [META | KEY["PgUp"]], "Meta+PgUp")
     kwin("Switch to Next Desktop", [META | KEY["PgDown"]], "Meta+PgDown")
@@ -127,12 +147,18 @@ def apply_live(b, st):
     for comp, action, cname, aname, keys, _ in binds():
         ident = [comp, action, cname, aname]
         tag = comp + "/" + action
-        if tag in given:
-            continue                        # given once: the user's from then on
         try:
             now = list(accel(b, "shortcut", (ident,), "(as)")[0])
         except Exception:
             continue                        # (an action KWin does not have)
+        if tag in given:
+            # given once: the user's from then on; but when Flamingo gives it
+            # a key more since (Alt+F4 to FlamingoClose, 2026-12-07) and the
+            # user has not given it others, the missing ones are added
+            mine = set(int(k) for k in keys)
+            has = set(int(k) for k in now)
+            if not has or not has < mine:
+                continue
         # each key from whatever other action holds it
         for k in keys:
             try:
@@ -148,7 +174,8 @@ def apply_live(b, st):
         if tag not in before:
             before[tag] = [ident, now]
         accel(b, "setForeignShortcut", (ident, keys), "(asai)")
-        given.append(tag)
+        if tag not in given:
+            given.append(tag)
         changed += 1
     return changed
 

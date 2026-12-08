@@ -18,9 +18,56 @@ local function channels(hex)
 	if #hex == 3 then hex = hex:gsub(".", "%0%0") end
 	return (tonumber(hex:sub(1, 2), 16) or 0) / 255, (tonumber(hex:sub(3, 4), 16) or 0) / 255, (tonumber(hex:sub(5, 6), 16) or 0) / 255
 end
+-- a custom accent (Settings › Appearance › Accent Color › Custom, theme.json
+-- accent_custom) as the palette's acc.* facts: its colour, whether its text
+-- is dark, and its colour as text on light and on dark backgrounds
+-- (libadwaita's accent_color: OKLab lightness at most 0.5 on light, at least
+-- 0.85 on dark)
+local function oklab(r, g, b)
+	local function lin(c) return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+	r, g, b = lin(r), lin(g), lin(b)
+	local l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ^ (1 / 3)
+	local m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ^ (1 / 3)
+	local s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ^ (1 / 3)
+	return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+end
+local function srgb(L, a, b)
+	local l = (L + 0.3963377774 * a + 0.2158037573 * b) ^ 3
+	local m = (L - 0.1055613458 * a - 0.0638541728 * b) ^ 3
+	local s = (L - 0.0894841775 * a - 1.2914855480 * b) ^ 3
+	local function gam(c)
+		c = math.max(0, math.min(1, c))
+		return c <= 0.0031308 and 12.92 * c or 1.055 * c ^ (1 / 2.4) - 0.055
+	end
+	return gam(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+		gam(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+		gam(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+end
+local function acc_facts(hex)
+	if type(hex) ~= "string" or not hex:match("^#%x%x%x%x%x%x$") then
+		fact["acc.on"] = false
+		return
+	end
+	local r, g, b = channels(hex)
+	fact["acc.r"], fact["acc.g"], fact["acc.b"] = r, g, b
+	local lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+	-- (white text, as GNOME's accents have, unless the accent is too light for it)
+	fact["acc.fg"] = lum > 0.45
+	local L, A, B = oklab(r, g, b)
+	local lr, lg, lb = srgb(math.min(L, 0.5), A, B)
+	local dr, dg, db = srgb(math.max(L, 0.85), A, B)
+	fact["acc.lt.r"], fact["acc.lt.g"], fact["acc.lt.b"] = lr, lg, lb
+	fact["acc.dt.r"], fact["acc.dt.g"], fact["acc.dt.b"] = dr, dg, db
+	fact["acc.on"] = true
+end
+
 -- (session.luau's bus: the other logic files are told the theme changed)
 local bus = { changed = function() end }
 local function theme_facts(st)
+	acc_facts(type(st) == "table" and (st.id or "default") == "default" and st.accent_custom or nil)
+	bus.changed("fact:acc.on")
 	if type(st) ~= "table" or not st.roles or st.id == "default" then
 		fact["th.on"] = false
 		bus.changed("fact:th.on")
@@ -123,7 +170,11 @@ return function(b)
 		fact["lay.prev"] = c["window_previews"] == "1"
 		local IND = { default = 0, dots = 1, line = 2 }
 		if IND[c["running_indicator"] or ""] then fact["lay.ind"] = IND[c["running_indicator"]] end
-		if c["menu_button_icon"] then fact["sm.icon"] = (c["menu_button_icon"] == "show-apps") and 1 or 0 end
+		if c["menu_button_icon"] then fact["sm.icon"] = ({ ["show-apps"] = 1, custom = 2 })[c["menu_button_icon"]] or 0 end
+		if c["menu_button_icon_path"] then
+			text["sm.custom_icon"] = c["menu_button_icon_path"]
+			fact["sm.has_cust"] = c["menu_button_icon_path"] ~= ""
+		end
 		if c["menu_hotkey"] then fact["sm.super"] = (c["menu_hotkey"] == "overview") and 1 or 0 end
 		-- Settings › Multitasking › Tiling and More
 		if tonumber(c["tile_gap"]) then fact["tl.gap"] = tonumber(c["tile_gap"]) end
@@ -139,6 +190,7 @@ return function(b)
 		local FX = { none = 0, blur = 1, glass = 2 }
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
+		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
 		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
 		if tonumber(c["fx_tint"]) then fact["ui.fx_tint"] = tonumber(c["fx_tint"]) end

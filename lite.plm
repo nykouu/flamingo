@@ -24,8 +24,8 @@ scene FlamingoLite {
     // something of it is open. lite-taskbar.plm is this file for the Taskbar
     // layout (the bottom edge, 48 px: a surface's edge and room are fixed
     // numbers), written from it by tools/lite-entry.py: edit this one.
-    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while menu.open != none or sq.on or pk.pending or na.open or ov.open
-              screens: each max 1; keyboard: exclusive while menu.open == start or sq.on or pk.pending or na.open or ov.open }
+    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open
+              screens: each max 1; keyboard: exclusive while menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open }
     permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "window", "window.*", "video", "video.*"; run: "gsettings", "id", "getent", "python3", "paplay", "loginctl", "sh" }
 
     include "theme/palette.plm"
@@ -43,6 +43,7 @@ scene FlamingoLite {
     // desktop has Flamingo's (Flamingo Plasma: KWin's effect, asked through
     // the logic), the search elsewhere. With the app grid up, it closes it.
     event lite_super
+    event lite_super2                   // (Flamingo Plasma: a double tap, timed by the bridge)
     event lite.overview ->
     event lite.apps ->                  // Show Apps there: its app grid (parts/lite/apps.plm)
     // A double tap, as mainline's (parts/wm/state.plm): pressed again while
@@ -53,6 +54,9 @@ scene FlamingoLite {
     // (KWin's overview opened, by Super straight from the bridge or any other
     // way: the shell's menus close, as they do for mainline's)
     on change lite.kov while lite.kov { menu.open = none; sq.on = false }
+    // (the bar's buttons let go of the pointer either way: KWin's overview
+    // took it, so the release and the leave never came; lib/panel-button.plm)
+    on change lite.kov { emit pb.reset }
     on still lsup.quick for 400ms while lsup.quick { lsup.quick = false }
     let lsup.tb = lay.tb and sm.super == 0
     let lsup.opening = lite.kov and lite.kovt < 0.999
@@ -65,6 +69,13 @@ scene FlamingoLite {
     on lite_super while not lsup.tb and not ov.open and lite.plasma and lsup.opening { emit lite.apps }
     on lite_super while not lsup.tb and not ov.open and lite.plasma and not lsup.opening { sq.on = false; menu.open = none; emit lite.overview }
     on lite_super while not lsup.tb and not ov.open and not lite.plasma { emit search_open }
+    // (a double tap the bridge timed: with the start menu, the overview;
+    // with the overview up, its app grid; otherwise as a single press)
+    on lite_super2 while lsup.tb and not lite.kov { menu.open = none; lsup.quick = false; emit lite.overview }
+    on lite_super2 while lsup.tb and lite.kov { menu.open = none; emit lite.overview }
+    on lite_super2 while not lsup.tb and ov.open { ov.open = false }
+    on lite_super2 while not lsup.tb and not ov.open and lite.plasma and lite.kov { emit lite.apps }
+    on lite_super2 while not lsup.tb and not ov.open and lite.plasma and not lite.kov { sq.on = false; menu.open = none; emit lite.overview }
 
     // the wallpaper's picture (the wallpaper surface below, and the small
     // workspace over the app grid: parts/lite/apps.plm)
@@ -197,6 +208,14 @@ scene FlamingoLite {
     on change lite.wpause while screen.index == 0 { emit wall.pause(if(lite.wpause, 1, 0)) }
     on still wv.want for 1500ms while wv.want and screen.index == 0 { emit wall.pause(if(lite.wpause, 1, 0)) }
     include "parts/background/desktop-state.plm"
+    // the desktop's menus (the icons' and the desktop's, opened on the
+    // wallpaper's surface below): on this one, over the bar and the windows;
+    // both are the monitor's size, from its top left
+    let dsk.mW = screen.width
+    let dsk.mH = screen.height
+    let dsk.mopen = ov.open or lite.kov
+    let dsk.mws = lite.ws_cur
+    include "parts/background/desktop-menu.plm"
     surface lwall {
         // (over the whole monitor, the bar's room too: KWin places a layer
         // surface clear of the others' room, so it is taken back with a
@@ -260,6 +279,5 @@ scene FlamingoLite {
         let dsk.rok = screen.index == 0
         include "parts/background/desktop.plm"
         include "parts/background/desktop-ghost.plm"
-        include "parts/background/desktop-menu.plm"
     }
 }

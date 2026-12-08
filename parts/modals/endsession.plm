@@ -40,6 +40,22 @@ part EndSession {
     event es.logout ->
     on change es.left while es.open and es.left <= 0 and es.kind == logout and screen.index == 0 { es.open = false; emit es.logout }
     on key Escape while es.open { es.open = false }
+    // the keyboard (St's focus: Cancel first, modalDialog.js's initial key
+    // focus): Left, Right and Tab move between the buttons, its focus ring
+    // shown once a key moved it; Return or Space presses the one focused
+    fact es.kf = 0
+    fact es.kv = false
+    on change es.open while es.open { es.kf = 0; es.kv = false }
+    on key Left while es.open { es.kf = 0; es.kv = true }
+    on key Right while es.open { es.kf = 1; es.kv = true }
+    on key Tab while es.open { es.kf = 1 - es.kf; es.kv = true }
+    on key Shift+Tab while es.open { es.kf = 1 - es.kf; es.kv = true }
+    on key Return while es.open and es.kv and es.kf == 0 { es.open = false }
+    on key Space while es.open and es.kv and es.kf == 0 { es.open = false }
+    on key Return while es.open and es.kv and es.kf == 1 and es.kind != logout { es.open = false; emit es.confirm(es.kind) }
+    on key Space while es.open and es.kv and es.kf == 1 and es.kind != logout { es.open = false; emit es.confirm(es.kind) }
+    on key Return while es.open and es.kv and es.kf == 1 and es.kind == logout and screen.index == 0 { es.open = false; emit es.logout }
+    on key Space while es.open and es.kv and es.kf == 1 and es.kind == logout and screen.index == 0 { es.open = false; emit es.logout }
 
     let es.w = round(24 * font.base)
     let es.pad = shell.padding * 4
@@ -90,6 +106,8 @@ part EndSession {
                 let bx = es.x + es.pad + b * (es.bw + shell.padding)
                 box { from: bx, by; size: es.bw, es.btn_h; corner: shell.radius * 1.5; color: shell.fg_color
                       opacity: 0.10 + 0.03 * esb.$b.hover + 0.03 * esb.$b.pressed }
+                // (the focus ring: 2 px of the accent at 50 %, inside the button)
+                box { from: bx + 1, by + 1; size: es.bw - 2, es.btn_h - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: accent_bg_color; opacity: 0.5; show: es.kv and es.kf == b }
                 text pick(b * (1 + (es.kind == poweroff) + 2 * (es.kind == logout)), "Cancel", "Restart", "Power Off", "Log Out") { at: bx + es.bw / 2, by + es.btn_h / 2; anchor: center
                      size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                 zone box esb.$b { from: bx, by; size: es.bw, es.btn_h; corner: shell.radius * 1.5; active: es.open

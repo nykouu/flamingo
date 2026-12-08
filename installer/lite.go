@@ -142,6 +142,14 @@ type plasmaState struct {
 	Hidden []string  `json:"hidden"`
 	Keys   []kwinKey `json:"keys"`
 	Links  []string  `json:"links"`
+	// the KWin effects built for it (kwinfx.go): id → the KWin version
+	Fx map[string]string `json:"fx,omitempty"`
+}
+
+func (x *Install) writePlasmaState(st plasmaState) error {
+	b, _ := json.MarshalIndent(st, "", " ")
+	_ = os.MkdirAll(filepath.Dir(x.plasmaStatePath()), 0o755)
+	return os.WriteFile(x.plasmaStatePath(), append(b, '\n'), 0o644)
 }
 
 func (x *Install) plasmaStatePath() string {
@@ -414,6 +422,14 @@ func stepLite(ctx context.Context, x *Install, r Reporter) error {
 		r.Detail("compositors that run no autostart entries need a line of their own: exec-once = sh " +
 			tilde(filepath.Join(x.Src, "tools", "flamingo-lite.sh")))
 	}
+	// Ctrl+Shift+Esc, the system monitor, as in Flamingo Desktop and
+	// Plasma: a key is the compositor's own (Lite changes nothing of the
+	// desktop's), so the line to add is said
+	if mon := tilde(filepath.Join(x.Src, "tools", "system-monitor.sh")); len(hosts) > 0 {
+		r.Detail("Ctrl+Shift+Esc for the system monitor (Resources) is a line of your compositor's: " +
+			"Hyprland: bind = CTRL SHIFT, Escape, exec, sh " + mon + " · Sway: bindsym Ctrl+Shift+Escape exec sh " + mon +
+			" · niri: Ctrl+Shift+Escape { spawn \"sh\" \"" + mon + "\"; }")
+	}
 	return nil
 }
 
@@ -545,9 +561,7 @@ func stepPlasma(ctx context.Context, x *Install, r Reporter) error {
 		kwinReconfigure()
 	}
 
-	b, _ := json.MarshalIndent(st, "", " ")
-	_ = os.MkdirAll(filepath.Dir(x.plasmaStatePath()), 0o755)
-	if err := os.WriteFile(x.plasmaStatePath(), append(b, '\n'), 0o644); err != nil {
+	if err := x.writePlasmaState(st); err != nil {
 		r.Warn("could not keep what was changed (" + tilde(x.plasmaStatePath()) + "): Uninstall would not know what to put back")
 		return nil
 	}
@@ -557,6 +571,13 @@ func stepPlasma(ctx context.Context, x *Install, r Reporter) error {
 	if have("python3") {
 		if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-shortcuts.py"), "apply").CombinedOutput(); err != nil {
 			r.Warn("Flamingo's keys were not given to KWin: " + strings.TrimSpace(string(out)))
+		}
+	}
+	// Flamingo's lock screen in Plasma's screen locker (tools/plasma-lock.py:
+	// its shell package, named in plasmashellrc, in the style's colours)
+	if have("python3") {
+		if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-lock.py"), "sync").CombinedOutput(); err != nil {
+			r.Warn("Flamingo's lock screen was not given to Plasma's screen locker: " + strings.TrimSpace(string(out)))
 		}
 	}
 	// `flamingo update` in a Plasma session: the new effects, script and shell
@@ -646,6 +667,15 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 		}
 		if !x.restorePlasmaKeys() {
 			r.Warn("could not give Super and the volume, brightness and media keys back to Plasma: System Settings › Keyboard › Shortcuts (Reset to defaults)")
+		}
+		// the blur and the rounded corners (kwinfx.go): off with the keys
+		// above, their files removed
+		x.uninstallKwinFx(r)
+		// Plasma's own lock screen back (tools/plasma-lock.py)
+		if have("python3") {
+			if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-lock.py"), "remove").CombinedOutput(); err != nil {
+				r.Warn("Plasma's lock screen was not put back (plasmashellrc [Shell] ShellPackage): " + strings.TrimSpace(string(out)))
+			}
 		}
 		for _, p := range st.Links {
 			dst := filepath.Join(x.Data, "kwin", filepath.FromSlash(p))

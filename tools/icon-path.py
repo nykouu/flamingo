@@ -99,10 +99,16 @@ def find(name, size, themes):
                 best = (score, p)
         if best:
             return best[1]
-    for ext in EXTS:
-        p = os.path.join("/usr/share/pixmaps", name + ext)
-        if os.path.isfile(p):
-            return p
+    # (then unthemed icons: the base folders' own files, as the icon theme
+    # spec says, /usr/share/icons/cachyos.svg; then /usr/share/pixmaps)
+    bases = [os.path.expanduser("~/.local/share/icons"), os.path.expanduser("~/.icons")] + \
+        [os.path.join(d, "icons") for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d] + \
+        ["/usr/share/pixmaps"]
+    for b in bases:
+        for ext in EXTS:
+            p = os.path.join(b, name + ext)
+            if os.path.isfile(p):
+                return p
     return ""
 
 

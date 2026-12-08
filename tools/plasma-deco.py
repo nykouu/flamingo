@@ -214,7 +214,8 @@ def frame(sheet, prefix, bg, shade_a, strength):
 
 
 def maximized(sheet, prefix, bg, shade_a):
-    """decoration-maximized[-inactive]: the title bar alone, square."""
+    """decoration-maximized[-inactive]: the title bar alone, square (its centre:
+    Aurorae draws a maximized window's frame without borders)."""
     shade = '<rect y="%d" width="%%d" height="1" fill="#000006" fill-opacity="%.3f"/>' % (TBH - 1, shade_a)
     for side in ("topleft", "topright"):
         sheet.piece(prefix + "-" + side, 1, TBH, '<rect width="1" height="%d" fill="%s"/>' % (TBH, bg) + shade % 1)
@@ -222,7 +223,10 @@ def maximized(sheet, prefix, bg, shade_a):
     for side in ("left", "right", "bottomleft", "bottomright"):
         sheet.piece(prefix + "-" + side, 1, 1, "")
     sheet.piece(prefix + "-bottom", 10, 1, "")
-    sheet.piece(prefix + "-center", 10, 10, "")
+    # (Aurorae draws a maximized window's frame with no borders, KSvg's
+    # NoBorder: the centre alone, stretched over the title bar; empty, the
+    # title bar was see-through)
+    sheet.piece(prefix + "-center", 10, TBH, '<rect width="10" height="%d" fill="%s"/>' % (TBH, bg) + shade % 10)
 
 
 def decoration_svg(st):

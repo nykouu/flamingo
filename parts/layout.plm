@@ -49,6 +49,10 @@ part Layout {
     // Appearance › More › Static Workspace: in the overview the windows stay
     // where they are, scaled with their workspace, inside its rounded card
     fact ui.static = false
+    // Appearance › Lock Screen › Use Wallpaper: the lock screen over the
+    // wallpaper (blurred, darkened), or over the style's window colour
+    // (settings.conf lock_wallpaper)
+    fact ui.lockwall = true
     // what searching takes away from the overview: GNOME 51 (Legacy Flyouts)
     // replaces the workspaces with the results; the redesigned search floats
     // its panel over them, dimmed
@@ -65,7 +69,9 @@ part Layout {
     fact lay.sab = true                 // a dock's Show Apps button (show-show-apps-button)
     fact lay.prev = false               // window previews on hover (Dash to Panel show-window-previews)
     fact lay.ind = 0                    // running indicator: 0 the layout's own (taskbar a line, docks dots), 1 dots, 2 a line
-    fact sm.icon = 0                    // the start button: 0 the distribution's logo, 1 Show Apps' (ArcMenu menu-button-icon)
+    fact sm.icon = 0                    // the start button: 0 the distribution's logo, 1 Show Apps' (ArcMenu menu-button-icon), 2 a picture of one's own
+    text sm.custom_icon = ""            // (2: settings.conf menu_button_icon_path)
+    fact sm.has_cust = false
     fact sm.super = 0                   // Super on its own: 0 the start menu, 1 the overview (ArcMenu menu-hotkey)
     fact sm.hh = 540                    // the start menu's height (ArcMenu menu-height)
     let lay.tb = lay.mode == 1

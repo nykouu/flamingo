@@ -146,6 +146,10 @@ part State {
     text term.cmd = "xterm"                 // logic/prefs.luau: $TERMINAL, xdg-terminal-exec, kgx, ptyxis…
     event terminal
     on terminal { sup.used = true; launch "{term.cmd}" }
+    // The system monitor (keys.conf: Ctrl+Shift+Escape): Resources, or the
+    // desktop's own (tools/system-monitor.sh)
+    event system_monitor
+    on system_monitor { launch "sh $HOME/.config/pleamar/wm/tools/system-monitor.sh" }
     // Escape: the search first, then the app grid, then the overview
     // (an app's menu open in the dash closes first: apm.open, OverviewChrome)
     fact apm.open = -1

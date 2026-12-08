@@ -3,7 +3,8 @@
 Flamingo Settings and Update Flamingo entries, tools/desktop-entries.py).
 
 A Settings already open is brought forward and turned to the page (through
-say-settings.py, and the shell's st.raise); otherwise one is started on it
+say-settings.py, and the shell's st.raise under pleamar-wm, a KWin script
+on Plasma); otherwise one is started on it
 (FLAMINGO_SETTINGS_PANEL / FLAMINGO_SETTINGS_SUB, settings.luau).
 
   python3 open-settings.py               Settings as it opens
@@ -40,6 +41,56 @@ def raise_settings():
     return False
 
 
+RAISE_JS = r"""
+(function () {
+    var l = workspace.windowList ? workspace.windowList() : workspace.clientList();
+    for (var i = 0; i < l.length; i++) {
+        var w = l[i];
+        var id = String(w.resourceClass || "").toLowerCase(), df = String(w.desktopFileName || "").toLowerCase();
+        if (id !== "org.flamingo.settings" && df !== "org.flamingo.settings") continue;
+        if (w.desktops !== undefined && workspace.currentDesktop !== undefined && !w.onAllDesktops) w.desktops = [workspace.currentDesktop];
+        w.minimized = false;
+        if (workspace.activeWindow !== undefined) workspace.activeWindow = w; else workspace.activeClient = w;
+        break;
+    }
+})();
+"""
+
+
+def raise_kwin():
+    """On Plasma (Flamingo Plasma): Settings' window brought to this
+    workspace and forward, by a KWin script, as tools/lite-windows.py
+    activates a window."""
+    try:
+        import gi
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio, GLib
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+        def kwin(path, iface, method, args=None, sig=None):
+            return bus.call_sync("org.kde.KWin", path, iface, method, GLib.Variant(sig, args) if sig else None,
+                                 None, Gio.DBusCallFlags.NONE, 5000, None)
+        name = "flamingo-raise-settings"
+        path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", name + ".js")
+        with open(path, "w") as f:
+            f.write(RAISE_JS)
+        try:
+            kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
+        except GLib.Error:
+            pass
+        sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", (path, name), "(ss)").unpack()[0]
+        for obj in ("/Scripting/Script%d" % sid, "/%d" % sid):
+            try:
+                kwin(obj, "org.kde.kwin.Script", "run")
+                break
+            except GLib.Error:
+                continue
+        kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
+        return True
+    except Exception:
+        return False
+
+
 def main(a):
     page, sub, emit = PAGES.get(a[0] if a else "", (None, None, None))
     told = []
@@ -51,7 +102,8 @@ def main(a):
     running = subprocess.run([sys.executable, os.path.join(HERE, "say-settings.py")] + (told or ["get st.page"]),
                              capture_output=True, timeout=10).returncode == 0
     if running:
-        raise_settings()
+        # (pleamar-wm's slot, else KWin's window)
+        raise_settings() or raise_kwin()
         return 0
     env = dict(os.environ)
     if page is not None:

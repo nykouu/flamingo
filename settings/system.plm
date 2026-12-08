@@ -140,19 +140,20 @@ part SettingsSystem {
     on press upd.z { emit upd.check }
     // Show Terminal: beside the back button, a toggle
     group {
+        z: if(st.free, 1, 0)
         show: sy.here and st.sub and sy.sub == 2
+        zone box upd.tz { from: st.cx + 7 + 34 + 6, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: sy.act and st.sub and sy.sub == 2
+                          label: "Show Terminal"; role: toggle; checked: upd.show }
         box { from: st.cx + 7 + 34 + 6, 6; size: 34, 34; corner: adw.button_radius; color: st.fg
               opacity: if(upd.show, 0.10 + 0.05 * upd.tz.hover + 0.2 * upd.tz.pressed, adw.hover_a * upd.tz.hover + 0.09 * upd.tz.pressed) }
         image iw_utilities_terminal { at: st.cx + 7 + 34 + 6 + 9, 6 + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-        zone box upd.tz { from: st.cx + 7 + 34 + 6, 6; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: sy.act and st.sub and sy.sub == 2
-                          label: "Show Terminal"; role: toggle; checked: upd.show }
     }
     on press upd.tz { toggle upd.show }
     // About is drawn here; the panel's other pages are list pages
     // (settings/listpage.plm, settings/systempanel.luau)
     on change sy.sub { lp.custom = sy.sub >= 1 and st.sub }
     on change st.sub while not st.sub and sy.here { sy.sub = 0; lp.custom = false }
-    on scroll sy.sz { sy.scroll = clamp(sy.scroll - wheel * 48, 0, sy.max) }
+    on scroll sy.sz while st.free { sy.scroll = clamp(sy.scroll - wheel * 48, 0, sy.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event sy.sbset ->
     on sy.sbset(v) { sy.scroll = v * sy.max }

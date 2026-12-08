@@ -139,16 +139,20 @@ part Lock {
         // ---- the background
         box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000 }
         group {
-            show: lk.bok
+            show: lk.bok and ui.lockwall
             brightness: 0.65
             image lkblur { at: 0, 0; size: lk.W, lk.H; fit: cover }
         }
         group {
-            show: not lk.bok
+            show: not lk.bok and ui.lockwall
             blur: 90
             brightness: 0.65
             image wall { at: 0, 0; size: lk.W, lk.H; fit: cover }
         }
+        // (Appearance › Lock Screen › Use Wallpaper off: a plain dark
+        // background, the style's own window colour when the style is dark,
+        // Adwaita's dark one otherwise: the lock's text is light)
+        box { from: 0, 0; size: lk.W, lk.H; color: if(th.on and th.dark, th.bg, #222226); show: not ui.lockwall }
 
         // ---- the system indicators, where the top bar has them
         group {

@@ -4,7 +4,8 @@
 -- once they have been still for 3 s (told: session.luau's bus; the picture:
 -- Settings › Users says greeter.sync); and once at each login, which
 -- catches a picture changed elsewhere. The tool does nothing when the login
--- screen isn't installed.
+-- screen isn't installed. Plasma's lock screen (Flamingo Plasma) follows
+-- the same changes and Appearance › Lock Screen › Use Wallpaper.
 return function(bus)
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/greeter-sync.py"
 	local function hex(n)
@@ -29,12 +30,21 @@ return function(bus)
 	local last, pending, gen = "", nil, 0
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
-		return table.concat({ text["wall.path"] or "", text["wall.shown"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"),
-			f("th.bg.r"), f("th.bg.g"), f("th.fg.r"), f("th.acc.r"), f("th.acc.g"), f("th.acc.b") }, "|")
+		return table.concat({ text["wall.path"] or "", text["wall.shown"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"), f("ui.lockwall"),
+			f("th.bg.r"), f("th.bg.g"), f("th.fg.r"), f("th.acc.r"), f("th.acc.g"), f("th.acc.b"), f("acc.on"), f("acc.r"), f("acc.g"), f("acc.b") }, "|")
 	end
+	-- (and Plasma's lock screen, Flamingo's look: tools/plasma-lock.py,
+	-- which does nothing outside Flamingo Plasma; the same arguments)
+	local LOCK = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/plasma-lock.py"
 	local function sync()
-		run("python3", args(), function(out, code)
+		local a = args()
+		run("python3", a, function(out, code)
 			if code ~= 0 then log("greeter-sync:", out) end
+		end, { errors = true })
+		local b = { LOCK, "sync" }
+		for i = 2, #a do b[#b + 1] = a[i] end
+		run("python3", b, function(out, code)
+			if code ~= 0 then log("plasma-lock:", out) end
 		end, { errors = true })
 	end
 	local function soon()
@@ -50,6 +60,6 @@ return function(bus)
 	end
 	-- your picture (nothing in the key: AccountsService has it): every time
 	on("greeter.sync", soon)
-	bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b" }, check)
+	bus.heard({ "text:wall.path", "text:wall.shown", "fact:ui.lockwall", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b", "fact:acc.on" }, check)
 	check()
 end

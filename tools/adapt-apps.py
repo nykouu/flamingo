@@ -2,7 +2,8 @@
 """Flamingo: Appearance › Style › Adapt Applications.
 
 Programs that keep colours of their own (terminals, editors, system
-monitors, shells and prompts, browsers, Blender) get the style's colours: the palette theme chosen in Appearance
+monitors, shells and prompts, browsers, creative tools, launchers and
+chat programs, and websites in Firefox and Zen) get the style's colours: the palette theme chosen in Appearance
 (themes/*.json, through tools/theme.py), or GNOME's own (libadwaita's
 palette, the style's light or dark, the accent). Each program gets a file of
 Flamingo's that its own configuration includes or names, and the lines this
@@ -15,10 +16,15 @@ whole option) is turned off.
                                option is off); run when the style, theme or accent changes
   adapt-apps.py set on|off     the option; off puts every program back
   adapt-apps.py app ID on|off  one program in or out
+  adapt-apps.py update         what is fetched from the web (Catppuccin's
+                               userstyles), pulled once a week; applied again
+                               when it changed (the shell runs it daily)
 
 Settings live in ~/.config/flamingo/settings.conf (adapt_apps, adapt_apps_off),
 through tools/flamingo-conf.py.
 """
+import glob
+import hashlib
 import json
 import os
 import re
@@ -95,6 +101,9 @@ def palette():
     except (OSError, ValueError):
         pass
     tid = st.get("id") or "default"
+    named = {}
+    for n, c in zip(st.get("accent_names") or [], st.get("accents") or []):
+        named[str(n).lower().replace(" ", "")] = c
     if tid != "default":
         colors = dict(st.get("roles") or {})
         try:
@@ -102,6 +111,10 @@ def palette():
             for t in theme.load_themes():
                 if t.get("id") == tid:
                     colors = dict(theme.full(t.get("colors") or {}), **colors)
+                    # (a palette's own named colours: Catppuccin's are
+                    # Rosewater … Lavender, which Websites uses as they are)
+                    for n, c in zip(t.get("accent_names") or [], t.get("accents") or []):
+                        named[str(n).lower().replace(" ", "")] = c
                     break
         except Exception:
             pass
@@ -118,9 +131,11 @@ def palette():
         dark = gget("color-scheme") != "prefer-light"
         bg, fg = ("#222226", "#ffffff") if dark else ("#fafafb", "#333338")
         hues = dict(ADW)
-        acc = ACCENTS.get(gget("accent-color"), "#3584e4")
-        acc_fg = "#ffffff"
-    return {"bg": bg, "fg": fg, "dark": dark, "accent": acc, "accent_fg": acc_fg, "hues": hues, "adw": tid == "default"}
+        acc = st.get("accent_custom") or ACCENTS.get(gget("accent-color"), "#3584e4")
+        acc_fg = "#ffffff" if not st.get("accent_custom") or lum(acc) < 0.4 else "#1e1e1e"
+        colors = {}
+    return {"bg": bg, "fg": fg, "dark": dark, "accent": acc, "accent_fg": acc_fg, "hues": hues, "adw": tid == "default",
+            "roles": colors, "named": named}
 
 
 def pick(p, hue):
@@ -187,18 +202,29 @@ def save_state(s):
 def has(cmd, flatpak=None):
     if shutil.which(cmd):
         return True
-    if flatpak:
+    return bool(flatpak) and flatpak in flatpaks()
+
+
+_FLATPAKS = None
+
+
+def flatpaks():
+    """The flatpak apps installed (asked once a run)."""
+    global _FLATPAKS
+    if _FLATPAKS is None:
         try:
-            out = subprocess.run(["flatpak", "list", "--app", "--columns=application"], capture_output=True, text=True, timeout=10).stdout
-            return flatpak in out.split()
+            out = subprocess.run(["flatpak", "list", "--app", "--columns=application"], capture_output=True,
+                                 text=True, timeout=10).stdout
+            _FLATPAKS = set(out.split())
         except Exception:
-            return False
-    return False
+            _FLATPAKS = set()
+    return _FLATPAKS
 
 
 # ---- the programs
 class App:
     id = name = cmd = ""
+    CREDIT = ""             # what it is given, by whom (Settings shows it under the name)
 
     def installed(self):
         return has(self.cmd)
@@ -318,6 +344,11 @@ def ini_get(path, section, key):
         elif sec == section and "=" in s and s.split("=", 1)[0].strip() == key:
             return s.split("=", 1)[1].strip()
     return None
+
+
+def ink(c):
+    """Text that reads on a colour: white, or nearly black."""
+    return "#ffffff" if contrast(c, "#ffffff") >= contrast(c, "#1a1a1e") else "rgba(0, 0, 6, 0.8)"
 
 
 def ini_set(path, section, key, value):
@@ -572,100 +603,219 @@ def moz_profiles(roots):
     return out
 
 
+# Firefox and Zen: GNOME's look for the browser itself, from the projects
+# that make it (rafaelmardojai/firefox-gnome-theme, ClixTW/zen-gnome-theme:
+# kept in ~/.local/share/flamingo/app-themes by the installer and
+# `flamingo update`, else fetched here), copied into each profile's chrome
+# folder and imported by its userChrome.css (and userContent.css), with the
+# preferences they ask for; then the style's colours over theirs
+# (flamingo-colors.css: their --gnome-* variables). With GNOME's own style
+# only the accent is set: their colours are Adwaita's already.
+THEMES = os.path.join(DATA, "flamingo", "app-themes")
+OLD_THEMES = os.path.join(DATA, "flamingo", "browser-themes")     # (its name until 2026-12-07)
+
+
+def theme_source(name, repo, check="userChrome.css", sparse=None):
+    """A theme's folder (fetched the first time it is wanted: the whole
+    repository, or only `sparse`, a folder of it), or None. `check`: a file
+    that is there once it is."""
+    d = os.path.join(THEMES, name)
+    old = os.path.join(OLD_THEMES, name)
+    if not os.path.exists(d) and os.path.isdir(old):
+        os.makedirs(THEMES, exist_ok=True)
+        try:
+            os.rename(old, d)
+        except OSError:
+            pass
+    if not os.path.isfile(os.path.join(d, check)) and shutil.which("git"):
+        os.makedirs(THEMES, exist_ok=True)
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+        q = {"timeout": 180, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env}
+        try:
+            shutil.rmtree(d, ignore_errors=True)
+            if sparse:
+                subprocess.run(["git", "clone", "--depth", "1", "-q", "--filter=blob:none", "--sparse", repo, d], **q)
+                subprocess.run(["git", "-C", d, "sparse-checkout", "set", sparse], **q)
+            else:
+                subprocess.run(["git", "clone", "--depth", "1", "-q", repo, d], **q)
+        except Exception:
+            pass
+    return d if os.path.isfile(os.path.join(d, check)) else None
+
+
+def theme_version(d):
+    try:
+        return subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=5).stdout.strip() or "?"
+    except Exception:
+        return "?"
+
+
 class Firefox(App):
     id, name, cmd = "firefox", "Firefox", "firefox"
     flatpak = "org.mozilla.firefox"
     ROOTS = [os.path.join(HOME, ".mozilla", "firefox"), os.path.join(CONF, "mozilla", "firefox"),
              os.path.join(HOME, ".var", "app", "org.mozilla.firefox", ".mozilla", "firefox"),
              os.path.join(HOME, ".var", "app", "org.mozilla.firefox", "config", "mozilla", "firefox")]
-    IMPORT = '@import url("flamingo-colors.css"); /* %s */' % MARK
-    PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // %s' % MARK
+    THEME = "firefox-gnome-theme"
+    REPO = "https://github.com/rafaelmardojai/firefox-gnome-theme"
+    CREDIT = "Firefox GNOME Theme by Rafael Mardojai"
+    CONTENT = True                      # (it has a userContent.css: new tab, about: pages)
+    # its configuration/user.js
+    PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
+             ("browser.uidensity", "0"), ("browser.theme.dark-private-windows", "false"),
+             ("widget.gtk.rounded-bottom-corners.enabled", "true")]
     zen = False
 
     def installed(self):
         return bool(moz_profiles(self.ROOTS)) or has(self.cmd, self.flatpak)
 
+    def imports(self):
+        return ['@import "%s/userChrome.css"; /* %s */' % (self.THEME, MARK),
+                '@import url("flamingo-colors.css"); /* %s */' % MARK]
+
+    def content_imports(self):
+        return ['@import "%s/userContent.css"; /* %s */' % (self.THEME, MARK),
+                '@import url("flamingo-colors.css"); /* %s */' % MARK]
+
     def css(self, p):
-        bg, fg, acc, afg = p["bg"], p["fg"], p["accent"], p["accent_fg"]
-        dark = p["dark"]
-        frame = mix(bg, "#000000", 0.18) if dark else mix(bg, fg, 0.05)
-        field = mix(bg, fg, 0.08)
-        view = mix(bg, "#000000", 0.15) if dark else mix(bg, "#ffffff", 0.7)
-        pop = mix(bg, fg, 0.06) if dark else mix(bg, "#ffffff", 0.7)
-        border = mix(bg, fg, 0.15)
-        v = [("--lwt-accent-color", frame), ("--lwt-text-color", fg),
-             ("--toolbox-bgcolor", frame), ("--toolbox-bgcolor-inactive", frame),
-             ("--toolbox-textcolor", fg), ("--toolbox-textcolor-inactive", fg),
-             ("--toolbar-bgcolor", bg), ("--toolbar-color", fg),
-             ("--tab-selected-bgcolor", bg), ("--tab-selected-textcolor", fg),
-             ("--toolbar-field-background-color", field), ("--toolbar-field-color", fg),
-             ("--toolbar-field-focus-background-color", view), ("--toolbar-field-focus-color", fg),
-             ("--toolbar-field-border-color", "transparent"), ("--toolbar-field-focus-border-color", acc),
-             ("--urlbar-box-bgcolor", field), ("--urlbar-box-text-color", fg),
-             ("--arrowpanel-background", pop), ("--arrowpanel-color", fg), ("--arrowpanel-border-color", border),
-             ("--panel-separator-color", border), ("--chrome-content-separator-color", border),
-             ("--sidebar-background-color", frame), ("--sidebar-text-color", fg), ("--sidebar-border-color", border),
-             ("--focus-outline-color", acc), ("--color-accent-primary", acc),
-             ("--button-primary-bgcolor", acc), ("--button-primary-color", afg),
-             ("--button-background-color-primary", acc), ("--button-text-color-primary", afg),
-             ("--urlbarView-highlight-background", acc), ("--urlbarView-highlight-color", afg),
-             ("--autocomplete-popup-highlight-background", acc), ("--autocomplete-popup-highlight-color", afg),
-             ("--toolbarbutton-icon-fill", fg), ("--tabpanel-background-color", view)]
-        if self.zen:
-            v += [("--zen-colors-primary", mix(bg, fg, 0.1)), ("--zen-colors-secondary", mix(bg, fg, 0.05)),
-                  ("--zen-colors-tertiary", frame), ("--zen-colors-border", border), ("--zen-primary-color", acc),
-                  ("--zen-main-browser-background", frame), ("--zen-main-browser-background-toolbar", frame),
-                  ("--zen-themed-toolbar-bg", frame), ("--zen-themed-toolbar-bg-transparent", frame),
-                  ("--zen-dialog-background", pop), ("--zen-urlbar-background", field)]
+        """Their colour variables, the style's (theme/colors/light.css's names)."""
+        acc = p["accent"]
+        v = [("--gnome-accent-bg", acc), ("--gnome-accent", acc)]
+        if not p.get("adw"):
+            r = p.get("roles") or {}
+            bg, fg, dark = p["bg"], p["fg"], p["dark"]
+
+            def role(k, alt):
+                return r.get(k) or alt
+            view = role("view-bg-color", mix(bg, "#000000", 0.1) if dark else mix(bg, "#ffffff", 0.7))
+            head = role("headerbar-bg-color", mix(bg, fg, 0.04))
+            side = role("sidebar-bg-color", mix(bg, fg, 0.05))
+            card = role("card-bg-color", mix(bg, fg, 0.06))
+            pop = role("popover-bg-color", mix(bg, fg, 0.06) if dark else mix(bg, "#ffffff", 0.7))
+            vf = role("view-fg-color", fg)
+            v += [("--gnome-window-background", bg), ("--gnome-window-color", fg),
+                  ("--gnome-view-background", view), ("--gnome-view-color", vf),
+                  ("--gnome-sidebar-background", side), ("--gnome-secondary-sidebar-background", mix(side, bg, 0.5)),
+                  ("--gnome-card-background", card), ("--gnome-menu-background", pop), ("--gnome-menu-color", fg),
+                  ("--gnome-headerbar-background", head), ("--gnome-tabbar-background", head),
+                  ("--gnome-toolbar-background", head), ("--gnome-toolbar-icon-fill", fg),
+                  ("--gnome-entry-background", mix(head, fg, 0.1)), ("--gnome-entry-color", fg),
+                  ("--gnome-private-in-content-page-background", bg)]
+            for hue in ("blue", "green", "yellow", "orange", "red", "purple", "brown"):
+                for n, c in enumerate((p["hues"].get(hue) or [])[:5], 1):
+                    v.append(("--gnome-palette-%s-%d" % (hue, n), c))
         out = "/* %s: written again when the style changes; the browser reads it when it starts */\n" % MARK
-        out += ":root, :root:-moz-lwtheme {\n" + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
-        out += "#navigator-toolbox { background-color: %s !important; color: %s !important; }\n" % (frame, fg)
+        out += ":root, :root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+        if self.NOVA:
+            out += self.NOVA_CSS
         return out
 
+    # Firefox 157's Nova look paints a violet-to-orange gradient across the
+    # toolbox and frames the active tab with one; the browser.nova.enabled
+    # pref that turned Nova off is gone from Firefox 161. Off here, by its
+    # variables and, should they be renamed, the rules that use them
+    # (MeecM/firefox-classic-tabs found them).
+    NOVA = True
+    NOVA_CSS = """
+/* Nova's gradients, off */
+:root {
+  --toolbox-background-gradient: none !important;
+  --tab-border-color-accent: linear-gradient(transparent, transparent) !important;
+  --tab-border-color-selected-leading: transparent !important;
+  --tab-border-color-selected-trailing: transparent !important;
+}
+:root:not([theme-image-in-toolbox]) body,
+:root[theme-image-in-toolbox] #navigator-toolbox {
+  background-image: none !important;
+}
+.tabbrowser-tab[selected]:not([multiselected]) > .tab-stack > .tab-background {
+  background: var(--tab-background-color-selected) !important;
+}
+#TabsToolbar #firefox-view-button[open] > .toolbarbutton-icon {
+  background: var(--tab-background-color-selected) !important;
+}
+"""
+
+    def prefs_lines(self):
+        return ['user_pref("%s", %s); // %s' % (k, val, MARK) for k, val in self.PREFS]
+
+    @staticmethod
+    def add_imports(path, lines):
+        text = read(path) or ""
+        if all(l in text for l in lines):
+            return
+        for l in lines:
+            text = text.replace(l + "\n", "").replace(l, "")
+        m = re.match(r'@charset[^;]*;\s*', text)
+        at = m.end() if m else 0
+        write(path, text[:at] + "\n".join(lines) + "\n" + text[at:])
+
+    @staticmethod
+    def drop_lines(path, lines):
+        text = read(path)
+        if text is None:
+            return
+        new = text
+        for l in lines:
+            new = new.replace(l + "\n", "").replace(l, "")
+        if new != text:
+            if new.strip():
+                write(path, new)
+            else:
+                remove(path)
+
     def apply(self, p, state):
+        src = theme_source(self.THEME, self.REPO)
         css = self.css(p)
+        ver = theme_version(src) if src else ""
         for prof in moz_profiles(self.ROOTS):
             chrome = os.path.join(prof, "chrome")
+            if src:
+                dst = os.path.join(chrome, self.THEME)
+                if read(os.path.join(dst, ".flamingo-version")) != ver:
+                    shutil.rmtree(dst, ignore_errors=True)
+                    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(".git", "assets", "screenshot.png"))
+                    write(os.path.join(dst, ".flamingo-version"), ver)
             write(os.path.join(chrome, "flamingo-colors.css"), css)
-            uc = os.path.join(chrome, "userChrome.css")
-            text = read(uc) or ""
-            if "flamingo-colors.css" not in text:
-                m = re.match(r'@charset[^;]*;\s*', text)
-                at = m.end() if m else 0
-                write(uc, text[:at] + self.IMPORT + "\n" + text[at:])
+            self.add_imports(os.path.join(chrome, "userChrome.css"), self.imports() if src else self.imports()[1:])
+            if self.CONTENT and src:
+                self.add_imports(os.path.join(chrome, "userContent.css"), self.content_imports())
             uj = os.path.join(prof, "user.js")
             text = read(uj) or ""
-            if "toolkit.legacyUserProfileCustomizations.stylesheets" not in text:
-                write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + self.PREF + "\n")
+            want = [l for l in self.prefs_lines() if l not in text]
+            if want:
+                write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(want) + "\n")
 
     def revert(self, state):
         for prof in moz_profiles(self.ROOTS):
             chrome = os.path.join(prof, "chrome")
-            uc = os.path.join(chrome, "userChrome.css")
-            text = read(uc)
-            if text is not None and self.IMPORT in text:
-                text = text.replace(self.IMPORT + "\n", "").replace(self.IMPORT, "")
-                if text.strip():
-                    write(uc, text)
-                else:
-                    remove(uc)
+            self.drop_lines(os.path.join(chrome, "userChrome.css"), self.imports() + [OLD_IMPORT])
+            self.drop_lines(os.path.join(chrome, "userContent.css"), self.content_imports())
             remove(os.path.join(chrome, "flamingo-colors.css"))
-            uj = os.path.join(prof, "user.js")
-            text = read(uj)
-            if text is not None and self.PREF in text:
-                text = text.replace(self.PREF + "\n", "").replace(self.PREF, "")
-                if text.strip():
-                    write(uj, text)
-                else:
-                    remove(uj)
+            shutil.rmtree(os.path.join(chrome, self.THEME), ignore_errors=True)
+            self.drop_lines(os.path.join(prof, "user.js"), self.prefs_lines() + [OLD_PREF])
+
+
+# (Flamingo's lines before the GNOME themes, 2026-12-07: taken out by revert)
+OLD_IMPORT = '@import url("flamingo-colors.css"); /* %s */' % MARK
+OLD_PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // %s' % MARK
 
 
 class Zen(Firefox):
     id, name, cmd = "zen", "Zen Browser", "zen-browser"
+    NOVA = False                # (Zen's own look: no Nova)
     flatpak = "app.zen_browser.zen"
     ROOTS = [os.path.join(HOME, ".zen"), os.path.join(CONF, "zen"),
              os.path.join(HOME, ".var", "app", "app.zen_browser.zen", ".zen"),
              os.path.join(HOME, ".var", "app", "app.zen_browser.zen", "config", "zen")]
+    THEME = "zen-gnome-theme"
+    REPO = "https://github.com/ClixTW/zen-gnome-theme"
+    CREDIT = "Zen GNOME Theme by ClixTW"
+    CONTENT = False
+    # its README's Usage
+    PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
+             ("zen.theme.content-element-separation", "0")]
     zen = True
 
     def installed(self):
@@ -1502,9 +1652,1973 @@ class URxvt(XResources):
     def installed(self):
         return has("urxvt") or has("rxvt-unicode")
 
+# ---- the style's colours, named as libadwaita's (each program below picks
+# what it needs): a palette theme's own roles where it has them, else made
+# from its background and text colours
+def adw_roles(p):
+    r = p.get("roles") or {}
+    bg, fg, dark = p["bg"], p["fg"], p["dark"]
+
+    def role(k, alt):
+        return r.get(k) or alt
+    if p.get("adw"):
+        # (libadwaita's own: 1.10's light and dark)
+        if dark:
+            d = {"view": "#1d1d20", "head": "#2e2e32", "side": "#2e2e32", "card": "#303034", "pop": "#36363a"}
+        else:
+            d = {"view": "#ffffff", "head": "#ffffff", "side": "#ebebed", "card": "#ffffff", "pop": "#ffffff"}
+    else:
+        d = {"view": mix(bg, "#000000", 0.1) if dark else mix(bg, "#ffffff", 0.7),
+             "head": mix(bg, fg, 0.04), "side": mix(bg, fg, 0.05), "card": mix(bg, fg, 0.06),
+             "pop": mix(bg, fg, 0.08) if dark else mix(bg, "#ffffff", 0.7)}
+    return {"bg": bg, "fg": fg, "dark": dark, "accent": p["accent"], "accent_fg": p["accent_fg"],
+            "view": role("view-bg-color", d["view"]), "head": role("headerbar-bg-color", d["head"]),
+            "side": role("sidebar-bg-color", d["side"]), "card": role("card-bg-color", d["card"]),
+            "pop": role("popover-bg-color", d["pop"]), "muted": mix(fg, bg, 0.45), "border": mix(bg, fg, 0.15),
+            "red": pick(p, "red"), "green": pick(p, "green"), "yellow": pick(p, "yellow"),
+            "blue": pick(p, "blue"), "purple": pick(p, "purple"), "orange": pick(p, "orange")}
+
+
+def ink(c):
+    """Text that reads on a colour: white, or nearly black."""
+    return "#ffffff" if contrast(c, "#ffffff") >= contrast(c, "#1a1a1e") else "rgba(0, 0, 6, 0.8)"
+
+
+def ini_set(path, section, key, value):
+    """One key of an ini file (its other lines as they were); the old value, or None."""
+    text = read(path) or ""
+    lines = text.split("\n")
+    sec, at_sec, old = None, -1, None
+    for i, l in enumerate(lines):
+        t = l.strip()
+        if t.startswith("[") and t.endswith("]"):
+            if sec == section:
+                break
+            sec = t[1:-1]
+            if sec == section:
+                at_sec = i
+            continue
+        if sec == section and "=" in t and t.split("=", 1)[0].strip() == key:
+            old = t.split("=", 1)[1]
+            if value is None:
+                del lines[i]
+            else:
+                lines[i] = "%s=%s" % (key, value)
+            write(path, "\n".join(lines))
+            return old
+    if value is None:
+        return None
+    if at_sec < 0:
+        lines = (lines if text.strip() else []) + ([""] if text.strip() else []) + ["[%s]" % section, "%s=%s" % (key, value)]
+    else:
+        lines.insert(at_sec + 1, "%s=%s" % (key, value))
+    write(path, "\n".join(lines).rstrip("\n") + "\n")
+    return None
+
+
+def json_load(path):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return None
+
+
+def json_save(path, data):
+    write(path, json.dumps(data, indent=2) + "\n")
+
+
+# ---- JSON with comments (VS Code's settings): one top-level key's value
+# replaced or added, the rest of the file (its comments too) as it was
+def _jsonc_top(text):
+    """Each top-level key: (key, value start, value end, entry start, entry end with its comma)."""
+    out, i, n, depth = [], 0, len(text), 0
+    key = None
+    vstart = estart = None
+    while i < n:
+        c = text[i]
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            s = text[i + 1:j]
+            if depth == 1 and key is None and vstart is None:
+                key, estart = json.loads('"' + s + '"'), i
+            i = j + 1
+            continue
+        if c in "{[":
+            depth += 1
+        elif c in "}]":
+            depth -= 1
+            if depth == 0 and key is not None:
+                out.append((key, vstart, i, estart, i))
+                key = vstart = None
+        elif c == ":" and depth == 1 and key is not None and vstart is None:
+            vstart = i + 1
+        elif c == "," and depth == 1 and key is not None:
+            out.append((key, vstart, i, estart, i + 1))
+            key = vstart = None
+        i += 1
+    return out
+
+
+def jsonc_get(text, key):
+    for k, vs, ve, _, _ in _jsonc_top(text):
+        if k == key:
+            return text[vs:ve].strip()
+    return None
+
+
+def jsonc_set(text, key, value):
+    """value: JSON text, or None to take the key out."""
+    if not text.strip():
+        text = "{\n}\n"
+    for k, vs, ve, es, ee in _jsonc_top(text):
+        if k == key:
+            if value is None:
+                return text[:es] + text[ee:].lstrip(" ")
+            return text[:vs] + " " + value + text[ve:]
+    if value is None:
+        return text
+    end = text.rfind("}")
+    head = text[:end].rstrip()
+    comma = "" if head.endswith("{") or head.endswith(",") else ","
+    return head + comma + "\n  " + json.dumps(key) + ": " + value + "\n" + text[end:]
+
+
+class Godot(App):
+    id, name = "godot", "Godot"
+    DIRS = [os.path.join(CONF, "godot"), os.path.join(HOME, ".var", "app", "org.godotengine.Godot", "config", "godot")]
+
+    def files(self):
+        import glob
+        out = []
+        for d in self.DIRS:
+            out += sorted(glob.glob(os.path.join(d, "editor_settings-*.tres")))
+        return out
+
+    def installed(self):
+        return bool(self.files()) or any(has(c) for c in ("godot", "godot4", "godot-mono")) \
+            or has("godot", "org.godotengine.Godot")
+
+    @staticmethod
+    def color(h):
+        r, g, b = rgb(h)
+        return "Color(%.4g, %.4g, %.4g, 1)" % (r / 255, g / 255, b / 255)
+
+    def apply(self, p, state):
+        # (the editor's theme: Custom, its base colour the style's window, its
+        # accent the style's; the rest Godot works out from those two)
+        kept = state.setdefault("godot", {})
+        for f in self.files():
+            text = read(f) or ""
+            if "[resource]" not in text:
+                continue
+            # (Godot 4.5 renamed its preset color_preset, beside a style;
+            # its own system-theme following and accent off, or they win)
+            pk = "interface/theme/color_preset" if "interface/theme/color_preset" in text or "interface/theme/style" in text \
+                else "interface/theme/preset"
+            want = {pk: '"Custom"', "interface/theme/base_color": self.color(p["bg"]),
+                    "interface/theme/accent_color": self.color(p["accent"]), "interface/theme/icon_and_font_color": "0"}
+            for k in ("interface/theme/follow_system_theme", "interface/theme/use_system_accent_color"):
+                if k in text:
+                    want[k] = "false"
+            old = kept.setdefault(f, {})
+            for k, v in want.items():
+                m = re.search(r"(?m)^%s = (.*)$" % re.escape(k), text)
+                if m:
+                    if k not in old and m.group(1) != v:
+                        old[k] = m.group(1)
+                    text = text[:m.start()] + "%s = %s" % (k, v) + text[m.end():]
+                else:
+                    old.setdefault(k, None)
+                    at = "[resource]\n\n" if "[resource]\n\n" in text else "[resource]\n"
+                    text = text.replace(at, at + "%s = %s\n" % (k, v), 1)
+            write(f, text)
+
+    def revert(self, state):
+        for f, old in state.pop("godot", {}).items():
+            text = read(f)
+            if text is None:
+                continue
+            for k, v in old.items():
+                if v is None:
+                    text = re.sub(r"(?m)^%s = .*\n" % re.escape(k), "", text)
+                else:
+                    text = re.sub(r"(?m)^%s = .*$" % re.escape(k), ("%s = %s" % (k, v)).replace("\\", "\\\\"), text)
+            write(f, text)
+
+
+class CoolRetroTerm(App):
+    # cool-retro-term: its "Boring" preset (app/qml/ApplicationSettings.qml:
+    # no curvature, noise, flicker or frame; the terminal's own colours) as
+    # the current profile, with the style's background, text and frame
+    # colours, in Qt's LocalStorage, an SQLite file (settings table,
+    # _CURRENT_PROFILE as JSON). The profile it had is kept and put back.
+    # The program writes its own settings back as it quits: a style changed
+    # while it is open is taken at its next start only if it is closed first.
+    id, name, cmd = "cool-retro-term", "cool-retro-term", "cool-retro-term"
+    ROOTS = [os.path.join(DATA, "cool-retro-term")] + glob.glob(os.path.join(HOME, ".var", "app", "*[Rr]etro*", "data", "cool-retro-term"))
+    BORING = {
+        "ambientLight": 0.1, "backgroundColor": "#000000", "bloom": 0.5, "brightness": 0.5, "burnIn": 0.05,
+        "chromaColor": 1, "contrast": 0.8, "flickering": 0.0, "fontColor": "#ffffff", "fontName": "JETBRAINS_MONO",
+        "fontSource": 0, "fontWidth": 1, "lineSpacing": 0.1, "glowingLine": 0.1, "horizontalSync": 0, "jitter": 0.0,
+        "rasterization": 4, "rgbShift": 0, "saturationColor": 0.0, "screenCurvature": 0, "screenRadius": 0.0,
+        "staticNoise": 0.0, "windowOpacity": 1.0, "margin": 0.0, "blinkingCursor": False, "frameSize": 0,
+        "frameColor": "#c0c0c0", "frameShininess": 0.2}
+
+    def installed(self):
+        return has("cool-retro-term", "com.github.Swordfish90.cool-retro-term") or bool(self.dbs())
+
+    def dbs(self):
+        out = []
+        for r in self.ROOTS:
+            out += glob.glob(os.path.join(r, "**", "QML", "OfflineStorage", "Databases", "*.sqlite"), recursive=True)
+        return out
+
+    def apply(self, p, state):
+        import sqlite3
+        c = adw_roles(p)
+        kept = state.setdefault("cool-retro-term", {})
+        for db in self.dbs():
+            try:
+                con = sqlite3.connect(db, timeout=5)
+                row = con.execute("select value from settings where setting = '_CURRENT_PROFILE'").fetchone()
+                if not row:
+                    con.close()
+                    continue
+                if not isinstance(kept.get(db), str):
+                    kept[db] = row[0]
+                prof = dict(self.BORING)
+                prof.update({"backgroundColor": p["bg"], "fontColor": p["fg"], "frameColor": c["head"]})
+                con.execute("update settings set value = ? where setting = '_CURRENT_PROFILE'", (json.dumps(prof),))
+                con.commit()
+                con.close()
+            except (sqlite3.Error, ValueError) as e:
+                print("cool-retro-term:", db, e, file=sys.stderr)
+
+    def revert(self, state):
+        import sqlite3
+        for db, was in state.pop("cool-retro-term", {}).items():
+            if not isinstance(was, str):
+                continue
+            try:
+                con = sqlite3.connect(db, timeout=5)
+                con.execute("update settings set value = ? where setting = '_CURRENT_PROFILE'", (was,))
+                con.commit()
+                con.close()
+            except sqlite3.Error as e:
+                print("cool-retro-term:", db, e, file=sys.stderr)
+
+
+class Limine(App):
+    # Limine, the boot loader: its menu in the style's colours (CONFIG.md:
+    # the terminal's palette, background and text, the branding and help
+    # strings), in every limine.conf. The file is root's: a helper the
+    # installer puts in place does it (tools/limine-theme.py, as
+    # /usr/local/libexec/flamingo-limine-theme), through pkexec, which polkit
+    # lets the user at the computer run without a password. It keeps what the
+    # file said and puts it back when this is turned off; a file whose hash
+    # is enrolled in Limine is enrolled again, or left alone.
+    id, name = "limine", "Limine"
+    HELPER = "/usr/local/libexec/flamingo-limine-theme"
+
+    def installed(self):
+        return os.path.isfile(self.HELPER) and has("pkexec")
+
+    def run(self, *args):
+        try:
+            r = subprocess.run(["pkexec", self.HELPER] + list(args), capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                print("limine:", (r.stderr or r.stdout).strip(), file=sys.stderr)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError) as e:
+            print("limine:", e, file=sys.stderr)
+            return False
+
+    def apply(self, p, state):
+        c = adw_roles(p)
+        n, b = ansi(p)
+        hx = lambda v: v.lstrip("#")[:6].lower()
+        vals = {"term_background": hx(p["bg"]), "term_foreground": hx(p["fg"]),
+                "term_background_bright": hx(c["head"]), "term_foreground_bright": hx(p["fg"]),
+                "term_palette": ";".join(hx(v) for v in n), "term_palette_bright": ";".join(hx(v) for v in b),
+                "interface_branding_colour": hx(p["accent"]), "interface_help_colour": hx(pick(p, "green")),
+                "backdrop": hx(p["bg"])}
+        key = hashlib.sha1(json.dumps(vals, sort_keys=True).encode()).hexdigest()
+        if state.get("limine", {}).get("key") == key:
+            return                              # (the same colours: no password prompt, no write)
+        if self.run("set", *("%s=%s" % kv for kv in vals.items())):
+            state["limine"] = {"key": key}
+
+    def revert(self, state):
+        if state.pop("limine", None) is not None:
+            self.run("restore")
+
+
+class Unity(App):
+    # Unity's editor: its skin, light or dark (EditorPrefs UserSkin,
+    # ~/.local/share/unity3d/prefs), and the style's colours as a style
+    # sheet in each project Unity Hub knows: the editor adds any
+    # Assets/Editor/…/StyleSheets/Extensions/common.uss to its own (Unity's
+    # Timeline manual, "Defining custom USS styles"), here
+    # Assets/Editor/Flamingo/StyleSheets/Extensions/common.uss setting its
+    # --unity-colors-* variables. Unity does not support theming its editor:
+    # what its IMGUI draws itself keeps its own colours.
+    id, name = "unity", "Unity Editor"
+    # (the editor's prefs, and the Flatpak Hub's: the editor it starts keeps
+    # them in the Flatpak's data/unity3d; Hub 3.x keeps its projects in
+    # hub.db's projects table, older ones in projects-v1.json)
+    FLATPAK = os.path.join(HOME, ".var", "app", "com.unity.UnityHub")
+    PREFS_ALL = [os.path.join(DATA, "unity3d", "prefs"), os.path.join(FLATPAK, "data", "unity3d", "prefs"),
+                 os.path.join(FLATPAK, "config", "unity3d", "prefs")]
+    PREFS = PREFS_ALL[0]
+    HUBS = [os.path.join(CONF, "UnityHub"), os.path.join(CONF, "unityhub"),
+            os.path.join(FLATPAK, "config", "UnityHub"), os.path.join(FLATPAK, "config", "unityhub")]
+    SHEET = os.path.join("Assets", "Editor", "Flamingo", "StyleSheets", "Extensions", "common.uss")
+    # (the editor's own style sheets reach what it draws with IMGUI; its UI
+    # Toolkit windows (Unity 6's Hierarchy, a list whose every other row has
+    # its own grey) take only sheets added to them: this editor script adds
+    # the same sheet to every window's panel, once a second, as windows open)
+    SCRIPT = os.path.join("Assets", "Editor", "Flamingo", "FlamingoTheme.cs")
+    CS = """// %s: the style's colours in Unity's UI Toolkit windows too.
+// Removed when Adapt Applications is off.
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Flamingo
+{
+    [InitializeOnLoad]
+    static class FlamingoTheme
+    {
+        const string SheetPath = "Assets/Editor/Flamingo/StyleSheets/Extensions/common.uss";
+        static StyleSheet s_Sheet;
+        static double s_Next;
+
+        static FlamingoTheme()
+        {
+            EditorApplication.update += Tick;
+        }
+
+        static void Tick()
+        {
+            if (EditorApplication.timeSinceStartup < s_Next)
+                return;
+            s_Next = EditorApplication.timeSinceStartup + 1.0;
+            if (s_Sheet == null)
+                s_Sheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(SheetPath);
+            if (s_Sheet == null)
+                return;
+            foreach (var w in Resources.FindObjectsOfTypeAll<EditorWindow>())
+            {
+                VisualElement root = w.rootVisualElement;
+                if (root == null)
+                    continue;
+                VisualElement top = root.panel != null ? root.panel.visualTree : root;
+                if (!top.styleSheets.Contains(s_Sheet))
+                    top.styleSheets.Add(s_Sheet);
+            }
+        }
+    }
+}
+#endif
+""" % MARK
+
+    def installed(self):
+        return any(os.path.isfile(f) for f in self.PREFS_ALL) or has("unityhub", "com.unity.UnityHub") or any(os.path.isdir(h) for h in self.HUBS)
+
+    def prefs(self):
+        return [f for f in self.PREFS_ALL if os.path.isfile(f)]
+
+    def projects(self):
+        found = []
+        for h in self.HUBS:
+            data = json_load(os.path.join(h, "projects-v1.json")) or {}
+            data = data.get("data", data) if isinstance(data, dict) else {}
+            for k, v in data.items():
+                found.append(v.get("path", k) if isinstance(v, dict) else k)
+            db = os.path.join(h, "hub.db")
+            if os.path.isfile(db):
+                import sqlite3
+                for uri in ("file:%s?mode=ro", "file:%s?immutable=1"):
+                    try:
+                        con = sqlite3.connect(uri % db, uri=True)
+                        found += [r[0] for r in con.execute("select path from projects")]
+                        con.close()
+                        break
+                    except sqlite3.Error:
+                        pass
+        # (and the editor's own recent and last projects: base64 in its prefs)
+        import base64
+        for f in self.prefs():
+            for m in re.finditer(r'<pref name="(?:RecentlyUsedProjectPaths-\d+|LastUsedProjectPath|kProjectBasePath)" type="string">([^<]*)</pref>', read(f) or ""):
+                try:
+                    found.append(base64.b64decode(m.group(1)).decode("utf-8", "replace").rstrip("\0"))
+                except ValueError:
+                    found.append(m.group(1))
+        out = []
+        for d in found:
+            d = os.path.expanduser(d or "")
+            if d not in out and os.path.isdir(os.path.join(d, "Assets")) and os.path.isdir(os.path.join(d, "ProjectSettings")):
+                out.append(d)
+        return out
+
+    def sheet(self, p):
+        c = adw_roles(p)
+        bg, fg, acc, dark = c["bg"], c["fg"], c["accent"], c["dark"]
+        def t(k):
+            return mix(bg, fg, k)
+        v = {
+            "default-background": bg, "window-background": bg, "default-text": fg, "default-text-hover": fg,
+            "default-border": t(0.15), "window-border": t(0.15), "label-text": fg, "label-text-focus": fg,
+            "app_toolbar-background": c["head"], "app_toolbar_button-background": t(0.1),
+            "app_toolbar_button-background-hover": t(0.15), "app_toolbar_button-background-pressed": t(0.3),
+            "app_toolbar_button-background-checked": t(0.3),
+            "toolbar-background": c["head"], "toolbar-border": t(0.15),
+            "toolbar_button-background": c["head"], "toolbar_button-background-hover": t(0.1),
+            "toolbar_button-background-checked": t(0.16), "toolbar_button-background-focus": t(0.1),
+            "tab-background": c["side"], "tab-background-checked": bg, "tab-background-hover": t(0.1),
+            "tab-text": mix(fg, bg, 0.3), "tab-text-checked": fg, "tab-border": t(0.15),
+            "inspector_titlebar-background": c["card"], "inspector_titlebar-background-hover": t(0.1),
+            "inspector_titlebar-border": t(0.15), "inspector_titlebar-border_accent": t(0.15),
+            "button-background": t(0.1), "button-background-hover": t(0.15), "button-background-pressed": t(0.3),
+            "button-background-focus": t(0.15), "button-background-checked": t(0.3),
+            "button-background-hover_pressed": t(0.3), "button-text": fg, "button-border": t(0.15),
+            "button-border-pressed": t(0.3),
+            "input_field-background": c["view"], "input_field-border": t(0.15),
+            "input_field-border-hover": t(0.3), "input_field-border-focus": acc, "input_field-text": fg,
+            "object_field-background": c["view"], "object_field_button-background": t(0.1),
+            "dropdown-background": t(0.1), "dropdown-background-hover": t(0.15), "dropdown-border": t(0.15),
+            "dropdown-text": fg, "toggle-background": c["view"], "toggle-checkmark": fg,
+            "slider_groove-background": t(0.15), "slider_thumb-background": mix(bg, fg, 0.6),
+            "slider_thumb-background-hover": fg, "slider_thumb-border": t(0.15),
+            "scrollbar_groove-background": bg, "scrollbar_groove-border": bg,
+            "scrollbar_thumb-background": t(0.3), "scrollbar_thumb-background-hover": t(0.45),
+            "highlight-background": acc, "highlight-background-hover": mix(acc, fg, 0.1),
+            "highlight-background-inactive": t(0.2), "highlight-text": c["accent_fg"],
+            "highlight-text-inactive": fg, "alternated_rows-background": t(0.03),
+            "helpbox-background": c["card"], "helpbox-border": t(0.15), "helpbox-text": fg,
+            "box-background": c["card"], "box-border": t(0.15),
+            "preview-background": c["view"], "preview_overlay-background": mix(bg, "#000000", 0.5),
+            "tooltip-background": c["pop"], "tooltip-border": t(0.15), "tooltip-text": fg,
+            "popup-background": c["pop"], "popup-border": t(0.15),
+            "play_mode_tint": mix(acc, bg, 0.6) + "ff",
+        }
+        lines = ["/* " + MARK + ": the style's colours for Unity's editor. Removed when Adapt Applications is off. */",
+                 ":root {"] + ["    --unity-colors-%s: %s;" % (k, x) for k, x in v.items()] + ["}", ""]
+        # (what the editor still draws with its IMGUI styles, which the
+        # variables do not reach: each style is a class, its name's spaces
+        # as dashes, as the themes in Unity's "Editor skinning" threads do)
+        border = t(0.15)
+        def rule(names, colour, edge=None):
+            e = edge or colour
+            lines.extend([", ".join("." + n for n in names) + " {",
+                          "    background-image: none;", "    background-color: %s;" % colour,
+                          "    border-top-color: %s;" % e, "    border-bottom-color: %s;" % e,
+                          "    border-left-color: %s;" % e, "    border-right-color: %s;" % e, "}", ""])
+        # (window backgrounds: the Project window's icon area and folder
+        # tree, the hierarchy, docked areas, previews, lists)
+        rule(["dockArea", "hostview", "TabWindowBackground", "ProjectBrowserIconAreaBg", "ProjectBrowserTreeBg",
+              "ScrollViewAlt", "PreBackground", "OL-EntryBackEven", "CN-EntryBackEven", "OL-box", "OL-Box",
+              "RL-Background", "ObjectPickerBackground", "ScriptText", "GameViewBackground"], bg, border)
+        # (the hierarchy's and the console's other rows: a shade, like libadwaita's striped lists)
+        rule(["OL-EntryBackOdd", "CN-EntryBackOdd"], t(0.03), t(0.03))
+        # (Unity 6's hierarchy is a UI Toolkit list: its other rows are
+        # .unity-collection-view__item--alternative-background, which keeps
+        # its own grey over the variable; set here, then the selected and
+        # hovered rows over it again, which that rule would otherwise hide)
+        lines += [".unity-collection-view__item--alternative-background {",
+                  "    background-color: %s;" % t(0.03), "}", "",
+                  ".unity-collection-view__item--alternative-background:hover {",
+                  "    background-color: %s;" % t(0.08), "}", "",
+                  ".unity-collection-view__item--alternative-background.unity-collection-view__item--selected {",
+                  "    background-color: var(--unity-colors-highlight-background);", "}", ""]
+        # (bars: toolbars, the Project window's top and bottom bars, the
+        # scene's, the inspector's titles and footers, list headers)
+        rule(["AppToolbar", "Toolbar", "PreToolbar", "ProjectBrowserTopBarBg", "ProjectBrowserBottomBarBg",
+              "SceneTopBarBg", "IN-BigTitle", "IN-Footer", "RL-Header", "RL-Footer", "dragtabdropwindow",
+              "StatusBar"], c["head"], border)
+        lines += [".ProjectBrowserGridLabel, .ProjectBrowserHeaderBgTop, .OL-Label, .CN-EntryInfo, .CN-EntryWarn, .CN-EntryError {",
+                  "    color: %s;" % fg, "}", ""]
+        return "\n".join(lines)
+
+    def apply(self, p, state):
+        kept = state.setdefault("unity", {})
+        if "skin" in kept:                      # (the state from before the Flatpak's prefs were known)
+            kept.setdefault("skins", {})[self.PREFS] = kept.pop("skin")
+        skins = kept.setdefault("skins", {})
+        for f in self.prefs():                  # (Unity writes them on its first run: next time)
+            text = read(f) or ""
+            v = "1" if p["dark"] else "0"
+            line = '<pref name="UserSkin" type="int">%s</pref>' % v
+            m = re.search(r'<pref name="UserSkin" type="int">(\d+)</pref>', text)
+            if m:
+                skins.setdefault(f, m.group(1))
+                text = text[:m.start()] + line + text[m.end():]
+            elif "</unity_prefs>" in text:
+                skins.setdefault(f, None)
+                text = text.replace("</unity_prefs>", "\t" + line + "\n</unity_prefs>", 1)
+            else:
+                continue
+            write(f, text)
+        css = self.sheet(p)
+        done = kept.setdefault("projects", [])
+        for d in self.projects():
+            f = os.path.join(d, self.SHEET)
+            if os.path.isfile(f) and MARK not in (read(f) or ""):
+                continue                        # (a sheet of the user's own there: left alone)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            if read(f) != css:
+                write(f, css)
+            cs = os.path.join(d, self.SCRIPT)
+            if (not os.path.isfile(cs) or MARK in (read(cs) or "")) and read(cs) != self.CS:
+                write(cs, self.CS)
+            if d not in done:
+                done.append(d)
+
+    def revert(self, state):
+        kept = state.pop("unity", {})
+        for d in kept.get("projects", []):
+            cs = os.path.join(d, self.SCRIPT)
+            if MARK in (read(cs) or ""):
+                remove(cs)
+                remove(cs + ".meta")
+            f = os.path.join(d, self.SHEET)
+            if MARK in (read(f) or ""):
+                remove(f)
+                remove(f + ".meta")
+                # (the folders Flamingo made, with the .meta files Unity gave them, if nothing else is in them)
+                sub = os.path.dirname(f)
+                stop = os.path.join(d, "Assets")
+                while sub != stop:
+                    left = [n for n in os.listdir(sub)] if os.path.isdir(sub) else []
+                    if left:
+                        break
+                    try:
+                        os.rmdir(sub)
+                    except OSError:
+                        break
+                    remove(sub + ".meta")
+                    sub = os.path.dirname(sub)
+        skins = kept.get("skins", {})
+        if "skin" in kept:
+            skins[self.PREFS] = kept["skin"]
+        for f, old in skins.items():
+            text = read(f)
+            if text is None:
+                continue
+            if old is None:
+                text = re.sub(r'\s*<pref name="UserSkin" type="int">\d+</pref>', "", text)
+            else:
+                text = re.sub(r'<pref name="UserSkin" type="int">\d+</pref>', '<pref name="UserSkin" type="int">%s</pref>' % old, text)
+            write(f, text)
+
+
+class VSCode(App):
+    # VS Code and VSCodium: their default theme (Dark or Light Modern) with
+    # the style's colours over it (settings.json workbench.colorCustomizations)
+    id, name = "vscode", "VS Code / VSCodium"
+    SETTINGS = [os.path.join(CONF, n, "User", "settings.json") for n in ("Code", "VSCodium", "Code - OSS", "Cursor")] + [
+        os.path.join(HOME, ".var", "app", a, "config", n, "User", "settings.json")
+        for a, n in (("com.visualstudio.code", "Code"), ("com.vscodium.codium", "VSCodium"))]
+
+    def files(self):
+        return [f for f in self.SETTINGS if os.path.isdir(os.path.dirname(f))]
+
+    def installed(self):
+        return bool(self.files()) or any(has(c) for c in ("code", "codium", "code-oss", "vscodium"))
+
+    def colors(self, p):
+        c = adw_roles(p)
+        n, b = ansi(p)
+        bg, fg, acc, afg = c["bg"], c["fg"], c["accent"], c["accent_fg"]
+        v = {"foreground": fg, "focusBorder": acc, "textLink.foreground": acc, "textLink.activeForeground": acc,
+             "editor.background": c["view"], "editor.foreground": fg, "editorGutter.background": c["view"],
+             "editorLineNumber.foreground": c["muted"], "editorLineNumber.activeForeground": fg,
+             "editor.selectionBackground": mix(c["view"], acc, 0.35), "editor.lineHighlightBackground": mix(c["view"], fg, 0.05),
+             "editorCursor.foreground": acc, "editorWidget.background": c["pop"], "editorGroupHeader.tabsBackground": c["head"],
+             "editorGroup.border": c["border"], "tab.activeBackground": c["view"], "tab.inactiveBackground": c["head"],
+             "tab.activeForeground": fg, "tab.inactiveForeground": c["muted"], "tab.border": c["head"], "tab.activeBorderTop": acc,
+             "sideBar.background": c["side"], "sideBar.foreground": fg, "sideBar.border": c["border"],
+             "sideBarSectionHeader.background": c["side"], "activityBar.background": c["side"], "activityBar.foreground": fg,
+             "activityBar.inactiveForeground": c["muted"], "activityBar.activeBorder": acc, "activityBarBadge.background": acc,
+             "activityBarBadge.foreground": afg, "titleBar.activeBackground": c["head"], "titleBar.activeForeground": fg,
+             "titleBar.inactiveBackground": bg, "titleBar.inactiveForeground": c["muted"], "statusBar.background": c["head"],
+             "statusBar.foreground": fg, "statusBar.border": c["border"], "statusBar.noFolderBackground": c["head"],
+             "panel.background": c["view"], "panel.border": c["border"], "panelTitle.activeBorder": acc,
+             "terminal.background": c["view"], "terminal.foreground": fg, "button.background": acc, "button.foreground": afg,
+             "button.hoverBackground": mix(acc, fg, 0.12), "badge.background": acc, "badge.foreground": afg,
+             "progressBar.background": acc, "input.background": mix(c["view"], fg, 0.06), "input.foreground": fg,
+             "input.border": c["border"], "dropdown.background": c["pop"], "dropdown.foreground": fg,
+             "menu.background": c["pop"], "menu.foreground": fg, "menu.selectionBackground": acc, "menu.selectionForeground": afg,
+             "quickInput.background": c["pop"], "list.activeSelectionBackground": mix(c["side"], acc, 0.3),
+             "list.activeSelectionForeground": fg, "list.inactiveSelectionBackground": mix(c["side"], fg, 0.08),
+             "list.hoverBackground": mix(c["side"], fg, 0.05), "list.highlightForeground": acc,
+             "scrollbarSlider.background": mix(bg, fg, 0.2) + "80", "widget.border": c["border"]}
+        names = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"]
+        for i, nm in enumerate(names):
+            v["terminal.ansi" + nm] = n[i]
+            v["terminal.ansiBright" + nm] = b[i]
+        return v
+
+    def apply(self, p, state):
+        kept = state.setdefault("vscode", {})
+        cc = json.dumps(self.colors(p), indent=4).replace("\n", "\n  ")
+        theme = json.dumps("Default Dark Modern" if p["dark"] else "Default Light Modern")
+        for f in self.files():
+            text = read(f) or ""
+            if text.strip() and not text.lstrip().startswith("{"):
+                continue
+            old = kept.setdefault(f, {})
+            for k, v in (("workbench.colorCustomizations", cc), ("workbench.colorTheme", theme)):
+                if k not in old:
+                    old[k] = jsonc_get(text, k)
+                text = jsonc_set(text, k, v)
+            write(f, text)
+
+    def revert(self, state):
+        for f, old in state.pop("vscode", {}).items():
+            text = read(f)
+            if text is None:
+                continue
+            for k, v in old.items():
+                text = jsonc_set(text, k, v)
+            write(f, text)
+
+
+class Audacity4(App):
+    # Audacity 4 (MuseScore's framework): its own theme's colours, kept by
+    # QSettings in ~/.config/Audacity/Audacity4.conf or .ini ([ui] application\themes,
+    # the modified themes as JSON; application\currentThemeCode)
+    id, name = "audacity4", "Audacity 4"
+    # (.conf or .ini: the Flatpak's, 4.0.2, writes Audacity4.ini)
+    CONFS = [os.path.join(d, "Audacity", n + e) for d in (CONF, os.path.join(HOME, ".var", "app", "org.audacityteam.Audacity", "config"))
+             for n in ("Audacity4", "Audacity4Development") for e in (".conf", ".ini")]
+
+    def files(self):
+        return [f for f in self.CONFS if os.path.isfile(f)]
+
+    def installed(self):
+        return bool(self.files())
+
+    @staticmethod
+    def qstring(s):
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    def apply(self, p, state):
+        c = adw_roles(p)
+        bg, fg = c["bg"], c["fg"]
+        code = "dark" if c["dark"] else "light"
+        theme = {"codeKey": code, "title": "Dark" if c["dark"] else "Light",
+                 "backgroundPrimaryColor": bg, "backgroundSecondaryColor": c["head"],
+                 "backgroundTertiaryColor": mix(bg, fg, 0.1), "backgroundQuarternaryColor": mix(bg, fg, 0.16),
+                 "popupBackgroundColor": c["pop"], "projectTabColor": c["view"], "textFieldColor": mix(c["view"], fg, 0.06),
+                 "accentColor": c["accent"], "strokeColor": mix(bg, fg, 0.25), "strokeSecondaryColor": mix(bg, fg, 0.35),
+                 "buttonColor": mix(bg, fg, 0.15), "fontPrimaryColor": fg, "fontSecondaryColor": c["muted"],
+                 "linkColor": c["accent"], "focusColor": c["accent"]}
+        value = self.qstring(json.dumps([theme], separators=(",", ":")))
+        kept = state.setdefault("audacity4", {})
+        for f in self.files():
+            old = kept.setdefault(f, {})
+            for k, v in (("application\\themes", value), ("application\\currentThemeCode", code),
+                         ("application\\followSystemTheme", "false")):
+                was = ini_set(f, "ui", k, v)
+                if k not in old:
+                    old[k] = was
+
+    def revert(self, state):
+        for f, old in state.pop("audacity4", {}).items():
+            for k, v in old.items():
+                ini_set(f, "ui", k, v)
+
+
+class Tenacity(App):
+    # Tenacity 1.3 (Audacity's themes): its Custom theme is a picture of every
+    # image and colour it draws, Theme/ImageCache.png in its data folder
+    # (~/.config/tenacity: FileNames::ThemeCachePng). Made here from its
+    # Audacium Dark Blue or Light Blue (tools/data/tenacity, Tenacity 1.3.5's
+    # own, by the style's lightness), recoloured pixel by pixel: its greys
+    # from its background to its text become the style's, its blue (the
+    # selection, the waveform) the accent; its red (recording, the cursor),
+    # the frames (orange) and the unused cells (magenta) stay. Chosen in
+    # tenacity.cfg [GUI] Theme=custom. Tenacity 1.4's theme packages are not
+    # this: not done.
+    id, name, cmd = "tenacity", "Tenacity", "tenacity"
+    ROOTS = [os.path.join(CONF, "tenacity"),
+             os.path.join(HOME, ".var", "app", "org.tenacityaudio.Tenacity", "config", "tenacity")]
+    BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "tenacity")
+
+    def installed(self):
+        return any(os.path.isfile(os.path.join(r, "tenacity.cfg")) for r in self.ROOTS) or has("tenacity", "org.tenacityaudio.Tenacity")
+
+    def picture(self, p):
+        import colorsys
+        import io
+        from PIL import Image
+        dark = p["dark"]
+        im = Image.open(os.path.join(self.BASE, "ImageCache-%s.png" % ("dark" if dark else "light"))).convert("RGBA")
+        c = adw_roles(p)
+        bg, fg = c["bg"], c["fg"]
+        # (the base's own background and text greys: its most used dark (or
+        # light) grey among the colour cells at the bottom, and white (black))
+        cells = im.crop((0, im.height - 40, im.width, im.height)).getcolors(1 << 16) or []
+        greys = [(n, col) for n, col in cells if col[3] > 200 and max(col[:3]) - min(col[:3]) < 12 and col[:3] != (1, 1, 1)]
+        def lum(col):
+            return (0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2]) / 255
+        pool = [g for g in greys if (lum(g[1]) < 0.3) == dark and 0.03 < lum(g[1]) < 0.97]
+        lo = lum(max(pool)[1]) if pool else (0.12 if dark else 0.92)
+        hi = 1.0 if dark else 0.0
+        far = "#000000" if dark else "#ffffff"
+        ah, al, as_ = colorsys.rgb_to_hls(*(v / 255 for v in rgb(p["accent"])))
+        keep = {(242, 176, 39), (255, 0, 255), (1, 1, 1), (0, 0, 0)}
+        seen = {}
+
+        def f(px):
+            col = px[:3]
+            if px[3] == 0 or col in keep:
+                return px
+            r = seen.get(col)
+            if r is None:
+                h, l, s_ = colorsys.rgb_to_hls(*(v / 255 for v in col))
+                if max(col) - min(col) < 20:
+                    t = (lum(col) - lo) / (hi - lo)
+                    r = rgb(mix(bg, fg, min(1, t)) if t >= 0 else mix(bg, far, min(1, -t) * 0.6))
+                elif 0.5 < h < 0.72 and s_ > 0.25:
+                    # (the blue: the accent, as much lighter or darker)
+                    k = colorsys.hls_to_rgb(ah, max(0, min(1, al + (l - 0.5))), as_)
+                    r = tuple(round(v * 255) for v in k)
+                else:
+                    r = col
+                seen[col] = r
+            return tuple(r) + (px[3],)
+        flat = getattr(im, "get_flattened_data", None) or im.getdata
+        im.putdata([f(px) for px in flat()])
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        return buf.getvalue()
+
+    def apply(self, p, state):
+        kept = state.setdefault("tenacity", {})
+        data = None
+        for r in self.ROOTS:
+            cfg = os.path.join(r, "tenacity.cfg")
+            if not os.path.isfile(cfg):
+                continue
+            if data is None:
+                data = self.picture(p)
+            out = os.path.join(r, "Theme", "ImageCache.png")
+            if r + "#png" not in kept:
+                kept[r + "#png"] = os.path.isfile(out) and not os.path.isfile(out + ".flamingo")
+                if kept[r + "#png"]:
+                    shutil.copyfile(out, out + ".before-flamingo")
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as fh:
+                fh.write(data)
+            write(out + ".flamingo", MARK + "\n")
+            was = ini_set(cfg, "GUI", "Theme", "custom")
+            kept.setdefault(cfg, was)
+
+    def revert(self, state):
+        kept = state.pop("tenacity", {})
+        for k, was in kept.items():
+            if k.endswith("#png"):
+                out = os.path.join(k[:-4], "Theme", "ImageCache.png")
+                remove(out + ".flamingo")
+                if was and os.path.isfile(out + ".before-flamingo"):
+                    shutil.copyfile(out + ".before-flamingo", out)
+                    remove(out + ".before-flamingo")
+                else:
+                    remove(out)
+            else:
+                ini_set(k, "GUI", "Theme", was)
+
+
+class Discord(App):
+    # Midnight (refact0r's, version 2: the one MoriitoDev's releases follow)
+    # in the style's colours, its options as in the owner's own flavour of
+    # it (catppuccin mocha, with the window controls, the DMs icon and its
+    # background left to Discord). Discord loads a theme only through a
+    # client mod, so it goes to each one there is (Vesktop, Vencord,
+    # Equicord, Equibop, BetterDiscord)
+    id, name = "discord", "Discord"
+    CREDIT = "Midnight Discord Theme by refact0r"
+    REPO = "https://github.com/refact0r/midnight-discord"
+    BUILD = "https://refact0r.github.io/midnight-discord/build/midnight.css"
+    FILE = "flamingo-midnight.theme.css"
+    VENCORDS = [os.path.join(CONF, n) for n in ("vesktop", "Vencord", "Equicord", "equibop")] + [
+        os.path.join(HOME, ".var", "app", "dev.vencord.Vesktop", "config", "vesktop")]
+    BD = os.path.join(CONF, "BetterDiscord")
+    # (the theme's options, as the owner's flavour has them)
+    OPTIONS = [("--font", "'figtree'"), ("--code-font", "''"), ("--gap", "12px"), ("--divider-thickness", "4px"),
+               ("--border-thickness", "1px"), ("--animations", "on"), ("--list-item-transition", "0.2s ease"),
+               ("--dms-icon-svg-transition", "0.4s ease"), ("--border-hover-transition", "0.2s ease"),
+               ("--top-bar-height", "var(--gap)"), ("--top-bar-button-position", "titlebar"),
+               ("--top-bar-title-position", "off"), ("--subtle-top-bar-title", "off"),
+               ("--custom-window-controls", "off"), ("--window-control-size", "14px"), ("--custom-dms-icon", "off"),
+               ("--custom-dms-background", "off"), ("--background-image", "off"), ("--transparency-tweaks", "off"),
+               ("--remove-bg-layer", "off"), ("--panel-blur", "off"), ("--blur-amount", "12px"),
+               ("--bg-floating", "var(--bg-3)"), ("--custom-chatbar", "off"), ("--chatbar-height", "47px"),
+               ("--small-user-panel", "on")]
+
+    def installed(self):
+        return any(has(c) for c in ("discord", "vesktop", "equibop", "discord-canary", "discord-ptb")) \
+            or has("discord", "com.discordapp.Discord") or has("vesktop", "dev.vencord.Vesktop") \
+            or any(os.path.isdir(d) for d in self.VENCORDS + [self.BD])
+
+    @staticmethod
+    def ramp(c, light):
+        """Midnight's five shades of a colour: 1 a step lighter (darker on a
+        light style, where it is text), 2 and 3 the colour, 4 and 5 a step
+        and two darker; a step is 5 % of lightness, as its flavours have it."""
+        import colorsys
+        r, g, b = (v / 255 for v in rgb(c))
+        h, l, s_ = colorsys.rgb_to_hls(r, g, b)
+
+        def at(dl):
+            return hexc(tuple(v * 255 for v in colorsys.hls_to_rgb(h, max(0, min(1, l + dl)), s_)))
+        return [at(-0.05 if light else 0.05), c, c, at(-0.05), at(-0.1)]
+
+    def colors(self, p):
+        # (catppuccin's layers are even steps from base to text, and
+        # Midnight's mocha flavour names them: bg-2 surface0 at 11 %, bg-1
+        # surface1 at 22 %, text-5 surface2 at 33 %, text-4 overlay1 at 55 %,
+        # text-3 subtext1 at 89 %; bg-3 mantle, base 20 % to black)
+        bg, fg, dark = p["bg"], p["fg"], p["dark"]
+        light = not dark
+        grey = mix(bg, fg, 0.55)
+        v = [("--colors", "on"),
+             ("--text-0", p["accent_fg"]), ("--text-1", mix(fg, "#ffffff" if dark else "#000000", 0.6)),
+             ("--text-2", fg), ("--text-3", mix(bg, fg, 0.89)), ("--text-4", grey), ("--text-5", mix(bg, fg, 0.33)),
+             ("--bg-1", mix(bg, fg, 0.22)), ("--bg-2", mix(bg, fg, 0.11)),
+             ("--bg-3", mix(bg, "#000000", 0.2) if dark else mix(bg, fg, 0.05)), ("--bg-4", bg),
+             ("--hover", grey + "1a"), ("--active", grey + "33"), ("--active-2", grey + "4d"),
+             ("--message-hover", "#0000001a" if dark else "var(--hover)")]
+        # (the accent is Midnight's purple, as the owner's flavour has it:
+        # its lavender in place of mauve, and the accents named after it)
+        v += [("--accent-%d" % i, "var(--purple-%d)" % i) for i in range(1, 6)]
+        v += [("--accent-new", "var(--accent-2)"),
+              ("--mention", "linear-gradient(to right, color-mix(in hsl, var(--accent-2), transparent 90%) 40%, transparent)"),
+              ("--mention-hover", "linear-gradient(to right, color-mix(in hsl, var(--accent-2), transparent 95%) 40%, transparent)"),
+              ("--reply", "linear-gradient(to right, color-mix(in hsl, var(--text-3), transparent 90%) 40%, transparent)"),
+              ("--reply-hover", "linear-gradient(to right, color-mix(in hsl, var(--text-3), transparent 95%) 40%, transparent)"),
+              ("--online", "var(--green-2)"), ("--dnd", "var(--red-2)"), ("--idle", "var(--yellow-2)"),
+              ("--streaming", "var(--purple-2)"), ("--offline", "var(--text-4)"),
+              ("--border-light", "var(--hover)"), ("--border", "var(--active)"), ("--border-hover", "var(--active)"),
+              ("--button-border", "#ffffff1a" if dark else "#0000001a")]
+        for hue in ("red", "green", "blue", "yellow", "purple"):
+            for i, x in enumerate(self.ramp(p["accent"] if hue == "purple" else pick(p, hue), light)):
+                v.append(("--%s-%d" % (hue, i + 1), x))
+        return v
+
+    def css(self, p, src):
+        base = read(os.path.join(src, "build", "midnight.css")) if src else None
+        head = ("/**\n * @name Flamingo Midnight\n * @description Midnight in Flamingo's colours: written again when "
+                "the style changes (%s)\n * @author refact0r, Flamingo\n * @version 2.0.0\n"
+                " * @source https://github.com/refact0r/midnight-discord\n*/\n\n" % MARK)
+        # (Midnight's own CSS from Flamingo's copy, else from its site as
+        # its flavours import it; its one @import, a font, stays first)
+        body = base if base else "@import url('%s');\n" % self.BUILD
+        opts = "\nbody {\n" + "".join("    %s: %s;\n" % kv for kv in self.OPTIONS) + "    font-weight: 400;\n}\n"
+        cols = "\n:root {\n" + "".join("    %s: %s;\n" % kv for kv in self.colors(p)) + "}\n"
+        return head + body + opts + cols
+
+    def apply(self, p, state):
+        src = theme_source("midnight-discord", self.REPO, check="build/midnight.css")
+        css = self.css(p, src)
+        kept = state.setdefault("discord", {"enabled": []})
+        for d in self.VENCORDS:
+            if not os.path.isdir(d):
+                continue
+            write(os.path.join(d, "themes", self.FILE), css)
+            sf = os.path.join(d, "settings", "settings.json")
+            s = json_load(sf)
+            if isinstance(s, dict):
+                on = s.setdefault("enabledThemes", [])
+                if self.FILE not in on:
+                    on.append(self.FILE)
+                    json_save(sf, s)
+                    kept["enabled"].append(sf)
+        if os.path.isdir(self.BD):
+            write(os.path.join(self.BD, "themes", self.FILE), css)
+            for tf in glob_all(os.path.join(self.BD, "data", "*", "themes.json")):
+                s = json_load(tf) or {}
+                if s.get("Flamingo Midnight") is not True:
+                    s["Flamingo Midnight"] = True
+                    json_save(tf, s)
+                    kept["enabled"].append(tf)
+
+    def revert(self, state):
+        kept = state.pop("discord", {})
+        for f in kept.get("enabled", []):
+            s = json_load(f)
+            if isinstance(s, dict):
+                if isinstance(s.get("enabledThemes"), list) and self.FILE in s["enabledThemes"]:
+                    s["enabledThemes"].remove(self.FILE)
+                s.pop("Flamingo Midnight", None)
+                json_save(f, s)
+        for d in self.VENCORDS + [self.BD]:
+            remove(os.path.join(d, "themes", self.FILE))
+
+
+def glob_all(pattern):
+    import glob
+    return sorted(glob.glob(pattern))
+
+
+class Steam(App):
+    # Adwaita for Steam: its installer patches Steam's own files, with a
+    # colour theme of the style's (written into Flamingo's copy of it),
+    # light or dark and the accent; again only when the colours changed (a
+    # Steam update undoes it: the next style change, or the option turned
+    # off and on, puts it back)
+    id, name, cmd = "steam", "Steam", "steam"
+    CREDIT = "Adwaita for Steam by tkashkin"
+    REPO = "https://github.com/tkashkin/adwaita-for-steam"
+    TARGETS = [("default", os.path.join(DATA, "Steam")),
+               ("flatpak", os.path.join(HOME, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"))]
+
+    def installed(self):
+        return has("steam", "com.valvesoftware.Steam") or any(os.path.isdir(d) for _, d in self.TARGETS)
+
+    def targets(self):
+        return [t for t, d in self.TARGETS if os.path.isdir(os.path.join(d, "steamui"))]
+
+    def theme(self, p):
+        c = adw_roles(p)
+        bg, fg = c["bg"], c["fg"]
+        shade = "rgba(0, 0, 0, %s)" % ("0.36" if c["dark"] else "0.07")
+        v = [("--adw-color-scheme", "dark" if c["dark"] else "light"),
+             ("--adw-accent-bg-light", c["accent"]), ("--adw-accent-bg-dark", c["accent"]),
+             ("--adw-destructive-bg-light", c["red"]), ("--adw-destructive-bg-dark", c["red"]),
+             ("--adw-success-bg-light", c["green"]), ("--adw-success-bg-dark", c["green"]),
+             ("--adw-warning-bg-light", c["yellow"]), ("--adw-warning-bg-dark", c["yellow"]),
+             ("--adw-error-bg-light", c["red"]), ("--adw-error-bg-dark", c["red"]),
+             ("--adw-destructive-fg", ink(c["red"])), ("--adw-success-fg", ink(c["green"])),
+             ("--adw-warning-fg", ink(c["yellow"])), ("--adw-error-fg", ink(c["red"])),
+             ("--adw-window-bg", bg), ("--adw-window-fg", fg), ("--adw-view-bg", c["view"]), ("--adw-view-fg", fg),
+             ("--adw-headerbar-bg", c["head"]), ("--adw-headerbar-fg", fg), ("--adw-headerbar-backdrop", bg),
+             ("--adw-headerbar-border", fg), ("--adw-headerbar-shade", shade), ("--adw-headerbar-darker-shade", shade),
+             ("--adw-sidebar-bg", c["side"]), ("--adw-sidebar-fg", fg), ("--adw-sidebar-backdrop", bg), ("--adw-sidebar-shade", shade),
+             ("--adw-secondary-sidebar-bg", mix(c["side"], bg, 0.5)), ("--adw-secondary-sidebar-fg", fg),
+             ("--adw-secondary-sidebar-backdrop", bg), ("--adw-secondary-sidebar-border", shade),
+             ("--adw-secondary-sidebar-shade", shade), ("--adw-card-bg", c["card"]), ("--adw-card-fg", fg),
+             ("--adw-card-shade", shade), ("--adw-dialog-bg", c["pop"]), ("--adw-dialog-fg", fg),
+             ("--adw-popover-bg", c["pop"]), ("--adw-popover-fg", fg), ("--adw-popover-shade", shade),
+             ("--adw-thumbnail-bg", c["pop"]), ("--adw-thumbnail-fg", fg), ("--adw-shade", shade),
+             ("--adw-banner", c["muted"]), ("--adw-user-offline", c["muted"]), ("--adw-user-online", c["blue"]),
+             ("--adw-user-ingame", c["green"])]
+        return "/* %s: the style's colours */\n:root\n{\n" % MARK + "".join("    %s: %s !important;\n" % kv for kv in v) + "}\n"
+
+    def apply(self, p, state):
+        targets = self.targets()
+        src = theme_source("adwaita-for-steam", self.REPO, check="install.py") if targets else None
+        if not src:
+            return
+        css = self.theme(p)
+        write(os.path.join(src, "adwaita", "colorthemes", "flamingo", "flamingo.css"), css)
+        import hashlib
+        # (GNOME's window buttons, in GNOME's order as the user has it: its
+        # "auto" would pick Breeze's under Plasma)
+        layout = ""
+        try:
+            layout = subprocess.run(["gsettings", "get", "org.gnome.desktop.wm.preferences", "button-layout"],
+                                    capture_output=True, text=True, timeout=5).stdout.strip().strip("'")
+        except Exception:
+            pass
+        layout = layout if ":" in layout else ":close"
+        key = hashlib.sha1((css + theme_version(src) + ",".join(targets) + "|adwaita|" + layout).encode()).hexdigest()
+        kept = state.setdefault("steam", {})
+        if kept.get("applied") == key:
+            return
+        args = [sys.executable, os.path.join(src, "install.py"), "-c", "flamingo", "-s", "dark" if p["dark"] else "light",
+                "-a", p["accent"], "--windowcontrols-theme", "adwaita", "--windowcontrols-layout", layout, "-t"] + targets
+        r = subprocess.run(args, cwd=src, capture_output=True, text=True, timeout=300)
+        if r.returncode == 0:
+            kept["applied"] = key
+            kept["targets"] = targets
+        else:
+            print("adapt-apps: steam: %s" % (r.stderr or r.stdout).strip()[-400:], file=sys.stderr)
+
+    def revert(self, state):
+        kept = state.pop("steam", {})
+        src = os.path.join(THEMES, "adwaita-for-steam")
+        if kept.get("targets") and os.path.isfile(os.path.join(src, "install.py")):
+            subprocess.run([sys.executable, os.path.join(src, "install.py"), "--uninstall", "-t"] + kept["targets"],
+                           cwd=src, capture_output=True, timeout=300)
+
+
+class Heroic(App):
+    # Heroic Games Launcher: a theme of its own (a CSS file in its custom
+    # themes folder, chosen in its store), every one of its colours set
+    id, name, cmd = "heroic", "Heroic Games Launcher", "heroic"
+    ROOTS = [os.path.join(CONF, "heroic"), os.path.join(HOME, ".var", "app", "com.heroicgameslauncher.hgl", "config", "heroic")]
+    FILE = "flamingo.css"
+
+    def installed(self):
+        return has("heroic", "com.heroicgameslauncher.hgl") or any(os.path.isdir(r) for r in self.ROOTS)
+
+    def css(self, p):
+        c = adw_roles(p)
+        bg, fg, acc, afg = c["bg"], c["fg"], c["accent"], c["accent_fg"]
+        n1, n2, n3 = c["view"], bg, mix(bg, fg, 0.08)
+        v = [("--neutral-01", n1), ("--neutral-02", n2), ("--neutral-03", n3), ("--neutral-04", mix(bg, fg, 0.14)),
+             ("--neutral-05", mix(bg, fg, 0.4)), ("--neutral-06", mix(bg, fg, 0.6)),
+             ("--on-panel", fg), ("--on-panel-muted", c["muted"]), ("--on-panel-faint", mix(fg, bg, 0.6)),
+             ("--ink-on-accent", afg), ("--panel-base", bg), ("--accent", acc), ("--accent-overlay", mix(acc, fg, 0.15)),
+             ("--brand-primary", acc), ("--brand-primary-hover", mix(acc, fg, 0.15)), ("--brand-secondary", acc),
+             ("--primary", acc), ("--primary-hover", mix(acc, fg, 0.15)), ("--secondary", c["head"]),
+             ("--role-brand", acc), ("--button-surface", mix(bg, fg, 0.1)), ("--gradient-brand", acc),
+             ("--status-success", c["green"]), ("--status-warning", c["yellow"]), ("--status-danger", c["red"]),
+             ("--status-info", c["blue"]), ("--status-default", c["blue"]),
+             ("--background", n2), ("--background-darker", n1), ("--background-lighter", n3),
+             ("--body-background", n1), ("--input-background", n3), ("--current-background", n1),
+             ("--modal-background", c["pop"]), ("--modal-border", c["border"]), ("--navbar-background", c["side"]),
+             ("--search-bar-background", n2), ("--search-bar-border", n3), ("--icons-background", n2),
+             ("--text-default", fg), ("--text-secondary", c["muted"]), ("--text-tertiary", afg), ("--text-hover", fg),
+             ("--text-quartenary", mix(fg, bg, 0.6)), ("--action-icon", c["muted"]), ("--action-icon-hover", fg),
+             ("--action-icon-active", fg), ("--primary-button", acc), ("--secondary-button", acc),
+             ("--button-stroke", acc), ("--link-highlight", acc), ("--disabled-button", n3),
+             ("--disabled-button-overlay", mix(bg, fg, 0.3)), ("--success-button", c["green"]),
+             ("--play-button", acc), ("--install-button", acc), ("--osk-background", n1),
+             ("--osk-button-background", n3), ("--osk-button-border", c["side"])]
+        return "/* %s: written again when the style changes */\nbody {\n" % MARK + \
+            "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+
+    def apply(self, p, state):
+        kept = state.setdefault("heroic", {})
+        for root in self.ROOTS:
+            if not os.path.isdir(root):
+                continue
+            tdir = os.path.join(root, "flamingo-themes")
+            write(os.path.join(tdir, self.FILE), self.css(p))
+            old = kept.setdefault(root, {})
+            gc = os.path.join(root, "config.json")
+            g = json_load(gc)
+            if isinstance(g, dict):
+                ds = g.setdefault("defaultSettings", {})
+                if "path" not in old:
+                    old["path"] = ds.get("customThemesPath")
+                if ds.get("customThemesPath") != tdir:
+                    ds["customThemesPath"] = tdir
+                    json_save(gc, g)
+            sc = os.path.join(root, "store", "config.json")
+            s = json_load(sc)
+            if isinstance(s, dict):
+                if "theme" not in old:
+                    old["theme"] = s.get("theme")
+                if s.get("theme") != self.FILE:
+                    s["theme"] = self.FILE
+                    json_save(sc, s)
+
+    def revert(self, state):
+        for root, old in state.pop("heroic", {}).items():
+            for f, k, sub in ((os.path.join(root, "config.json"), "customThemesPath", "defaultSettings"),
+                              (os.path.join(root, "store", "config.json"), "theme", None)):
+                d = json_load(f)
+                if not isinstance(d, dict):
+                    continue
+                t = d.setdefault(sub, {}) if sub else d
+                v = old.get("path" if sub else "theme")
+                if v is None:
+                    t.pop(k, None)
+                else:
+                    t[k] = v
+                json_save(f, d)
+            shutil.rmtree(os.path.join(root, "flamingo-themes"), ignore_errors=True)
+
+
+class OBS(App):
+    # OBS Studio: a variant of its Yami theme (a .ovt in its themes folder)
+    # with the style's greys, accent and text, chosen in its settings
+    id, name, cmd = "obs", "OBS Studio", "obs"
+    ROOTS = [os.path.join(CONF, "obs-studio"), os.path.join(HOME, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")]
+    ID = "com.flamingo.Yami.Flamingo"
+
+    def installed(self):
+        return has("obs", "com.obsproject.Studio") or any(os.path.isdir(r) for r in self.ROOTS)
+
+    def ovt(self, p):
+        c = adw_roles(p)
+        bg, fg, acc = c["bg"], c["fg"], c["accent"]
+        dark = c["dark"]
+        # (Yami's greys: 1 the lightest of its dark ramp; light: the base is Yami's Light)
+        greys = [mix(bg, fg, t) for t in ((0.3, 0.24, 0.18, 0.13, 0.08, 0.04, 0, -0.0) if dark else (0.45, 0.02, 0.0, 0.06, 0.1, 0.14, 0.2, 0.25))]
+        greys[7] = c["view"] if dark else mix(bg, fg, 0.3)
+        blues = [mix(acc, "#ffffff", 0.3), mix(acc, "#ffffff", 0.15), acc, mix(acc, "#000000", 0.15),
+                 mix(acc, "#000000", 0.3), mix(acc, "#000000", 0.45)]
+        out = "/* %s: written again when the style changes */\n" % MARK
+        out += "@OBSThemeMeta {\n    name: 'Flamingo';\n    id: '%s';\n    extends: '%s';\n    author: 'Flamingo';\n    dark: '%s';\n}\n\n" % (
+            self.ID, "com.obsproject.Yami" if dark else "com.obsproject.Yami.Light", "true" if dark else "false")
+        v = ["--grey%d: %s;" % (i + 1, g) for i, g in enumerate(greys)] + \
+            ["--blue%d: %s;" % (i + 1, b) for i, b in enumerate(blues)] + \
+            ["--bg_window: %s;" % bg, "--bg_base: %s;" % c["view"] if not dark else "--bg_base: %s;" % greys[5],
+             "--text: %s;" % fg, "--text_light: %s;" % fg, "--text_muted: %s;" % c["muted"],
+             "--primary: %s;" % acc, "--primary_light: %s;" % blues[1], "--primary_lighter: %s;" % blues[0],
+             "--primary_dark: %s;" % blues[3], "--primary_darker: %s;" % blues[4]]
+        return out + "@OBSThemeVars {\n" + "".join("    %s\n" % l for l in v) + "}\n"
+
+    def apply(self, p, state):
+        kept = state.setdefault("obs", {})
+        for root in self.ROOTS:
+            if not os.path.isdir(root):
+                continue
+            write(os.path.join(root, "themes", "Flamingo.ovt"), self.ovt(p))
+            for f in ("user.ini", "global.ini"):
+                path = os.path.join(root, f)
+                if not os.path.isfile(path):
+                    continue
+                was = ini_set(path, "Appearance", "Theme", self.ID)
+                kept.setdefault(path, was)
+                break
+
+    def revert(self, state):
+        for path, was in state.pop("obs", {}).items():
+            ini_set(path, "Appearance", "Theme", was)
+        for root in self.ROOTS:
+            remove(os.path.join(root, "themes", "Flamingo.ovt"))
+
+
+class Obsidian(App):
+    # Obsidian: the Adwaita theme in every vault it knows, chosen, and a
+    # snippet of the style's colours over it; light or dark as the style
+    id, name, cmd = "obsidian", "Obsidian", "obsidian"
+    CREDIT = "Obsidian Adwaita Theme by birneee"
+    REPO = "https://github.com/birneee/obsidian-adwaita-theme"
+    ROOTS = [os.path.join(CONF, "obsidian"), os.path.join(HOME, ".var", "app", "md.obsidian.Obsidian", "config", "obsidian")]
+    SNIP = "flamingo-colors"
+
+    def installed(self):
+        return has("obsidian", "md.obsidian.Obsidian") or any(os.path.isfile(os.path.join(r, "obsidian.json")) for r in self.ROOTS)
+
+    def vaults(self):
+        out = []
+        for r in self.ROOTS:
+            j = json_load(os.path.join(r, "obsidian.json")) or {}
+            for v in (j.get("vaults") or {}).values():
+                d = v.get("path") if isinstance(v, dict) else None
+                if d and os.path.isdir(os.path.join(d, ".obsidian")) and d not in out:
+                    out.append(d)
+        return out
+
+    def snippet(self, p):
+        c = adw_roles(p)
+        bg, fg, acc = c["bg"], c["fg"], c["accent"]
+        v = [("--adwaita-accent-bg-color", acc), ("--adwaita-accent-color", acc), ("--adwaita-accent-fg-color", c["accent_fg"])]
+        if not p.get("adw"):
+            v += [("--adwaita-window-bg-color", bg), ("--adwaita-window-fg-color", fg), ("--adwaita-view-bg-color", c["view"]),
+                  ("--adwaita-view-fg-color", fg), ("--adwaita-headerbar-bg-color", c["head"]),
+                  ("--adwaita-headerbar-fg-color", fg), ("--adwaita-headerbar-backdrop-color", bg),
+                  ("--adwaita-card-bg-color", c["card"]), ("--adwaita-card-fg-color", fg),
+                  ("--adwaita-dialog-bg-color", c["pop"]), ("--adwaita-dialog-fg-color", fg),
+                  ("--adwaita-popover-bg-color", c["pop"]), ("--adwaita-popover-fg-color", fg),
+                  ("--adwaita-destructive-bg-color", c["red"]), ("--adwaita-success-bg-color", c["green"]),
+                  ("--adwaita-warning-bg-color", c["yellow"]), ("--adwaita-error-bg-color", c["red"])]
+        # (the Adwaita theme gives Adwaita's colours to the title bar and the
+        # text only: Obsidian's own scale of greys, which every surface is
+        # drawn from, and its accent, are set here too)
+        import colorsys
+        steps = [("00", 0), ("05", 0.03), ("10", 0.06), ("20", 0.1), ("25", 0.14), ("30", 0.18), ("35", 0.24),
+                 ("40", 0.32), ("50", 0.42), ("60", 0.58), ("70", 0.72), ("100", 1)]
+        base0 = c["view"] if p["dark"] else mix(c["view"], "#ffffff", 0.5)
+        for n, t in steps:
+            v.append(("--color-base-%s" % n, mix(base0, fg, t)))
+        v += [("--background-primary", c["view"]), ("--background-primary-alt", mix(c["view"], fg, 0.04)),
+              ("--background-secondary", c["side"]), ("--background-secondary-alt", mix(c["side"], fg, 0.06)),
+              ("--titlebar-background", bg), ("--titlebar-background-focused", c["head"]),
+              ("--ribbon-background", c["side"]), ("--tab-container-background", c["side"]),
+              ("--modal-background", c["pop"]), ("--text-normal", fg), ("--text-muted", c["muted"]),
+              ("--text-faint", mix(fg, bg, 0.6)), ("--text-on-accent", c["accent_fg"]),
+              ("--interactive-accent", acc), ("--text-accent", acc),
+              ("--color-red", c["red"]), ("--color-green", c["green"]), ("--color-yellow", c["yellow"]),
+              ("--color-blue", c["blue"]), ("--color-purple", c["purple"]), ("--color-orange", c["orange"])]
+        # (the theme's own greys, written as numbers: hover, the active tab,
+        # its window buttons, the dimmed icons and tab titles)
+        hov, act = mix(c["view"], fg, 0.08), mix(c["view"], fg, 0.14)
+        v += [("--background-modifier-hover", hov), ("--background-modifier-active-hover", act),
+              ("--background-modifier-border", mix(c["view"], fg, 0.12)), ("--background-modifier-form-field", mix(c["view"], fg, 0.06)),
+              ("--tab-background-active", hov), ("--nav-item-background-hover", hov), ("--nav-item-background-active", act),
+              ("--interactive-normal", mix(c["view"], fg, 0.1)), ("--interactive-hover", act),
+              ("--adwaita-mod-background", mix(c["head"], fg, 0.08)), ("--adwaita-mod-background-focus", mix(c["head"], fg, 0.14)),
+              ("--adwaita-mod-background-hover", mix(c["head"], fg, 0.18)), ("--adwaita-mod-background-active", mix(c["head"], fg, 0.28)),
+              ("--adwaita-mod-foreground", fg), ("--titlebar-text-color", c["muted"]), ("--titlebar-text-color-focused", fg),
+              ("--icon-color", c["muted"]), ("--icon-color-hover", fg), ("--icon-color-focused", fg),
+              ("--tab-text-color", c["muted"]), ("--tab-text-color-focused", c["muted"]),
+              ("--tab-text-color-focused-active", fg), ("--tab-text-color-focused-active-current", fg)]
+        h, l, sat = colorsys.rgb_to_hls(*(x / 255 for x in rgb(acc)))
+        v += [("--accent-h", "%d" % round(h * 360)), ("--accent-s", "%d%%" % round(sat * 100)), ("--accent-l", "%d%%" % round(l * 100))]
+        # (on every element: the theme sets some of them again on the tab
+        # bars and buttons, which would win over the body's)
+        return "/* %s: written again when the style changes */\nbody.theme-dark, body.theme-light, body.theme-dark *, body.theme-light * {\n" % MARK + \
+            "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+
+    def apply(self, p, state):
+        vaults = self.vaults()
+        src = theme_source("obsidian-adwaita-theme", self.REPO, check="theme.css") if vaults else None
+        if not src:
+            return
+        snip = self.snippet(p)
+        kept = state.setdefault("obsidian", {})
+        for v in vaults:
+            o = os.path.join(v, ".obsidian")
+            for f in ("theme.css", "manifest.json"):
+                write(os.path.join(o, "themes", "Adwaita", f), read(os.path.join(src, f)) or "")
+            write(os.path.join(o, "snippets", self.SNIP + ".css"), snip)
+            af = os.path.join(o, "appearance.json")
+            a = json_load(af)
+            a = a if isinstance(a, dict) else {}
+            old = kept.setdefault(v, {})
+            for k in ("cssTheme", "theme"):
+                if k not in old:
+                    old[k] = a.get(k)
+            a["cssTheme"] = "Adwaita"
+            a["theme"] = "obsidian" if p["dark"] else "moonstone"
+            sn = a.setdefault("enabledCssSnippets", [])
+            if self.SNIP not in sn:
+                sn.append(self.SNIP)
+            json_save(af, a)
+
+    def revert(self, state):
+        for v, old in state.pop("obsidian", {}).items():
+            o = os.path.join(v, ".obsidian")
+            af = os.path.join(o, "appearance.json")
+            a = json_load(af)
+            if isinstance(a, dict):
+                for k, val in old.items():
+                    if val is None:
+                        a.pop(k, None)
+                    else:
+                        a[k] = val
+                if isinstance(a.get("enabledCssSnippets"), list) and self.SNIP in a["enabledCssSnippets"]:
+                    a["enabledCssSnippets"].remove(self.SNIP)
+                json_save(af, a)
+            remove(os.path.join(o, "snippets", self.SNIP + ".css"))
+            shutil.rmtree(os.path.join(o, "themes", "Adwaita"), ignore_errors=True)
+
+
+class Spotify(App):
+    # Spotify, through Spicetify (it alone can theme it): Ziro, from
+    # spicetify-themes, with a colour scheme of the style's; applied again
+    # only when the colours changed (Spicetify restarts Spotify)
+    id, name = "spotify", "Spotify"
+    CREDIT = "Ziro by schnensch"
+    REPO = "https://github.com/spicetify/spicetify-themes"
+    DIR = os.path.join(CONF, "spicetify")
+
+    def installed(self):
+        return has("spotify", "com.spotify.Client") or os.path.isdir(self.DIR)
+
+    @staticmethod
+    def spicetify(*args):
+        exe = shutil.which("spicetify") or os.path.join(HOME, ".spicetify", "spicetify")
+        if not os.path.isfile(exe):
+            return None
+        try:
+            return subprocess.run([exe] + list(args), capture_output=True, text=True, timeout=180)
+        except Exception:
+            return None
+
+    def scheme(self, p):
+        c = adw_roles(p)
+        h = lambda x: x.lstrip("#")
+        v = [("text", c["fg"]), ("subtext", c["muted"]), ("main", c["bg"]), ("sidebar", c["side"]), ("player", c["head"]),
+             ("card", c["card"]), ("shadow", c["view"]), ("selected-row", c["accent"]), ("button", c["accent"]),
+             ("button-active", c["accent"]), ("button-disabled", c["border"]), ("tab-active", c["accent"]),
+             ("notification", c["pop"]), ("notification-error", c["red"]), ("misc", c["bg"])]
+        return "\n[flamingo]\n" + "".join("%-18s = %s\n" % (k, h(x)) for k, x in v)
+
+    def apply(self, p, state):
+        if self.spicetify("-v") is None:
+            return                              # (no Spicetify: nothing can theme Spotify)
+        src = theme_source("spicetify-themes", self.REPO, check="Ziro/color.ini", sparse="Ziro")
+        if not src:
+            return
+        dst = os.path.join(self.DIR, "Themes", "Ziro")
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(os.path.join(src, "Ziro"), dst, ignore=shutil.ignore_patterns("screenshots", "*.md"))
+        scheme = self.scheme(p)
+        write(os.path.join(dst, "color.ini"), (read(os.path.join(dst, "color.ini")) or "") + scheme)
+        kept = state.setdefault("spotify", {})
+        if "theme" not in kept:
+            for k in ("current_theme", "color_scheme"):
+                r = self.spicetify("config", k)
+                kept[k] = (r.stdout.strip() if r and r.returncode == 0 else "")
+            kept["theme"] = True
+        if kept.get("applied") == scheme:
+            return
+        self.spicetify("config", "current_theme", "Ziro", "color_scheme", "flamingo")
+        r = self.spicetify("apply")
+        if r is not None and r.returncode != 0 and "backup" in (r.stdout + r.stderr).lower():
+            r = self.spicetify("backup", "apply")
+        if r is not None and r.returncode == 0:
+            kept["applied"] = scheme
+
+    def revert(self, state):
+        kept = state.pop("spotify", {})
+        if kept.get("theme"):
+            self.spicetify("config", "current_theme", kept.get("current_theme") or "", "color_scheme", kept.get("color_scheme") or "")
+            self.spicetify("apply")
+        shutil.rmtree(os.path.join(self.DIR, "Themes", "Ziro"), ignore_errors=True)
+
+
+# ---- PNG pictures, recoloured pixel by pixel (Pillow when it is there;
+# else this: 8-bit, not interlaced, every colour type; others are left)
+def png_map(data, f):
+    """The PNG `data` with each colour through f((r, g, b)) -> (r, g, b), or None."""
+    try:
+        from PIL import Image
+        import io
+        im = Image.open(io.BytesIO(data))
+        if im.mode == "P":
+            pal = im.getpalette()
+            out = []
+            for i in range(0, len(pal) - 2, 3):
+                out += list(f(tuple(pal[i:i + 3])))
+            im.putpalette(out)
+        else:
+            mode = im.mode
+            im = im.convert("RGBA")
+            seen = {}
+            out = []
+            flat = getattr(im, "get_flattened_data", None) or im.getdata     # (Pillow 12+, and older)
+            for r, g, b, a in flat():
+                if not a:
+                    out.append((r, g, b, a))
+                    continue
+                c = seen.get((r, g, b))
+                if c is None:
+                    c = seen[(r, g, b)] = tuple(f((r, g, b)))
+                out.append(c + (a,))
+            im.putdata(out)
+            if mode in ("RGB", "L", "LA"):
+                im = im.convert("RGB" if mode in ("RGB", "L") else "RGBA")
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        return buf.getvalue()
+    except ImportError:
+        pass
+    except Exception:
+        return None
+    return _png_map_raw(data, f)
+
+
+def _png_map_raw(data, f):
+    import struct
+    import zlib
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    chunks, i = [], 8
+    while i < len(data):
+        n, = struct.unpack(">I", data[i:i + 4])
+        chunks.append([data[i + 4:i + 8], data[i + 8:i + 8 + n]])
+        i += 12 + n
+    hdr = chunks[0][1]
+    w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", hdr)
+    if depth != 8 or inter:
+        return None
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    if ctype == 3:
+        out = data[:8]
+        for t, d in chunks:
+            if t == b"PLTE":
+                d = b"".join(bytes(f(tuple(d[k:k + 3]))) for k in range(0, len(d) - 2, 3))
+            out += chunk(t, d)
+        return out
+    bpp = {0: 1, 2: 3, 4: 2, 6: 4}.get(ctype)
+    if not bpp:
+        return None
+    raw = zlib.decompress(b"".join(d for t, d in chunks if t == b"IDAT"))
+    stride = w * bpp
+    rows, prev, k = [], bytearray(stride), 0
+    for _ in range(h):
+        ft, line = raw[k], bytearray(raw[k + 1:k + 1 + stride])
+        k += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if ft == 1:
+                line[x] = (line[x] + a) & 255
+            elif ft == 2:
+                line[x] = (line[x] + b) & 255
+            elif ft == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif ft == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(line)
+        prev = line
+    seen = {}
+    out_rows = []
+    for line in rows:
+        for x in range(0, stride, bpp):
+            if ctype in (2, 6):
+                key = (line[x], line[x + 1], line[x + 2])
+            else:
+                key = (line[x],) * 3
+            if ctype in (4, 6) and line[x + bpp - 1] == 0:
+                continue
+            c = seen.get(key)
+            if c is None:
+                c = seen[key] = f(key)
+            if ctype in (2, 6):
+                line[x:x + 3] = bytes(c)
+            else:
+                line[x] = round(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
+        out_rows.append(b"\x00" + bytes(line))
+    idat = zlib.compress(b"".join(out_rows), 9)
+    out, done = data[:8], False
+    for t, d in chunks:
+        if t == b"IDAT":
+            if not done:
+                out += chunk(t, idat)
+                done = True
+            continue
+        out += chunk(t, d)
+    return out
+
+
+class Resolve(App):
+    # DaVinci Resolve (and Fusion Studio): its skin, Skins/Fusion.fuskin, a
+    # zip of Fusion.skin and Neutral.skin (the colours, as { r, g, b }) and
+    # the PNG buttons. Flamingo keeps the original and writes a recoloured
+    # copy in its place: greys follow the style from its window colour to
+    # its text, the skin's own highlight hue becomes the accent, other
+    # colours (red, green…) stay. The file is the system's: the installer
+    # gives it to the user (flamingo update); until then nothing is written.
+    id, name = "resolve", "DaVinci Resolve Fusion"
+    KEEP = os.path.join(DATA, "flamingo", "resolve")
+    NOTE = b"Flamingo (Appearance > Adapt Applications)"
+
+    def skins(self):
+        import glob
+        out = []
+        # (Resolve unpacks into /opt/resolve, its skin in libs/Fusion/Skins;
+        # the Flatpak, com.blackmagic.Resolve, into its own data folder the
+        # same way, the user's already; older versions and Fusion Studio
+        # keep Skins elsewhere)
+        for g in ("/opt/resolve/libs/Fusion/Skins/Fusion.fuskin", "/opt/resolve/Fusion/Skins/Fusion.fuskin",
+                  "/opt/resolve/Skins/Fusion.fuskin", "/home/resolve/libs/Fusion/Skins/Fusion.fuskin",
+                  "/home/resolve/Fusion/Skins/Fusion.fuskin", "/opt/BlackmagicDesign/Fusion*/Skins/Fusion.fuskin",
+                  os.path.join(HOME, ".var", "app", "com.blackmagic.Resolve", "data", "libs", "Fusion", "Skins", "Fusion.fuskin"),
+                  os.path.join(HOME, ".var", "app", "com.blackmagic.Resolve", "data", "Fusion", "Skins", "Fusion.fuskin")):
+            out += [p for p in sorted(glob.glob(g)) if p not in out]
+        return out
+
+    def installed(self):
+        return bool(self.skins()) or has("resolve", "com.blackmagic.Resolve")
+
+    def kept(self, path):
+        import hashlib
+        return os.path.join(self.KEEP, hashlib.sha1(path.encode()).hexdigest()[:12] + ".fuskin")
+
+    # (in a .skin, Lua: every { r, g, b[, a] } of 0 to 255 is a colour; the
+    # few other number lists have two or four values, or negative ones)
+    COLOR = re.compile(r"\{\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*\d{1,3}\s*)?\}")
+    NOT_COLOUR = re.compile(r"(?:^|[^\w])(Hitbox|Offset|Margins?|Size|Padding|Pos|Position|Rect)\s*=\s*\{?\s*$")
+    # (what is the accent: Fusion's coral red, named so in Fusion.skin)
+    ACCENT_NAMES = ("CoralRed", "HalfCoralRed")
+    # (pictures left as they are: colour wheels, checkers, histograms)
+    KEEP_PNG = re.compile(r"colorwheel|qualifier|chequer|histogram|gradient|swatch", re.I)
+
+    def colours(self, text):
+        """Each { r, g, b[, a] } colour, as (match, (r, g, b))."""
+        out = []
+        for m in self.COLOR.finditer(text):
+            c = tuple(int(m.group(i)) for i in (1, 2, 3))
+            if max(c) > 255 or (m.group(4) and int(m.group(4).strip(" ,")) > 255):
+                continue
+            if self.NOT_COLOUR.search(text[max(0, m.start() - 60):m.start()]):
+                continue
+            out.append((m, c))
+        return out
+
+    @staticmethod
+    def named(text, name):
+        m = re.search(r"(?m)^%s\s*=\s*\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)" % name, text)
+        return tuple(int(v) for v in m.groups()) if m else None
+
+    @staticmethod
+    def light(c):
+        # (lightness as it looks: luminance back through the gamma)
+        r, g, b = (v / 255 for v in c)
+        return (0.2126 * r ** 2.2 + 0.7152 * g ** 2.2 + 0.0722 * b ** 2.2) ** (1 / 2.2)
+
+    @staticmethod
+    def chroma(c):
+        return (max(c) - min(c)) / 255
+
+    def mapper(self, p, text):
+        """f(rgb) -> rgb and the accent's f, from Fusion.skin: its window
+        grey (AppBackground: PenguinGray) becomes the style's window colour,
+        its text grey (SmokeGray) the style's text a little dimmed, white the
+        style's text; darker greys go towards black (white on a light
+        style), the coral red of its highlights becomes the accent."""
+        import colorsys
+        bg_c = self.named(text, "PenguinGray") or (40, 40, 46)
+        tx_c = self.named(text, "SmokeGray") or (146, 146, 146)
+        lo, mid, hi = self.light(bg_c), self.light(tx_c), 1.0
+        bg, fg, dark = p["bg"], p["fg"], p["dark"]
+        far = "#000000" if dark else "#ffffff"
+        tx = mix(bg, fg, 0.8)
+        ah, al, as_ = colorsys.rgb_to_hls(*(v / 255 for v in rgb(p["accent"])))
+        marks = {}
+        for n in self.ACCENT_NAMES:
+            c = self.named(text, n)
+            if c:
+                marks[c] = n
+        coral = self.named(text, "CoralRed") or (230, 75, 61)
+        cl = colorsys.rgb_to_hls(*(v / 255 for v in coral))[1]
+
+        ch = colorsys.rgb_to_hls(*(v / 255 for v in coral))[0]
+
+        def grey(L):
+            if L < lo:
+                # (darker than the window: wells and borders; on a light
+                # style a little darker than it too, not lighter)
+                t = 1 - L / lo if lo else 0
+                return rgb(mix(bg, "#000000", t * 0.6) if dark else mix(bg, fg, t * 0.25))
+            if L < mid:
+                return rgb(mix(bg, tx, (L - lo) / (mid - lo)))
+            return rgb(mix(tx, fg, min(1, (L - mid) / (hi - mid))))
+
+        cs_ = colorsys.rgb_to_hls(*(v / 255 for v in coral))[2] or 1
+
+        def accent(c, ref=cl):
+            # (as much lighter or darker than the accent, and as much less
+            # vivid, as the colour is than the skin's coral)
+            _, l, sc = colorsys.rgb_to_hls(*(v / 255 for v in c))
+            k = colorsys.hls_to_rgb(ah, max(0, min(1, al + (l - ref))), min(1, as_ * min(1, sc / cs_)))
+            return tuple(round(v * 255) for v in k)
+
+        def coralish(c):
+            h, l, s_ = colorsys.rgb_to_hls(*(v / 255 for v in c))
+            return self.chroma(c) >= 0.2 and min(abs(h - ch), 1 - abs(h - ch)) < 0.035
+
+        def f(c):
+            if c in marks:
+                return accent(c)
+            if self.chroma(c) < 0.1:
+                return grey(self.light(c))
+            return c
+
+        def picture(c):
+            # (in the pictures, the coral of highlighted buttons and its
+            # edges: the accent too)
+            if self.chroma(c) < 0.1:
+                return grey(self.light(c))
+            return accent(c) if coralish(c) else c
+
+        def blue(ref):
+            # (a picture of the blue of selection: its most used blue is the
+            # accent, the others as much lighter or darker)
+            def g(c):
+                return accent(c, ref) if self.chroma(c) >= 0.1 else grey(self.light(c))
+            return g
+        return picture, blue, f
+
+    def blue_ref(self, data):
+        """The lightness of a picture's most used saturated colour."""
+        import colorsys
+        try:
+            import io
+            from PIL import Image
+            cs = Image.open(io.BytesIO(data)).convert("RGBA").getcolors(1 << 20) or []
+            cs = [(n, c[:3]) for n, c in cs if c[3] > 128 and self.chroma(c[:3]) >= 0.2]
+            if cs:
+                return colorsys.rgb_to_hls(*(v / 255 for v in max(cs)[1]))[1]
+        except Exception:
+            pass
+        return 0.45
+
+    def build(self, src, p):
+        """The recoloured skin (zip bytes) from the original's."""
+        import io
+        import zipfile
+        zin = zipfile.ZipFile(src)
+        names = zin.namelist()
+        base = next((n for n in names if os.path.basename(n).lower() == "fusion.skin"), None)
+        picture, blue, f = self.mapper(p, zin.read(base).decode("utf-8", "replace") if base else "")
+        buf = io.BytesIO()
+        zout = zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED)
+        for info in zin.infolist():
+            data = zin.read(info)
+            n = info.filename
+            if n.lower().endswith(".skin"):
+                t = data.decode("utf-8", "replace")
+                parts, last = [], 0
+                for m, c in self.colours(t):
+                    nc = f(c)
+                    parts.append(t[last:m.start()])
+                    parts.append("{ %3d, %3d, %3d%s }" % (nc[0], nc[1], nc[2], (m.group(4) or "").rstrip()))
+                    last = m.end()
+                parts.append(t[last:])
+                data = "".join(parts).encode()
+            elif n.lower().endswith(".png") and not self.KEEP_PNG.search(n):
+                # (the blue of selected check boxes and radio buttons, and
+                # of "Blue" icons, is the accent too)
+                g = picture
+                if "blue" in os.path.basename(n).lower():
+                    g = blue(self.blue_ref(data))
+                data = png_map(data, g) or data
+            zout.writestr(info, data)
+        zout.comment = self.NOTE
+        zout.close()
+        return buf.getvalue()
+
+    def apply(self, p, state):
+        import hashlib
+        import zipfile
+        kept = state.setdefault("resolve", {})
+        key = hashlib.sha1(json.dumps([p["bg"], p["fg"], p["dark"], p["accent"]]).encode()).hexdigest()
+        for path in self.skins():
+            orig = self.kept(path)
+            try:
+                mine = zipfile.ZipFile(path).comment == self.NOTE
+            except (OSError, zipfile.BadZipFile):
+                continue
+            if not mine:
+                # (Resolve's own: a new install or an update; kept as the original)
+                os.makedirs(self.KEEP, exist_ok=True)
+                shutil.copyfile(path, orig)
+            elif kept.get(path) == key:
+                continue
+            if not os.path.isfile(orig):
+                continue
+            if not os.access(path, os.W_OK):
+                print("adapt-apps: resolve: %s is not yours to change (flamingo update makes it so)" % path, file=sys.stderr)
+                continue
+            data = self.build(orig, p)
+            with open(path, "wb") as fh:
+                fh.write(data)
+            kept[path] = key
+
+    def revert(self, state):
+        for path in state.pop("resolve", {}):
+            orig = self.kept(path)
+            if os.path.isfile(orig) and os.access(path, os.W_OK):
+                shutil.copyfile(orig, path)
+
+
+# ---- a CSS filter that turns black into a colour (Catppuccin's styles tint
+# icons so: @x-filter); found by search, as Barrett Sonntag's solver does
+# (codepen.io/sosuke/pen/Pjoqqp), with a fixed seed so it is the same each time
+def css_filter(hexc_):
+    import math
+    import random
+    rnd = random.Random(7)
+    tr, tg, tb = rgb(hexc_)
+
+    def run(f):
+        r = g = b = 0.0
+
+        def cl(v):
+            return max(0.0, min(255.0, v))
+
+        def mul(m):
+            nonlocal r, g, b
+            r, g, b = (cl(r * m[0] + g * m[1] + b * m[2]), cl(r * m[3] + g * m[4] + b * m[5]),
+                       cl(r * m[6] + g * m[7] + b * m[8]))
+        v = f[0] / 100
+        r, g, b = (cl((v + x / 255 * (1 - 2 * v)) * 255) for x in (r, g, b))
+        v = f[1] / 100
+        mul([0.393 + 0.607 * (1 - v), 0.769 - 0.769 * (1 - v), 0.189 - 0.189 * (1 - v), 0.349 - 0.349 * (1 - v),
+             0.686 + 0.314 * (1 - v), 0.168 - 0.168 * (1 - v), 0.272 - 0.272 * (1 - v), 0.534 - 0.534 * (1 - v),
+             0.131 + 0.869 * (1 - v)])
+        v = f[2] / 100
+        mul([0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 + 0.285 * v,
+             0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v])
+        a = f[3] * 3.6 / 180 * math.pi
+        s, c = math.sin(a), math.cos(a)
+        mul([0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+             0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283,
+             0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072])
+        v = f[4] / 100
+        r, g, b = (cl(x * v) for x in (r, g, b))
+        v = f[5] / 100
+        r, g, b = (cl(x * v + (-(0.5 * v) + 0.5) * 255) for x in (r, g, b))
+        return r, g, b
+
+    def hsl(r, g, b):
+        r, g, b = r / 255, g / 255, b / 255
+        mx, mn = max(r, g, b), min(r, g, b)
+        l = (mx + mn) / 2
+        if mx == mn:
+            return 0, 0, l * 100
+        d = mx - mn
+        s = d / (2 - mx - mn) if l > 0.5 else d / (mx + mn)
+        h = ((g - b) / d + (6 if g < b else 0)) if mx == r else ((b - r) / d + 2) if mx == g else ((r - g) / d + 4)
+        return h / 6 * 100, s * 100, l * 100
+    th = hsl(tr, tg, tb)
+
+    def loss(f):
+        r, g, b = run(f)
+        h = hsl(r, g, b)
+        return abs(r - tr) + abs(g - tg) + abs(b - tb) + sum(abs(h[i] - th[i]) for i in range(3))
+
+    def fix(v, i):
+        mx = 7500 if i == 2 else 200 if i in (4, 5) else 100
+        if i == 3:
+            return v % mx
+        return max(0, min(mx, v))
+
+    def spsa(A, a, c, vals, iters):
+        best, bl = list(vals), loss(vals)
+        vals = list(vals)
+        for k in range(iters):
+            ck = c / ((k + 1) ** (1 / 6))
+            d = [1 if rnd.random() > 0.5 else -1 for _ in range(6)]
+            ld = loss([vals[i] + ck * d[i] for i in range(6)]) - loss([vals[i] - ck * d[i] for i in range(6)])
+            for i in range(6):
+                vals[i] = fix(vals[i] - a[i] / (A + k + 1) * ld / (2 * ck) * d[i], i)
+            l = loss(vals)
+            if l < bl:
+                best, bl = list(vals), l
+        return best, bl
+    best, bl = None, 1e9
+    for _ in range(4):
+        v, l = spsa(5, [60, 180, 18000, 600, 1.2, 1.2], 15, [50, 20, 3750, 50, 100, 100], 800)
+        if l < bl:
+            best, bl = v, l
+        if bl < 25:
+            break
+    v, l = spsa(bl, [0.25 * bl + 1, 0.25 * bl + 1, bl + 1, 0.25 * bl + 1, 0.2 * bl + 1, 0.2 * bl + 1], 2, best, 600)
+    f = v if l < bl else best
+    return ("brightness(0) saturate(100%%) invert(%d%%) sepia(%d%%) saturate(%d%%) hue-rotate(%ddeg) "
+            "brightness(%d%%) contrast(%d%%)" % (round(f[0]), round(f[1]), round(f[2]), round(f[3] * 3.6), round(f[4]), round(f[5])))
+
+
+class Websites(App):
+    # Websites: Catppuccin's userstyles (136 of them), compiled with a palette
+    # of the style's in place of Catppuccin's, in Firefox's and Zen's
+    # userContent.css (each site's rules under its @-moz-document): no
+    # extension, nothing to install by hand. (Stylus and Tampermonkey keep
+    # their styles in the extension's own database, which nothing outside the
+    # browser can write: they could only be imported by hand.) Catppuccin's
+    # repository is pulled once a week (adapt-apps.py update, from the shell)
+    # and on each `flamingo update`.
+    id, name = "websites", "Websites"
+    CREDIT = "Catppuccin Userstyles by Catppuccin, YouTube DeepDark by RaitaroH"
+    REPO = "https://github.com/catppuccin/userstyles"
+    THEME = "catppuccin-userstyles"
+    NODE = os.path.join(DATA, "flamingo", "node")
+    FILE = "flamingo-websites.css"
+    PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // %s (websites)' % MARK
+    WEEK = 7 * 24 * 3600
+
+    def browsers(self):
+        return [b for b in (Firefox(), Zen())]
+
+    def profiles(self):
+        out = []
+        for b in self.browsers():
+            out += moz_profiles(b.ROOTS)
+        return out
+
+    def installed(self):
+        return bool(self.profiles())
+
+    def import_line(self):
+        return '@import url("%s"); /* %s */' % (self.FILE, MARK)
+
+    def less(self):
+        """The `less` package, and `stylus` beside it (put in Flamingo's own
+        node folder the first time), or None."""
+        mods = os.path.join(self.NODE, "node_modules")
+        d = os.path.join(mods, "less")
+        want = [m for m in ("less@4", "stylus") if not os.path.isfile(os.path.join(mods, m.split("@")[0], "package.json"))]
+        if want and shutil.which("npm"):
+            os.makedirs(self.NODE, exist_ok=True)
+            try:
+                subprocess.run(["npm", "install", "--prefix", self.NODE, "--no-audit", "--no-fund"] + want,
+                               capture_output=True, timeout=300)
+            except Exception:
+                pass
+        return d if os.path.isfile(os.path.join(d, "package.json")) else None
+
+    # YouTube: RaitaroH's YouTube DeepDark (Material) in place of Catppuccin's,
+    # its Custom preset in the style's colours, and the owner's rules after it
+    # (the header bar, the side bar and the video's description, 2026-12-07)
+    DEEPDARK = "youtube-deepdark"
+    DEEPDARK_REPO = "https://github.com/RaitaroH/YouTube-DeepDark"
+    DEEPDARK_FILE = "YouTubeDeepDarkMaterial.user.css"
+    DEEPDARK_RULES = """
+/*header bar*/
+ytd-masthead,
+#yt-masthead-container, #masthead-positioner-height-offset /*account page*/
+{
+	background-color: var(--main-background) !important;
+	border-bottom-color: var(--hover-background) !important;
+}
+/*Sidebar*/
+#guide-content.ytd-app, #contentContainer.app-drawer, #guide-wrapper.ytd-app
+{
+	background: var(--main-background) !important;
+}
+/*Video Description*/
+#description:not([class*="yt-music"]):not([class*="ytd-channel-video-player-renderer"]),
+#bio, #right-column > yt-formatted-string
+{
+	background: var(--hover-background) !important;
+	color: var(--dimmer-text) !important;
+}
+"""
+
+    def extras(self, p):
+        """The other styles, for userstyles.cjs; and what changes them (for the key)."""
+        d = theme_source(self.DEEPDARK, self.DEEPDARK_REPO, check=self.DEEPDARK_FILE)
+        if not d:
+            return [], ""
+        c = self.palette(p)
+        bg, fg = p["bg"], p["fg"]
+        x = {"file": os.path.join(d, self.DEEPDARK_FILE), "replaces": "youtube", "append": self.DEEPDARK_RULES,
+             "vars": {"stylus-deepdark-style": '"Custom"', "mainColor": p["accent"], "mainBackground": bg,
+                      "secondBackground": mix(bg, fg, 0.06), "hoverBackground": c["surface0"], "mainText": fg,
+                      "dimmerText": c["subtext0"], "colorShadow": "rgba(0, 0, 0, .3)" if p["dark"] else "rgba(0, 0, 0, .1)",
+                      "scrollbar_track": c["surface1"]}}
+        return [x], json.dumps(x) + theme_version(d)
+
+    @staticmethod
+    def palette(p):
+        """Catppuccin's 26 colours, the style's: its layers as Catppuccin
+        spaces them from base to text (mocha's steps, latte's on a light
+        style), its colours from the style's hues."""
+        bg, fg, dark = p["bg"], p["fg"], p["dark"]
+        steps = ([0.11, 0.22, 0.33, 0.446, 0.555, 0.669, 0.777, 0.89] if dark else
+                 [0.215, 0.31, 0.4, 0.51, 0.61, 0.7, 0.8, 0.9])
+        names = ["surface0", "surface1", "surface2", "overlay0", "overlay1", "overlay2", "subtext0", "subtext1"]
+        c = {n: mix(bg, fg, t) for n, t in zip(names, steps)}
+        c.update(base=bg, text=fg,
+                 mantle=mix(bg, "#000000", 0.2) if dark else mix(bg, fg, 0.055),
+                 crust=mix(bg, "#000000", 0.43) if dark else mix(bg, fg, 0.117))
+        red, green, yellow, blue, purple, orange = (pick(p, h) for h in ("red", "green", "yellow", "blue", "purple", "orange"))
+        c.update(red=red, green=green, yellow=yellow, blue=blue, mauve=purple, peach=orange,
+                 maroon=mix(red, orange, 0.25), pink=mix(purple, red, 0.45),
+                 flamingo=mix(red, fg, 0.6), rosewater=mix(red, fg, 0.72),
+                 teal=mix(green, blue, 0.45), sky=mix(blue, green, 0.3), sapphire=mix(blue, green, 0.15),
+                 lavender=mix(blue, purple, 0.4))
+        # (a palette's own colours of those names, as they are)
+        for k, v in (p.get("named") or {}).items():
+            if k in c and k not in ("base", "text") and re.match(r"^#[0-9a-fA-F]{6}$", v or ""):
+                c[k] = v
+        # (the accent under a name of its own: a style's own @accent would be
+        # read for it, once the styles' accentColor names it)
+        c["flamingo-accent"] = p["accent"]
+        return c
+
+    def lib(self, src, p, state):
+        """Catppuccin's library with the style's palette in the flavour used (mocha, latte on a light style)."""
+        text = read(os.path.join(src, "lib", "std", "v1.less")) or ""
+        flav = "mocha" if p["dark"] else "latte"
+        c = self.palette(p)
+        cache = state.setdefault("filters", {})
+        filt = {}
+        for k, v in c.items():
+            if v not in cache:
+                cache[v] = css_filter(v)
+            filt[k] = cache[v]
+        for name, val in (("catppuccin", c), ("catppuccin-filters", filt)):
+            body = " ".join("@%s: %s;" % kv for kv in val.items())
+            text = re.sub(r"(@%s:\s*\{.*?\n\s*@%s:\s*)\{[^}]*\};" % (re.escape(name), flav),
+                          lambda m: m.group(1) + "{ " + body + " };", text, count=1, flags=re.S)
+            # (the other flavours, which a few styles read for their inverse
+            # (a light popup on a dark page): Catppuccin's, with the accent)
+            for other in ("latte", "frappe", "macchiato", "mocha"):
+                if other != flav:
+                    text = re.sub(r"(@%s:\s*\{.*?\n\s*@%s:\s*\{)" % (re.escape(name), other),
+                                  lambda m: m.group(1) + " @flamingo-accent: %s;" % val["flamingo-accent"], text,
+                                  count=1, flags=re.S)
+        return text, flav
+
+    def build(self, p, state):
+        """The compiled CSS's path (written again only when the colours or the styles changed), or None."""
+        import hashlib
+        src = theme_source(self.THEME, self.REPO, check="lib/std/v1.less")
+        mod = self.less() if src else None
+        if not mod or not shutil.which("node"):
+            return None
+        kept = state.setdefault("websites", {})
+        lib, flav = self.lib(src, p, kept)
+        out = os.path.join(DATA, "flamingo", "websites", self.FILE)
+        tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "userstyles.cjs")
+        extras, ekey = self.extras(p)
+        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey).encode()).hexdigest()
+        if kept.get("built") == key and os.path.isfile(out):
+            return out
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        lp = os.path.join(os.path.dirname(out), "palette.less")
+        write(lp, lib)
+        vars_ = json.dumps({"darkFlavor": flav, "lightFlavor": flav, "accentColor": "flamingo-accent"})
+        r = subprocess.run(["node", tool, mod, src, lp, out, vars_, json.dumps(extras)], capture_output=True, text=True, timeout=600)
+        if r.returncode != 0 or not os.path.isfile(out):
+            print("adapt-apps: websites: %s" % r.stderr.strip()[-400:], file=sys.stderr)
+            return None
+        if r.stderr.strip():
+            print("adapt-apps: websites: left out: %s" % r.stderr.strip().replace("\n", "; ")[:400], file=sys.stderr)
+        kept["built"] = key
+        return out
+
+    def apply(self, p, state):
+        css = self.build(p, state)
+        if not css:
+            return
+        data = read(css) or ""
+        for prof in self.profiles():
+            chrome = os.path.join(prof, "chrome")
+            dst = os.path.join(chrome, self.FILE)
+            if read(dst) != data:
+                write(dst, data)
+            Firefox.add_imports(os.path.join(chrome, "userContent.css"), [self.import_line()])
+            uj = os.path.join(prof, "user.js")
+            text = read(uj) or ""
+            if self.PREF not in text:
+                write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + self.PREF + "\n")
+
+    def revert(self, state):
+        state.pop("websites", None)
+        for prof in self.profiles():
+            chrome = os.path.join(prof, "chrome")
+            Firefox.drop_lines(os.path.join(chrome, "userContent.css"), [self.import_line()])
+            remove(os.path.join(chrome, self.FILE))
+            Firefox.drop_lines(os.path.join(prof, "user.js"), [self.PREF])
+
+    def update(self, state):
+        """Catppuccin's styles pulled once a week; True when they changed."""
+        import time
+        d = os.path.join(THEMES, self.THEME)
+        kept = state.setdefault("websites", {})
+        if not os.path.isdir(os.path.join(d, ".git")) or time.time() - kept.get("pulled", 0) < self.WEEK:
+            return False
+        changed = False
+        for g in (d, os.path.join(THEMES, self.DEEPDARK)):
+            if not os.path.isdir(os.path.join(g, ".git")):
+                continue
+            before = theme_version(g)
+            try:
+                subprocess.run(["git", "-C", g, "pull", "--ff-only", "-q"], capture_output=True, timeout=180,
+                               env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+            except Exception:
+                continue
+            changed = changed or theme_version(g) != before
+        kept["pulled"] = time.time()
+        return changed
+
+
 APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerminal(), Ptyxis(), Tilix(),
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
-        Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender()]
+        Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), Godot(), Unity(),
+        VSCode(), Audacity4(), Tenacity(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
+        CoolRetroTerm(), Limine()]
 
 
 # ---- settings
@@ -1561,10 +3675,21 @@ def main(a):
     if cmd == "list":
         on, off = conf_get()
         print(json.dumps({"on": on, "apps": [{"id": x.id, "name": x.name, "installed": x.installed(),
-                                               "on": x.id not in off} for x in APPS]}))
+                                               "on": x.id not in off, "credit": getattr(x, "CREDIT", "")} for x in APPS]}))
         return 0
     if cmd == "apply":
         return apply_all()
+    if cmd == "update":
+        # (once a day from the shell: what is fetched from the web, pulled
+        # when a week old, and applied again if it changed)
+        on, off = conf_get()
+        state = load_state()
+        w = next(x for x in APPS if x.id == "websites")
+        changed = w.update(state)
+        save_state(state)
+        if changed and on and w.id not in off:
+            return apply_all()
+        return 0
     if cmd == "set" and len(a) > 1:
         conf_set("adapt_apps", "1" if a[1] == "on" else "0")
         if a[1] == "on":

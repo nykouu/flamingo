@@ -191,11 +191,29 @@ Parts {
         Qt.callLater(checkSlide);
         Qt.callLater(() => stateCall.call());
     }
+    // the window carried to the workspace beside (Super+Shift+Page Down,
+    // Super+Shift+N: kwin/scripts/flamingo-wm carryTo, which moves it and
+    // then the screen): it stays where it is while the workspaces slide under
+    // it, as mutter's (workspaceAnimation.js movingWindow); ScreenView draws
+    // it still, over both
+    property var carried: null
+    property var movedWin: null
+    property double movedAt: 0
+    Connections {
+        target: KWin.Workspace.activeWindow
+        ignoreUnknownSignals: true
+        function onDesktopsChanged() {
+            effect.movedWin = KWin.Workspace.activeWindow;
+            effect.movedAt = Date.now();
+        }
+    }
     function startSlide(previous) {
         const i = KWin.Workspace.desktops.indexOf(previous);
         if (kwinSlide || visible || wanted || i < 0 || previous === KWin.Workspace.currentDesktop || !scene) {
             return;
         }
+        const m = movedWin;
+        carried = m && Date.now() - movedAt < 500 && m.desktops && m.desktops.indexOf(KWin.Workspace.currentDesktop) !== -1 ? m : null;
         slideFrom = i;
         sliding = true;
         t = 0;
@@ -217,6 +235,7 @@ Parts {
         }
         sliding = false;
         slideFrom = -1;
+        carried = null;
         if (!wanted && swipe === 0) {
             scene.visible = false;
         }
@@ -515,7 +534,16 @@ Parts {
     // the hot corner (layout.js HotCorner: it toggles)
     // (Settings › Multitasking's switch and choice: kwinrc's keys, written by
     // the shell, read as booleans or as the words KConfig keeps)
+    // (counted up when KWin says the settings changed: reconfigureEffect,
+    // which the shell's bridge asks for; read here, so the bindings below
+    // that call setting() are worked out again)
+    property int settingsSeen: 0
+    property Connections settingsWatch: Connections {
+        target: effect.scene
+        function onConfigurationChanged() { effect.settingsSeen++; }
+    }
     function setting(name, fallback) {
+        effect.settingsSeen;
         const c = effect.scene ? effect.scene.configuration : null;
         if (!c || c[name] === undefined || c[name] === null) {
             return fallback;

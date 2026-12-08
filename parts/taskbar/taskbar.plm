@@ -28,8 +28,10 @@ part Taskbar {
         // the start button: the distribution's logo (start-here), or the app grid's
         box { from: 4, 4; size: tk.bw - 8, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
               opacity: 0.12 * tkst.hover + if(menu.open == start, 0.22, 0) }
-        image sm.start { at: tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is; show: sm.has_start and sm.icon == 0 }
-        image iw_view_app_grid_64 { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: not sm.has_start or sm.icon == 1 }
+        // (the logo in the accent colour; a picture of one's own as it is)
+        image sm.start { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: accent_bg_color; show: sm.has_start and sm.icon == 0 }
+        image sm.cust { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; fit: contain; show: sm.icon == 2 and sm.has_cust }
+        image iw_view_app_grid_64 { at: tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: (not sm.has_start and sm.icon == 0) or sm.icon == 1 or (sm.icon == 2 and not sm.has_cust) }
         zone box tkst { from: 0, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk; label: "Start"; role: button; checked: menu.open == start }
         repeat k in 0..12 {
             let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)

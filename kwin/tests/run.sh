@@ -9,6 +9,7 @@
 #   run.sh            the states (states.qml): "ALL OK", or what failed
 #   run.sh look DIR   pictures of the views into DIR (look.qml)
 #   run.sh switcher [DIR]   the app switcher (kwin/tabbox: switcher.qml), its picture in DIR
+#   run.sh lock [DIR]       Plasma's lock screen (kwin/lockscreen: lockscreen.qml), its pictures in DIR
 #
 # Needs Qt 6's qml and Qt Quick (Debian/Ubuntu: qml-qt6 qml6-module-qtquick
 # qml6-module-qtquick-window qml6-module-qtqml-workerscript).
@@ -40,6 +41,24 @@ if [ "$1" = switcher ]; then
         exit 1
     fi
     grep -q "ALL OK" "$WORK/log"
+    exit $?
+fi
+if [ "$1" = lock ]; then
+    # kwin/lockscreen/org.flamingo.lockscreen: Plasma's lock screen, with a
+    # stand-in for kscreenlocker's authenticator; its pictures in DIR (or here)
+    out=${2:-$WORK}
+    mkdir -p "$out"
+    cp -r "$HERE/../lockscreen/org.flamingo.lockscreen/contents/lockscreen" "$WORK/ls"
+    cp "$HERE/lockscreen.qml" "$WORK/"
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 60 "$QML" -I "$HERE/stubs" "$WORK/lockscreen.qml" -- "$WORK/ls/LockUi.qml" "$out" > "$WORK/log" 2>&1
+    # (a Qt without its SVG plugin cannot show the icons: not the lock's fault;
+    # the stand-in MultiEffect's own warnings neither)
+    grep -v "XDG_RUNTIME_DIR\|Error decoding.*svg\|tests/stubs/" "$WORK/log" > "$WORK/log2"
+    cat "$WORK/log2"
+    if grep -q "FAIL\|Error\|unavailable\|is not defined\|Unable to assign\|Cannot read property\|Cannot assign\|could not be\|Binding loop\|failed to load" "$WORK/log2"; then
+        exit 1
+    fi
+    grep -q "ALL OK" "$WORK/log2"
     exit $?
 fi
 if [ "$1" = look ]; then

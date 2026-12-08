@@ -11,7 +11,10 @@ kdeglobals [Icons]). The theme chosen in Settings is kept in settings.conf
 
 The tint is gentle: each icon's lightness mapped onto the accent (a dark
 shade of it to a pale one), then laid half over the icon as it was, so its
-own colours still show through.
+own colours still show through. Folders (the theme's folder*,
+inode-directory, user-home and user-desktop) are recoloured entirely: every
+colour to the accent's hue, as far from it as from the folder's own main
+colour (its back), so a folder is drawn in the accent as Adwaita's is in its blue.
 
   python3 icon-tint.py apply     make it again (the accent or the icon theme changed)
   python3 icon-tint.py off       back to the chosen theme
@@ -22,6 +25,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +71,8 @@ def conf_get(key):
 def accent():
     try:
         t = json.load(open(os.path.join(CONF, "flamingo", "theme.json")))
+        if t.get("accent_custom"):
+            return t["accent_custom"]
         a = (t.get("roles") or {}).get("accent")
         if t.get("id") not in (None, "", "default", "light", "dark") and a:
             return a
@@ -150,6 +156,94 @@ def tint(im, acc):
     return canvas
 
 
+def tint_full(im, acc):
+    """The whole icon in the accent. A coloured folder (Adwaita's blue, and
+    most themes'): every colour turned to the accent's hue, its saturation
+    and lightness moved as far as the folder's own main colour is from the
+    accent, so its pale front and its stronger back stay as they were drawn.
+    A grey one: its lightness mapped onto the accent (the middle tone the
+    accent itself)."""
+    import colorsys
+    from PIL import Image
+    ah, al, asat = colorsys.rgb_to_hls(*(v / 255 for v in acc))
+    # (the folder's own main colour: of its coloured areas (a twentieth of
+    # what is drawn or more), the darkest, its back: Adwaita's #438de6, its
+    # pale front then stays paler than the accent)
+    counts, total = {}, 0
+    for n, (r, g, b, a) in im.getcolors(1 << 20) or []:
+        if a > 200:
+            total += n
+            h, l, s_ = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            if s_ > 0.35 and 0.15 < l < 0.9:
+                c = counts.setdefault((round(h * 24) % 24, round(l * 10)), [0, 0.0, 0.0])
+                c[0] += n
+                c[1] += l * n
+                c[2] += s_ * n
+    big = [c for c in counts.values() if c[0] >= total * 0.05]
+    if not big:
+        return tint_grey(im, acc)
+    n, lsum, ssum = min(big, key=lambda c: c[1] / c[0])
+    rl, rs = lsum / n, ssum / n
+    seen = {}
+
+    def f(px):
+        r, g, b, a = px
+        if a == 0:
+            return px
+        got = seen.get((r, g, b))
+        if got is None:
+            h, l, s_ = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            l2 = l * al / rl if l <= rl else al + (l - rl) * (1 - al) / (1 - rl)
+            s2 = min(1.0, s_ * asat / rs) if rs > 0 else asat
+            got = tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb(ah, max(0, min(1, l2)), s2))
+            seen[(r, g, b)] = got
+        return got + (a,)
+    out = im.copy()
+    flat = getattr(im, "get_flattened_data", None) or im.getdata
+    out.putdata([f(px) for px in flat()])
+    canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    canvas.paste(out, ((SIZE - out.width) // 2, (SIZE - out.height) // 2))
+    return canvas
+
+
+def tint_grey(im, acc):
+    """A grey icon in the accent: its lightness, the middle tone of what is
+    drawn the accent itself (darker toward a deep shade of it, lighter
+    toward a pale one)."""
+    from PIL import Image
+    lo = tuple(c * 0.25 for c in acc)
+    hi = tuple(c + (255 - c) * 0.75 for c in acc)
+    alpha = im.getchannel("A")
+    lum = im.convert("L")
+    def flat(x):
+        return (getattr(x, "get_flattened_data", None) or x.getdata)()
+    seen = [v for v, a in zip(flat(lum), flat(alpha)) if a > 128]
+    m = sorted(seen)[len(seen) // 2] if seen else 128
+    m = min(max(m, 24), 231)
+
+    def lut(c, lo_c, hi_c):
+        return [int(round(lo_c + (c - lo_c) * v / m)) if v <= m else int(round(c + (hi_c - c) * (v - m) / (255 - m)))
+                for v in range(256)]
+    out = Image.merge("RGBA", [lum.point(lut(c, l, h)) for c, l, h in zip(acc, lo, hi)] + [alpha])
+    canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    canvas.paste(out, ((SIZE - out.width) // 2, (SIZE - out.height) // 2))
+    return canvas
+
+
+FOLDER = re.compile(r"^(folder(-[a-z0-9_-]+)?|inode-directory|user-home|user-desktop)$")
+
+
+def folder_icons(ip, themes):
+    """The folder icons the themes have (not the symbolic ones, which follow
+    the text's colour)."""
+    names = set()
+    for t in themes:
+        for n in ip.index(t):
+            if FOLDER.match(n) and not n.endswith("-symbolic"):
+                names.add(n)
+    return sorted(names)
+
+
 def kde_icons(theme):
     spec = importlib.util.spec_from_file_location("theme_assets", os.path.join(HERE, "theme-assets.py"))
     m = importlib.util.module_from_spec(spec)
@@ -172,7 +266,8 @@ def apply():
     ip = icon_path()
     ip.theme_name = lambda: base
     themes = ip.chain()
-    os.makedirs(os.path.join(DEST, "256x256", "apps"), exist_ok=True)
+    for sub in ("apps", "places"):
+        os.makedirs(os.path.join(DEST, "256x256", sub), exist_ok=True)
     # what was made, and from what: kept when nothing changed
     man_path = os.path.join(DEST, "manifest.json")
     try:
@@ -181,7 +276,10 @@ def apply():
         old = {}
     man = {}
     made = 0
-    for name in app_icons():
+    jobs = [(n, "apps") for n in app_icons()]
+    folders = folder_icons(ip, themes)
+    jobs += [(n, "places") for n in folders if n not in dict(jobs)]
+    for name, sub in jobs:
         src = ip.find(name, SIZE, themes)
         if not src:
             continue
@@ -189,27 +287,30 @@ def apply():
             st = os.stat(src)
         except OSError:
             continue
-        key = hashlib.sha1(("%s|%d|%s|%s" % (src, st.st_mtime_ns, acc_hex, STRENGTH)).encode()).hexdigest()
-        out = os.path.join(DEST, "256x256", "apps", name + ".png")
+        full = sub == "places"
+        key = hashlib.sha1(("%s|%d|%s|%s|%s" % (src, st.st_mtime_ns, acc_hex, STRENGTH, "full4" if full else "")).encode()).hexdigest()
+        out = os.path.join(DEST, "256x256", sub, name + ".png")
         man[name] = key
         if old.get(name) == key and os.path.exists(out):
             continue
         try:
-            tint(load(src), acc).save(out)
+            (tint_full if full else tint)(load(src), acc).save(out)
             made += 1
         except Exception as e:
             print("skipped %s: %s" % (name, e), file=sys.stderr)
             man.pop(name, None)
-    for f in os.listdir(os.path.join(DEST, "256x256", "apps")):
-        if f.endswith(".png") and f[:-4] not in man:
-            os.remove(os.path.join(DEST, "256x256", "apps", f))
+    for sub in ("apps", "places"):
+        for f in os.listdir(os.path.join(DEST, "256x256", sub)):
+            if f.endswith(".png") and (f[:-4] not in man or dict(jobs).get(f[:-4]) != sub):
+                os.remove(os.path.join(DEST, "256x256", sub, f))
     json.dump(man, open(man_path, "w"))
     cp = configparser.ConfigParser(interpolation=None)
     cp.optionxform = str
     cp["Icon Theme"] = {"Name": "Flamingo Tinted", "Comment": "The apps' icons of %s in the accent colour" % base,
-                        "Inherits": ",".join(dict.fromkeys([base, "Adwaita", "hicolor"])),
-                        "Hidden": "true", "Directories": "256x256/apps"}
+                        "Inherits": ",".join(dict.fromkeys([base, "Adwaita", "hicolor", "breeze"])),
+                        "Hidden": "true", "Directories": "256x256/apps,256x256/places"}
     cp["256x256/apps"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Applications", "Type": "Scalable"}
+    cp["256x256/places"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Places", "Type": "Scalable"}
     with open(os.path.join(DEST, "index.theme"), "w") as f:
         cp.write(f, space_around_delimiters=False)
     # GTK caches what a theme holds: tell it the theme changed
@@ -220,7 +321,28 @@ def apply():
         gset("org.gnome.desktop.interface", "icon-theme", base)
     gset("org.gnome.desktop.interface", "icon-theme", NAME)
     kde_icons(NAME)
+    kde_reload()
     print("ok %d tinted, %d made now" % (len(man), made))
+
+
+def kde_reload():
+    """KDE's programs (and Plasma's) find their icons again: the theme keeps
+    its name while its files are made anew, so their icon cache is told
+    (KIconLoader's iconChanged, KGlobalSettings' IconChanged)."""
+    for cmd in (["gdbus", "emit", "--session", "--object-path", "/KIconLoader", "--signal",
+                 "org.kde.KIconLoader.iconChanged", "0"],
+                ["gdbus", "emit", "--session", "--object-path", "/KGlobalSettings", "--signal",
+                 "org.kde.KGlobalSettings.notifyChange", "4", "0"]):
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=5)
+        except Exception:
+            pass
+    # (the icon cache KIconLoader keeps on disk, which holds the old pictures)
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "icon-cache.kcache")
+    try:
+        os.remove(cache)
+    except OSError:
+        pass
 
 
 def off():
@@ -228,6 +350,7 @@ def off():
     if gget("org.gnome.desktop.interface", "icon-theme") == NAME:
         gset("org.gnome.desktop.interface", "icon-theme", base)
         kde_icons(base)
+        kde_reload()
     if os.path.isdir(DEST):
         shutil.rmtree(DEST)
     print("ok")

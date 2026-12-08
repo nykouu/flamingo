@@ -303,7 +303,7 @@ part SettingsListPage {
     on change st.page { lp.scroll = 0; lp.pop = -1; lp.custom = false; lp.banner = false; lp.toph = 0 }
     on change st.sub { lp.scroll = 0; lp.pop = -1 }
     on change st.sub2 { lp.scroll = 0; lp.pop = -1 }
-    on scroll lp.sz { lp.scroll = clamp(lp.scroll - wheel * 48, 0, lp.max) }
+    on scroll lp.sz while st.free and lp.pop < 0 { lp.scroll = clamp(lp.scroll - wheel * 48, 0, lp.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event lp.sbset ->
     on lp.sbset(v) { lp.scroll = v * lp.max }

@@ -194,7 +194,9 @@ function leaveImmersive() {
     }
     changed();
 }
-// fullscreen: may it go there? (the shell's bridge knows what program it is)
+// fullscreen: may it go there? (the shell's bridge knows what program it is:
+// 1 a game, 0 unknown, 2 another program (only when it opens fullscreen),
+// 3 a terminal, 4 the region chooser of a screenshot the shell started)
 function fullscreenCame(w) {
     if (!conf.immersive || immDesk() || !ours(w) || !w.fullScreen) {
         return;
@@ -224,6 +226,46 @@ function guardImmersive(w) {
         w.desktops = [desks[Math.max(desks.indexOf(d) - 1, 0)]];
     }
 }
+// Super+Q (tools/plasma-shortcuts.py): the focused program's window closed,
+// as mutter's close; never one of the shell's surfaces (not a normal
+// window: KWin's own Window Close closed the shell itself when it had the
+// keyboard)
+// (the shell's own surfaces are layer-shell windows of resource class
+// "pleamar", which KWin counts as normal ones: closing one ends the shell;
+// Flamingo Settings is pleamar too, but its class is org.flamingo.Settings)
+function shellSurface(w) {
+    return w.resourceClass === "pleamar";
+}
+registerShortcut("FlamingoClose", "Flamingo: Close Window", "Meta+Q", () => {
+    const w = workspace.activeWindow;
+    if (w && !w.deleted && (w.normalWindow || w.dialog) && w.closeable && !w.specialWindow && !shellSurface(w)) {
+        w.closeWindow();
+    }
+});
+// Alt+F4: the focused program killed (its process, at once: for one that
+// does not answer), through the shell's bridge, which never kills pleamar
+// (the shell, Flamingo Settings), KWin or Xwayland (tools/lite-windows.py Kill)
+registerShortcut("FlamingoKill", "Flamingo: Kill Window", "", () => {
+    const w = workspace.activeWindow;
+    if (w && !w.deleted && (w.normalWindow || w.dialog) && !w.specialWindow && !shellSurface(w) && w.pid > 0) {
+        callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "Kill", String(w.pid));
+    }
+});
+// Super+L: the screen locked (Plasma's screen locker, which draws Flamingo's
+// lock screen: tools/plasma-lock.py), as GNOME's
+registerShortcut("FlamingoLock", "Flamingo: Lock Screen", "Meta+L", () => {
+    callDBus("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "Lock");
+});
+// Super+Return: a terminal, the one Flamingo opens (tools/terminal.py, through
+// the shell's bridge, tools/lite-windows.py Terminal)
+registerShortcut("FlamingoTerminal", "Flamingo: Open Terminal", "Meta+Return", () => {
+    callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "Terminal");
+});
+// Ctrl+Shift+Esc: the system monitor (Resources: tools/system-monitor.sh,
+// through the shell's bridge, tools/lite-windows.py SystemMonitor)
+registerShortcut("FlamingoSystemMonitor", "Flamingo: System Monitor", "Ctrl+Shift+Esc", () => {
+    callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "SystemMonitor");
+});
 registerShortcut("FlamingoImmersive", "Flamingo: Go to the Immersive Workspace", "Meta+0", () => {
     const d = immDesk();
     if (d) {
@@ -531,16 +573,21 @@ function carryTo(index) {
         return;
     }
     const target = Math.max(0, Math.min(index, plainDesks().length - 1));
-    let guard = desks.length;
-    while (cur !== target && guard-- > 0) {
-        if (target > cur) {
-            workspace.slotWindowToNextDesktop();
-            cur++;
-        } else {
-            workspace.slotWindowToPreviousDesktop();
-            cur--;
-        }
+    if (target === cur) {
+        return;
     }
+    // the window first, then the screen, in one step each (stepping through
+    // the workspaces between with KWin's own slot slid once per step): the
+    // overview effect slides once and keeps this window still over it
+    // (Core.qml carried), as mutter does
+    // (on both for a moment, so it is never off the screen between the two:
+    // taken off the one shown first, it was missing for a frame, a flicker)
+    const d = desks[target];
+    const from = workspace.currentDesktop;
+    w.desktops = [from, d];
+    workspace.currentDesktop = d;
+    w.desktops = [d];
+    workspace.activeWindow = w;
 }
 for (let n = 1; n <= 9; n++) {
     registerShortcut("FlamingoWindowToWorkspace" + n, "Flamingo: Move Window to Workspace " + n, "", () => carryTo(n - 1));

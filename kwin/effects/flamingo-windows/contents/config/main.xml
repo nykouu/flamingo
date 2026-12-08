@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+    <kcfgfile name=""/>
+    <!-- kwinrc [Effect-flamingo-windows], written by the shell
+         (logic/litewin.luau): a scripted effect's readConfig only knows the
+         keys named here, any other gives its default -->
+    <group name="">
+        <!-- where a window with no item goes: corner, bottom or left -->
+        <entry name="Target" type="String">
+            <default>corner</default>
+        </entry>
+        <!-- the taskbar's or dock's first item and the step to the next:
+             x,y,sx,sy,size,on -->
+        <entry name="Icons" type="String">
+            <default></default>
+        </entry>
+        <!-- each item's program ids: a,b;c;… -->
+        <entry name="Apps" type="String">
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

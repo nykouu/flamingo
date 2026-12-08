@@ -52,8 +52,54 @@ local function channels(hex)
 	return (tonumber(hex:sub(1, 2), 16) or 0) / 255, (tonumber(hex:sub(3, 4), 16) or 0) / 255, (tonumber(hex:sub(5, 6), 16) or 0) / 255
 end
 
+-- a custom accent (Settings › Appearance › Accent Color › Custom, theme.json
+-- accent_custom) as the palette's acc.* facts: its colour, whether its text
+-- is dark, and its colour as text on light and on dark backgrounds
+-- (libadwaita's accent_color: OKLab lightness at most 0.5 on light, at least
+-- 0.85 on dark)
+local function oklab(r, g, b)
+	local function lin(c) return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+	r, g, b = lin(r), lin(g), lin(b)
+	local l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ^ (1 / 3)
+	local m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ^ (1 / 3)
+	local s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ^ (1 / 3)
+	return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+end
+local function srgb(L, a, b)
+	local l = (L + 0.3963377774 * a + 0.2158037573 * b) ^ 3
+	local m = (L - 0.1055613458 * a - 0.0638541728 * b) ^ 3
+	local s = (L - 0.0894841775 * a - 1.2914855480 * b) ^ 3
+	local function gam(c)
+		c = math.max(0, math.min(1, c))
+		return c <= 0.0031308 and 12.92 * c or 1.055 * c ^ (1 / 2.4) - 0.055
+	end
+	return gam(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+		gam(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+		gam(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+end
+local function acc_facts(hex)
+	if type(hex) ~= "string" or not hex:match("^#%x%x%x%x%x%x$") then
+		fact["acc.on"] = false
+		return
+	end
+	local r, g, b = channels(hex)
+	fact["acc.r"], fact["acc.g"], fact["acc.b"] = r, g, b
+	local lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+	-- (white text, as GNOME's accents have, unless the accent is too light for it)
+	fact["acc.fg"] = lum > 0.45
+	local L, A, B = oklab(r, g, b)
+	local lr, lg, lb = srgb(math.min(L, 0.5), A, B)
+	local dr, dg, db = srgb(math.max(L, 0.85), A, B)
+	fact["acc.lt.r"], fact["acc.lt.g"], fact["acc.lt.b"] = lr, lg, lb
+	fact["acc.dt.r"], fact["acc.dt.g"], fact["acc.dt.b"] = dr, dg, db
+	fact["acc.on"] = true
+end
+
 -- the palette's th.* facts from theme.json (the same in logic/prefs.luau)
 local function theme_facts(st)
+	acc_facts(type(st) == "table" and (st.id or "default") == "default" and st.accent_custom or nil)
 	if type(st) ~= "table" or not st.roles or st.id == "default" then
 		fact["th.on"] = false
 		return
@@ -272,6 +318,13 @@ return function()
 		return cur.id
 	end
 	local function show_themes()
+		-- the Custom swatch: the custom accent in use (theme.json accent_custom)
+		local cust = type(cur.accent_custom) == "string" and cur.accent_custom:match("^#%x%x%x%x%x%x$") and cur.accent_custom or nil
+		fact["ap.cust_on"] = cust ~= nil
+		if cust then
+			local r, g, b = channels(cust)
+			fact["ap.cu.r"], fact["ap.cu.g"], fact["ap.cu.b"] = r, g, b
+		end
 		local want = chosen_id()
 		local rows, single = {}, false
 		local csec, cpos = -1, 0
@@ -331,7 +384,10 @@ return function()
 		local g = fact["accent"]
 		if tonumber(g) then g = ACCENTS[tonumber(g) + 1] end
 		if type(g) ~= "string" or not g:match("^%a+$") then g = cur.accent_gnome or "blue" end
-		return tostring(name or cur.accent_name or "") .. "/" .. g
+		-- (no accent asked for: a custom one in use stays, through a change of
+		-- style or theme)
+		local keep = (name == nil and type(cur.accent_custom) == "string") and ("/" .. cur.accent_custom) or ""
+		return tostring(name or cur.accent_name or "") .. "/" .. g .. keep
 	end
 	local function apply_theme(id, done, name)
 		fact["ap.busy"] = true
@@ -419,6 +475,19 @@ return function()
 	-- installed programs it can adapt, each in or out
 	local AA = home .. "/.config/pleamar/wm/tools/adapt-apps.py"
 	local aa_on, aa_apps = false, {}
+	-- the rows: each program's name and switch, and what it is given and by
+	-- whom under the name where there is one (a taller row: k counts those
+	-- before it, so the scene places each without adding them up)
+	local function aa_rows()
+		local rows, k = {}, 0
+		for i, x in ipairs(aa_apps) do
+			local c = x.credit or ""
+			rows[i] = { name = x.name, on = x.on == true, sub = c, s = c ~= "", k = k }
+			if c ~= "" then k = k + 1 end
+		end
+		fact["ap.aans"] = k
+		model["apaa"] = rows
+	end
 	local function aa_read()
 		run("python3", { AA, "list" }, function(out, code)
 			local ok, l = pcall(json.decode, out or "")
@@ -426,14 +495,10 @@ return function()
 			aa_on = l.on == true
 			fact["ap.aa"] = aa_on
 			aa_apps = {}
-			local rows = {}
 			for _, a in ipairs(l.apps or {}) do
-				if a.installed then
-					aa_apps[#aa_apps + 1] = a
-					rows[#rows + 1] = { name = a.name, on = a.on == true }
-				end
+				if a.installed then aa_apps[#aa_apps + 1] = a end
 			end
-			model["apaa"] = rows
+			aa_rows()
 		end)
 	end
 	aa_read()
@@ -448,9 +513,7 @@ return function()
 		local a = aa_apps[(tonumber(i) or -1) + 1]
 		if not a then return end
 		a.on = not a.on
-		local rows = {}
-		for k, x in ipairs(aa_apps) do rows[k] = { name = x.name, on = x.on } end
-		model["apaa"] = rows
+		aa_rows()
 		run("python3", { AA, "app", a.id, a.on and "on" or "off" }, function(out, code)
 			if code ~= 0 then log("adapt-apps app:", out) end
 		end)
@@ -471,9 +534,111 @@ return function()
 		local name = ACCENTS[k + 1]
 		if not name then return end
 		fact["accent"] = name
-		run("gsettings", { "set", "org.gnome.desktop.interface", "accent-color", name }, function() end)
+		run("gsettings", { "set", "org.gnome.desktop.interface", "accent-color", name }, function()
+			-- (a custom accent was in use: off, back to GNOME's)
+			if type(cur.accent_custom) == "string" then apply_theme("default", nil, name) end
+		end)
 		tell_shell("fact accent " .. name)
 	end)
+	-- ---- Custom accent color: its dialog (hue, saturation and lightness, or
+	-- a hex code); Select applies it as theme.json's accent_custom, with
+	-- GNOME's styles (libadwaita's --accent-bg-color, the shell's acc.*) or
+	-- a palette theme (its accent: tools/theme.py)
+	local function hsl_rgb(h, s, l)
+		local function f(n)
+			local k = (n + h * 12) % 12
+			local a = s * math.min(l, 1 - l)
+			return l - a * math.max(-1, math.min(k - 3, 9 - k, 1))
+		end
+		return f(0), f(8), f(4)
+	end
+	local function rgb_hsl(r, g, b)
+		local mx, mn = math.max(r, g, b), math.min(r, g, b)
+		local l = (mx + mn) / 2
+		if mx == mn then return 0, 0, l end
+		local d = mx - mn
+		local s = l > 0.5 and d / (2 - mx - mn) or d / (mx + mn)
+		local h
+		if mx == r then h = (g - b) / d + (g < b and 6 or 0)
+		elseif mx == g then h = (b - r) / d + 2
+		else h = (r - g) / d + 4 end
+		return h / 6, s, l
+	end
+	local function hex3(r, g, b)
+		local f = function(v) return string.format("%02x", math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)) end
+		return "#" .. f(r) .. f(g) .. f(b)
+	end
+	local cust_typing = false
+	local retint_fn          -- (Tint Icons' retint, below)
+	local function cust_show(write_code)
+		local h, s, l = tonumber(fact["ap.ch"]) or 0, tonumber(fact["ap.cs"]) or 0, tonumber(fact["ap.cl"]) or 0
+		local r, g, b = hsl_rgb(h, s, l)
+		fact["ap.cr"], fact["ap.cg"], fact["ap.cb"] = r, g, b
+		local r0, g0, b0 = hsl_rgb(h, 0, l)
+		local r1, g1, b1 = hsl_rgb(h, 1, l)
+		local rm, gm, bm = hsl_rgb(h, s, 0.5)
+		fact["ap.s0.r"], fact["ap.s0.g"], fact["ap.s0.b"] = r0, g0, b0
+		fact["ap.s1.r"], fact["ap.s1.g"], fact["ap.s1.b"] = r1, g1, b1
+		fact["ap.lm.r"], fact["ap.lm.g"], fact["ap.lm.b"] = rm, gm, bm
+		if write_code then
+			cust_typing = true
+			text["ap.chex"] = hex3(r, g, b)
+			fact["ap.hexok"] = true
+			after(50, function() cust_typing = false end)
+		end
+	end
+	local function cust_from_hex(hx)
+		local r, g, b = channels(hx)
+		local h, s, l = rgb_hsl(r, g, b)
+		fact["ap.ch"], fact["ap.cs"], fact["ap.cl"] = h, s, l
+	end
+	on("ap.cust_open", function()
+		-- (the custom accent in use, else the accent in use)
+		local start = type(cur.accent_custom) == "string" and cur.accent_custom
+			or (cur.roles and cur.roles.accent)
+		if type(start) ~= "string" or not start:match("^#%x%x%x%x%x%x$") then
+			local g = fact["accent"]
+			if tonumber(g) then g = ACCENTS[tonumber(g) + 1] end
+			start = ({ blue = "#3584e4", teal = "#2190a4", green = "#3a944a", yellow = "#c88800", orange = "#ed5b00",
+				red = "#e62d42", pink = "#d56199", purple = "#9141ac", slate = "#6f8396" })[tostring(g)] or "#3584e4"
+		end
+		cust_from_hex(start)
+		cust_show(true)
+		fact["ap.cf"] = false
+		fact["ap.cd"] = true
+	end)
+	on("ap.cust_h", function(v) fact["ap.ch"] = tonumber(v) or 0; cust_show(true) end)
+	on("ap.cust_s", function(v) fact["ap.cs"] = tonumber(v) or 0; cust_show(true) end)
+	on("ap.cust_l", function(v) fact["ap.cl"] = tonumber(v) or 0; cust_show(true) end)
+	-- the code typed: a colour (#rgb, #rrggbb, with or without #) moves the bars
+	local function typed()
+		local t = tostring(text["ap.chex"] or ""):gsub("%s", "")
+		if not t:match("^#") then t = "#" .. t end
+		if t:match("^#%x%x%x$") then t = "#" .. t:sub(2, 2):rep(2) .. t:sub(3, 3):rep(2) .. t:sub(4, 4):rep(2) end
+		if not t:match("^#%x%x%x%x%x%x$") then fact["ap.hexok"] = false return nil end
+		fact["ap.hexok"] = true
+		cust_from_hex(t:lower())
+		cust_show(false)
+		return t:lower()
+	end
+	on("text:ap.chex", function()
+		if cust_typing or fact["ap.cd"] ~= true then return end
+		typed()
+	end)
+	local function cust_apply()
+		local hx = typed() or hex3(tonumber(fact["ap.cr"]) or 0, tonumber(fact["ap.cg"]) or 0, tonumber(fact["ap.cb"]) or 0)
+		fact["ap.cd"] = false
+		-- a palette theme's accents (not Adaptive's or Zorin's single one), or GNOME's styles
+		local id = (type(cur.accents) == "table" and #cur.accents > 0) and cur.id or "default"
+		apply_theme(id, function(ok)
+			if ok then
+				tell_shell("fact accent " .. tostring(cur.accent_gnome or "blue"))
+				after(1500, function() if retint_fn then retint_fn() end end)
+			end
+		end, hx)
+	end
+	on("ap.cust_ok", cust_apply)
+	on("ap.cust_hex", function(v) if tonumber(v) == 0 and typed() then cust_apply() end end)
 	on("ap.wall", function(i)
 		local p = walls[(tonumber(i) or -1) + 1]
 		if p then choose(p) end
@@ -548,6 +713,7 @@ return function()
 		fact["ap.adapt"] = c["adapt_wall"] == "1"
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		fact["ap.static"] = c["static_workspace"] == "1"
+		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
@@ -614,6 +780,15 @@ return function()
 				if code ~= 0 then log("appearance: settings.conf:", out) end
 			end)
 			tell_shell("fact ui.static " .. tostring(v))
+		end)
+	end)
+	on("ap.lockwall_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.lockwall"] == true
+			run("python3", { CONFPY, "set", "lock_wallpaper", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.lockwall " .. tostring(v))
 		end)
 	end)
 	on("ap.mono_tog", function()
@@ -751,7 +926,7 @@ return function()
 		fact["ap.sab"] = c["show_apps_button"] ~= "0"
 		fact["ap.prev"] = c["window_previews"] == "1"
 		fact["ap.ind"] = ({ default = 0, dots = 1, line = 2 })[c["running_indicator"] or "default"] or 0
-		fact["ap.mic"] = (c["menu_button_icon"] == "show-apps") and 1 or 0
+		fact["ap.mic"] = ({ ["show-apps"] = 1, custom = 2 })[c["menu_button_icon"] or ""] or 0
 		fact["ap.msk"] = (c["menu_hotkey"] == "overview") and 1 or 0
 		fact["ap.ovl"] = c["overview_on_login"] ~= "0"
 	end)
@@ -767,6 +942,16 @@ return function()
 		if not WC[k] then return end
 		keep("window_controls", WC[k], extras)
 		tell_shell("fact ui.wc " .. k)
+	end)
+	-- Flamingo Plasma: Better Blur DX's own settings (KWin's effect
+	-- settings page, kcmshell6), when it is installed (installer/kwinfx.go)
+	local BBDX_KCM = "kwin/effects/configs/kwin_better_blur_dx_config"
+	run("sh", { "-c", 'for d in /usr/lib/qt6/plugins /usr/lib64/qt6/plugins /usr/lib/*/qt6/plugins; do test -e "$d/' .. BBDX_KCM .. '.so" && exit 0; done; exit 1' },
+		function(_, code) fact["ap.bbdx"] = code == 0 end)
+	on("ap.fxkcm", function()
+		run("sh", { "-c", 'kcmshell6 ' .. BBDX_KCM .. ' || systemsettings kcm_kwin_effects' }, function(out, code)
+			if code ~= 0 then log("appearance: Better Blur DX's settings:", out) end
+		end)
 	end)
 	on("ap.fx_set", function()
 		after(30, function()
@@ -835,7 +1020,33 @@ return function()
 	on("ap.sab_tog", function() adv_pick("ap.sab", "show_apps_button", "lay.sab") end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
-	on("ap.mic_set", function() adv_pick("ap.mic", "menu_button_icon", "sm.icon", { "logo", "show-apps" }) end)
+	-- Icon: the distribution's logo, Show Apps', or a picture of one's own
+	-- (Custom…: the portal's file chooser, tools/pick-image.sh icon; chosen
+	-- again on every press, and the choice before kept if it is cancelled)
+	local mic_was = 0
+	on("ap.mic_set", function()
+		after(30, function()
+			local v = tonumber(fact["ap.mic"]) or 0
+			if v ~= 2 then
+				mic_was = v
+				adv_pick("ap.mic", "menu_button_icon", "sm.icon", { "logo", "show-apps", "custom" })
+				return
+			end
+			run("sh", { PICK, "icon" }, function(out, code)
+				local p = (out or ""):gsub("%s+$", "")
+				if code ~= 0 or p == "" then
+					fact["ap.mic"] = mic_was
+					return
+				end
+				mic_was = 2
+				keep("menu_button_icon_path", p)
+				keep("menu_button_icon", "custom")
+				tell_shell("text sm.custom_icon " .. p)
+				tell_shell("fact sm.has_cust true")
+				tell_shell("fact sm.icon 2")
+			end)
+		end)
+	end)
 	on("ap.msk_set", function() adv_pick("ap.msk", "menu_hotkey", "sm.super", { "start-menu", "overview" }) end)
 	on("ap.ovl_tog", function() adv_pick("ap.ovl", "overview_on_login", "ov.login") end)
 	on("ap.fxb_set", function() fx_keep("ap.fxb") end)
@@ -890,6 +1101,7 @@ return function()
 	end)
 	-- the accent or the theme changed: the tint follows (once theme.py is done)
 	on("ap.accent", function() after(1500, retint) end)
+	retint_fn = retint
 	on("ap.theme", function() after(6000, retint) end)
 
 	run("gsettings", { "get", "org.gnome.desktop.wm.preferences", "button-layout" }, function(out, code)

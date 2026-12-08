@@ -9,6 +9,7 @@ QtObject {
     property bool deleted: false
     property bool onAllDesktops: false
     property bool closeable: true
+    property bool fullScreen: false
     property var desktops: []
     property var output
     property string caption

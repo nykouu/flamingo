@@ -34,6 +34,7 @@ part StartMenu {
     text sm.start_icon = ""
     text sm.q = ""
     image sm.start = from sm.start_icon, 32, 32
+    image sm.cust = from sm.custom_icon, 64, 64
     image sm.face = from sm.avatar, 32, 32
     repeat k in 0..12 {
         text sm.ic.$k = ""

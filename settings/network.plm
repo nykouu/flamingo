@@ -142,7 +142,7 @@ part SettingsNetwork {
             image iw_go_next { at: st.px + st.pw - 12 - 16, nw.pcy + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
         }
     }
-    on scroll nw.sz { nw.scroll = clamp(nw.scroll - wheel * 48, 0, nw.max) }
+    on scroll nw.sz while st.free { nw.scroll = clamp(nw.scroll - wheel * 48, 0, nw.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event nw.sbset ->
     on nw.sbset(v) { nw.scroll = v * nw.max }
@@ -295,6 +295,7 @@ part SettingsNetwork {
     }
     // Cancel (start) and Save (end, suggested) in the header bar, once modified
     group {
+        z: if(st.free, 1, 0)
         show: px.here and px.mod
         SButton(st.cx + 7, 6, 80, "Cancel", false, false, px.here and px.mod and st.free, px.cancel, 0)
         SButton(st.W - 7 - st.brn * 34 - if(st.brn > 0, 12, 0) - 80, 6, 80, "Save", false, true, px.here and px.mod and st.free, px.save, 0)
@@ -311,7 +312,7 @@ part SettingsNetwork {
     on press pxp.2 { focus px.fp }
     on press pxp.3 { focus px.kp }
     on press pxe.1 { focus px.ign }
-    on scroll px.sz { px.scroll = clamp(px.scroll - wheel * 48, 0, px.max) }
+    on scroll px.sz while st.free and not px.pop { px.scroll = clamp(px.scroll - wheel * 48, 0, px.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event px.sbset ->
     on px.sbset(v) { px.scroll = v * px.max }

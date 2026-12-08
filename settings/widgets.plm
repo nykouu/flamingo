@@ -64,9 +64,17 @@ part SettingsWidgets {
             box { from: x, y - if(first, 0, 20); size: w, h + if(first, 0, 20) + if(last, 0, 20); corner: adw.card_radius; color: st.fg
                   opacity: (adw.hover_a * z.hover + 0.09 * z.pressed) * on }
         }
-        zone box z { from: x, y; size: w, h; cursor: pointer; active: on; label: label; role: button }
+        // (only its part below the header bar: a row scrolled under it must
+        // not take a press meant for the header bar)
+        zone box z { from: x, max(y, st.hb); size: w, max(0, h - max(0, st.hb - y)); cursor: pointer; active: on and y + h > st.hb; label: label; role: button }
         on press z { emit press(arg) }
     }
+
+    // The controls below take a press only when wholly below the header bar
+    // (st.hb) or on it, where a header bar's button sits (y 6, a switch
+    // st.sw_y): one scrolled under the header bar takes none meant for it
+    // (2026-12-07). Those on a header bar are put in a group of z 1 where
+    // they are used, over its carrying zone (settings/hdrshield.plm).
 
     // GtkSwitch
     component SSwitch(x: number, y: number, checked: bool, on: bool, press: event, label: text) {
@@ -80,7 +88,7 @@ part SettingsWidgets {
             shadow: 0, 2, 4, 0.2
             ellipse { at: x + 13 + 20 * k, y + 13; radius: 10 }
         }
-        zone box z { from: x - 4, y - 4; size: 54, 34; corner: 17; cursor: pointer; active: on; label: label; role: toggle; checked: checked }
+        zone box z { from: x - 4, y - 4; size: 54, 34; corner: 17; cursor: pointer; active: on and (y - 4 >= st.hb or y == st.sw_y); label: label; role: toggle; checked: checked }
         on press z { emit press }
     }
 
@@ -124,7 +132,7 @@ part SettingsWidgets {
             shadow: 0, 1, 3, 0.3
             ellipse { at: x + w * v, y + 12; radius: 10 }
         }
-        zone box z { from: x - 10, y; size: w + 20, 24; cursor: pointer; active: on; label: label; role: slider; value: v }
+        zone box z { from: x - 10, y; size: w + 20, 24; cursor: pointer; active: on and (y >= st.hb or y == 6); label: label; role: slider; value: v }
         on press z { emit set(clamp((pointer.x - x) / w, 0, 1)) }
         on drag z { emit set(clamp((pointer.x - x) / w, 0, 1)) }
     }
@@ -135,12 +143,12 @@ part SettingsWidgets {
         // insensitive: half its opacity (libadwaita's :disabled)
         group {
         opacity: if(on, 1, 0.5)
+        zone box z { from: x, y; size: w, 34; corner: adw.button_radius; cursor: pointer; active: on and (y >= st.hb or y == 6); label: title; role: button }
         box { from: x, y; size: w, 34; corner: adw.button_radius; color: if(suggested, accent_bg_color, st.fg)
               opacity: if(suggested, 1 - 0.1 * z.pressed, if(flat, adw.hover_a * z.hover + 0.09 * z.pressed, 0.10 + 0.05 * z.hover + 0.2 * z.pressed)) }
         text title { at: x + w / 2, y + 17; anchor: center; width: w - 16; lines: 1; align: center
                      size: font.base; weight: 700; family: font.ui; color: if(suggested, accent_fg_color, st.fg); opacity: if(suggested, 1, st.fg_a) }
         }
-        zone box z { from: x, y; size: w, 34; corner: adw.button_radius; cursor: pointer; active: on; label: title; role: button }
         on press z { emit press(arg) }
     }
 
@@ -158,7 +166,7 @@ part SettingsWidgets {
             image iw_pan_up { at: bx + 10, y + 9; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: more }
             text if(more, "Show Less", "Show More") { at: bx + 10 + 16 + 6, y + 17; anchor: left center; size: font.base; weight: 700
                                                       family: font.ui; color: st.fg; opacity: st.fg_a }
-            zone box z { from: bx, y; size: bw, 34; corner: adw.button_radius; cursor: pointer; active: on
+            zone box z { from: bx, y; size: bw, 34; corner: adw.button_radius; cursor: pointer; active: on and y >= st.hb
                          label: if(more, "Show Less", "Show More"); role: button }
         }
         on press z { emit press(0) }
@@ -167,8 +175,8 @@ part SettingsWidgets {
     // A round flat icon button (34 px); the icon is drawn by whoever uses it
     component SIconButton(x: number, y: number, on: bool, press: event, arg: number, label: text) {
         size: 34, 34
+        zone box z { from: x, y; size: 34, 34; corner: 17; cursor: pointer; active: on and (y >= st.hb or y == 6); label: label; role: button }
         box { from: x, y; size: 34, 34; corner: 17; color: st.fg; opacity: adw.hover_a * z.hover + 0.09 * z.pressed }
-        zone box z { from: x, y; size: 34, 34; corner: 17; cursor: pointer; active: on; label: label; role: button }
         on press z { emit press(arg) }
     }
 
@@ -194,9 +202,9 @@ part SettingsWidgets {
                                            size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
             }
         }
-        zone box z0 { from: x + 3, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on; label: l0; role: tab; selected: sel == 0 }
-        zone box z1 { from: x + 3 + tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on; label: l1; role: tab; selected: sel == 1 }
-        zone box z2 { from: x + 3 + 2 * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and n > 2; label: l2; role: tab; selected: sel == 2 }
+        zone box z0 { from: x + 3, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l0; role: tab; selected: sel == 0 }
+        zone box z1 { from: x + 3 + tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l1; role: tab; selected: sel == 1 }
+        zone box z2 { from: x + 3 + 2 * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and n > 2 and (y >= st.hb or y == 6); label: l2; role: tab; selected: sel == 2 }
         on press z0 { emit press(0) }
         on press z1 { emit press(1) }
         on press z2 { emit press(2) }

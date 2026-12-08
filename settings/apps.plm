@@ -88,7 +88,7 @@ part SettingsApps {
         box { from: st.cx, apg.top - 1; size: st.cw, 1; color: #000006; opacity: sx.shade_a }
     }
     on press apg.sz { focus apg.q }
-    on scroll apg.sz { apg.scroll = clamp(apg.scroll - wheel * 48, 0, apg.max) }
+    on scroll apg.sz while st.free { apg.scroll = clamp(apg.scroll - wheel * 48, 0, apg.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event apg.sbset ->
     on apg.sbset(v) { apg.scroll = v * apg.max }
@@ -288,7 +288,7 @@ part SettingsApps {
     }
     on press aa.openz { emit aa.launch }
     on press aa.detz { emit aa.details_ev }
-    on scroll aa.sz { aa.scroll = clamp(aa.scroll - wheel * 48, 0, aa.max) }
+    on scroll aa.sz while st.free { aa.scroll = clamp(aa.scroll - wheel * 48, 0, aa.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event aa.sbset ->
     on aa.sbset(v) { aa.scroll = v * aa.max }
@@ -394,7 +394,7 @@ part SettingsApps {
         }
     }
     on press ab.rz { emit aa.reset }
-    on scroll ab.sz { ab.scroll = clamp(ab.scroll - wheel * 48, 0, ab.max) }
+    on scroll ab.sz while st.free { ab.scroll = clamp(ab.scroll - wheel * 48, 0, ab.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event ab.sbset ->
     on ab.sbset(v) { ab.scroll = v * ab.max }

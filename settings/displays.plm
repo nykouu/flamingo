@@ -161,6 +161,7 @@ part SettingsDisplays {
 
     // ---- the header bar while changes wait (the content's, over the usual one)
     group {
+        z: if(st.free, 1, 0)
         show: dp.dirty and st.page == pg.displays
         box { from: st.cx, 0; size: st.cw, st.hb; color: adw.window_bg_color }
         zone box dphb { from: st.cx, 0; size: st.cw, st.hb; active: dp.dirty and st.page == pg.displays; label: "Header bar"; role: region }

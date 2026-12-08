@@ -19,6 +19,20 @@ part DisplayChange {
     prop dc.t = 0 ~100ms
     follow dc.t = if(dc.open, 1, 0)
     on key Escape while dc.open { emit dc.revert }
+    // the keyboard: Left, Right and Tab move between Revert Settings and Keep
+    // Changes (the first focused), the ring once a key moved it; Return or
+    // Space presses it
+    fact dc.kf = 0
+    fact dc.kv = false
+    on change dc.open while dc.open { dc.kf = 0; dc.kv = false }
+    on key Left while dc.open { dc.kf = 0; dc.kv = true }
+    on key Right while dc.open { dc.kf = 1; dc.kv = true }
+    on key Tab while dc.open { dc.kf = 1 - dc.kf; dc.kv = true }
+    on key Shift+Tab while dc.open { dc.kf = 1 - dc.kf; dc.kv = true }
+    on key Return while dc.open and dc.kv and dc.kf == 0 { emit dc.revert }
+    on key Space while dc.open and dc.kv and dc.kf == 0 { emit dc.revert }
+    on key Return while dc.open and dc.kv and dc.kf == 1 { emit dc.keep }
+    on key Space while dc.open and dc.kv and dc.kf == 1 { emit dc.keep }
 
     let dc.pad = shell.padding * 4
     let dc.w = round(max(28 * font.base, 380))
@@ -60,6 +74,7 @@ part DisplayChange {
             }
             text "Revert Settings" { at: dc.x + dc.w / 4, dc.by + dc.btn_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
             text "Keep Changes" { at: dc.x + dc.w * 3 / 4, dc.by + dc.btn_h / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            box { from: dc.x + dc.kf * dc.w / 2 + 3, dc.by + 3; size: dc.w / 2 - 6, dc.btn_h - 6; corner: shell.radius * 1.5; stroke: 2; color: accent_bg_color; opacity: 0.5; show: dc.kv }
             zone box dcr { from: dc.x, dc.by; size: dc.w / 2, dc.btn_h; cursor: pointer; active: dc.open; label: "Revert Settings"; role: button }
             zone box dck { from: dc.x + dc.w / 2, dc.by; size: dc.w / 2, dc.btn_h; cursor: pointer; active: dc.open; label: "Keep Changes"; role: button }
         }

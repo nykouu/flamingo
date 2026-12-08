@@ -66,6 +66,45 @@ part SettingsAppearance {
     fact ap.acn = 9                   // how many accents the palette has
     fact ap.acsel = 0                 // which of them is chosen
     event ap.accent ->
+    // Custom (Flamingo's): one more swatch, the colour chosen in its dialog
+    // (hue, saturation and lightness, or a hex code); with GNOME's styles
+    // and with a palette theme's accents alike (tools/theme.py: theme.json
+    // accent_custom). ap.cu.*: the custom accent in use, shown in its swatch
+    fact ap.cust_on = false
+    fact ap.cu.r = 0
+    fact ap.cu.g = 0
+    fact ap.cu.b = 0
+    fact ap.cd = false                // its dialog is open
+    fact ap.ch = 0                    // the dialog's colour: hue, saturation, lightness (0..1)
+    fact ap.cs = 0
+    fact ap.cl = 0
+    fact ap.cr = 0                    // … and as red, green, blue (the logic works them out)
+    fact ap.cg = 0
+    fact ap.cb = 0
+    fact ap.s0.r = 0                  // the saturation bar's ends, the lightness bar's middle
+    fact ap.s0.g = 0
+    fact ap.s0.b = 0
+    fact ap.s1.r = 0
+    fact ap.s1.g = 0
+    fact ap.s1.b = 0
+    fact ap.lm.r = 0
+    fact ap.lm.g = 0
+    fact ap.lm.b = 0
+    fact ap.hexok = true              // the code typed is a colour
+    fact ap.cf = false                // its code's field has the keyboard
+    text ap.chex = ""
+    event ap.cust_open ->
+    event ap.cust_h ->
+    event ap.cust_s ->
+    event ap.cust_l ->
+    event ap.cust_hex ->
+    event ap.cust_ok ->
+    event ap.cust_cancel
+    on ap.cust_cancel { ap.cd = false }
+    on key Escape while ap.cd { ap.cd = false }
+    on change ap.cd while ap.cd { st.modal = true }
+    on change ap.cd while not ap.cd { st.modal = false; blur }
+    on submit ap.chex { emit ap.cust_hex(0) }
     event ap.wall ->
     event ap.add ->
     event ap.remove ->
@@ -126,7 +165,10 @@ part SettingsAppearance {
     // More › Static Workspace (settings.conf static_workspace; the shell's ui.static)
     fact ap.static = false
     event ap.static_tog ->
+    fact ap.lockwall = true             // Lock Screen › Use Wallpaper (settings.conf lock_wallpaper)
+    event ap.lockwall_tog ->
     on ap.static_tog { ap.static = not ap.static }
+    on ap.lockwall_tog { ap.lockwall = not ap.lockwall }
     fact ap.indpop = false
     // Theme (Flamingo's own group): the icon, cursor, sound and boot themes
     // (drop-downs with a folder button; tools/theme-assets.py), the windows'
@@ -160,6 +202,10 @@ part SettingsAppearance {
     on ap.tint_tog { ap.tint = not ap.tint }
     fact ap.wfx = 0                      // 0 none, 1 Blur, 2 Liquid Glass
     event ap.fx_set ->
+    // Flamingo Plasma, with Better Blur DX in place (the installer's): the
+    // blur is KWin's, and Effect's cog opens its settings instead of the dialog
+    fact ap.bbdx = false
+    event ap.fxkcm ->
     // its fine tuning (the dialog): blur strength (dual Kawase offset 1 to 6),
     // window opacity (50 to 95 %), glass tint (0 to 40 %), and whether the
     // windows behind show through (settings.conf fx_blur, fx_alpha, fx_tint, fx_behind)
@@ -223,7 +269,8 @@ part SettingsAppearance {
     // cog's dialog: the supported programs installed here, each in or out
     fact ap.aa = false
     fact ap.aad = false
-    model apaa max 32 { name: text; on: bool }
+    model apaa max 32 { name: text; on: bool; sub: text; s: bool; k: number }
+    fact ap.aans = 0                    // how many of its rows have a subtitle (taller: sx.row2)
     event ap.aa_tog ->
     event ap.aa_app ->
     event ap.aad_open
@@ -318,7 +365,8 @@ part SettingsAppearance {
     // the swatches, 42 apart, as many lines as they take
     let ap.na = if(ap.tacc, ap.acn, 9)
     let ap.apr = max(floor((ap.pw - 24 + 12) / 42), 1)
-    let ap.arows = max(ceil(ap.na / ap.apr), 1)
+    // (and the Custom swatch, last)
+    let ap.arows = max(ceil((ap.na + 1) / ap.apr), 1)
     let ap.c2h = 12 + ap.arows * 30 + (ap.arows - 1) * 12 + 12
     // -- Background (its header has a suffix: single-line, 34 px)
     // -- Window Button Layout: one row, the header bar (46) over Hidden (34)
@@ -354,8 +402,11 @@ part SettingsAppearance {
     // the wallpaper's fit, then Adapt to Theme Colors
     let ap.c8y = ap.c3y + ap.c3h + 12
     let ap.c6y = ap.c8y + sx.row2 + 12
+    // -- Lock Screen: one row, Use Wallpaper
+    let ap.g11y = ap.c6y + sx.row2 + 24
+    let ap.c11y = ap.g11y + ap.title_h
     // -- More: one row, Legacy Flyouts
-    let ap.g7y = ap.c6y + sx.row2 + 24
+    let ap.g7y = ap.c11y + sx.row2 + 24
     let ap.c7y = ap.g7y + ap.title_h
     let ap.fx = ap.px + round((ap.pw - (ap.cols * 144 + (ap.cols - 1) * 12)) / 2)
     let ap.bln = (ap.bl.0 > 0) + (ap.bl.1 > 0) + (ap.bl.2 > 0)
@@ -365,7 +416,7 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
+    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + sx.row2 + 24 + ap.title_h + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -516,11 +567,11 @@ part SettingsAppearance {
         repeat a in 0..16 {
             let arow = floor(a / ap.apr)
             let acol = a - arow * ap.apr
-            let inrow = min(ap.apr, ap.na - arow * ap.apr)
+            let inrow = min(ap.apr, ap.na + 1 - arow * ap.apr)
             let cx = ap.px + round((ap.pw - (inrow * 30 + (inrow - 1) * 12)) / 2) + acol * 42 + 15
             let cy = ap.c2y + 12 + 15 + arow * 42
             let col = if(ap.tacc, rgb(ap.ac.$a.r, ap.ac.$a.g, ap.ac.$a.b), pick(min(a, 8), #3584e4, #2190a4, #3a944a, #c88800, #ed5b00, #e62d42, #d56199, #9141ac, #6f8396))
-            let chosen = if(ap.tacc, ap.acsel == a, accent == a)
+            let chosen = not ap.cust_on and if(ap.tacc, ap.acsel == a, accent == a)
             group {
                 show: a < ap.na
                 ellipse { at: cx, cy; radius: 16.5; stroke: 3; color: col; show: chosen }
@@ -530,6 +581,26 @@ part SettingsAppearance {
                                    label: pick(if(ap.tacc, 9, min(a, 8)), "Blue", "Teal", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "Slate", "{ap.acl.$a}"); role: toggle; checked: chosen }
             on press apac.$a { emit ap.accent(a) }
         }
+        // Custom: the colour in use, or a colour wheel's hues while there is none
+        let cua = ap.na
+        let curow = floor(cua / ap.apr)
+        let cucol = cua - curow * ap.apr
+        let cuin = min(ap.apr, ap.na + 1 - curow * ap.apr)
+        let cux = ap.px + round((ap.pw - (cuin * 30 + (cuin - 1) * 12)) / 2) + cucol * 42 + 15
+        let cuy = ap.c2y + 12 + 15 + curow * 42
+        ellipse { at: cux, cuy; radius: 16.5; stroke: 3; color: rgb(ap.cu.r, ap.cu.g, ap.cu.b); show: ap.cust_on }
+        ellipse { at: cux, cuy; radius: 12; color: rgb(ap.cu.r, ap.cu.g, ap.cu.b); show: ap.cust_on }
+        body {
+            gradient: cux - 12, cuy - 12 to cux + 12, cuy + 12, #e62d42, #ed5b00, #c88800, #3a944a, #2190a4, #3584e4, #9141ac, #d56199
+            opacity: if(ap.cust_on, 0, 1)
+            ellipse { at: cux, cuy; radius: 12 }
+        }
+        // (its icon stays, white, or dark on a light custom colour)
+        image iw_list_add { at: cux - 8, cuy - 8; size: 16, 16
+                            tint: if(ap.cust_on and 0.2126 * ap.cu.r + 0.7152 * ap.cu.g + 0.0722 * ap.cu.b > 0.45, #000006, #ffffff) }
+        zone ellipse apcu { at: cux, cuy; radius: 15; cursor: pointer; active: ap.on
+                            label: "Custom Color…"; role: toggle; checked: ap.cust_on }
+        on press apcu { emit ap.cust_open(0) }
 
         }
 
@@ -592,6 +663,12 @@ part SettingsAppearance {
               pick(if(not ap.lutgen, 0, if(ap.adapt_ok, 1, 2)), "Needs lutgen (cargo install lutgen-cli)", "Recolor the wallpaper with the style's palette, keeping the original", "Not available with this style"), true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Theme Colors")
 
+        // ---- Lock Screen
+        text "Lock Screen" { at: ap.px, ap.g11y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SCard(ap.px, ap.c11y, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.c11y, sx.row2, ap.pw - 24 - 46 - 12, "Use Wallpaper", "Show the background, blurred, behind the lock screen", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 / 2 - 13, ap.lockwall, ap.on, ap.lockwall_tog, "Use Wallpaper")
+
         // ---- More
         text "More" { at: ap.px, ap.g7y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c7y, ap.pw, 2 * sx.row2)
@@ -627,7 +704,8 @@ part SettingsAppearance {
             }
             zone box aptg { from: ap.tdx - 6 - 34, ry + 8; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r == 5 and ap.tk < 0 and not ap.indpop and not ap.bm
                             label: "Effect Settings"; role: button }
-            on press aptg { ap.fxd = true }
+            on press aptg while not (st.plasma and ap.bbdx) { ap.fxd = true }
+            on press aptg while st.plasma and ap.bbdx { emit ap.fxkcm }
             zone box aptf.$r { from: ap.tdx - 6 - 34, ry + 8 + (rh - sx.row) / 2; size: 34, 34; corner: adw.button_radius; cursor: pointer; active: ap.on and r != 5 and ap.tk < 0 and not ap.indpop and not ap.bm
                                label: pick(r, "Open Icons Folder", "Open Cursors Folder", "Open Sounds Folder", "Open Boot Animations Folder", "Open Login Screen Themes Folder", "", "Open Application Styles Folder"); role: button }
             on press aptf.$r { emit ap.tfolder(r) }
@@ -830,7 +908,7 @@ part SettingsAppearance {
     on key Escape while ap.bm { ap.bm = false }
     on change ap.scroll { ap.bm = false }
     on change st.page { ap.bm = false }
-    on scroll ap.sz { ap.scroll = clamp(ap.scroll - wheel * 48, 0, ap.max) }
+    on scroll ap.sz while st.free and ap.tk < 0 and not ap.indpop and not ap.bm { ap.scroll = clamp(ap.scroll - wheel * 48, 0, ap.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event ap.sbset ->
     on ap.sbset(v) { ap.scroll = v * ap.max }
@@ -926,6 +1004,77 @@ part SettingsAppearance {
         }
     }
 
+    // ---- Custom accent color (Flamingo's): an AdwDialog, Cancel and Select
+    // in its header bar; the colour, its code, then hue, saturation and
+    // lightness, each a bar of its colours with a knob
+    let cu.w = 380
+    let cu.h = 47 + 12 + 58 + 18 + 3 * 52 + 12
+    let cu.x = round(st.W / 2 - cu.w / 2)
+    let cu.y = round(st.H / 2 - cu.h / 2)
+    let cu.cx = cu.x + 24
+    let cu.cw = cu.w - 48
+    let cu.y1 = cu.y + 47 + 12
+    let cu.y2 = cu.y1 + 58 + 18
+    let cu.col = rgb(ap.cr, ap.cg, ap.cb)
+    group {
+        show: ap.cd and st.page == pg.appearance
+        SDialog(cu.w, cu.h, ap.cd)
+        SButton(cu.x + 6, cu.y + 6, 80, "Cancel", false, false, ap.cd, ap.cust_cancel, 0)
+        text "Custom Color" { at: cu.x + cu.w / 2, cu.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(cu.x + cu.w - 6 - 90, cu.y + 6, 90, "Select", false, true, ap.cd and ap.hexok, ap.cust_ok, 0)
+        // the colour, and its code (an entry row: the label over the field)
+        ellipse { at: cu.cx + 29, cu.y1 + 29; radius: 29; color: cu.col }
+        SCard(cu.cx + 72, cu.y1, cu.cw - 72, 58)
+        text "Hex Code" { at: cu.cx + 72 + 12, cu.y1 + 16; anchor: left center; size: sx.sub; weight: 400; family: font.ui
+             color: if(not ap.hexok, adw.destructive_color, if(ap.cf, accent_color, st.fg)); opacity: if(ap.cf or not ap.hexok, 1, st.fg_a * adw.dim_a) }
+        input ap.chex { at: cu.cx + 72 + 12, cu.y1 + 38 - font.base * 0.65; width: cu.cw - 72 - 24; size: font.input; family: font.mono; color: st.fg; label: "Hex Code" }
+        zone box apcuf { from: cu.cx + 72, cu.y1; size: cu.cw - 72, 58; cursor: text; active: ap.cd; label: "Hex Code"; role: button }
+        on press apcuf { ap.cf = true; focus ap.chex }
+        // Hue
+        text "Hue" { at: cu.cx, cu.y2 + 8; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        body {
+            gradient: cu.cx, 0 to cu.cx + cu.cw, 0, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000
+            box { from: cu.cx, cu.y2 + 20; size: cu.cw, 12; corner: 6 }
+        }
+        zone box apcuh { from: cu.cx - 10, cu.y2 + 14; size: cu.cw + 20, 24; cursor: pointer; active: ap.cd; label: "Hue"; role: slider; value: ap.ch }
+        on press apcuh { ap.cf = false; blur; emit ap.cust_h(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        on drag apcuh { emit ap.cust_h(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        // Saturation: from the hue's grey to the hue at its full
+        text "Saturation" { at: cu.cx, cu.y2 + 52 + 8; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        body {
+            gradient: cu.cx, 0 to cu.cx + cu.cw, 0, rgb(ap.s0.r, ap.s0.g, ap.s0.b), rgb(ap.s1.r, ap.s1.g, ap.s1.b)
+            box { from: cu.cx, cu.y2 + 52 + 20; size: cu.cw, 12; corner: 6 }
+        }
+        zone box apcus { from: cu.cx - 10, cu.y2 + 52 + 14; size: cu.cw + 20, 24; cursor: pointer; active: ap.cd; label: "Saturation"; role: slider; value: ap.cs }
+        on press apcus { ap.cf = false; blur; emit ap.cust_s(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        on drag apcus { emit ap.cust_s(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        // Lightness: black, the colour at its middle, white
+        text "Lightness" { at: cu.cx, cu.y2 + 104 + 8; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        body {
+            gradient: cu.cx, 0 to cu.cx + cu.cw, 0, #000000, rgb(ap.lm.r, ap.lm.g, ap.lm.b), #ffffff
+            box { from: cu.cx, cu.y2 + 104 + 20; size: cu.cw, 12; corner: 6 }
+        }
+        zone box apcul { from: cu.cx - 10, cu.y2 + 104 + 14; size: cu.cw + 20, 24; cursor: pointer; active: ap.cd; label: "Lightness"; role: slider; value: ap.cl }
+        on press apcul { ap.cf = false; blur; emit ap.cust_l(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        on drag apcul { emit ap.cust_l(clamp((pointer.x - cu.cx) / cu.cw, 0, 1)) }
+        // the knobs (GtkScale's slider: white, a light shadow), each over its bar
+        body {
+            color: #ffffff
+            shadow: 0, 1, 3, 0.3
+            ellipse { at: cu.cx + cu.cw * ap.ch, cu.y2 + 0 + 26; radius: 10 }
+        }
+        body {
+            color: #ffffff
+            shadow: 0, 1, 3, 0.3
+            ellipse { at: cu.cx + cu.cw * ap.cs, cu.y2 + 52 + 26; radius: 10 }
+        }
+        body {
+            color: #ffffff
+            shadow: 0, 1, 3, 0.3
+            ellipse { at: cu.cx + cu.cw * ap.cl, cu.y2 + 104 + 26; radius: 10 }
+        }
+    }
+
     // ---- Adaptive without matugen: an AdwAlertDialog saying so
     group {
         show: ap.need_mat and st.page == pg.appearance
@@ -981,8 +1130,9 @@ part SettingsAppearance {
     // a boxed list, each program's name and its switch)
     // (as many rows as the window has room for, the rest scrolled)
     let apd.n = max(apaa.count, 1)
-    let apd.vis = max(min(apd.n * sx.row, st.H - sx.dlg_room - 47 - 12 - 24), sx.row)
-    let apd.max = max(apd.n * sx.row - apd.vis, 0)
+    let apd.all = apd.n * sx.row + ap.aans * (sx.row2 - sx.row)
+    let apd.vis = max(min(apd.all, st.H - sx.dlg_room - 47 - 12 - 24), sx.row)
+    let apd.max = max(apd.all - apd.vis, 0)
     group {
         show: ap.aad and st.page == pg.appearance
         let apd.w = 460
@@ -999,15 +1149,16 @@ part SettingsAppearance {
         group {
           clip box { from: apd.x0 + 12, apd.y0 + 47 + 12; size: apd.w - 24, apd.vis; corner: 12 }
           for a in apaa {
-            let ry = apd.y0 + 47 + 12 + a.index * sx.row - ap.aascroll
-            SPress(apd.x0 + 12, ry, apd.w - 24, sx.row, a.index == 0, a.index == apaa.count - 1, ap.aad and ry > apd.y0 + 47 + 12 - sx.row / 2 and ry + sx.row / 2 < apd.y0 + 47 + 12 + apd.vis, ap.aa_app, a.index, a.name)
-            text a.name { at: apd.x0 + 24, ry + sx.row / 2; anchor: left center; width: apd.w - 48 - 46 - 12; lines: 1
-                          size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            // (a row with a subtitle, what it is given and by whom: sx.row2)
+            let rh = if(a.s, sx.row2, sx.row)
+            let ry = apd.y0 + 47 + 12 + a.index * sx.row + a.k * (sx.row2 - sx.row) - ap.aascroll
+            SPress(apd.x0 + 12, ry, apd.w - 24, rh, a.index == 0, a.index == apaa.count - 1, ap.aad and ry > apd.y0 + 47 + 12 - rh / 2 and ry + rh / 2 < apd.y0 + 47 + 12 + apd.vis, ap.aa_app, a.index, a.name)
+            SText(apd.x0 + 24, ry, rh, apd.w - 48 - 46 - 12, a.name, a.sub, a.s)
             // (the row is the switch's: GtkSwitch's look, its state the model's)
-            box { from: apd.x0 + apd.w - 24 - 46, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
-            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
-            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + sx.row / 2; radius: 10; color: #ffffff }
-            SSep(apd.x0 + 12, ry + sx.row - 1, apd.w - 24)
+            box { from: apd.x0 + apd.w - 24 - 46, ry + rh / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
+            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + rh / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + rh / 2; radius: 10; color: #ffffff }
+            SSep(apd.x0 + 12, ry + rh - 1, apd.w - 24)
           }
         }
     }
@@ -1121,8 +1272,8 @@ part SettingsAppearance {
             SSep(ad.cx, d2 + sx.row2 - 1, ad.cw)
             group {
                 opacity: if(ap.uT, 1, 0.5)
-                SText(ad.cx + 12, d1, sx.row2, ad.cw - 24 - 320 - 12, "Icon", "Taskbar", true)
-                SToggles(ad.cx + ad.cw - 12 - 320, d1 + sx.row2 / 2 - 17, 320, 2, ap.mic, ap.adv and ap.uT, ap.mic_set, "Distribution Logo", "Show Apps", "")
+                SText(ad.cx + 12, d1, sx.row2, ad.cw - 24 - 360 - 12, "Icon", "Taskbar", true)
+                SToggles(ad.cx + ad.cw - 12 - 360, d1 + sx.row2 / 2 - 17, 360, 3, ap.mic, ap.adv and ap.uT, ap.mic_set, "Distribution Logo", "Show Apps", "Custom…")
                 SText(ad.cx + 12, d2, sx.row2, ad.cw - 24 - 320 - 12, "Super Key Opens", "Taskbar", true)
                 SToggles(ad.cx + ad.cw - 12 - 320, d2 + sx.row2 / 2 - 17, 320, 2, ap.msk, ap.adv and ap.uT, ap.msk_set, "Start Menu", "Overview", "")
                 SText(ad.cx + 12, d2 + sx.row2 + 4, 36, ad.cw - 24 - 80, "Menu Height", "Taskbar", true)

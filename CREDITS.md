@@ -18,7 +18,7 @@ this repository.
 | What | Where here | From | Licence |
 | --- | --- | --- | --- |
 | Adwaita symbolic icons (most of `icons/w/` and the layered copies in `icons/*.svg`, recoloured) | `icons/` | [adwaita-icon-theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme) 51 | LGPL-3.0 **or** CC BY-SA 3.0 US (`icons/COPYING`, `icons/COPYING_LGPL`, `icons/COPYING_CCBYSA3`) |
-| gnome-shell's own icons: `cog-wheel`, `group-collapse`, `dark-mode`, `no-notifications`, `screenshooter` | `icons/w/` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`data/icons`) | GPL-2.0-or-later |
+| gnome-shell's own icons: `cog-wheel`, `group-collapse`, `dark-mode`, `no-notifications`, `screenshooter`, `background-app-ghost` | `icons/w/` | [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) 51 (`data/icons`) | GPL-2.0-or-later |
 | GNOME Settings' icons: `org.gnome.Settings*.svg`, `background-selected-symbolic.svg` | `icons/w/` | [gnome-control-center](https://gitlab.gnome.org/GNOME/gnome-control-center) 51 / main | GPL-2.0-or-later |
 | `cross-small-symbolic.svg`, `external-link-symbolic.svg` | `icons/w/` | GNOME (the Adwaita / libadwaita icon set) | LGPL-3.0 or CC BY-SA 3.0 US, as Adwaita's |
 | App icons of the app menu's Flamingo Settings and Update Flamingo entries: `org.gnome.Settings.svg`, `org.gnome.Software.svg` | `icons/apps/` | [gnome-control-center](https://gitlab.gnome.org/GNOME/gnome-control-center) main (`data/icons/hicolor/scalable/apps/`); [gnome-software](https://gitlab.gnome.org/GNOME/gnome-software) main (`data/icons/hicolor/scalable/`) | GPL-2.0-or-later |
@@ -98,6 +98,20 @@ projects onto the user's machine, under their own terms.
 | What | From | Licence |
 | --- | --- | --- |
 | pleamar, pleamar-wm, Marea | [k4ditano/pleamar](https://github.com/k4ditano/pleamar) (its install.sh) | see the project |
+| Better Blur DX (Flamingo Plasma's blur, built for the KWin installed) | [xarblu/kwin-effects-better-blur-dx](https://github.com/xarblu/kwin-effects-better-blur-dx) | GPL-2.0-or-later (KWin's blur's) / GPL-3.0 |
+| Rounded Corners (Flamingo Plasma's window corners, built for the KWin installed) | [matinlotfali/KDE-Rounded-Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) | GPL-3.0 |
+| firefox-gnome-theme (Firefox's look with Appearance › Adapt Applications; copied into its profiles) | [rafaelmardojai/firefox-gnome-theme](https://github.com/rafaelmardojai/firefox-gnome-theme) | Unlicense |
+| zen-gnome-theme (Zen Browser's look with Appearance › Adapt Applications; copied into its profiles) | [ClixTW/zen-gnome-theme](https://github.com/ClixTW/zen-gnome-theme) | MIT |
+| Midnight 2 (Discord's look with Appearance › Adapt Applications; its CSS written into client mods' themes folders with Flamingo's colours) | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) (credited in Settings as MoriitoDev's [midnight-discord-releases](https://github.com/MoriitoDev/midnight-discord-releases), at the owner's request) | MIT |
+| Adwaita for Steam (Steam's look with Appearance › Adapt Applications; its installer is run) | [tkashkin/adwaita-for-steam](https://github.com/tkashkin/adwaita-for-steam) | MIT |
+| Obsidian Adwaita theme (Obsidian's look with Appearance › Adapt Applications; copied into vaults) | [birneee/obsidian-adwaita-theme](https://github.com/birneee/obsidian-adwaita-theme) | MIT |
+| Ziro (Spotify's look with Appearance › Adapt Applications, through Spicetify) | [spicetify/spicetify-themes Ziro](https://github.com/spicetify/spicetify-themes/tree/master/Ziro), by schnensch | MIT |
+| Catppuccin userstyles (websites' look with Appearance › Adapt Applications › Websites; compiled with Flamingo's colours into Firefox's and Zen's userContent.css) | [catppuccin/userstyles](https://github.com/catppuccin/userstyles) | MIT |
+| LESS (compiles the userstyles; installed with npm into ~/.local/share/flamingo/node) | [less/less.js](https://github.com/less/less.js) | Apache-2.0 |
+| YouTube DeepDark Material (YouTube's look with Websites, its Custom preset in Flamingo's colours, in place of Catppuccin's) | [RaitaroH/YouTube-DeepDark](https://github.com/RaitaroH/YouTube-DeepDark) | GPL-3.0 |
+| Stylus, the CSS preprocessor (compiles YouTube DeepDark; installed with npm into ~/.local/share/flamingo/node) | [stylus/stylus](https://github.com/stylus/stylus) | MIT |
+| tools/data/tenacity/ImageCache-{dark,light}.png: Tenacity 1.3.5's Audacium Dark Blue and Light Blue themes (from AudaciumDarkBlueThemeAsCeeCode.h and AudaciumLightBlueThemeAsCeeCode.h), recoloured for Tenacity's Custom theme | [tenacityteam/tenacity](https://codeberg.org/tenacityteam/tenacity) | GPL-2.0-or-later |
+| The CSS filter solver (tools/adapt-apps.py css_filter, reimplemented) | Barrett Sonntag's [codepen.io/sosuke/pen/Pjoqqp](https://codepen.io/sosuke/pen/Pjoqqp) | MIT (CodePen's public pens) |
 | Darkly Qt style | [Bali10050/Darkly](https://github.com/Bali10050/Darkly), the AUR's darkly-bin, or the deltacopy/darkly COPR | GPL-2.0-or-later |
 | Adwair icons | [kusaida/Adwair](https://github.com/kusaida/Adwair) | no licence published by the project |
 | Bibata cursors | [ful1e5/Bibata_Cursor](https://github.com/ful1e5/Bibata_Cursor) releases | GPL-3.0 |

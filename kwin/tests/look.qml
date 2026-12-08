@@ -111,6 +111,18 @@ Window {
             } else if (win.step === 16) {
                 win.shot("static", function () {});
             } else if (win.step === 17) {
+                // the Immersive Workspace: its game fullscreen, rounded with
+                // the card, the glow round it (ScreenView, WindowPreview)
+                fx.close();
+                KWin.Workspace.d2.name = "Immersive";
+                const g = KWin.Workspace.add("game", 0, 0, 1920, 1080, KWin.Workspace.d2, "A game");
+                g.fullScreen = true;
+                KWin.Workspace.currentDesktop = KWin.Workspace.d2;
+            } else if (win.step === 18) {
+                fx.open();
+            } else if (win.step === 19) {
+                win.shot("immersive", function () {});
+            } else if (win.step === 20) {
                 Qt.quit();
             }
         }

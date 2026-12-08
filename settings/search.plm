@@ -129,7 +129,7 @@ part SettingsSearch {
     }
     on press sr2.mc { sr2.menu = -1 }
     on key Escape while sr2.menu >= 0 { sr2.menu = -1 }
-    on scroll sr2.sz { sr2.scroll = clamp(sr2.scroll - wheel * 48, 0, sr2.max) }
+    on scroll sr2.sz while st.free and sr2.menu < 0 { sr2.scroll = clamp(sr2.scroll - wheel * 48, 0, sr2.max) }
     on sr2.locs { st.sub = true; st.sub_title = "Search Locations"; sl.scroll = 0 }
 
     // ================================================================ Search Locations
@@ -210,7 +210,7 @@ part SettingsSearch {
         image iw_list_add { at: st.px + st.pw / 2 - 50, sl.ay + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
         text "Add Location" { at: st.px + st.pw / 2 - 50 + 16 + 8, sl.ay + sx.row2 / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
     }
-    on scroll sl.sz { sl.scroll = clamp(sl.scroll - wheel * 48, 0, sl.max) }
+    on scroll sl.sz while st.free { sl.scroll = clamp(sl.scroll - wheel * 48, 0, sl.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event sl.sbset ->
     on sl.sbset(v) { sl.scroll = v * sl.max }

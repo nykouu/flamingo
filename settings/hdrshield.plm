@@ -1,0 +1,21 @@
+// The header bars' carrying zone again, over every page (included last):
+// a page's rows and buttons scrolled under the header bar are still there for
+// the mouse (a clip hides them, it does not take them away), and they took
+// presses meant to drag the window (2026-12-07). The header bars' own
+// buttons (frame.plm's, and the pages' on the header bar: SButton and
+// SIconButton at y 6, Mouse's tabs, System's and Device Security's
+// buttons, Displays' bar) are in groups of z 1, over this. Not while a
+// dialog is open: its own zone takes the press.
+part SettingsHeaderShield {
+    // (in a group of z 0: the groups of z 1 at the scene's top, the header
+    // bars' buttons, are sorted over it whatever their order; written
+    // loose, it was over them, and the window buttons did nothing:
+    // 2026-12-07. A page's header buttons are in such groups of their own,
+    // at its part's top, not inside its page's group, where they were only
+    // sorted among that group's)
+    group {
+        z: 0
+        zone box st.hdr2 { from: 0, 0; size: st.W, st.hb; active: st.free; label: "Settings"; role: region; handle: self }
+    }
+    on double st.hdr2 { toggle maximize self }
+}

@@ -25,6 +25,15 @@ part TopBar {
     event tb.activities
     event tb.datemenu
     event tb.quicksettings
+    // the wheel over the bar (and over the dock: parts/overview/chrome.plm,
+    // parts/lite/dock.plm): down for the next workspace, up for the one
+    // before, a step per 300 ms as over the overview's background
+    // (parts/background/background.plm). GNOME's panel does not (only its
+    // workspace indicator); the owner's request, 2026-12-06. It says
+    // workspace_next / workspace_previous, as the keys do: pleamar-wm's
+    // (parts/wm/state.plm) or KWin's (logic/litewin.luau).
+    prop tb.wcd = 0 ~0ms
+    let tb.wheel_ok = tb.wcd < 0.5 and menu.open == none and apm.open < 0
 
     let tb.h = if(tb.tk, lay.bar_h, shell.panel_h)                                // (48 as a taskbar: parts/layout.plm)
     let tb.W = screen.width
@@ -116,6 +125,14 @@ part TopBar {
         box { from: 0, 0; size: tb.W, tb.h; color: shell.panel_bg_color; opacity: (1 - tb.ov) * if(ui.tbs == 2, 0, if(tb.tk, lay.op, 1)); glass: if(ui.tbs == 1 and sh.can and not (imm.here and not ov.open), 100%, 0%); tint: sh.tint; frost: wm.fx_frost; refraction: wm.fx_refr; dispersion: wm.fx_disp; highlight: sh.hi; shine: wm.fx_shx, wm.fx_shy; ripple: 0% }
         // light style only: box-shadow: inset 0 -0.5px 0 0 $panel_border_color
         box { from: 0, tb.h - 0.5; size: tb.W, 0.5; color: shell.panel_border_color; opacity: shell.panel_border_a * (1 - tb.ov) * if(ui.tbs == 0, 1, 0) }
+        // the wheel (above): the whole bar, a taskbar too; before its buttons,
+        // which keep their presses. Not in the overview, whose background
+        // hears the wheel there.
+        zone box tb.wz { from: 0, 0; size: tb.W, tb.h; active: tb.ov < 0.01 and menu.open == none and apm.open < 0; label: "Top bar"; role: region }
+        // (not over the tray's icons, which have their own scroll: the rules
+        // read the tray's place, parts/topbar/appindicators.plm, after this)
+        on scroll tb.wz while tb.wheel_ok and wheel <= -0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
+        on scroll tb.wz while tb.wheel_ok and wheel >= 0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
 
         // (the Activities button is drawn by parts/topbar/activities.plm,
         // after the tray: on a taskbar it sits left of the tray's icons)

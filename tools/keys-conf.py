@@ -71,6 +71,8 @@ CAT = [
     ("toggle-application-view", "System", "Show all apps", "app_grid", ["Super+a"], "", None),
     # Flamingo's: the overview's search without the overview (Quick Search)
     ("quick-search", "System", "Search without the overview", "search_open", ["Super+space"], "", None),
+    # Flamingo's: the system monitor (Resources), as Windows' Ctrl+Shift+Esc
+    ("system-monitor", "System", "Show the system monitor", "system_monitor", ["Ctrl+Shift+Escape"], "", None),
 
     ("toggle-fullscreen", "Windows", "Toggle fullscreen mode", "fullscreen", [], "", None),
     ("maximize", "Windows", "Maximize window", "maximize", ["Super+Up"], "", None),
@@ -114,6 +116,7 @@ SHOT = "# flamingo-screenshot-keys "
 IMM = "# flamingo-immersive-keys "
 TTOG = "# flamingo-tiling-toggle "
 QSRCH = "# flamingo-quick-search "
+SYSMON = "# flamingo-system-monitor "
 
 
 def is_tl(action):
@@ -262,6 +265,15 @@ def normalize(lines):
         add = [QSRCH + "(Settings › Keyboard › Keyboard Shortcuts › System)"]
         if not own:
             add.append(" ".join(["bind", fmt_file(parse_combo("Super+space")).ljust(20), "search_open"]))
+        out = out[:at] + add + out[at:]
+    # Ctrl+Shift+Escape opens the system monitor (2026-12-07), once; a key
+    # of the user's own there stays theirs
+    if not any(l.startswith(SYSMON) for l in out):
+        own = [l for l in out if split_line(l) and split_line(l)[0] == parse_combo("Ctrl+Shift+Escape")]
+        at = insert_at(out)
+        add = [SYSMON + "(Settings › Keyboard › Keyboard Shortcuts › System)"]
+        if not own:
+            add.append(" ".join(["bind", fmt_file(parse_combo("Ctrl+Shift+Escape")).ljust(20), "system_monitor"]))
         out = out[:at] + add + out[at:]
     return out
 

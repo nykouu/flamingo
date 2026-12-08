@@ -67,10 +67,6 @@ part SettingsWifi {
 
     group {
         show: wf.here
-        SSwitch(st.sw_x, st.sw_y, wf.on, wf.present and wf.act and not wf.air, wf.toggle, "Wi-Fi")
-        // the header bar's menu button (open-menu)
-        SIconButton(wf.mx, 6, wf.act, wf.menu_ev, 0, "Wi-Fi Menu")
-        image iw_open_menu { at: wf.mx + 9, 15; size: 16, 16; tint: st.fg; opacity: st.fg_a }
 
         group {
             show: not st.sub
@@ -254,6 +250,20 @@ part SettingsWifi {
             SButton(wf.dx + 24 + wf.bw + 12, wf.by, wf.bw, "Turn On", false, true, wf.dlg == 2, wf.dok, 0) { show: wf.dlg == 2 }
         }
     }
+    // (the header bar's: a group of z 1 of its own at the part's top, over the
+    //  header's carrying zone, settings/hdrshield.plm)
+    group {
+        z: if(st.free, 1, 0)
+        show: wf.here
+        SSwitch(st.sw_x, st.sw_y, wf.on, wf.present and wf.act and not wf.air, wf.toggle, "Wi-Fi")
+    }
+    group {
+        z: if(st.free, 1, 0)
+        show: wf.here
+        // the header bar's menu button (open-menu)
+        SIconButton(wf.mx, 6, wf.act, wf.menu_ev, 0, "Wi-Fi Menu")
+        image iw_open_menu { at: wf.mx + 9, 15; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+    }
     event wf.menu_ev
     event wf.dcancel
     event wf.dok
@@ -280,7 +290,7 @@ part SettingsWifi {
     on wf.dok while wf.dlg == 2 { wf.dlg = 0; st.modal = false; wf.focus = 0; blur; emit wf.hotspot }
     on change st.page { wf.menu = false }
     on press wf.fz { st.sub = false; emit wf.forget }
-    on scroll wf.sz { wf.scroll = clamp(wf.scroll - wheel * 48, 0, wf.max) }
+    on scroll wf.sz while st.free and not wf.menu { wf.scroll = clamp(wf.scroll - wheel * 48, 0, wf.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event wf.sbset ->
     on wf.sbset(v) { wf.scroll = v * wf.max }

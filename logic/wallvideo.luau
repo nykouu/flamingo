@@ -42,9 +42,26 @@ return function(bus)
 	local bake_n = 0        -- the latest adapted copy asked for
 	local paused = false    -- the scene's wall.pause (kept across a new open)
 
+	-- the shader on or off as the file just opened shows its first picture,
+	-- not before: the adapted copy under the table (or the original without
+	-- it) mapped the colours twice, or not at all, for a few seconds after a
+	-- style change (2026-12-07)
+	local have_strip = false  -- the theme's table is there
+	local lut_after = nil     -- wv.lut once the file opened last shows (nil: nothing waiting)
+	local lut_n = 0
+	local function lut_when_shown(v)
+		lut_after = v
+		lut_n = lut_n + 1
+		local mine = lut_n
+		-- (if the service never says it loaded)
+		after(1500, function()
+			if mine == lut_n and lut_after ~= nil then fact["wv.lut"] = lut_after; lut_after = nil end
+		end)
+	end
 	local seek_to = nil
 	on("fact:wv.ld", function()
 		if seek_to then call("video.seek", seek_to); seek_to = nil end
+		if lut_after ~= nil then fact["wv.lut"] = lut_after; lut_after = nil end
 	end)
 	local function open(path, at)
 		local ok, err = call("video.open", path, DECODE_W, DECODE_H)
@@ -84,7 +101,8 @@ return function(bus)
 		-- going to, not its 0 — the original, then at once its cached copy)
 		local pos = seek_to or ((tonumber(fact["wv.pos"]) or 0) + (paused and 0 or 0.3))
 		local ok = open(p, pos)
-		if ok and p ~= source then fact["wv.lut"] = false end
+		-- (the original under the table, the copy without it: once it shows)
+		if ok then lut_when_shown(p == source and have_strip) end
 	end)
 	-- the copy in the theme's colours: once made, it plays instead, with no
 	-- shader (asked again, it is the cache's at once)
@@ -108,7 +126,15 @@ return function(bus)
 				strip_n = strip_n + 1
 				text["wv.strip"] = p .. "?" .. strip_n
 			end
-			fact["wv.lut"] = p ~= ""
+			have_strip = p ~= ""
+			if lut_after ~= nil then
+				-- (the original is opening: the table goes on with its first picture)
+				lut_after = have_strip and playing == source
+			elseif playing == source and swap_to == nil then
+				fact["wv.lut"] = have_strip
+			elseif not have_strip then
+				fact["wv.lut"] = false
+			end
 			if p ~= "" then bake() end
 		end)
 	end

@@ -202,7 +202,7 @@ part SettingsKeyboard {
     on key Escape while kb.menu >= 0 { kb.menu = -1 }
     on key Escape while kb.pop > 0 { kb.pop = 0 }
     on scroll kb.fz { kb.fscroll = clamp(kb.fscroll - wheel * 40, 0, max(kb.found.count * 40 - 8 * 40, 0)) }
-    on scroll kb.sz { kb.scroll = clamp(kb.scroll - wheel * 48, 0, kb.max) }
+    on scroll kb.sz while st.free and kb.menu < 0 and kb.pop == 0 { kb.scroll = clamp(kb.scroll - wheel * 48, 0, kb.max) }
     // its overlay scroll bar (widgets.plm SScroll)
     event kb.sbset ->
     on kb.sbset(v) { kb.scroll = v * kb.max }
