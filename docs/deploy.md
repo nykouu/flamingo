@@ -14,10 +14,10 @@ When a new workaround or setting is found, add it here (CLAUDE.md says so).
 
 | Family | Distributions | Notes |
 | --- | --- | --- |
-| pacman | Arch, CachyOS, EndeavourOS, Manjaro, Garuda | tested (CachyOS); Darkly from the AUR (paru / yay) or built |
-| dnf | Fedora 42+ (Nobara, Ultramarine) | Darkly from the deltacopy/darkly COPR |
-| zypper | openSUSE Tumbleweed | Darkly built from source |
-| apt | Debian 13+, Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04, KDE neon, Zorin 18 | Rust from rustup (the distribution's is too old for pleamar); Darkly needs KDE Frameworks 6 (Debian 13, Ubuntu 25.04+) |
+| pacman | Arch, CachyOS, EndeavourOS, Manjaro, Garuda | tested (CachyOS) |
+| dnf | Fedora 42+ (Nobara, Ultramarine) | |
+| zypper | openSUSE Tumbleweed | |
+| apt | Debian 13+, Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04, KDE neon, Zorin 18 | Rust from rustup (the distribution's is too old for pleamar) |
 
 Only CachyOS has been tested end to end. Not supported: distributions without
 systemd (Void, Alpine, Artix, Gentoo with OpenRC: Flamingo uses logind,
@@ -58,8 +58,11 @@ something newer). Done on this machine (0.8.3).
 | sounds, icons, fonts, links | `sound-theme-freedesktop adwaita-icon-theme fontconfig xdg-utils git curl` | same | same | same |
 | optional: Power Mode, Bluetooth, Device Security | `power-profiles-daemon bluez bluez-utils fwupd` | `power-profiles-daemon` (or tuned-ppd) `bluez fwupd` | `power-profiles-daemon bluez fwupd` | `power-profiles-daemon bluez fwupd` |
 | video wallpapers (Appearance › Background): pleamar's `video` service runs `ffmpeg` and `ffprobe` | `ffmpeg` (above) | `ffmpeg-free` | `ffmpeg` | `ffmpeg` |
+| the date menu's events (logic/today.luau, tools/today.py; 2026-12-07) | `evolution-data-server` | `evolution-data-server libical-glib` | `evolution-data-server typelib-1_0-ECal-2_0 typelib-1_0-EDataServer-1_2 typelib-1_0-ICalGLib-3_0` | `evolution-data-server gir1.2-ecal-2.0 gir1.2-edataserver-1.2 gir1.2-ical-3.0` |
+| Settings › Online Accounts, and the calendars it gives Evolution Data Server (settings/accounts.plm, tools/goa-panel.py; 2026-12-08) | `gnome-online-accounts` | `gnome-online-accounts` | `gnome-online-accounts typelib-1_0-Goa-1_0` | `gnome-online-accounts gir1.2-goa-1.0` |
 | optional: video wallpapers decoded on the graphics card (VA-API), by the card's vendor | Intel `intel-media-driver`, AMD in `mesa`, NVIDIA `libva-nvidia-driver` | `intel-media-driver`, `mesa-va-drivers`, `libva-nvidia-driver` | `intel-media-driver`, `Mesa-libva`, `nvidia-vaapi-driver` | `intel-media-va-driver`, `mesa-va-drivers`, `nvidia-vaapi-driver` |
-| optional: Qt colours and Darkly | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
+| Qt's style, every edition (2026-12-08; replaces the Darkly question): Kvantum with Flamingo's theme | `kvantum` | `kvantum` | `kvantum-qt6` | `qt6-style-kvantum` |
+| optional: Qt colours | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
 | optional: the login screen (installer question "sddm") | `sddm qt6-declarative qt6-svg` | `sddm qt6-qtdeclarative qt6-qtsvg` | `sddm-qt6` | `sddm` + `qml6-module-qtquick qt6-svg-plugins` (or Qt 5's `qml-module-qtquick2 libqt5svg5`) |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
 | Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
@@ -611,7 +614,7 @@ without it:
 |---|---|---|
 | The calendar's weather | gnome-shell's weather location (`org.gnome.shell.weather locations`, set by GNOME Weather); tools/today.py asks Open-Meteo (`api.open-meteo.com`, no key) and caches the answer for 15 minutes in ~/.cache/flamingo | no: the schema is not installed (no gnome-shell / GNOME Weather) |
 | The calendar's world clocks | `org.gnome.shell.world-clocks locations` (set by GNOME Clocks); each place's time zone is asked of Open-Meteo once and cached for 30 days | no: the schema is not installed |
-| The calendar's events | Evolution Data Server and its GObject introspection (`gir1.2-ecal-2.0` / `evolution-data-server` with `ECal-2.0.typelib`, `EDataServer-1.2`, `ICalGLib-3.0`) | no |
+| The calendar's events | Evolution Data Server and its GObject introspection (`gir1.2-ecal-2.0` / `evolution-data-server` with `ECal-2.0.typelib`, `EDataServer-1.2`, `ICalGLib-3.0`): installed with the core packages (§1) since 2026-12-07 | not checked |
 | Quick Settings' edit mode | `qs_hidden` and `qs_order` in ~/.config/flamingo/settings.conf (the hidden toggles; the toggles' order; comma lists) | made when a toggle is first moved or hidden |
 | The volume panel's mixer | the sound server (PipeWire or PulseAudio): pleamar's `audio` service `apps` | yes |
 | The media card | a player with MPRIS | yes |
@@ -1087,6 +1090,42 @@ and Zen Browser ClixTW/zen-gnome-theme, with the style's colours over them
   (legacy stylesheets, SVG context properties, UI density 0, no dark private
   windows, rounded bottom corners); Zen's README (legacy stylesheets, SVG
   context properties, `zen.theme.content-element-separation` 0).
+- Window transparency (2026-12-08): with Settings › Appearance › Effect on
+  (Blur or Liquid Glass, Blur Windows on), `flamingo-colors.css` gives the
+  window, header bar, tab bar, toolbar and sidebar colours Window Opacity's
+  alpha and clears what is under them (the root; Firefox's toolbox, whose
+  bars would otherwise be laid twice); web pages stay as they are. Zen's
+  user.js gets `zen.widget.linux.transparency`. tools/gtk-extras.py runs
+  `adapt-apps.py browsers` whenever the Effect changes; the browsers read it
+  when they start.
+- Firefox's and Zen's transparency flags are always on (2026-12-08): every
+  profile's user.js gets `browser.tabs.allow_transparent_browser` (and Zen's
+  `zen.widget.linux.transparency`), marked "(blur websites)", whatever
+  Adapt Applications says (adapt-apps.py blur_websites, run with `browsers`
+  and Websites). On Plasma their frame and the website userstyles'
+  backgrounds (Websites: base, mantle, crust) are drawn clear, and KWin lays
+  the window colour behind them at Window Opacity (kwinrc WebAlpha, written
+  by the shell as the slider moves: live, one shade for the whole window;
+  elsewhere the browsers' CSS carries Window Opacity, read at their start),
+  and decides what is behind that, at once: Settings ›
+  Appearance › Effect › Blur Websites (settings.conf `fx_websites`, off;
+  the shell writes kwinrc `[Effect-flamingo_glass] Websites`) gives them the
+  glass, or else Flamingo Glass lays a solid backdrop of the window colour
+  behind them (also with no Effect at all). Its `WebApps` list names them
+  (firefox, org.mozilla.firefox, zen, zen-browser, app.zen_browser.zen and
+  Zen's channels). Seen in a private KWin (kwin/tests/glass.sh 5-solid,
+  6-webblur, 7-solid-none). Needs the effect built again and installed (§
+  Flamingo Glass).
+  Done on this machine (both Firefox profiles, both Zen profiles); not yet
+  seen in a running browser.
+  The bars a style keeps solid over the scrolling page (YouTube's header,
+  chips and sidebar, Google's header…) take the window colour KWin lays
+  behind the clear page (kwinrc TintColor), written with the styles
+  (`adapt-apps.py browsers`, which Settings' Effect changes run). Zen lays
+  its own layer behind a see-through window (rgba(0, 0, 0, 0.4) in dark
+  mode, its ZenGradientGenerator), which darkened the clear page and not
+  those bars: its userChrome.css sets Zen's background variables to the
+  theme's sidebar colour (clear on Plasma) instead (2026-12-08).
 - Turning the program (or the option) off removes the imports, the copy,
   the colours and the lines. The browsers read all of it when they start.
 
@@ -1413,9 +1452,11 @@ menu_button_icon=custom, menu_button_icon_path).
 - **Screenshots on Flamingo Plasma** (tools/screenshot.py): KWin's
   ScreenShot2 over D-Bus (python3-gobject and Pillow, already required), a
   temporary KWin script in `$XDG_RUNTIME_DIR/flamingo-shot-PID.js` (removed
-  after), and Print, Shift+Print and Alt+Print taken from Spectacle by the
-  bridge (kept in `~/.config/flamingo/plasma-keys.json` like the others,
-  given back by Uninstall). Nothing to install.
+  after), and Print, Shift+Print, Alt+Print and Meta+Shift+S taken from
+  Spectacle by the bridge (kept in `~/.config/flamingo/plasma-keys.json` like
+  the others, given back by Uninstall; Meta+Shift+S is added to Print's
+  action once, noted in `~/.config/flamingo/plasma-keys-added.json`, so a
+  user who takes it off keeps it off; done here 2026-12-08). Nothing to install.
 - **Screen recording on Flamingo Plasma** (tools/screenrec.py): the desktop
   portal (xdg-desktop-portal-kde, Plasma's), GStreamer with
   `gst-plugin-pipewire` (pipewiresrc), `gst-plugins-ugly` (x264enc) or
@@ -1424,3 +1465,104 @@ menu_button_icon=custom, menu_button_icon_path).
   (pacman, dnf, zypper, apt; Fedora's encoder is OpenH264), installed with
   Flamingo Plasma. All there on this machine already. Its restore token in
   `~/.cache/flamingo/screenrec/restore-token`.
+
+## Default file manager and file dialogs (2026-12-08)
+
+Settings › Apps › Default Apps › Files (tools/apps-panel.py `files`): the
+default for `inode/directory`, and the desktop's file dialogs with it:
+`~/.config/xdg-desktop-portal/kde-portals.conf` and `pleamar-portals.conf`
+(copied from the system's the first time, only the
+`org.freedesktop.impl.portal.FileChooser` line changed, marked) name the
+file manager's own portal backend where there is one (Dolphin: kde;
+Nautilus: gnome; Tuck: tuck; Sonda: sonda; one named in the app's id),
+GTK's as the fallback; `systemctl --user try-restart xdg-desktop-portal`
+so it reads it. Nothing written on this machine until a file manager is
+picked there.
+
+
+## Kvantum, Flamingo's Qt style (2026-12-08)
+
+- Package `kvantum` (Arch, Fedora), `kvantum-qt6` (openSUSE),
+  `qt6-style-kvantum` (Debian, Ubuntu), in `pkgsCore` for every edition.
+  The installer's Darkly question and step are gone.
+- The theme: `tools/adapt-apps.py kvantum` writes `~/.config/Kvantum/Flamingo/`
+  (KvLibadwaita from `themes/kvlibadwaita/`, recoloured from the style;
+  translucent windows at Window Opacity when Blur Windows is on, the
+  panes and lists half as opaque) and `~/.config/Kvantum/kvantum.kvconfig`
+  [General] theme=Flamingo. Not an Adapt Applications entry: written on
+  every style and Effect change by `tools/gtk-extras.py`.
+- The installer's Dependencies › "Qt's style" (`stepQtStyle`, also on
+  updates): writes the theme, sets kdeglobals [KDE] widgetStyle=kvantum
+  unless the user chose another style (it replaces none, Breeze, Fusion or
+  Darkly), `QT_STYLE_OVERRIDE=kvantum` in
+  `~/.config/environment.d/90-flamingo-qt.conf` and pleamar-wm's
+  `~/.config/uwsm/env-pleamar` (replacing Flamingo's old Darkly line).
+- Flatpak's Qt programs: the same step installs Flathub's
+  `org.kde.KStyle.Kvantum//<branch>` (--user) for each `org.kde.Platform`
+  6.x runtime installed and runs `flatpak override --user
+  --filesystem=xdg-config/Kvantum:ro --env=QT_STYLE_OVERRIDE=kvantum`.
+  Done here by hand (6.10); Prism Launcher shows the theme and the glass.
+- X11 programs stay opaque: Qt's xcb platform creates the window (24-bit,
+  no alpha) before Kvantum can ask for translucency, which it gets on
+  Wayland. Dolphin Emulator forces xcb (Main.cpp: games do not launch on
+  Wayland), so its window is opaque (checked: depth 24).
+- Darkly's settings Flamingo changed (`replaced-darklyrc.json`) are put
+  back by `tools/gtk-extras.py`.
+- Checked over a red window: Dolphin's view and a plain Qt program's
+  panes and lists show it; a QTextEdit (qdbusviewer's log) stayed opaque.
+- This machine: Kvantum installed, widgetStyle=kvantum, the theme written.
+
+## Spotify: Spicetify set up by Adapt Applications (2026-12-08)
+
+- Missing Spicetify: its latest GitHub release (linux-amd64/arm64) is
+  unpacked into `~/.spicetify`, as its install.sh does.
+- `spicetify config spotify_path … prefs_path …`: the Flatpak's active
+  deployment (`…/com.spotify.Client/…/active/files/extra/share/spotify`,
+  prefs in `~/.var/app/com.spotify.Client/config/spotify/prefs`) or a
+  package's (`/opt/spotify`, `/usr/share/spotify`…).
+- Write access (Spicetify's docs: `chmod -R a+wr` on Spotify's folder):
+  asked with pkexec only when Spotify is turned on in Settings › Appearance
+  › Adapt Applications; a style change never asks. A Flatpak update makes a
+  new deployment without it: turning the option on again asks again, and
+  Spicetify is applied again when Spotify's files changed.
+- While the option is on, Spotify's updates are held back: a system
+  Flatpak masked (`flatpak mask --system com.spotify.Client`, in the same
+  pkexec as the chmod), a user one masked without a password, a package's
+  by `spicetify spotify-updates block`. Turned off in Settings: unmasked
+  (pkexec for a system one) or unblocked.
+- Spicetify Marketplace: its latest `marketplace.zip` unpacked into
+  `~/.config/spicetify/CustomApps/marketplace` and added to `custom_apps`
+  (removed from it when the option is turned off); Ziro stays the theme.
+- This machine: Spicetify 2.46.7 was there; its paths were corrected (the
+  prefs pointed at the non-Flatpak file); Spotify's folder is not writable
+  since its update of 2026-11-28 until the option is turned on again.
+
+## Terminals' backgrounds follow Window Opacity (2026-12-08)
+
+- Adapt Applications writes each terminal's own background opacity in what
+  it already writes: opaque, or Window Opacity when Settings' Effect makes
+  windows see-through (Blur or Liquid Glass with Blur Windows on); the
+  compositor's glass shows behind. Alacritty `[window] opacity` (the main
+  file's own `opacity` line is commented out meanwhile, given back by
+  Revert), Kitty `background_opacity`, Foot `alpha`, Ghostty
+  `background-opacity`, WezTerm `window_background_opacity`, Konsole's and
+  QTerminal's scheme `Opacity` (QTerminal's `TerminalTransparency` too),
+  GNOME Terminal and Tilix's profile transparency, Ptyxis' profile
+  `opacity`, Xfce Terminal's background mode and darkness, Terminator's
+  `background_type`/`background_darkness`, Black Box's `opacity`. Applied
+  again with the browsers when the Effect changes (`adapt-apps.py
+  browsers`). Not Rio, Warp, XTerm, URxvt or cool-retro-term.
+- Spotify: Spicetify applies with `--no-restart` unless Spotify is open, so
+  a style change no longer opens it.
+
+## GNOME Calendar and GNOME Weather (2026-12-08)
+
+The date menu opens GNOME Calendar on an event (`gnome-calendar --uuid`,
+logic/today.luau) and takes its weather place from GNOME Weather. The
+installer's step `stepGnomeApps` leaves each as it is when installed (its
+own package or the Flatpak) and otherwise installs it from Flathub for the
+user: `flatpak install --user --noninteractive -y flathub org.gnome.Calendar
+org.gnome.Weather`. On this machine both are Flatpaks already (done).
+GNOME Online Accounts (§1) is not installed here yet: `sudo pacman -S
+gnome-online-accounts` (the user's to run).
+

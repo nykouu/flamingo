@@ -141,7 +141,7 @@ return function()
 
 	---------------------------------------------------------------- Default Apps
 	local TITLES = { web = "Web", mail = "Mail", calendar = "Calendar", music = "Music", video = "Video",
-		photos = "Photos", terminal = "Terminal", store = "Store", calls = "Calls", sms = "SMS" }
+		photos = "Photos", files = "Files", terminal = "Terminal", store = "Store", calls = "Calls", sms = "SMS" }
 	local drows = {}
 	local function load_defaults()
 		call({ "defaults" }, function(out)

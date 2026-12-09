@@ -44,6 +44,10 @@ CAT = [
     ("move-to-workspace-2", "Navigation", "Move window to workspace 2", "move_to_workspace 2", [], "", None),
     ("move-to-workspace-3", "Navigation", "Move window to workspace 3", "move_to_workspace 3", [], "", None),
     ("move-to-workspace-4", "Navigation", "Move window to workspace 4", "move_to_workspace 4", [], "", None),
+    ("move-to-monitor-left", "Navigation", "Move window one monitor to the left", "mon_left", ["Super+Ctrl+Left"], "", None),
+    ("move-to-monitor-right", "Navigation", "Move window one monitor to the right", "mon_right", ["Super+Ctrl+Right"], "", None),
+    ("move-to-monitor-up", "Navigation", "Move window one monitor up", "mon_up", ["Super+Ctrl+Up"], "", None),
+    ("move-to-monitor-down", "Navigation", "Move window one monitor down", "mon_down", ["Super+Ctrl+Down"], "", None),
     ("move-to-workspace-left", "Navigation", "Move window one workspace to the left", "move_to_workspace_previous", ["Super+Shift+Page_Up"], "", None),
     ("move-to-workspace-right", "Navigation", "Move window one workspace to the right", "move_to_workspace_next", ["Super+Shift+Page_Down"], "", None),
     ("switch-to-workspace-1", "Navigation", "Switch to workspace 1", "workspace 1", ["Super+Home"], "", None),
@@ -117,6 +121,7 @@ IMM = "# flamingo-immersive-keys "
 TTOG = "# flamingo-tiling-toggle "
 QSRCH = "# flamingo-quick-search "
 SYSMON = "# flamingo-system-monitor "
+MONKEYS = "# flamingo-monitor-keys "
 
 
 def is_tl(action):
@@ -274,6 +279,18 @@ def normalize(lines):
         add = [SYSMON + "(Settings › Keyboard › Keyboard Shortcuts › System)"]
         if not own:
             add.append(" ".join(["bind", fmt_file(parse_combo("Ctrl+Shift+Escape")).ljust(20), "system_monitor"]))
+        out = out[:at] + add + out[at:]
+    # Super+Ctrl+arrows move the window to the monitor that way (2026-12-08),
+    # once; a key of the user's own there stays theirs (the tiling set's
+    # Super+Ctrl+Left/Right, narrower/wider, take those two while tiling is on)
+    if not any(l.startswith(MONKEYS) for l in out):
+        at = insert_at(out)
+        add = [MONKEYS + "(Settings › Keyboard › Keyboard Shortcuts › Navigation)"]
+        for c in CAT:
+            if c[3].startswith("mon_"):
+                for x in c[4]:
+                    if not any(split_line(l) and split_line(l)[0] == parse_combo(x) and not is_tl(split_line(l)[2]) for l in out):
+                        add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
         out = out[:at] + add + out[at:]
     return out
 

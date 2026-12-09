@@ -304,6 +304,9 @@ DEFAULTS = [
     ("music", "audio/x-vorbis+ogg", ["audio/mpeg", "audio/flac", "audio/x-flac", "audio/mp4", "audio/ogg", "audio/x-wav", "audio/x-mpegurl"]),
     ("video", "video/x-ogm+ogg", ["video/mp4", "video/webm", "video/x-matroska", "video/mpeg", "video/quicktime", "video/x-msvideo"]),
     ("photos", "image/jpeg", ["image/png", "image/gif", "image/webp", "image/bmp", "image/tiff"]),
+    # Flamingo's (2026-12-08): the file manager, which also picks the desktop's
+    # file dialogs (file_picker: the desktop portal's FileChooser)
+    ("files", "inode/directory", []),
     ("calls", "x-scheme-handler/tel", []),
     ("sms", "x-scheme-handler/sms", []),
 ]
@@ -385,6 +388,79 @@ def _capture(f, args):
     return buf.getvalue()
 
 
+# The file dialogs (Open, Save As) of the file manager chosen, where the
+# desktop portal has them: its FileChooser in the user's portals.conf for
+# Plasma (kde) and pleamar-wm's session (pleamar), each copied from the
+# system's with that one line changed, GTK's as the fallback; the portal
+# started again so it reads it.
+PORTALS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "xdg-desktop-portal")
+PORTAL_OF = {"org.kde.dolphin": "kde", "dolphin": "kde", "org.gnome.nautilus": "gnome", "nautilus": "gnome",
+             "sonda": "sonda", "org.bahia.sonda": "sonda"}
+
+
+def portal_backends():
+    """The portal backends that have file dialogs (their .portal names
+    org.freedesktop.impl.portal.FileChooser)."""
+    out = set()
+    for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+        p = os.path.join(d, "xdg-desktop-portal", "portals")
+        try:
+            names = [f for f in os.listdir(p) if f.endswith(".portal")]
+        except OSError:
+            continue
+        for f in names:
+            try:
+                if "org.freedesktop.impl.portal.FileChooser" in open(os.path.join(p, f)).read():
+                    out.add(f[:-7])
+            except OSError:
+                pass
+    return out
+
+
+def file_picker(aid):
+    have = portal_backends()
+    name = (aid[:-8] if aid.endswith(".desktop") else aid).lower()
+    # (by Flamingo's list, else a backend named in the app's id: Tuck's
+    # io.github.anuzdhk.Tuck and tuck.portal)
+    want = PORTAL_OF.get(name) or next((b for b in sorted(have) if b not in ("gtk", "gnome") and b in name.split(".")), None)
+    chain = ([want] if want and want in have else []) + (["gtk"] if "gtk" in have else [])
+    if not chain:
+        return
+    line = "org.freedesktop.impl.portal.FileChooser=" + ";".join(chain) + ";"
+    changed = False
+    for desk in ("kde", "pleamar"):
+        mine = os.path.join(PORTALS, desk + "-portals.conf")
+        try:
+            text = open(mine).read()
+        except OSError:
+            text = None
+            for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+                try:
+                    text = open(os.path.join(d, "xdg-desktop-portal", desk + "-portals.conf")).read()
+                    break
+                except OSError:
+                    continue
+            if text is None:
+                continue
+        note = "# Flamingo Settings › Apps › Default Apps › Files"
+        lines = [l for l in text.splitlines() if not l.startswith("org.freedesktop.impl.portal.FileChooser=") and l != note]
+        at = next((i + 1 for i, l in enumerate(lines) if l.strip() == "[preferred]"), None)
+        if at is None:
+            lines += ["[preferred]"]
+            at = len(lines)
+        lines[at:at] = [note, line]
+        new = "\n".join(lines) + "\n"
+        if new != text:
+            os.makedirs(PORTALS, exist_ok=True)
+            with open(mine + ".part", "w") as f:
+                f.write(new)
+            os.replace(mine + ".part", mine)
+            changed = True
+    if changed:
+        subprocess.Popen(["systemctl", "--user", "try-restart", "xdg-desktop-portal.service"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def set_default(key, aid):
     if key == "terminal":
         # prints the command the shell should now run (Settings tells it)
@@ -398,6 +474,8 @@ def set_default(key, aid):
         if k != key:
             continue
         info.set_as_default_for_type(ct)
+        if k == "files":
+            file_picker(aid)
         for e in extra:
             # only the types the app says it opens (cc-default-apps-row.c)
             if e in (info.get_supported_types() or []) or k == "web":

@@ -80,14 +80,16 @@ part State {
     // transitioning to a higher state)
     let ov.opening = ov.open and not ov.app and ov.t < 0.999
     // (once, not once a monitor: toggled on two monitors' copies it would not move)
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and not ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and (not ov.opening or not sup.dbl_on) and sm.super != 2 and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and sup.dbl_on and sm.super != 2 and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
     // a taskbar's Super opens its start menu (Zorin OS's Windows-like layouts);
     // pressed again it closes it, and a quick second tap (a double tap, within
     // sup.dbl) goes on to the overview instead
     fact sup.quick = false
     on still sup.quick for 400ms while sup.quick { sup.quick = false }     // sup.dbl: 400 ms, GTK's gtk-double-click-time
-    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start; sup.quick = true }
+    // (Super Key Opens › Search: Quick Search, parts/overview/quicksearch.plm)
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and sm.super == 2 and screen.index == 0 { emit search_open }
+    on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open != start and not ov.open { menu.open = start; sup.quick = sup.dbl_on }
     on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and sup.quick { menu.open = none; sup.quick = false; ov.open = true }
     on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and menu.open == start and not sup.quick { menu.open = none }
     on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and lay.mode == 1 and sm.super == 0 and screen.index == 0 and ov.open { ov.open = false }

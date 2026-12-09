@@ -93,6 +93,10 @@ func have(cmd string) bool { _, err := exec.LookPath(cmd); return err == nil }
 
 // ── package lists (keep in step with docs/deploy.md §1) ─────────────
 
+// (Evolution Data Server, 2026-12-07: the date menu's events, logic/today.luau
+// and tools/today.py, through its GObject introspection. GNOME Online
+// Accounts, 2026-12-08: Settings › Online Accounts and the calendars it
+// gives Evolution Data Server, goa-daemon and its introspection)
 func (s *System) pkgsCore() []string {
 	switch s.Family {
 	case "arch":
@@ -100,25 +104,29 @@ func (s *System) pkgsCore() []string {
 			xorg-xprop networkmanager libpulse util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
 			librsvg ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme iproute2 nftables
-			grim wl-clipboard libnotify wf-recorder gamemode pacman-contrib`)
+			grim wl-clipboard libnotify wf-recorder gamemode pacman-contrib evolution-data-server kvantum
+			gnome-online-accounts`)
 	case "fedora":
 		return strings.Fields(`git curl python3 python3-gobject python3-pillow glib2 gsettings-desktop-schemas gdk-pixbuf2
 			xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal xdg-desktop-portal-gtk
 			xdg-utils fontconfig openssl accountsservice upower iso-codes tzdata xkeyboard-config hwdata
 			librsvg2-tools ffmpeg-free pciutils sound-theme-freedesktop adwaita-icon-theme iproute nftables
-			grim wl-clipboard libnotify wf-recorder gamemode`)
+			grim wl-clipboard libnotify wf-recorder gamemode evolution-data-server libical-glib kvantum
+			gnome-online-accounts`)
 	case "suse":
 		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 python3-Pillow glib2-tools
 			gsettings-desktop-schemas xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal
 			xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower iso-codes timezone
 			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme iproute2 nftables
-			grim wl-clipboard libnotify-tools wf-recorder gamemode`)
+			grim wl-clipboard libnotify-tools wf-recorder gamemode evolution-data-server typelib-1_0-ECal-2_0
+			typelib-1_0-EDataServer-1_2 typelib-1_0-ICalGLib-3_0 kvantum-qt6 gnome-online-accounts typelib-1_0-Goa-1_0`)
 	case "debian":
 		return strings.Fields(`git curl python3 python3-gi gir1.2-glib-2.0 gir1.2-gdkpixbuf-2.0 python3-pil libglib2.0-bin
 			gsettings-desktop-schemas x11-utils network-manager pulseaudio-utils util-linux rfkill polkitd pkexec
 			xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower
 			iso-codes tzdata xkb-data hwdata librsvg2-bin ffmpeg pciutils sound-theme-freedesktop locales iproute2 nftables
-			adwaita-icon-theme grim wl-clipboard libnotify-bin wf-recorder gamemode`)
+			adwaita-icon-theme grim wl-clipboard libnotify-bin wf-recorder gamemode evolution-data-server gir1.2-ecal-2.0
+			gir1.2-edataserver-1.2 gir1.2-ical-3.0 qt6-style-kvantum gnome-online-accounts gir1.2-goa-1.0`)
 	}
 	return nil
 }
@@ -247,20 +255,6 @@ func (s *System) pkgsWalls() []string {
 		return []string{"libjxl-tools", "rsvg-convert"}
 	case "debian":
 		return []string{"libjxl-tools", "librsvg2-bin"}
-	}
-	return nil
-}
-
-func (s *System) pkgsDarklyBuild() []string {
-	switch s.Family {
-	case "arch":
-		return strings.Fields("git cmake extra-cmake-modules kdecoration qt6-declarative kcoreaddons kcmutils kcolorscheme kconfig kguiaddons kiconthemes kwindowsystem frameworkintegration kirigami gcc make")
-	case "fedora":
-		return strings.Fields("git cmake extra-cmake-modules gcc-c++ kf6-kcolorscheme-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kiconthemes-devel kf6-kirigami-devel kf6-kcmutils-devel kf6-frameworkintegration-devel kf6-kwindowsystem-devel kf6-kconfig-devel kf6-kcoreaddons-devel kdecoration-devel qt6-qtbase-devel qt6-qtdeclarative-devel libepoxy-devel")
-	case "suse":
-		return strings.Fields("git ninja cmake gcc-c++ kf6-extra-cmake-modules kf6-kconfig-devel kf6-frameworkintegration-devel kf6-kconfigwidgets-devel kf6-kguiaddons-devel kf6-ki18n-devel kf6-kiconthemes-devel kf6-kwindowsystem-devel kf6-kcolorscheme-devel kf6-kcoreaddons-devel kf6-kcmutils-devel kf6-kirigami-devel qt6-base-devel qt6-quick-devel qt6-widgets-devel kdecoration6-devel libepoxy-devel")
-	case "debian":
-		return strings.Fields("git build-essential cmake extra-cmake-modules kf6-extra-cmake-modules gettext qt6-base-dev qt6-declarative-dev qt6-svg-dev libkf6coreaddons-dev libkf6colorscheme-dev libkf6config-dev libkf6configwidgets-dev libkf6guiaddons-dev libkf6i18n-dev libkf6iconthemes-dev libkf6windowsystem-dev libkf6kcmutils-dev libkirigami-dev libkf6style-dev libkdecorations3-dev")
 	}
 	return nil
 }
@@ -642,6 +636,23 @@ func ExtractTarGz(path, dest string, strip int) error {
 // ── config files ────────────────────────────────────────────────────
 
 // IniSet sets key=value in an ini file's [section], changing only that line.
+// IniGet: one key of an ini file ("" when it has none)
+func IniGet(file, section, key string) string {
+	b, _ := os.ReadFile(file)
+	cur := ""
+	for _, l := range strings.Split(string(b), "\n") {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			cur = t[1 : len(t)-1]
+		} else if cur == section {
+			if kv := strings.SplitN(t, "=", 2); len(kv) == 2 && strings.TrimSpace(kv[0]) == key {
+				return strings.TrimSpace(kv[1])
+			}
+		}
+	}
+	return ""
+}
+
 func IniSet(file, section, key, value string) error {
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	b, _ := os.ReadFile(file)

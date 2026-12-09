@@ -1213,8 +1213,9 @@ Corrections to the round above:
   - Super over a fullscreen window: the start menu brings the taskbar up
     with it, and it goes again with the menu.
   - Window Effect: Blur Shell (the top bar or taskbar, the dock, Quick
-    Settings, the date menu and the start menu take the windows' effect, 60 %
-    of their colour kept) and Blurred Overview Background (the lock screen's
+    Settings, the date menu, the start menu and, since 2026-12-08, the
+    notification banners take the windows' effect, 60 % of their colour kept;
+    GNOME's banners are solid) and Blurred Overview Background (the lock screen's
     pre-blurred wallpaper behind the overview, dimmed 35 %).
   - Effect › Blur Windows (2026-12-07): the windows' share of the effect,
     on its own switch under Blur Shell (settings.conf fx_windows, ui.bwin):
@@ -1408,3 +1409,130 @@ and this does not show (there is no window picker under it).
   (GNOME has only its nine named accents). Its derived shell colours
   (hover, active, checked) are mixes of the colour, close to but not
   exactly libadwaita's per-accent values.
+
+## Quick Settings › Caffeine (2026-12-08)
+
+- A redesigned-flyout toggle (hidden in Legacy Flyouts, like Pomodoro and
+  the Color Picker), after GNOME's Caffeine extension: its cup icons
+  (CREDITS.md), on while the screen is kept awake. Moved and hidden in edit
+  mode like the rest (toggle 15, `caf`; a saved `qs_order` without it puts it
+  last).
+- On, Flamingo Desktop's idle rules wait (Screen Blank, the lock that
+  follows it, Automatic Suspend: `idle.ok`, `su.ok`), and
+  `tools/caffeine.py` holds the desktop's inhibitors:
+  org.freedesktop.ScreenSaver and PowerManagement (Plasma's screen locker
+  and power management; seen in PowerDevil's ListInhibitions a few seconds
+  after) and logind's `idle:sleep`. Checked on Plasma: on, off and on again.
+- Not kept across restarts (the extension's default is the same); no timer
+  durations yet, unlike the extension.
+
+## Round of 2026-12-08 (afternoon)
+
+- Quick Settings' media card: its bar can be dragged or clicked to seek
+  (Flamingo's own; MPRIS SetPosition through tools/media-watch.py), a knob
+  showing while the pointer is on it.
+- Background Apps and the trays: an item with no Title is named after its
+  program (tools/tray-names.py: the .desktop Name of the process that owns
+  it on the bus), else its tooltip's heading, else its Id tidied
+  ("Claude_status_icon_1" → "Claude"), as GNOME's Background Apps names
+  programs.
+- Flamingo Plasma's lock screen: the picture is a round PNG made by
+  tools/plasma-lock.py, drawn as a plain image (the MultiEffect circle is
+  kept only when there is no copy): a guess at the picture missing after the
+  computer slept, not yet seen fixed.
+- Steam (Adapt Applications): its header bar, the title bar with the
+  window's buttons, in the windows' title-bar colour (KWin's decoration's).
+- RetroArch (Adapt Applications): RGUI an exact theme, XMB its Custom
+  Wallpaper theme over the style's background with the style's text, Ozone
+  the same palette's preset or the nearest (it has no custom theme).
+- Video wallpapers in the theme's colours: the copy already made plays from
+  the first picture, and the original still waits 1.5 s for its copy, so a
+  login no longer shows the original's colours first.
+
+## Media on the Bar, Super › Search, Wine (2026-12-08, evening)
+
+- **Media on the Bar** (parts/topbar/barplayer.plm, Flamingo's own; Settings ›
+  Appearance › Advanced Layout › Panel & Dock › Media). Quick Settings'
+  compact player made small, left of the app indicators: the cover (rounded,
+  the placeholder icon under it), then title over artist on a taskbar, or
+  title then the dimmed artist on one line on the top bar. It is as wide as
+  its texts, up to 180 px on a taskbar and 240 px on the top bar. The cover
+  and texts make one panel button that brings the player forward
+  (qs.mp_btn 3); Playback Buttons adds previous, play/pause and next as
+  round flat buttons. The taskbar's workspace indicator moves left of it
+  (activities.plm reads bp.x0). It shows only with a player and Quick
+  Settings' media allowed (qs.mok). Checked with pleamar --check; not yet
+  looked at in a picture. Its sizes (180/240 px, the 8 px gap, the 0.7 artist
+  opacity, the 0.17 hover tint) are literals like PanelButton's own, not tokens.
+- **Super Key Opens › Search**: Quick Search (search_open) on Super's release,
+  on every layout (parts/wm/state.plm; on Plasma lite.plm through lite_super,
+  with lite-windows.py handing Super to the shell).
+- **Adapt Apps › Wine**: the classic Control Panel\Colors from the style in
+  each prefix's user.reg (~/.wine, $WINEPREFIX, Bottles' bottles), Wine's
+  visual style off (ThemeActive 0) so the colours show, and
+  AppsUseLightTheme/SystemUsesLightTheme following the style. Revert puts
+  back each value as it was and removes keys it made. A running wineserver
+  writes its own user.reg back when it ends, so a change made while Wine is
+  running can be lost. Tested on a fake prefix (apply, apply again, revert
+  gives the same file); this machine has no ~/.wine yet.
+
+## Several monitors, the calendar's days (2026-12-08, late)
+
+- **Move window one monitor left/right/up/down** (mutter's move-to-monitor-*,
+  in Settings › Keyboard Shortcuts › Navigation as GNOME lists them; Flamingo's
+  keys Super+Ctrl+arrows, not GNOME's Super+Shift+arrows, which Flamingo's
+  tiling set uses). Desktop: parts/wm/monmove.plm, on the monitors' places
+  (logic/monitors.luau from wlr-output-management), the other monitor when
+  those are not known yet. While tiling is on, Super+Ctrl+Left/Right stay the
+  tiling set's narrower/wider. Plasma: the KWin script (tools/lite-windows.py
+  MONS), its keys taken from KWin's "Switch One Desktop to the Left…".
+- **Wallpaper Fit › Span** (GNOME's picture-options `spanned`, which GNOME's
+  Settings does not offer): one picture, filling the box round every monitor,
+  each monitor showing its part (parts/layout.plm mon.*). The overview's
+  cards, the switcher's backdrop and the glass behind windows use Fill; a
+  video wallpaper spans as a picture does. Seen on the owner's two monitors
+  (Plasma), the video across both.
+- **Menus on several monitors:** Quick Settings, its notifications and the
+  date menu draw on the first monitor only (they were drawn in every copy),
+  and on Plasma only the first monitor's copy asks for the keyboard. Known gap: the monitors' places are taken to be in the
+  order of the shell's copies (swapped for two when their sizes say so);
+  pleamar gives a copy its size and name, not its place.
+- **Lock Screen › Primary Monitor Only** (Flamingo's): the clock and the
+  prompt on the first monitor (Desktop: the bar's; Plasma: Qt's primary
+  screen), the others black, a press there going nowhere. The keys still go
+  to the prompt. The Desktop lock is checked only with `pleamar --check`
+  (never tested live, CLAUDE.md).
+- **The calendar's days** (redesigned date menu only): a day pressed shows
+  its weekday and date, its events ("Events" for another day) and, within
+  GNOME Weather's ten-day forecast, its weather (the day's conditions, its
+  high as the temperature, high and low); outside it the weather card goes.
+  A day of the month before or after shows that month (calendar.js
+  setDate). The menu closing goes back to today. The chosen day takes the
+  accent circle; today, not chosen, keeps its number in the accent. A day's
+  answer comes in about 0.2 s (Evolution Data Server asked without waiting
+  for remote calendars to connect: their cached events), and does not wait
+  for a refresh already running. (GNOME 51 has no chosen day in this design: the highlight is Flamingo's.)
+
+## Online Accounts, Calendar events, per-workspace tiling (2026-12-08, night)
+
+- **Settings › Online Accounts** (settings/accounts.plm): gnome-control-center
+  51's page (its description, Your Accounts, Connect an Account with its own
+  provider titles, the providers GOA's build has). A row opens GNOME Online
+  Accounts' own dialogs (libgoa-backend's goa_provider_add_account /
+  show_account, tools/goa-panel.py through ctypes; no parent window, so each
+  is a window of its own where GNOME's sits over Settings). Seen headless
+  with seven providers; adding and an account's page not tried yet. No
+  offline banner. Without goa-daemon: a status page (GNOME hides the panel).
+- **An event pressed in the date menu** opens GNOME Calendar on it
+  (`gnome-calendar --uuid SOURCE:UID[:RID]`, gcal-event.c's id; GNOME Shell
+  51 only opens Calendar), on its day with no id. The row lightens under the
+  pointer.
+- **Multitasking › Tiling › Per Workspace** (Flamingo's): Quick Settings'
+  Tiling and its layout kept for workspaces 1 to 9; one never set is not
+  tiled. Each workspace's is saved (settings.conf tiling_ws).
+- **Super Key Opens › Double Tap** (Flamingo's): off, a second Super only
+  closes what the first opened (no overview from the start menu, no app grid
+  from the overview).
+- **Windows no .desktop file names on Flamingo Plasma** (the Unity editor):
+  their own icon (_NET_WM_ICON), the X window found by its class in the
+  window manager's list, as on Flamingo Desktop. Not yet seen with Unity.

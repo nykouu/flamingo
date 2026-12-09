@@ -60,7 +60,6 @@ type Install struct {
 
 const (
 	pleamarInstaller = "https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh"
-	darklyRepo       = "https://github.com/Bali10050/Darkly.git"
 	adwairRepo       = "https://github.com/kusaida/Adwair.git"
 	matugenReleases  = "https://github.com/InioX/matugen/releases"
 	bibataURL        = "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download"
@@ -119,9 +118,6 @@ func (x *Install) Steps() []Step {
 	if x.C.Yes("sddm") {
 		add("Login Screen: SDDM and Flamingo's", stepLoginScreen)
 	}
-	if x.C.Yes("darkly") {
-		add("Darkly (Qt style)", stepDarkly)
-	}
 	if x.C.Yes("walls") {
 		add("GNOME's wallpapers", stepWalls)
 	}
@@ -140,6 +136,7 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 	parts := []part{
 		{0.40, "Flamingo's packages", stepPackages, true},
 		{0.04, "Resources, the system monitor (Ctrl+Shift+Esc)", stepResources, true},
+		{0.04, "GNOME Calendar and GNOME Weather (the date menu)", stepGnomeApps, true},
 		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
 		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
 		{0.05, "the brightness keys and the mouse buttons", stepHotkeys, false},
@@ -150,6 +147,7 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
 		{0.01, "icon themes: Breeze for the icons they lack", stepIconInherits, true},
 		{0.03, "Themes for Adapt Applications", stepAppThemes, true},
+		{0.02, "Qt's style: Kvantum with Flamingo's theme", stepQtStyle, true},
 		{0.01, "DaVinci Resolve's skin for Adapt Applications", stepResolveSkin, true},
 		{0.01, "Limine's colours for Adapt Applications", stepLimineTheme, true},
 	}
@@ -754,63 +752,87 @@ func stepCursor(ctx context.Context, x *Install, r Reporter) error {
 	return nil
 }
 
-func stepDarkly(ctx context.Context, x *Install, r Reporter) error {
-	// (not plasma-integration: on Arch it brings xdg-desktop-portal-kde and
-	// pieces of Plasma with it; the style is set by QT_STYLE_OVERRIDE instead)
-	installed := "no"
-	switch x.Sys.Family {
-	case "arch":
-		for _, h := range []string{"paru", "yay"} {
-			if have(h) {
-				r.Detail("darkly-bin from the AUR (" + h + ")")
-				if x.Sys.Run(ctx, sub{r, 0.1, 1}, parseCount, h, "-S", "--needed", "--noconfirm", "darkly-bin") == nil {
-					installed = "yes"
-				}
-				break
-			}
-		}
-	case "fedora":
-		if x.Sys.Run(ctx, sub{r, 0.1, 0.3}, nil, "sudo", "-n", "dnf", "copr", "enable", "-y", "deltacopy/darkly") == nil &&
-			x.Sys.Install(ctx, sub{r, 0.3, 1}, []string{"darkly"}) == nil {
-			installed = "yes"
-		}
+// Qt's style, every edition: Kvantum with Flamingo's theme (KvLibadwaita
+// in the style's colours, tools/adapt-apps.py kvantum, written again on
+// every style change by tools/gtk-extras.py). Made the style where none of
+// the user's own is set (none, Breeze, Fusion, or Darkly, which Flamingo
+// set before 2026-12-08), for KDE's platform theme (kdeglobals) and for
+// the other sessions (QT_STYLE_OVERRIDE in environment.d and pleamar-wm's
+// env-pleamar). Idempotent: run again on every update.
+func stepQtStyle(ctx context.Context, x *Install, r Reporter) error {
+	if exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "kvantum").Run() == nil {
+		r.Detail("Flamingo's Kvantum theme written")
 	}
-	if installed == "no" && x.Sys.Family == "debian" && !x.Sys.pkgAvailable("libkf6coreaddons-dev") {
-		r.Warn("Darkly needs KDE Frameworks 6, which " + x.Sys.Distro + " does not have (Debian 13 and Ubuntu 25.04 do): skipped")
+	r.Progress(0.4)
+	ours := func(v string) bool {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "", "breeze", "fusion", "darkly", "kvantum":
+			return true
+		}
+		return false
+	}
+	kg := filepath.Join(x.XConf, "kdeglobals")
+	if cur := IniGet(kg, "KDE", "widgetStyle"); ours(cur) {
+		IniSet(kg, "KDE", "widgetStyle", "kvantum")
+	} else {
+		r.Warn("Qt's style is " + cur + ", kept: Kvantum with Flamingo's theme is in System Settings › Application Style")
+		r.Progress(1)
 		return nil
 	}
-	if installed == "no" {
-		r.Detail("building Darkly from source (Qt 6)")
-		x.Sys.Install(ctx, sub{r, 0.1, 0.35}, x.Sys.pkgsDarklyBuild())
-		dir := filepath.Join(x.Work, "Darkly")
-		os.RemoveAll(dir)
-		if x.Sys.Run(ctx, sub{r, 0.35, 0.45}, parseGit, "git", "clone", "--progress", "--single-branch", "--depth", "1", darklyRepo, dir) == nil &&
-			x.Sys.RunIn(ctx, sub{r, 0.45, 1}, parseCmake, dir, nil, "bash", "./install.sh", "QT6") == nil {
-			for _, g := range []string{"/usr/lib*/qt6/plugins/styles/darkly6.so*", "/usr/lib/*/qt6/plugins/styles/darkly6.so*"} {
-				if m, _ := filepath.Glob(g); len(m) > 0 {
-					installed = "yes"
-				}
+	set := func(path, line string, re *regexp.Regexp) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		b, _ := os.ReadFile(path)
+		if m := re.Find(b); m != nil && !ours(strings.TrimSpace(strings.SplitN(strings.SplitN(string(m), "=", 2)[1], "#", 2)[0])) {
+			return
+		}
+		b = re.ReplaceAll(b, nil)
+		b = regexp.MustCompile(`(?m)^export QT_QPA_PLATFORMTHEME=kde  # Flamingo.*\n?`).ReplaceAll(b, nil)
+		b = append(b, []byte(line)...)
+		os.WriteFile(path, b, 0o644)
+	}
+	set(filepath.Join(x.XConf, "environment.d", "90-flamingo-qt.conf"), "QT_STYLE_OVERRIDE=kvantum\n",
+		regexp.MustCompile(`(?m)^QT_STYLE_OVERRIDE=[^\n]*\n?`))
+	set(filepath.Join(x.XConf, "uwsm", "env-pleamar"), "export QT_STYLE_OVERRIDE=kvantum  # Flamingo: the Qt style\n",
+		regexp.MustCompile(`(?m)^export QT_STYLE_OVERRIDE=[^\n]*\n?`))
+	// Flatpak's Qt programs (KDE's runtimes) do not see the system's Kvantum:
+	// Flathub's org.kde.KStyle.Kvantum for each KDE runtime installed, and
+	// every Flatpak let read Flamingo's theme and told to use it (checked
+	// with Prism Launcher, 2026-12-08)
+	r.Progress(0.6)
+	if have("flatpak") {
+		out, _ := exec.Command("flatpak", "list", "--runtime", "--columns=application,branch").Output()
+		for _, br := range kdeRuntimes(string(out)) {
+			if strings.Contains(string(out), "org.kde.KStyle.Kvantum\t"+br+"\n") {
+				continue
+			}
+			if x.Sys.Run(ctx, sub{r, 0.6, 0.9}, nil, "flatpak", "install", "--user", "--noninteractive", "-y",
+				"flathub", "org.kde.KStyle.Kvantum//"+br) == nil {
+				r.Detail("Kvantum for Flatpak's KDE runtime " + br)
 			}
 		}
+		if x.Sys.Run(ctx, sub{r, 0.9, 1}, nil, "flatpak", "override", "--user",
+			"--filesystem=xdg-config/Kvantum:ro", "--env=QT_STYLE_OVERRIDE=kvantum") != nil {
+			r.Warn("Flatpak's Qt programs were not given Kvantum (flatpak override)")
+		}
 	}
-	if installed != "yes" {
-		r.Warn("Darkly did not install (see the log)")
-		return nil
-	}
-	IniSet(filepath.Join(x.XConf, "kdeglobals"), "KDE", "widgetStyle", "Darkly")
-	// Qt programs take the style from the environment (pleamar-session loads
-	// env-pleamar); an older install's KDE platform theme line is replaced
-	envf := filepath.Join(x.XConf, "uwsm", "env-pleamar")
-	os.MkdirAll(filepath.Dir(envf), 0o755)
-	b, _ := os.ReadFile(envf)
-	b = regexp.MustCompile(`(?m)^export QT_QPA_PLATFORMTHEME=kde  # Flamingo.*\n?`).ReplaceAll(b, nil)
-	if !regexp.MustCompile(`(?m)^export QT_STYLE_OVERRIDE=`).Match(b) {
-		b = append(b, []byte("export QT_STYLE_OVERRIDE=Darkly  # Flamingo: the Qt style\n")...)
-	}
-	os.WriteFile(envf, b, 0o644)
-	r.Ok("Darkly is the Qt style (Qt programs started after the next login)")
+	r.Ok("Kvantum with Flamingo's theme is the Qt style (Qt programs started after the next login)")
 	r.Progress(1)
 	return nil
+}
+
+// kdeRuntimes: the branches of KDE's Flatpak runtimes (org.kde.Platform 6.x)
+// in `flatpak list --runtime --columns=application,branch`
+func kdeRuntimes(list string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, l := range strings.Split(list, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 2 && f[0] == "org.kde.Platform" && strings.HasPrefix(f[1], "6.") && !seen[f[1]] {
+			seen[f[1]] = true
+			out = append(out, f[1])
+		}
+	}
+	return out
 }
 
 func matugenVersion() string {
@@ -1333,6 +1355,46 @@ func stepResources(ctx context.Context, x *Install, r Reporter) error {
 		return nil
 	}
 	r.Ok("Resources installed from Flathub (Ctrl+Shift+Esc)")
+	return nil
+}
+
+// stepGnomeApps: GNOME Calendar (an event pressed in the date menu opens
+// it) and GNOME Weather (the date menu's weather: its place is Weather's).
+// Each left as it is when installed (its own package or the Flatpak);
+// otherwise Flathub's, for this user (no password), as stepResources.
+// Idempotent.
+func stepGnomeApps(ctx context.Context, x *Install, r Reporter) error {
+	defer r.Progress(1)
+	apps := []struct{ id, cmd, name string }{
+		{"org.gnome.Calendar", "gnome-calendar", "GNOME Calendar"},
+		{"org.gnome.Weather", "gnome-weather", "GNOME Weather"},
+	}
+	var want []string
+	for _, a := range apps {
+		if have(a.cmd) || flatpakHas(a.id) {
+			r.Ok(a.name + " is installed")
+		} else {
+			want = append(want, a.id)
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	if !have("flatpak") {
+		r.Warn("GNOME Calendar and GNOME Weather come from Flathub, and Flatpak is not installed: install " + strings.Join(want, " and ") + " yourself")
+		return nil
+	}
+	if x.Sys.Run(ctx, sub{r, 0, 0.1}, nil, "flatpak", "remote-add", "--user", "--if-not-exists",
+		"flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo") != nil {
+		r.Warn("Flathub could not be added for this user: " + strings.Join(want, " and ") + " not installed")
+		return nil
+	}
+	args := append([]string{"install", "--user", "--noninteractive", "-y", "flathub"}, want...)
+	if x.Sys.Run(ctx, sub{r, 0.1, 0.99}, nil, "flatpak", args...) != nil {
+		r.Warn("GNOME Calendar or GNOME Weather could not be installed from Flathub (see the log)")
+		return nil
+	}
+	r.Ok(strings.Join(want, " and ") + " installed from Flathub")
 	return nil
 }
 

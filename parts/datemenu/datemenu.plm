@@ -116,6 +116,9 @@ part DateMenu {
     fact td.wx = false                  // the weather card is shown
     fact td.ws = 0                      // what it holds: 1 the weather, 2 choose a place, 3 get GNOME Weather (from the app store), 4 the same, no store
     event td.wgo ->                     // the card pressed (logic/today.luau)
+    event td.evgo ->                    // an event pressed: GNOME Calendar on it (logic/today.luau)
+    fact td.evh = -1                    // the event under the pointer (on enter/leave: no spring per row)
+    on change menu.open while menu.open != date { td.evh = -1 }
     text td.place = ""
     text td.temp = ""
     text td.cond = ""
@@ -149,6 +152,17 @@ part DateMenu {
     // ---- The month shown: this one, moved by the pager
     fact dm.off = 0
     on change dm.open while dm.open { dm.off = 0 }
+    // (redesigned) the day chosen in the month (Flamingo's: its events and its
+    // forecast on the left; -1 today): its month as months since year 0, its
+    // day, its weekday; back to today when the menu closes
+    fact dm.selt = 0
+    fact dm.seld = -1
+    fact dm.selw = 0
+    event dm.day ->                     // the day chosen, YYYYMMDD (0: today) (logic/today.luau)
+    on change dm.open while not dm.open and dm.seld > 0 { dm.seld = -1 }
+    let dm.hw = if(dm.seld > 0, dm.selw, clk.weekday)
+    let dm.hm = if(dm.seld > 0, mod(dm.selt, 12) + 1, clk.month)
+    let dm.hd = if(dm.seld > 0, dm.seld, clk.day)
     let dm.total = clk.year * 12 + clk.month - 1 + dm.off
     let dm.sy = floor(dm.total / 12)
     let dm.sm = mod(dm.total, 12) + 1
@@ -174,7 +188,7 @@ part DateMenu {
 
     group {
         z: 1000001
-        show: dm.t > 0.005
+        show: dm.t > 0.005 and screen.index == 0
         zone box dm.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: dm.open; label: "Close menu"; role: region }
 
         // (over a taskbar: above it, at its right end, under the clock)
@@ -276,7 +290,7 @@ part DateMenu {
                 measure dm.clearm
                 let dm.clear_w = dm.clearm.width + 2 * 12
                 box { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17
-                      color: mix(shell.button, shell.button_hover, dm.clear.hover) }
+                      color: mix(mix(shell.button, shell.button_hover, dm.clear.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * dm.clear.hover, sh.ov) }
                 text "Clear" { at: dm.lx + shell.padding * 2 + dm.clear_w / 2, dm.ly + dm.col_h - shell.padding * 1.5 - 17; anchor: center
                                size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: dm.clearm }
                 zone box dm.clear { from: dm.lx + shell.padding * 2, dm.ly + dm.col_h - shell.padding * 1.5 - 34; size: dm.clear_w, 34; corner: 17; active: not dm.redo; label: "Clear all notifications"; role: button }
@@ -288,15 +302,16 @@ part DateMenu {
                 show: dm.redo
                 let dw_lx = dm.lx + shell.padding
                 let dw_lw = dm.list_w - shell.padding * 2
-                text pick(clk.weekday, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: dw_lx, dm.ly + 16; anchor: left center
+                text pick(dm.hw, "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday") { at: dw_lx, dm.ly + 16; anchor: left center
                      size: font.base + 2; weight: 700; family: font.ui; color: shell.accent_color }
-                text pick(clk.month - 1, "January {clk.day}", "February {clk.day}", "March {clk.day}", "April {clk.day}", "May {clk.day}", "June {clk.day}", "July {clk.day}", "August {clk.day}", "September {clk.day}", "October {clk.day}", "November {clk.day}", "December {clk.day}") { at: dw_lx, dm.ly + 50; anchor: left center
+                text pick(dm.hm - 1, "January {dm.hd}", "February {dm.hd}", "March {dm.hd}", "April {dm.hd}", "May {dm.hd}", "June {dm.hd}", "July {dm.hd}", "August {dm.hd}", "September {dm.hd}", "October {dm.hd}", "November {dm.hd}", "December {dm.hd}") { at: dw_lx, dm.ly + 50; anchor: left center
                      size: 30; weight: 800; family: font.ui; color: shell.fg_color }
                 // the weather (dateMenu.js WeatherSection: the place, now and later)
                 let dw_wy = dm.ly + dm.date_h + shell.padding * 2
                 group {
                     show: td.wx
-                    box { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: mix(shell.card_bg_color, shell.fg_color, adw.hover_a * if(dw.hov and td.ws != 4, 1, 0)) }
+                    box { from: dm.lx, dw_wy; size: dm.list_w, dm.wx_h; corner: shell.radius * 3; color: mix(mix(shell.card_bg_color, shell.fg_color, adw.hover_a * if(dw.hov and td.ws != 4, 1, 0)), shell.fg_color, sh.ov)
+                          opacity: mix(1, 0.08 + 0.04 * if(dw.hov and td.ws != 4, 1, 0), sh.ov) }
                 }
                 group {
                     show: td.ws == 1
@@ -360,16 +375,22 @@ part DateMenu {
                 group {
                     show: td.evok
                     let dw_ey = dm.ly + dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + shell.padding * 2
-                    text "Today" { at: dw_lx, dw_ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    text if(dm.seld > 0, "Events", "Today") { at: dw_lx, dw_ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                     text "No Events" { at: dw_lx, dw_ey + 30 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.55; show: dm.n_ev < 0.5 }
                     for e in tdev {
                         let dw_y = dw_ey + 30 + e.index * 44
-                        box { from: dm.lx, dw_y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: shell.card_bg_color }
+                        box { from: dm.lx, dw_y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: mix(mix(shell.card_bg_color, shell.fg_color, adw.hover_a * if(td.evh == e.index, 1, 0)), shell.fg_color, sh.ov); opacity: mix(1, 0.08, sh.ov) }
                         box { from: dm.lx + shell.padding * 2, dw_y + 13; size: 3, 18; corner: 1.5; color: accent_bg_color }
                         text e.title { at: dm.lx + shell.padding * 4, dw_y + 22; anchor: left center; width: round(dm.list_w * 0.62); lines: 1
                                        size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                         text e.time { at: dm.lx + dm.list_w - shell.padding * 2, dw_y + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
                                       color: shell.fg_color; opacity: 0.7 }
+                        // (pressed: GNOME Calendar, open on it)
+                        zone box tdz { from: dm.lx, dw_y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; cursor: pointer; active: menu.open == date
+                                       label: "Open in Calendar"; role: button }
+                        on leave tdz { td.evh = -1 }
+                        on enter tdz { td.evh = e.index }
+                        on press tdz { emit td.evgo(e.index) }
                     }
                 }
             }
@@ -387,11 +408,11 @@ part DateMenu {
             zone box dm.today { from: dm.tx, dm.ty; size: dm.grid_w, dm.today_h; corner: shell.radius * 1.5; label: "Today"; role: button }
             }
             // (redesigned) the month in a card; the world clocks in another under it
-            box { from: dm.cx, dm.cy; size: dm.col_w, dm.calcard; corner: shell.radius * 3; color: shell.card_bg_color; show: dm.redo }
+            box { from: dm.cx, dm.cy; size: dm.col_w, dm.calcard; corner: shell.radius * 3; color: mix(shell.card_bg_color, shell.fg_color, sh.ov); opacity: mix(1, 0.08, sh.ov); show: dm.redo }
             group {
                 show: dm.has_clk > 0.5
                 let dk_ky = dm.cy + dm.calcard + shell.padding * 2
-                box { from: dm.cx, dk_ky; size: dm.col_w, dm.clk_h; corner: shell.radius * 3; color: shell.card_bg_color }
+                box { from: dm.cx, dk_ky; size: dm.col_w, dm.clk_h; corner: shell.radius * 3; color: mix(shell.card_bg_color, shell.fg_color, sh.ov); opacity: mix(1, 0.08, sh.ov) }
                 text "World Clocks" { at: dm.cx + shell.padding * 3, dk_ky + shell.padding * 2 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                 for c in tdclk {
                     let dk_y = dk_ky + shell.padding * 2 + 24 + c.index * dm.clk_row + dm.clk_row / 2
@@ -426,14 +447,27 @@ part DateMenu {
                 let shown = if(d < 1, dm.pdim + d, if(d > dm.dim, d - dm.dim, d))
                 let col = mod(k, 7)
                 let today = dm.this_month and not other and d == clk.day
+                // the cell's month (months since year 0) and whether it is the day chosen
+                let ct = dm.total + if(d < 1, -1, if(d > dm.dim, 1, 0))
+                let chosen = dm.redo and dm.seld > 0 and ct == dm.selt and shown == dm.seld
                 let weekend = mod(col + cal.ws, 7) == 0 or mod(col + cal.ws, 7) == 6
                 let cx = dm.gx + (col + dm.wn) * dm.cell + dm.cell / 2
                 let cy = dm.ry + floor(k / 7) * dm.cell + dm.cell / 2
-                ellipse { at: cx, cy; radius: 18; color: if(today, mix(accent_bg_color, shell.accent_hover, day.$k.hover), shell.flat_hover)
-                          opacity: if(today, 1, day.$k.hover) }
+                // (the accent circle: the day chosen, else today; today, not
+                // chosen, keeps its number in the accent)
+                let lit = chosen or (today and not (dm.redo and dm.seld > 0))
+                ellipse { at: cx, cy; radius: 18; color: if(lit, mix(accent_bg_color, shell.accent_hover, day.$k.hover), shell.flat_hover)
+                          opacity: if(lit, 1, day.$k.hover) }
                 text if(shown < 10, "0{shown}", "{shown}") { at: cx, cy; anchor: center; size: 12; weight: if(other, 400, 700); family: font.ui
-                     color: if(today, accent_fg_color, if(weekend and not other, shell.insensitive_fg_color, shell.fg_color)); opacity: if(other, 0.5, 1) }
-                zone ellipse day.$k { at: cx, cy; radius: 18; label: "Day {shown}"; role: button }
+                     color: if(lit, accent_fg_color, if(today, shell.accent_color, if(weekend and not other, shell.insensitive_fg_color, shell.fg_color))); opacity: if(other and not lit, 0.5, 1) }
+                zone ellipse day.$k { at: cx, cy; radius: 18; label: "Day {shown}"; role: button; checked: chosen }
+                // (redesigned) pressed: that day's events and forecast; a day
+                // of the month before or after shows that month (calendar.js
+                // setDate); today goes back to today
+                on press day.$k while dm.redo and (today or (ct == clk.year * 12 + clk.month - 1 and shown == clk.day)) { dm.seld = -1; dm.off = ct - (clk.year * 12 + clk.month - 1); emit dm.day(0) }
+                on press day.$k while dm.redo and not (today or (ct == clk.year * 12 + clk.month - 1 and shown == clk.day)) {
+                    dm.selt = ct; dm.seld = shown; dm.selw = mod(col + cal.ws, 7); dm.off = ct - (clk.year * 12 + clk.month - 1)
+                    emit dm.day(floor(ct / 12) * 10000 + (mod(ct, 12) + 1) * 100 + shown) }
             }
             // the week numbers (.calendar-week-number: 0.8em, bold, a dimmed pill)
             repeat w in 0..6 {

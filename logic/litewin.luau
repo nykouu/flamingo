@@ -23,6 +23,7 @@ return function(bus)
 	local HOME = sys.ask("env", "HOME") or ""
 	local TOOL = HOME .. "/.config/pleamar/wm/tools/lite-windows.py"
 	local CONF = HOME .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	local imm_here = false   -- KWin's current workspace is the Immersive one
 	local wins = {}          -- { id, app, title, active, minimized }
 	local pins = {}          -- .desktop ids
 	local info = {}          -- app -> { id, name, icon } (asked once)
@@ -206,10 +207,14 @@ return function(bus)
 			-- Settings › Appearance › More › Legacy Flyouts: GNOME 51's search
 			-- results, else the redesigned one-panel ones (Search.qml)
 			legacy = fact["ui.legacy"] == true,
+			-- (Immersive Workspace › Ambient Glow: the overview's glow, ScreenView)
+			glow = fact["imm.glow"] ~= false,
 			-- what Super on its own does (the bridge opens KWin's overview
 			-- itself unless the start menu is Super's: tools/lite-windows.py)
 			super_menu = (tonumber(fact["sm.super"]) or 0) == 0,
+			super_search = (tonumber(fact["sm.super"]) or 0) == 2,
 			super_key = fact["ov.super_key"] ~= false,
+			super_double = fact["sup.dbl_on"] ~= false,
 			dock_icon = tonumber(fact["lay.di"]) or 48, show_apps = fact["lay.sab"] ~= false,
 			dock_line = tonumber(fact["lay.ind"]) == 2, dock_op = tonumber(fact["lay.op"]) or 1,
 			wall = wall, wall_fit = tonumber(fact["wall.fit"]) or 0, pal = palette(), font = "Adwaita Sans",
@@ -297,6 +302,12 @@ return function(bus)
 		-- (Blur Windows off: no window takes it, the shell keeps its own)
 		local fx = fact["ui.bwin"] == false and 0 or math.floor(tonumber(fact["ui.fx"]) or 0)
 		conf("Effect-flamingo_glass", "Mode", tostring(fx))
+		-- (Blur Websites: Firefox and Zen, always see-through, get the glass,
+		-- or else a solid backdrop of the window colour, at once)
+		conf("Effect-flamingo_glass", "Websites", tostring(fact["ui.bweb"] == true))
+		-- (and Window Opacity: Firefox and Zen draw their bars clear, and
+		-- Flamingo Glass lays the window colour at it behind them, live)
+		conf("Effect-flamingo_glass", "WebAlpha", string.format("%.2f", math.max(0, math.min(1, tonumber(fact["ui.fx_alpha"]) or 0.78))))
 		local b = tonumber(fact["ui.fx_blur"]) or 2.5
 		conf("Effect-flamingo_glass", "Strength", tostring(math.max(1, math.min(15, math.floor(1 + (b - 1) / 5 * 14 + 0.5)))))
 		local function r2(v) return string.format("%.2f", v) end
@@ -311,11 +322,16 @@ return function(bus)
 		-- (tools/lens-wall.py's lens.png, which the effect reads itself;
 		-- Wallpaper only tells it a new one was made), laid as the wallpaper is
 		conf("Effect-flamingo_glass", "Behind", tostring(fact["ui.fx_behind"] == true))
-		conf("Effect-flamingo_glass", "WallFit", tostring(math.floor(tonumber(fact["wall.fit"]) or 0)))
+		-- (Span, 3: Fill there; the glass and the overview's cards draw one monitor's wallpaper)
+		local wf = math.floor(tonumber(fact["wall.fit"]) or 0)
+		conf("Effect-flamingo_glass", "WallFit", tostring(wf == 3 and 0 or wf))
 		conf("Effect-flamingo_glass", "Wallpaper", ((text["lk.bpic"] or ""):match("%?(%d+)$")) or "0")
 		conf("Effect-flamingo-overview", "Glass", tostring(fx))
 		conf("Effect-flamingo-overview", "GlassTint", tintc)
 		conf("Effect-flamingo-overview", "GlassTintAmount", r2(math.max(0, math.min(1, tonumber(fact["ui.fx_tint"]) or 0.18))))
+		-- (Firefox and Zen there too: Blur Websites and Window Opacity)
+		conf("Effect-flamingo-overview", "WebGlass", tostring(fact["ui.bweb"] == true))
+		conf("Effect-flamingo-overview", "WebAlpha", string.format("%.2f", math.max(0, math.min(1, tonumber(fact["ui.fx_alpha"]) or 0.78))))
 	end
 	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
 	on("text:sw.here", function(v)
@@ -403,7 +419,17 @@ return function(bus)
 		for _, w in ipairs(list or {}) do
 			if w.cover == true then cover = true end
 			wins[#wins + 1] = { id = tostring(w.id), app = tostring(w.app or w.class or ""), title = w.title or "",
-				active = w.active == true, minimized = w.minimized == true }
+				active = w.active == true, minimized = w.minimized == true, pid = tonumber(w.pid) or 0, imm = w.imm == true }
+		end
+		-- the Immersive Workspace's game (the window kwin/scripts/flamingo-wm
+		-- put there) and whether it has the focus: Mute When Unfocused,
+		-- logic/gamemode.luau
+		if bus and bus.game_focus then
+			local game, has = 0, false
+			for _, w in ipairs(wins) do
+				if w.imm and w.pid > 0 then game = w.pid; has = w.active end
+			end
+			bus.game_focus(game, has)
 		end
 		-- (a video wallpaper pauses behind it: lite.plm)
 		if fact["lite.wcov"] ~= cover then fact["lite.wcov"] = cover end
@@ -576,10 +602,22 @@ return function(bus)
 			fact["lite.ws_cur"] = cur
 			fact["win.shown.0"] = cur + 1
 			if cur ~= was and ws_known then
+				-- (an open menu —the start menu, the calendar, Quick Settings,
+				-- the tray's, the keyboard's— closes: with one open KWin would
+				-- not let the overview effect slide the workspaces,
+				-- kwin/effects/flamingo-overview Core slideRetry)
+				local mo = fact["menu.open"]
+				if mo ~= nil and mo ~= "none" then fact["menu.open"] = "none" end
 				fact["wso.at"] = cur + 1
 				fact["wso.k"] = (tonumber(fact["wso.k"]) or 0) + 1
 			end
 			ws_known = true
+			-- (the Immersive Workspace shown: GameMode follows it, logic/gamemode.luau)
+			local imm = v.desks.imm == true
+			if imm ~= imm_here then
+				imm_here = imm
+				if bus and bus.gm_auto then bus.gm_auto(imm and 1 or 0) end
+			end
 			-- (from now on a change slides the wallpaper: parts/lite/compat.plm)
 			if fact["lite.ws_seen"] ~= true then fact["lite.ws_seen"] = true end
 		elseif v.super and v.double then emit("lite_super2")
@@ -602,6 +640,21 @@ return function(bus)
 				run("sh", { "-c", 'systemd-run --user --collect --quiet -p ExitType=cgroup --unit "flamingo-shell-rescale-$(date +%s)" sh "$HOME/.config/pleamar/wm/tools/flamingo-lite.sh" start' },
 					function(out, code) if code ~= 0 then log("lite: could not start the shell again:", out) end end, { errors = true })
 			end)
+		elseif type(v.mons) == "string" then
+			-- the monitors' places (KWin's, "name:scale:WxH@X,Y,…": parts/layout.plm mon.*)
+			local mons = {}
+			for item in v.mons:gmatch("[^,]+:[^:]+:%d+x%d+@%-?%d+;%-?%d+") do
+				local w, h, x, y = item:match(":(%d+)x(%d+)@(%-?%d+);(%-?%d+)$")
+				if w then mons[#mons + 1] = { x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h) } end
+			end
+			for s = 0, 3 do
+				local m = mons[s + 1] or { x = 0, y = 0, w = 0, h = 0 }
+				fact["mon." .. s .. ".x"] = m.x
+				fact["mon." .. s .. ".y"] = m.y
+				fact["mon." .. s .. ".w"] = m.w
+				fact["mon." .. s .. ".h"] = m.h
+			end
+			fact["mon.n"] = math.min(#mons, 4)
 		elseif v.kslide ~= nil then
 			-- the workspaces slide in KWin's effect (Core.qml): lite.plm
 			fact["lite.kslide"] = v.kslide == true
@@ -662,10 +715,10 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.bweb", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
-	for _, n in ipairs({ "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
+	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
 	if bus then
 		bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.on", "fact:th.dark",
 			"fact:th.bg.r", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:acc.on", "text:lk.bpic" }, function() push(); sync() end)

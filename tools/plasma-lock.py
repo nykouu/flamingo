@@ -184,6 +184,23 @@ def face():
         return ""
 
 
+def round_face(src, out, size=320):
+    """The picture cut to a circle, as a file: the lock screen shows it as a
+    plain image. Its own circle (a MultiEffect mask, a GPU layer) could come
+    back empty after the computer slept, the picture missing on the lock
+    screen that woke with it (2026-12-08)."""
+    from PIL import Image, ImageDraw
+    im = Image.open(src).convert("RGBA")
+    w, h = im.size
+    k = min(w, h)
+    im = im.crop(((w - k) // 2, (h - k) // 2, (w - k) // 2 + k, (h - k) // 2 + k)).resize((size, size), Image.LANCZOS)
+    big = Image.new("L", (size * 4, size * 4), 0)
+    ImageDraw.Draw(big).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+    im.putalpha(Image.composite(im.getchannel("A"), Image.new("L", (size, size), 0), big.resize((size, size), Image.LANCZOS)))
+    im.save(out + ".tmp.png")
+    os.replace(out + ".tmp.png", out)
+
+
 def qml_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -223,20 +240,36 @@ def sync(a):
             print("plasma-lock: the wallpaper:", e, file=sys.stderr)
     have = src and os.path.isfile(out)
     use = conf_get("lock_wallpaper", "1") != "0"
+    prim = conf_get("lock_primary", "0") == "1"
     h24 = gget("org.gnome.desktop.interface", "clock-format") != "12h"
+    fc = face()
+    rnd = os.path.join(LS, "face.png")
+    if fc and os.path.isfile(fc):
+        fs = os.stat(fc)
+        fkey = hashlib.sha1(json.dumps([fc, fs.st_mtime_ns, fs.st_size]).encode()).hexdigest()
+        if st.get("face") != fkey or not os.path.isfile(rnd):
+            try:
+                round_face(fc, rnd)
+                st["face"] = fkey
+            except Exception as e:
+                print("plasma-lock: the picture:", e, file=sys.stderr)
+    have_rnd = bool(fc) and os.path.isfile(rnd) and st.get("face")
     body = ("// Written by tools/plasma-lock.py (%s): the style, the wallpaper, the clock's\n"
-            "// format, Appearance › Lock Screen › Use Wallpaper and your picture.\n"
+            "// format, Appearance › Lock Screen › Use Wallpaper and Primary Monitor\n"
+            "// Only, and your picture.\n"
             "import QtQuick\n\nQtObject {\n"
             "    readonly property bool useWall: %s\n"
+            "    readonly property bool primaryOnly: %s\n"
             "    readonly property string picture: %s\n"
             "    readonly property string face: %s\n"
+            "    readonly property string faceRound: %s\n"
             "    readonly property color bg: %s\n"
             "    readonly property color fg: %s\n"
             "    readonly property color accent: %s\n"
             "    readonly property bool h24: %s\n"
             "    readonly property string family: \"Adwaita Sans\"\n}\n") % (
-        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", qml_str(out if have else ""),
-        qml_str(face()), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
+        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", qml_str(out if have else ""),
+        qml_str(fc), qml_str(rnd if have_rnd else ""), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
     sp = os.path.join(LS, "Style.qml")
     try:
         old = open(sp).read()

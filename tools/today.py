@@ -13,9 +13,19 @@ Only real sources, each left out when it is not set up:
   events    today's events from Evolution Data Server (GObject introspection
             for ECal 2.0), from the calendars that are switched on
 
-  python3 today.py        key=value lines (logic/today.luau)
+  python3 today.py             key=value lines (logic/today.luau)
+  python3 today.py YYYY-MM-DD  the same for a day chosen in the calendar: its
+                               events, and its forecast (high and low, the
+                               day's conditions) when it is within the next
+                               ten days; no weather card otherwise
 """
-import datetime, json, os, re, subprocess, time, urllib.request, math
+import datetime, json, os, re, subprocess, sys, time, urllib.request, math
+
+TODAY = datetime.date.today()
+try:
+    DAY = datetime.date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else TODAY
+except ValueError:
+    DAY = TODAY
 
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo")
 os.makedirs(CACHE, exist_ok=True)
@@ -143,8 +153,9 @@ def desktop_file(name):
     return None
 
 
-def weather_exec(path):
-    """Its Exec line, without the field codes (%U…)."""
+def weather_exec(path, fallback="gapplication launch org.gnome.Weather"):
+    """Its Exec line, without the field codes (%U…) and Flatpak's file
+    forwarding marks (@@u … @@), which would swallow what is added after."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             main = False
@@ -153,14 +164,18 @@ def weather_exec(path):
                 if line.startswith("["):
                     main = line == "[Desktop Entry]"
                 elif main and line.startswith("Exec="):
-                    return re.sub(r"\s*%[a-zA-Z]", "", line[5:]).strip()
+                    ex = re.sub(r"\s*%[a-zA-Z]", "", line[5:])
+                    ex = re.sub(r"\s*--file-forwarding\b", "", re.sub(r"\s*@@[a-z]?(?=\s|$)", "", ex))
+                    return ex.strip()
     except OSError:
         pass
-    return "gapplication launch org.gnome.Weather"
+    return fallback
 
 
 def weather():
     app = desktop_file(WEATHER)
+    if app is None and DAY != TODAY:
+        return
     if app is None:
         store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "store.py")
         try:
@@ -174,16 +189,38 @@ def weather():
     print("wx.exec=" + weather_exec(app))
     loc = locations("org.gnome.shell.weather", "org.gnome.Weather", "org.gnome.Weather", "org/gnome/Weather", "locations")
     if not loc:
-        print("wx.state=setup")
+        if DAY == TODAY:
+            print("wx.state=setup")
         return
     name, lat, lon = loc[0]
     f = fahrenheit()
+    # (ten days, as GNOME Weather's forecast: a chosen day past them, or
+    # before today, has no card)
     url = ("https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-           "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
-           "&forecast_days=1&timezone=auto%s" % (lat, lon, "&temperature_unit=fahrenheit" if f else ""))
-    d = cached("weather-%.2f-%.2f-%s.json" % (lat, lon, "f" if f else "c"), 900, lambda: fetch(url))
+           "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min"
+           "&forecast_days=10&timezone=auto%s" % (lat, lon, "&temperature_unit=fahrenheit" if f else ""))
+    d = cached("weather10-%.2f-%.2f-%s.json" % (lat, lon, "f" if f else "c"), 900, lambda: fetch(url))
     if not d or "current" not in d:
         return
+    if DAY != TODAY:
+        try:
+            i = d["daily"]["time"].index(DAY.isoformat())
+        except (KeyError, ValueError):
+            return
+        text, icon = condition(int(d["daily"]["weather_code"][i]))
+        print("wx=1")
+        print("wx.state=data")
+        print("wx.place=" + name)
+        print("wx.temp=%d°" % round(d["daily"]["temperature_2m_max"][i]))
+        print("wx.cond=" + text)
+        print("wx.icon=%d" % icon)
+        print("wx.range=H: %d°  L: %d°" % (round(d["daily"]["temperature_2m_max"][i]), round(d["daily"]["temperature_2m_min"][i])))
+        return
+    i = 0
+    try:
+        i = d["daily"]["time"].index(TODAY.isoformat())
+    except (KeyError, ValueError):
+        pass
     c = d["current"]
     text, icon = condition(int(c.get("weather_code", 3)))
     if icon in (0, 2) and not c.get("is_day", 1):
@@ -195,7 +232,7 @@ def weather():
     print("wx.cond=" + text)
     print("wx.icon=%d" % icon)
     try:
-        print("wx.range=H: %d°  L: %d°" % (round(d["daily"]["temperature_2m_max"][0]), round(d["daily"]["temperature_2m_min"][0])))
+        print("wx.range=H: %d°  L: %d°" % (round(d["daily"]["temperature_2m_max"][i]), round(d["daily"]["temperature_2m_min"][i])))
     except Exception:
         print("wx.range=")
 
@@ -228,13 +265,20 @@ def events():
         import gi
         gi.require_version("ECal", "2.0")
         gi.require_version("EDataServer", "1.2")
-        gi.require_version("ICalGLib", "3.0")
+        # (libical 4, Arch's since 2026: ICalGLib 4.0, which Evolution Data
+        # Server built against it uses; 3.0 elsewhere)
+        for v in ("3.0", "4.0"):
+            try:
+                gi.require_version("ICalGLib", v)
+                break
+            except ValueError:
+                continue
         from gi.repository import ECal, EDataServer, ICalGLib
     except Exception:
         return
     print("ev.ok=1")
     reg = EDataServer.SourceRegistry.new_sync(None)
-    day0 = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    day0 = datetime.datetime.combine(DAY, datetime.time()).astimezone()
     day1 = day0 + datetime.timedelta(days=1)
     sexp = '(occur-in-time-range? (make-time "%s") (make-time "%s"))' % (
         day0.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
@@ -247,7 +291,9 @@ def events():
         if hasattr(ext, "get_selected") and not ext.get_selected():
             continue
         try:
-            cl = ECal.Client.connect_sync(src, ECal.ClientSourceType.EVENTS, 5, None)
+            # (0: no wait for a remote calendar to say it is connected; what it has
+            # cached answers at once, where waiting cost 5 s a menu)
+            cl = ECal.Client.connect_sync(src, ECal.ClientSourceType.EVENTS, 0, None)
             ok, comps = cl.get_object_list_as_comps_sync(sexp, None)
         except Exception:
             continue
@@ -260,12 +306,22 @@ def events():
             t = datetime.datetime.fromtimestamp(v.as_timet_with_zone(ICalGLib.Timezone.get_utc_timezone()))
             summary = c.get_summary()
             title = summary.get_value() if summary else ""
-            found.append((0 if allday else 1, t, "All Day" if allday else hm(t), title))
-    for _, _, when, title in sorted(found)[:5]:
-        print("event=%s|%s" % (when, (title or "").replace("|", " ").replace("\n", " ")))
+            # (GNOME Calendar's id of it, --uuid: the calendar's source,
+            # the event's uid, and for one instance of a repeating event its
+            # recurrence id; gcal-event.c)
+            cid = c.get_id()
+            uuid = ":".join(x for x in (src.get_uid(), cid.get_uid() if cid else "", cid.get_rid() if cid else None) if x)
+            found.append((0 if allday else 1, t, "All Day" if allday else hm(t), title, uuid))
+    for _, _, when, title, uuid in sorted(found)[:5]:
+        print("event=%s|%s|%s" % (when, (title or "").replace("|", " ").replace("\n", " "), uuid.replace("|", "")))
+    # (GNOME Calendar, where an event is opened: its .desktop's Exec)
+    app = desktop_file("org.gnome.Calendar.desktop")
+    if app:
+        print("ev.exec=" + weather_exec(app, "gnome-calendar"))
 
 
-for part in (weather, clocks, events):
+# (a chosen day: its weather and events only; the clocks are the menu's own)
+for part in ((weather, clocks, events) if DAY == TODAY else (weather, events)):
     try:
         part()
     except Exception:

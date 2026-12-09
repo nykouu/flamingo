@@ -13,6 +13,11 @@ window) with a generic icon. Flamingo looks harder, in this order:
 
   python3 window-icon.py DISPLAY XID CLASS   prints a path, or nothing
 
+DISPLAY "-": the session's X display ($DISPLAY, else systemd's user
+environment). XID "-": the X window of that class the window manager lists
+(_NET_CLIENT_LIST, its WM_CLASS's class or instance, case aside), as Flamingo
+Plasma has no X id of its own to give (KWin's XWayland windows).
+
 Needs xprop (for 2). Files go to $XDG_CACHE_HOME/flamingo/icons.
 """
 import os, re, struct, subprocess, sys, zlib
@@ -93,10 +98,44 @@ def window_icon(display, xid, key):
         os.replace(tmp, path)
     return path
 
+def session_display():
+    """The session's X display, and its XAUTHORITY when this has none (KWin's
+    XWayland asks for it), from systemd's user environment."""
+    d = os.environ.get("DISPLAY")
+    if d and os.environ.get("XAUTHORITY"):
+        return d
+    try:
+        out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return d
+    a = re.search(r"(?m)^XAUTHORITY=(.+)$", out)
+    if a and not os.environ.get("XAUTHORITY"):
+        os.environ["XAUTHORITY"] = a.group(1).strip()
+    m = re.search(r"(?m)^DISPLAY=(.+)$", out)
+    return d or (m.group(1).strip() if m else None)
+
+def find_window(display, cls):
+    """The X window of that class the window manager lists, or None."""
+    def prop(args):
+        try:
+            return subprocess.run(["xprop", "-display", display] + args, capture_output=True, text=True, timeout=5).stdout
+        except Exception:
+            return ""
+    want = cls.lower()
+    for xid in re.findall(r"0x[0-9a-fA-F]+", prop(["-root", "_NET_CLIENT_LIST"]).split("=", 1)[-1]):
+        names = [n.lower() for n in re.findall(r'"((?:[^"\\]|\\.)*)"', prop(["-id", xid, "WM_CLASS"]))]
+        if want in names:
+            return xid
+    return None
+
 def main():
     if len(sys.argv) < 4:
         return
     display, xid, cls = sys.argv[1], sys.argv[2], sys.argv[3]
+    if display in ("", "-"):
+        display = session_display() or ""
+    if xid in ("", "-") and display:
+        xid = find_window(display, cls) or ""
     m = re.fullmatch(r"steam_app_(\d+)", cls.lower())
     appid = m.group(1) if m else None
     for found in ((themed_steam_icon(appid) if appid else None),

@@ -120,15 +120,14 @@ func TestScreens(t *testing.T) {
 	}
 	show(t, "login screen", m)
 	press(m, "enter") // its default
-	show(t, "darkly", m)
-	press(m, "enter", "y") // darkly no, walls yes
+	press(m, "y")     // walls: yes
 	if m.sc != scSummary {
 		t.Fatalf("expected the summary, got screen %d (question %s)", m.sc, qs[m.q].Key)
 	}
 	out := show(t, "summary", m)
 	c := m.choices()
 	want := Choices{"editions": "desktop,lite", "pleamar": "yes", "extras": "yes",
-		"icons": "adwair", "cursor": "bibata", "darkly": "no", "walls": "yes",
+		"icons": "adwair", "cursor": "bibata", "walls": "yes",
 		"sddm": qs[5].Opts[qs[5].Def].Key}
 	for k, v := range want {
 		if c[k] != v {
@@ -195,11 +194,17 @@ func TestIniSet(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "kdeglobals")
 	os.WriteFile(f, []byte("[General]\nfoo=1\n\n[Icons]\nTheme=breeze\n"), 0o644)
 	IniSet(f, "Icons", "Theme", "Adwaita")
-	IniSet(f, "KDE", "widgetStyle", "Darkly")
+	IniSet(f, "KDE", "widgetStyle", "kvantum")
 	b, _ := os.ReadFile(f)
-	want := "[General]\nfoo=1\n\n[Icons]\nTheme=Adwaita\n\n[KDE]\nwidgetStyle=Darkly\n"
+	want := "[General]\nfoo=1\n\n[Icons]\nTheme=Adwaita\n\n[KDE]\nwidgetStyle=kvantum\n"
 	if string(b) != want {
 		t.Errorf("got %q", b)
+	}
+	if v := IniGet(f, "KDE", "widgetStyle"); v != "kvantum" {
+		t.Errorf("IniGet: %q", v)
+	}
+	if v := IniGet(f, "KDE", "nothing"); v != "" {
+		t.Errorf("IniGet of a missing key: %q", v)
 	}
 }
 
@@ -221,3 +226,10 @@ func (r *recorder) Progress(f float64) { r.p = append(r.p, f) }
 func (r *recorder) Detail(string)      {}
 func (r *recorder) Ok(string)          {}
 func (r *recorder) Warn(string)        {}
+
+func TestKdeRuntimes(t *testing.T) {
+	got := kdeRuntimes("org.freedesktop.Platform\t25.08\norg.kde.Platform\t6.10\norg.kde.Platform\t5.15-24.08\norg.kde.Platform\t6.9\norg.kde.KStyle.Adwaita\t6.10\n")
+	if strings.Join(got, ",") != "6.10,6.9" {
+		t.Errorf("kdeRuntimes: %v", got)
+	}
+}

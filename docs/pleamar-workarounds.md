@@ -185,6 +185,19 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   only the lets that read it. Then back to `max 4`, after a `--check` with
   four copies. *Or (Flamingo):* far fewer chained lets (the window layout
   worked out some other way); the Quick Settings tiles' places next.
+  **2026-12-08, pleamar 0.8.11:** much better. `pleamar --check` with two
+  copies 4.0 s, three 13.1 s (Flamingo Lite: 0.2 s and 0.3 s). session.plm is
+  now `max 2`; lite.plm `max 4`.
+- **A surface's `reserve:` is one number for all its copies** (pleamar
+  0.8.11: a plain number, not an expression), so a per-monitor shell surface
+  would keep the bar's room on every monitor. *Workaround (lite.plm):* the
+  copies keep none; a strip of its own (`surface lres`, `screens: each max 1`,
+  nothing drawn) keeps it on the first monitor, and the surfaces there take
+  it back with `margin: if(screen.index == 0, -32, 0), …`. *Fix:* `reserve:`
+  read per copy.
+- **A live reload that adds a surface or changes `screens:`** left the
+  wallpaper black on every monitor (Flamingo Lite, 0.8.11) until the shell
+  was started again: restart the shell after such a change.
 - **A long list's rows are made as it grows, and each time the whole scene is
   read again** (pleamar 0.8: "more rows made (applist 96): read again in
   43382 ms"), in the background, once the app grid's list passes 48 apps.
@@ -316,3 +329,9 @@ at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
   bar's surface (parts/osd/osd.plm, wsswitch.plm), the drawing in
   osd-draw.plm and wsswitch-draw.plm.
 
+
+- **The tray service gives an item with no Title its Id as the title**
+  (pleamar 0.8.11: "Claude_status_icon_1"). *Workaround:* logic/tray.luau
+  takes a title equal to the Id, or ending in `_status_icon_N`, as none, and
+  names the item by its program (tools/tray-names.py). *Fix:* an empty title
+  left empty.

@@ -153,7 +153,21 @@ Item {
             // own size). A program's own window only, not a fullscreen one.
             Item {
                 id: glass
-                readonly property bool on: preview.sv.glassMode > 0 && preview.backItem !== null && !preview.whole
+                // (Firefox and Zen: ScreenView webGlass, webAlpha; also with
+                // no Effect, a solid backdrop then)
+                readonly property bool web: {
+                    const w = preview.window;
+                    const names = [String(w.resourceClass || "").toLowerCase(), String(w.desktopFileName || "").toLowerCase(),
+                                   String(w.resourceName || "").toLowerCase()];
+                    return names.some((n) => n !== "" && preview.sv.webApps.indexOf(n) !== -1);
+                }
+                readonly property bool solid: web && !(preview.sv.glassMode > 0 && preview.sv.webGlass)
+                readonly property real tintAmount: {
+                    const base = preview.sv.glassMode === 2 ? preview.sv.glassTintAmount * 0.66 : preview.sv.glassTintAmount;
+                    if (solid) return 1;
+                    return web ? 1 - (1 - base) * (1 - preview.sv.webAlpha) : base;
+                }
+                readonly property bool on: (preview.sv.glassMode > 0 || web) && preview.backItem !== null && !preview.whole
                                            && !preview.window.fullScreen && preview.window.normalWindow
                                            && !preview.window.skipTaskbar && !preview.window.skipSwitcher
                 readonly property real k: preview.width / Math.max(preview.window.width, 1)
@@ -188,6 +202,7 @@ Item {
                 }
                 MultiEffect {
                     anchors.fill: parent
+                    visible: !glass.solid
                     source: backdrop
                     blurEnabled: true
                     blur: 1
@@ -198,11 +213,11 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     color: preview.sv.glassTint
-                    opacity: preview.sv.glassMode === 2 ? preview.sv.glassTintAmount * 0.66 : preview.sv.glassTintAmount
+                    opacity: glass.tintAmount
                 }
                 Rectangle {
                     anchors.fill: parent
-                    visible: preview.sv.glassMode === 2
+                    visible: preview.sv.glassMode === 2 && !glass.solid
                     color: "transparent"
                     radius: glassMask.radius
                     border.width: 1

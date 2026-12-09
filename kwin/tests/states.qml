@@ -39,6 +39,8 @@ Window {
         seq.start();
     }
     property int step: 0
+    property var shellBar: null
+    property var shellOsd: null
     Timer {
         id: seq
         interval: 450
@@ -238,6 +240,13 @@ Window {
                 fx.close();
                 break;
             case 25:
+                // the shell's bar surface and its OSD surface (lite.plm losd,
+                // KWin's overlay layer): the bar's is the one drawn over a slide
+                win.shellBar = KWin.Workspace.add("shellbar", 0, 0, 1920, 1080, KWin.Workspace.d0, "");
+                win.shellBar.pid = 99; win.shellBar.layer = 3; win.shellBar.onAllDesktops = true;
+                win.shellOsd = KWin.Workspace.add("shellosd", 0, 0, 1920, 1080, KWin.Workspace.d0, "");
+                win.shellOsd.pid = 99; win.shellOsd.layer = 9; win.shellOsd.onAllDesktops = true;
+                KWin.Workspace.changed();
                 // KWin's slide effect off: the workspaces slide here, as the overview at t 0
                 KWin.Workspace.kwinSlide = false;
                 fx.checkSlide();
@@ -249,6 +258,8 @@ Window {
                 check("a workspace change slides here", fx.sliding && fx.visible && !fx.wanted && near(fx.t, 0));
                 check("the window carried by a key is kept still", fx.carried !== null && fx.carried.internalId === "carried-test");
                 check("the shell is told it slides here", KWin.Workspace.tells.some((x) => x.method === "Slide" && x.arguments[0] === "1"));
+                check("the bar's surface is not the OSDs' (over it, overlay)", view.item !== null && view.item.shellWindow === win.shellBar);
+                check("the OSDs' surface found apart", view.item !== null && view.item.osdWindow === win.shellOsd);
                 break;
             case 26:
                 break;

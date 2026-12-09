@@ -58,6 +58,7 @@ part SettingsFrame {
     let pg.access = 13
     let pg.privacy = 14
     let pg.displays = 15
+    let pg.accounts = 16
     let st.n = 16
     // the sidebar's order (cc-panel-list.c): slot → panel, and its sections
     // Wi-Fi, Network, Bluetooth | Displays, Sound, Power, Multitasking, Appearance |
@@ -108,9 +109,9 @@ part SettingsFrame {
     let st.slot_y0 = st.hb + st.sbar + 6 - st.sbs
     let st.sep_y = st.slot_y0 + 3 * (st.row_h + 2) + 6
     let st.sep_y2 = st.slot_y0 + 8 * (st.row_h + 2) + 13 + 6
-    let st.sep_y3 = st.slot_y0 + 11 * (st.row_h + 2) + 26 + 6
-    let st.sep_y4 = st.slot_y0 + 13 * (st.row_h + 2) + 39 + 6
-    let st.sb_h = 6 + 16 * (st.row_h + 2) + 4 * 13 + 6
+    let st.sep_y3 = st.slot_y0 + 12 * (st.row_h + 2) + 26 + 6
+    let st.sep_y4 = st.slot_y0 + 14 * (st.row_h + 2) + 39 + 6
+    let st.sb_h = 6 + 17 * (st.row_h + 2) + 4 * 13 + 6
     let st.sb_max = max(st.sb_h - (st.H - st.hb - st.sbar), 0)
 
     // the window buttons, as button-layout says (Appearance's logic fills
@@ -210,6 +211,7 @@ part SettingsFrame {
             image iw_gs_privacy { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 14 }
             image iw_gs_system { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 9 }
             image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 15 }
+            image iw_gs_accounts { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: f.k == 16 }
             text f.name { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
                           size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text f.desc { at: ix + 16 + 12, y + 6 + round(font.base * 1.25) + 3; anchor: left top; width: st.sbw - 12 - 50; lines: 1
@@ -236,9 +238,9 @@ part SettingsFrame {
     box { from: 6 + 6, st.sep_y2; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
     box { from: 6 + 6, st.sep_y3; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
     box { from: 6 + 6, st.sep_y4; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
-    repeat d in 0..16 {
-        let k = pick(d, 0, 10, 1, 15, 2, 3, 4, 5, 11, 6, 12, 7, 8, 13, 14, 9)
-        let y = st.slot_y0 + d * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 11, 13, 0) + if(d >= 13, 13, 0)
+    repeat d in 0..17 {
+        let k = pick(d, 0, 10, 1, 15, 2, 3, 4, 5, 11, 6, 12, 16, 7, 8, 13, 14, 9)
+        let y = st.slot_y0 + d * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 12, 13, 0) + if(d >= 14, 13, 0)
         box { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; color: st.fg
               opacity: if(st.page == k and not st.narrow, adw.selected_a + 0.03 * str.$d.hover, adw.hover_a * str.$d.hover) }
         let ix = 6 + 8 + 6
@@ -259,12 +261,13 @@ part SettingsFrame {
         image iw_gs_privacy { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 14 }
         image iw_gs_system { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 9 }
         image iw_gs_displays { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 15 }
-        text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
+        image iw_gs_accounts { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 16 }
+        text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays", "Online Accounts") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         // (only its part below the header bar and the search entry: a row
         // scrolled under them must not take a press meant for them)
         zone box str.$d { from: 6, max(y, st.hb + st.sbar); size: st.sbw - 12, max(0, st.row_h - max(0, st.hb + st.sbar - y)); corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
-                          label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays"); role: tab; selected: st.page == k }
+                          label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays", "Online Accounts"); role: tab; selected: st.page == k }
         on press str.$d while not (st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays)) { st.page = k; st.showc = true }
         on press str.$d while st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays) { emit st.kcm(k) }
         on scroll str.$d while st.free { st.sbs = clamp(st.sbs - wheel * 48, 0, st.sb_max) }
@@ -283,7 +286,7 @@ part SettingsFrame {
         }
     }
     // ---- the content's header bar: back (on a subpage, or narrow), the title, the close button
-    text pick(st.page, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays") { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
+    text pick(st.page, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays", "Online Accounts") { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
          size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: not st.sub and st.page != pg.mouse }
     text st.sub_title { at: st.cx + st.cw / 2, st.hb / 2; anchor: center; width: st.cw - 220; lines: 1; align: center
          size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: st.sub }

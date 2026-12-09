@@ -143,6 +143,9 @@ part Icons {
     image iw_edit_paste = file "w/edit-paste-symbolic.svg", 16, 16
     image iw_alarm = file "w/alarm-symbolic.svg", 16, 16
     image iw_color_select = file "w/color-select-symbolic.svg", 16, 16
+    // (GNOME's Caffeine extension's cup, GPL-2.0-or-later: CREDITS.md)
+    image iw_caffeine_on = file "w/caffeine-on-symbolic.svg", 16, 16
+    image iw_caffeine_off = file "w/caffeine-off-symbolic.svg", 16, 16
     image iw_input_gaming = file "w/input-gaming-symbolic.svg", 16, 16
     image iw_folder_open = file "w/folder-open-symbolic.svg", 16, 16
     image iw_breeze_minimize = file "w/breeze-minimize-symbolic.svg", 16, 16
@@ -209,6 +212,9 @@ part Icons {
     image iw_gs_network = file "w/org.gnome.Settings-network-symbolic.svg", 16, 16
     image iw_gs_apps = file "w/org.gnome.Settings-applications-symbolic.svg", 16, 16
     image iw_gs_search = file "w/org.gnome.Settings-search-symbolic.svg", 16, 16
+    image iw_gs_accounts = file "w/org.gnome.Settings-online-accounts-symbolic.svg", 16, 16
+    image iw_gs_accounts_128 = file "w/org.gnome.Settings-online-accounts-symbolic.svg", 128, 128
+    image iw_dialog_error = file "w/dialog-error-symbolic.svg", 16, 16
     image iw_gs_proxy = file "w/org.gnome.Settings-network-proxy-symbolic.svg", 16, 16
     image iw_cog_wheel = file "w/cog-wheel-symbolic.svg", 16, 16
     image iw_value_decrease = file "w/value-decrease-symbolic.svg", 16, 16

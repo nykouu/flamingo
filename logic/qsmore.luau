@@ -186,6 +186,11 @@ return function(bus)
 		if k == 0 then call("media.previous") elseif k == 1 then call("media.toggle") elseif k == 2 then call("media.next")
 		elseif k == 3 then mw_say("raise") end
 	end)
+	-- the bar dragged and let go: the song to there (thousandths of it)
+	on("qs.mp_seek", function(v)
+		v = tonumber(v)
+		if v then mw_say("seek " .. string.format("%.4f", v / 1000)) end
+	end)
 	-- the cover pressed: the player's window brought forward, found by the
 	-- names media-watch gives (its DesktopEntry, its bus name)
 	local function app_is(app, names)
@@ -253,11 +258,11 @@ return function(bus)
 
 	---------------------------------------------------------------- Edit mode (redesigned flyouts)
 	-- which toggles are hidden: settings.conf qs_hidden, a comma list of names
-	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot", "rec", "clip", "gm", "pomo", "pick" }
+	local HID = { [0] = "net", "bt", "pp", "nl", "dark", "dnd", "kb", "air", "tile", "shot", "rec", "clip", "gm", "pomo", "pick", "caf" }
 	local hidden = {}
 	-- and their order (edit mode's drag): settings.conf qs_order
 	local order = {}
-	for k = 0, 14 do order[k + 1] = HID[k] end
+	for k = 0, #HID do order[k + 1] = HID[k] end
 	local function rank(n) for i, m in ipairs(order) do if m == n then return i end end end
 	local function hid_show()
 		for _, n in pairs(HID) do fact["qh." .. n] = hidden[n] == true end
@@ -265,7 +270,7 @@ return function(bus)
 	end
 	local function save()
 		local l = {}
-		for k = 0, 14 do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, #HID do if hidden[HID[k]] then l[#l + 1] = HID[k] end end
 		run("python3", { CONF, "set", "qs_hidden", table.concat(l, ",") }, function() end)
 		run("python3", { CONF, "set", "qs_order", table.concat(order, ",") }, function() end)
 	end
@@ -277,9 +282,9 @@ return function(bus)
 		local o = (out or ""):match("qs_order=([^\n]*)") or ""
 		local seen, l = {}, {}
 		for n in o:gmatch("[%w_]+") do
-			for k = 0, 14 do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
+			for k = 0, #HID do if HID[k] == n and not seen[n] then seen[n] = true; l[#l + 1] = n end end
 		end
-		for k = 0, 14 do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
+		for k = 0, #HID do if not seen[HID[k]] then l[#l + 1] = HID[k] end end
 		order = l
 		hid_show()
 	end)

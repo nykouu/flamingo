@@ -1,0 +1,48 @@
+-- The monitors' places (Flamingo Desktop): pleamar gives each monitor's copy
+-- of the shell its size, not where it is, so their places come from
+-- wlr-output-management (tools/displays.py list, which pleamar-wm offers):
+-- mon.n and mon.$s.x/y/w/h in logical pixels, in the copies' order (the
+-- built-in display first, then left to right, as pleamar-wm numbers them;
+-- parts/layout.plm checks it against the copies' sizes). Read at start and
+-- every 20 s (a monitor plugged in or moved; nothing tells the logic).
+-- Flamingo Plasma has them from KWin (logic/litewin.luau). Used by the
+-- move-to-monitor keys (parts/wm/state.plm) and the Span wallpaper fit
+-- (parts/background/background.plm).
+return function()
+	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/displays.py"
+	local last = ""
+	local function read()
+		run("python3", { TOOL, "list" }, function(out, code)
+			if code ~= 0 then return end
+			local ok, l = pcall(json.decode, out or "")
+			if not ok or type(l) ~= "table" then return end
+			local mons = {}
+			for _, d in ipairs(l) do
+				if d.enabled and type(d.modes) == "table" then
+					local m = d.modes[(tonumber(d.mode) or -1) + 1]
+					if m then
+						local sc = tonumber(d.scale) or 1
+						if sc <= 0 then sc = 1 end
+						local w, h = (tonumber(m.w) or 0) / sc, (tonumber(m.h) or 0) / sc
+						local t = (tonumber(d.transform) or 0) % 2
+						if t == 1 then w, h = h, w end
+						mons[#mons + 1] = { x = tonumber(d.x) or 0, y = tonumber(d.y) or 0, w = math.floor(w + 0.5), h = math.floor(h + 0.5) }
+					end
+				end
+			end
+			local key = json.encode(mons)
+			if key == last then return end
+			last = key
+			for s = 0, 3 do
+				local m = mons[s + 1] or { x = 0, y = 0, w = 0, h = 0 }
+				fact["mon." .. s .. ".x"] = m.x
+				fact["mon." .. s .. ".y"] = m.y
+				fact["mon." .. s .. ".w"] = m.w
+				fact["mon." .. s .. ".h"] = m.h
+			end
+			fact["mon.n"] = math.min(#mons, 4)
+		end)
+	end
+	after(1500, read)
+	every(20000, read)
+end

@@ -24,6 +24,12 @@ scene FlamingoSettings {
     permissions { services: "say:wm", "env", "network", "network.*", "bluetooth", "bluetooth.*", "audio", "audio.*", "battery", "clipboard", "clipboard.set"; run: "gsettings", "find", "sh", "powerprofilesctl", "rfkill", "nmcli", "pactl", "paplay", "python3", "timedatectl", "id", "systemsettings" }
 
     include "theme/palette.plm"
+    // Its own rounded corners on Flamingo Plasma (settings.luau: KDE's
+    // session), where KWin's Rounded Corners leaves pleamar's windows alone
+    // (the shell's are among them: installer/kwinfx.go's Exclusions); square
+    // while maximized. Flamingo Desktop's window manager rounds it itself.
+    fact st.round = false
+    clip box { from: 0, 0; size: screen.width, screen.height; corner: if(st.round and not self.maximized, adw.window_radius, 0) }
     include "icons/icons.plm"
     include "settings/widgets.plm"
     include "settings/frame.plm"
@@ -41,6 +47,7 @@ scene FlamingoSettings {
     include "settings/network.plm"
     include "settings/apps.plm"
     include "settings/search.plm"
+    include "settings/accounts.plm"
     include "settings/listpage.plm"
     include "settings/access.plm"
     include "settings/privacy.plm"

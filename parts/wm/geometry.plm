@@ -43,6 +43,11 @@ part WmGeometry {
     // of its colour kept, 2026-12-07)
     let sh.tint = ui.fx_alpha
     let sh.veil = 0                     // (Flamingo Plasma's: parts/lite/compat.plm)
+    // (with the glass, the flyouts' buttons and cards are the text colour
+    // laid thinly over it, as libadwaita's are —a button the foreground at
+    // 10 %, a card at 8 %—, not solid greys: the glass shows through them as
+    // through Flamingo Settings' cards, 2026-12-08)
+    let sh.ov = if(sh.glass > 0, 1, 0)
     // and no rim of light around it, nor GNOME's 1 px border (the owner's
     // choice: the shell's glass has no outline; windows keep theirs)
     let sh.hi = 0%

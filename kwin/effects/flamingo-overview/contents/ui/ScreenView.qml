@@ -338,7 +338,8 @@ FocusScope {
         // drifting its own way on a slow 24 s loop, so the glow has no edge
         // of its own; brighter in colour, as mainline's vivid frost
         Loader {
-            active: glowCard.c !== null && glowCard.c.imm && glowCard.c.seen && view.t > 0.01
+            // (Settings › Multitasking › Immersive Workspace › Ambient Glow: shell.glow)
+            active: glowCard.c !== null && glowCard.c.imm && glowCard.c.seen && view.t > 0.01 && view.shell.glow !== false
             sourceComponent: Item {
                 id: glow
                 readonly property var w: view.immWindow(glowCard.c.desk)
@@ -669,6 +670,12 @@ FocusScope {
     readonly property int glassMode: Math.round(Number(view.fx.value("Glass", 0)) || 0)
     readonly property color glassTint: String(view.fx.value("GlassTint", "#222226"))
     readonly property real glassTintAmount: Number(view.fx.value("GlassTintAmount", 0.18)) || 0
+    // Firefox and Zen (Flamingo Glass's WebApps): their colour, which they
+    // draw clear, laid behind their picture as Flamingo Glass lays it behind
+    // the window: at Window Opacity over the glass (Blur Websites), else solid
+    readonly property bool webGlass: { const v = view.fx.value("WebGlass", false); return v === true || String(v) === "true"; }
+    readonly property real webAlpha: { const v = Number(view.fx.value("WebAlpha", 0.78)); return isNaN(v) ? 0.78 : v; }
+    readonly property var webApps: ["firefox", "org.mozilla.firefox", "zen", "zen-browser", "app.zen_browser.zen", "zen-alpha", "zen-beta", "zen-twilight"]
 
     // ---- the shell's wallpaper surface (lite.plm lwall: the lowest of its
     // surfaces as large as the monitor), drawn in the cards
@@ -697,16 +704,40 @@ FocusScope {
         for (let i = 0; i < all.length; i++) {
             const w = all[i];
             if (view.shell.pid && w.pid === view.shell.pid && w.output === view.screen
-                    && w.width >= view.width - 1 && w.height >= view.bar.h) {
+                    && w.width >= view.width - 1 && w.height >= view.bar.h && !(w.layer >= view.overlayLayer)) {
                 found = w;        // (the topmost of them: its wallpaper surface is under every window)
+            }
+        }
+        return found;
+    }
+    // ---- the shell's OSD surface (lite.plm losd: KWin's overlay layer, over
+    // a fullscreen window), apart from the bar's: it was taken for the bar's,
+    // the topmost, and the bar was not drawn while the workspaces slid
+    // (2026-12-07). Drawn over the sliding workspaces too: the workspace
+    // switcher popup shows on it then.
+    readonly property int overlayLayer: 9      // (KWin's Layer: OverlayLayer)
+    readonly property var osdWindow: {
+        view.rev;
+        view.shell;
+        const all = view.stack;
+        let found = null;
+        for (let i = 0; i < all.length; i++) {
+            const w = all[i];
+            if (view.shell.pid && w.pid === view.shell.pid && w.output === view.screen
+                    && w.width >= view.width - 1 && w.layer >= view.overlayLayer) {
+                found = w;
             }
         }
         return found;
     }
     // ---- the shell's own surface whole, over the sliding workspaces (its
     // bar, dock, notifications and popups stay where they are, as mainline's)
+    // (made as soon as the shell's surface is known, not when a slide
+    // starts: a thumbnail made then drew nothing for its first frames, and
+    // the bar blinked out; it is only shown while the workspaces slide)
     Loader {
-        active: view.fx.sliding && view.shellWindow !== null
+        active: view.shellWindow !== null
+        visible: view.fx.sliding
         // (over the cards, the one a key carries a window to included, z 1)
         z: 2
         sourceComponent: KWin.WindowThumbnail {
@@ -715,6 +746,18 @@ FocusScope {
             width: view.shellWindow.width
             height: view.shellWindow.height
             wId: view.shellWindow.internalId
+        }
+    }
+    Loader {
+        active: view.osdWindow !== null && view.primary
+        visible: view.fx.sliding
+        z: 3
+        sourceComponent: KWin.WindowThumbnail {
+            x: view.osdWindow.x - view.sx0
+            y: view.osdWindow.y - view.sy0
+            width: view.osdWindow.width
+            height: view.osdWindow.height
+            wId: view.osdWindow.internalId
         }
     }
     // (the Taskbar layout's taskbar, at the bottom, while it fades out)

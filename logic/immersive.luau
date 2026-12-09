@@ -1,45 +1,11 @@
--- The Immersive Workspace (parts/wm/immersive.plm) and Feral's GameMode
--- (tools/gamemode.py; Quick Settings › Game Mode).
---   On or off from settings.conf (immersive_workspace).
---   GameMode follows the Immersive Workspace (on going in, off coming out,
---   unless it was turned on by hand), and the toggle turns it on and off.
+-- The Immersive Workspace (parts/wm/immersive.plm): on or off from
+-- settings.conf (immersive_workspace), and its ambilight. (GameMode, which
+-- follows it, is logic/gamemode.luau.)
 return function()
 	local home = sys.ask("env", "HOME") or ""
-	local GM = home .. "/.config/pleamar/wm/tools/gamemode.py"
 	local CONF = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 	run("python3", { CONF, "get-all" }, function(out, code)
 		if code == 0 then fact["imm.on"] = (out or ""):match("immersive_workspace=1") ~= nil end
-	end)
-
-	local auto = false
-	local function status()
-		run("python3", { GM, "status" }, function(out)
-			local s = (out or ""):match("%a+") or "off"
-			fact["gm.ok"] = s ~= "missing"
-			fact["gm.on"] = s == "on"
-		end)
-	end
-	status()
-	local function set(on)
-		fact["gm.on"] = on
-		run("python3", { GM, on and "on" or "off" }, function(out, code)
-			if code ~= 0 then log("gamemode:", out) end
-			status()
-		end)
-	end
-	on("gm.auto", function(v)
-		v = tonumber(v) or 0
-		if v == 1 and fact["gm.on"] ~= true and fact["gm.ok"] == true then
-			auto = true
-			set(true)
-		elseif v == 0 and auto then
-			auto = false
-			set(false)
-		end
-	end)
-	on("qs.gm_toggle", function()
-		auto = false
-		set(fact["gm.on"] ~= true)
 	end)
 
 	-- the ambilight (parts/background/background.plm): the picture of the

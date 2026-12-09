@@ -28,6 +28,8 @@ local PANELS = {
 		kw = "Notifications;Banner;Message;Tray;Popup;" },
 	{ k = 12, name = "Search", desc = "Control which apps show search results in the Activities Overview",
 		kw = "Search;Find;Index;Hide;Privacy;Results;" },
+	{ k = 16, name = "Online Accounts", desc = "Connect to your online accounts and decide what to use them for",
+		kw = "Google;Facebook;Twitter;Yahoo;Web;Online;Chat;Calendar;Mail;Contact;ownCloud;Kerberos;IMAP;SMTP;Pocket;ReadItLater;Microsoft;Exchange;Nextcloud;WebDAV;CalDAV;CardDAV;" },
 	{ k = 7, name = "Mouse & Touchpad", desc = "Change your mouse or touchpad sensitivity and select right or left-handed",
 		kw = "Trackpad;Pointer;Click;Tap;Double;Button;Trackball;Scroll;" },
 	{ k = 8, name = "Keyboard", desc = "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources",

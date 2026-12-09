@@ -220,8 +220,33 @@ Parts {
         scene.visible = true;
         // (never left showing, with the keyboard held, if a view did not say it was over)
         slideGuard.restart();
+        // (KWin turns it down while one of the shell's menus is open: asked
+        // again for a moment, while the shell closes the menu, which a
+        // workspace change does, logic/litewin.luau; given up on after that,
+        // the switch then done without a slide)
         if (!visible) {
-            sliding = false;
+            slideRetry.tries = 0;
+            slideRetry.restart();
+        }
+    }
+    property Timer slideRetry: Timer {
+        property int tries: 0
+        interval: 30
+        repeat: true
+        onTriggered: {
+            if (!effect.sliding || effect.visible) {
+                stop();
+                return;
+            }
+            if (++tries > 12) {
+                stop();
+                effect.sliding = false;
+                effect.slideFrom = -1;
+                effect.carried = null;
+                return;
+            }
+            effect.t = 0;
+            effect.scene.visible = true;
         }
     }
     property Timer slideGuard: Timer {

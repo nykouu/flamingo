@@ -6,13 +6,11 @@
 
 language 0.15
 scene Flamingo {
-    // one monitor copy, not four (2026-12-04): since pleamar 0.8.0 (#182), each
-    // `follow` in a copy after the first makes the compiler go over every `let`
-    // of the scene again, and Flamingo has hundreds of follows and thousands of
-    // lets (parts/overview/layout.plm alone: 15 s). One copy compiles in 0.3 s;
-    // two took 23 to 43 s at every login (four never finished). A second
-    // monitor gets no shell until pleamar fixes it: docs/pleamar-workarounds.md.
-    surface { size: full, full; screens: each max 1; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or es.open or shot.on }
+    // two monitor copies (2026-12-08): pleamar 0.8.11 compiles two in 4 s
+    // (0.8.3: 23 to 43 s, so it was one), three in 13 s, so two for now; each
+    // copy lays out its own monitor's windows and workspaces, the top bar on
+    // the first (docs/pleamar-workarounds.md).
+    surface { size: full, full; screens: each max 2; keyboard: exclusive while menu.open == start or ov.open or na.open or rd.open or idle.fading or idle.black or pk.pending or sw.open or win.picking > 0 or dc.open or es.open or shot.on }
     // workspaces kept: pleamar-wm makes one when it is gone to and closes one
     // only when told (State closes the empty ones, as mutter's dynamic
     // workspaces do), so an empty second workspace can be gone to with no
@@ -31,6 +29,7 @@ scene Flamingo {
     include "parts/wm/immersive.plm"
     include "parts/wm/state.plm"
     include "parts/layout.plm"
+    include "parts/wm/monmove.plm"
 
     // The top bar is on the primary monitor only (GNOME's default).
     let wm.top = lay.reserve_top
@@ -169,6 +168,7 @@ scene Flamingo {
     include "parts/quicksettings/quicksettings.plm"
     include "parts/topbar/indicators.plm"
     include "parts/topbar/appindicators.plm"
+    include "parts/topbar/barplayer.plm"
     include "parts/topbar/activities.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"

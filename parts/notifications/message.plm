@@ -36,11 +36,23 @@ part NoteCard {
                        on: bool, open: event, close: event, expand: event, hov: event, arg: number,
                        na: number, a0: text, a1: text, a2: text) {
         size: w, h
+        // a banner is glass like the flyouts when Blur Shell is on (sh.glass,
+        // Flamingo's own; GNOME's banners are solid); in the lists the card
+        // sits on its flyout's glass already
         body {
             color: shell.message_bg
+            glass: if(banner, sh.glass, 0%)
+            tint: sh.tint
+            frost: wm.fx_frost
+            refraction: wm.fx_refr
+            dispersion: wm.fx_disp
+            highlight: if(banner, sh.hi, 0%)
+            shine: wm.fx_shx, wm.fx_shy
+            ripple: 0%
             shadow: 0, if(banner, 2, 1), if(banner, 6, 2), if(banner, shell.shadow_a, 0.15)
             box { from: x, y; size: w, h; corner: r }
         }
+        box { from: x, y; size: w, h; corner: r; color: shell.message_bg; opacity: sh.veil; show: banner and sh.veil > 0 }   // (Plasma: the rest of Window Opacity)
         // .message is a button: lighter while hovered, darker pressed
         box { from: x, y; size: w, h; corner: r; color: shell.fg_color; opacity: 0.04 * z.hover + 0.04 * z.pressed }
 

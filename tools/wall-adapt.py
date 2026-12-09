@@ -30,6 +30,8 @@ changed, so there is nothing to restore.
                               shell plays it instead of mapping every frame
                               with the shader: one pass less on the card for
                               each frame (logic/wallvideo.luau)
+  wall-adapt.py video-cached PATH   that copy if it is made already (and
+                              the option is on), else nothing; never makes it
   wall-adapt.py get           prints on or off
   wall-adapt.py set on|off    the option (~/.config/flamingo/settings.conf: adapt_wall)
 """
@@ -186,8 +188,9 @@ def lut():
 VIDEO_KEEP = 2                 # adapted videos kept (they are big)
 
 
-def video(path):
-    """The video in the theme's colours, made once (slowly, niced) and kept."""
+def video(path, make=True):
+    """The video in the theme's colours, made once (slowly, niced) and kept;
+    make False: only the copy already made, or nothing."""
     if not path or not os.path.isfile(path):
         return ""
     cube = lut()
@@ -200,6 +203,8 @@ def video(path):
     if os.path.isfile(out):
         os.utime(out)
         return out
+    if not make:
+        return ""
     os.makedirs(CACHE, exist_ok=True)
     tmp = out + ".part.mp4"
     base = [ff, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", path, "-map", "0:v:0", "-an", "-sn",
@@ -315,6 +320,11 @@ def main(a):
         print(strip())
     elif a[0] == "video":
         print(video(a[1] if len(a) > 1 else ""))
+    elif a[0] == "video-cached":
+        # (a video wallpaper starting: its copy in the theme's colours when
+        # one is made already, played from its first picture instead of the
+        # original, logic/wallvideo.luau)
+        print(video(a[1] if len(a) > 1 else "", make=False) if is_on() else "")
     elif a[0] == "get":
         print("on" if is_on() else "off")
     elif a[0] == "set" and len(a) > 1:

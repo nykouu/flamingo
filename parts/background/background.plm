@@ -42,9 +42,10 @@ part Background {
     }
     fact amb.has = false
     prop amb.a = 0 ~400ms
-    follow amb.a = if(amb.has, 1, 0)
+    follow amb.a = if(amb.has and imm.glow, 1, 0)
     event amb.want ->                    // (1: the overview shows it with a window in it)
-    on change ov.open + imm.ws while screen.index == 0 { emit amb.want(if(ov.open and imm.ws > 0, 1, 0)) }
+    // (Settings › Multitasking › Immersive Workspace › Ambient Glow: imm.glow)
+    on change ov.open + imm.ws + if(imm.glow, 1000, 0) while screen.index == 0 { emit amb.want(if(ov.open and imm.ws > 0 and imm.glow, 1, 0)) }
     // ---- Desktop icons: their state (parts/background/desktop-state.plm)
     include "desktop-state.plm"
     // ---- Desktop icons: parts/background/desktop.plm (shared with
@@ -197,7 +198,10 @@ part Background {
                     }
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.fit == 0 and not imm0 }
+                        image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover and not imm0 }
+                        // (Span: the box round every monitor, this monitor's part of it here)
+                        image wall { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                     fit: cover; show: not wv.on and wall.span and not imm0 }
                         image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 and not imm0 }
                         image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 and not imm0 }
                     }
@@ -211,7 +215,9 @@ part Background {
                         shader: wv.shader, 1, r, clamp(x, 0, screen.width - 960), 0, x, y, w, h while wv.lut
                         group {
                             clip box { from: x, y; size: w, h; corner: r }
-                            image wv.pic { at: x, y; size: w, h; fit: cover }
+                            image wv.pic { at: x, y; size: w, h; fit: cover; show: not wall.span }
+                            image wv.pic { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                           fit: cover; show: wall.span }
                         }
                         image wv.lutstrip { at: clamp(x, 0, screen.width - 960), y + h - 8; size: 960, 8; show: wv.lut }
                     }
@@ -233,7 +239,9 @@ part Background {
                 show: screen.index == 0 and wm.ws_pos < -0.001
                 group {
                     clip box { from: x, y; size: w, h; corner: r }
-                    image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.fit == 0 }
+                    image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover }
+                    image wall { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                 fit: cover; show: not wv.on and wall.span }
                     image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 }
                     image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 }
                 }
@@ -242,7 +250,9 @@ part Background {
                     shader: wv.shader, 1, r, clamp(x, 0, screen.width - 960), 0, x, y, w, h while wv.lut
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wv.pic { at: x, y; size: w, h; fit: cover }
+                        image wv.pic { at: x, y; size: w, h; fit: cover; show: not wall.span }
+                        image wv.pic { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                       fit: cover; show: wall.span }
                     }
                     image wv.lutstrip { at: clamp(x, 0, screen.width - 960), y + h - 8; size: 960, 8; show: wv.lut }
                 }

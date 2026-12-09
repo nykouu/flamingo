@@ -19,6 +19,13 @@ part Immersive {
     fact imm.w = -1                      // the window it was made for
     fact imm.last = 0                    // where it was, to close it after its window
     event gm.auto ->                     // (1 into it, 0 out of it): for the logic's GameMode
+    // Settings › Multitasking › Immersive Workspace's settings (settings.conf
+    // imm_mute, imm_glow; logic/prefs.luau): its game muted while another
+    // window has the focus (logic/gamemode.luau), and its Ambient Glow in the
+    // overview (parts/background/background.plm)
+    fact imm.mute = false
+    fact imm.glow = true
+    event imm.focus ->                   // (1 its window has the focus, 0 not)
     let imm.ws = if(imm.w >= 0 and win[imm.w].open and not win[imm.w].aside and win[imm.w].screen == 0, win[imm.w].workspace, 0)
     let imm.here = imm.ws > 0 and win.shown.0 == imm.ws
 
@@ -99,4 +106,5 @@ part Immersive {
     }
 
     on change imm.here while screen.index == 0 { emit gm.auto(if(imm.here, 1, 0)) }
+    on change if(imm.w >= 0 and win.focus == imm.w, 1, 0) + imm.w * 2 while screen.index == 0 and imm.w >= 0 { emit imm.focus(if(win.focus == imm.w, 1, 0)) }
 }

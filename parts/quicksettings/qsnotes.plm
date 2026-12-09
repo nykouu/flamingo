@@ -11,7 +11,7 @@
 part QsNotes {
     group {
         z: 1000001
-        show: qs.t > 0.005 and qs.has_nt > 0.5
+        show: qs.t > 0.005 and qs.has_nt > 0.5 and screen.index == 0
         // the popover's own movement (quicksettings.plm)
         let qn.shift = if(tb.tk, lay.bar_y - 6 - qs.h - qs.y, 0)
         group {
@@ -24,7 +24,7 @@ part QsNotes {
             text "Notifications" { at: qs.cx + shell.padding * 2, ny + qs.nhead / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
             measure qn.clearm
             let qn.cw = qn.clearm.width + 2 * 12
-            box { from: qs.cx + qs.cw - qn.cw, ny; size: qn.cw, qs.nhead; corner: qs.nhead / 2; color: mix(shell.button, shell.button_hover, qn.clear.hover) }
+            box { from: qs.cx + qs.cw - qn.cw, ny; size: qn.cw, qs.nhead; corner: qs.nhead / 2; color: mix(mix(shell.button, shell.button_hover, qn.clear.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qn.clear.hover, sh.ov) }
             text "Clear" { at: qs.cx + qs.cw - qn.cw / 2, ny + qs.nhead / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qn.clearm }
             zone box qn.clear { from: qs.cx + qs.cw - qn.cw, ny; size: qn.cw, qs.nhead; corner: qs.nhead / 2; active: qs.open and qs.sub == none; label: "Clear all notifications"; role: button }
             on press qn.clear { emit dm.clear_all }

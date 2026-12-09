@@ -149,9 +149,29 @@ return function(bus)
 	local function play(path)
 		if source == path then return end
 		source = path
-		if not open(path) then playing, source = "", ""; return end
-		fact["wv.want"] = true
-		restrip()
+		-- (its copy in the theme's colours, if made already: played from the
+		-- first picture, so a login never shows the original's colours
+		-- first, 2026-12-08; else the original under the table, as before)
+		run("python3", { ADAPT, "video-cached", path }, function(out, code)
+			if source ~= path then return end
+			local copy = (out or ""):gsub("%s+$", "")
+			if code == 0 and copy ~= "" then
+				if not open(copy) then playing, source = "", ""; return end
+				fact["wv.lut"] = false
+				fact["wv.want"] = true
+				-- (the table still fetched, for a theme change later; it
+				-- finds the copy already playing and keeps it)
+				run("python3", { ADAPT, "strip" }, function(o)
+					local p = (o or ""):gsub("%s+$", "")
+					if p ~= "" then strip_n = strip_n + 1; text["wv.strip"] = p .. "?" .. strip_n end
+					have_strip = p ~= ""
+				end)
+				return
+			end
+			if not open(path) then playing, source = "", ""; return end
+			fact["wv.want"] = true
+			restrip()
+		end)
 	end
 
 	local function apply(p)

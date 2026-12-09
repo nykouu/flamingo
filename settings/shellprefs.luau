@@ -37,9 +37,12 @@ return function()
 		if c["edge_tiling"] then fact["mt.edge_on"] = c["edge_tiling"] == "1" end
 		if c["hot_edge"] then fact["mt.he_on"] = c["hot_edge"] == "1" end
 		fact["mt.imm_on"] = c["immersive_workspace"] == "1"
+		fact["mt.imm_mute"] = c["imm_mute"] == "1"
+		fact["mt.imm_glow"] = c["imm_glow"] ~= "0"
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
 		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
+		fact["mt.tpw_on"] = c["tiling_per_workspace"] == "1"
 		if tonumber(c["tile_border_width"]) then fact["mt.tbw_n"] = tonumber(c["tile_border_width"]) end
 		if tonumber(c["tile_gap"]) then fact["mt.gap_n"] = tonumber(c["tile_gap"]) end
 		local FM = { click = 0, hover = 1, tiling = 2 }
@@ -66,6 +69,21 @@ return function()
 				end)
 			end
 			call("say", "wm", "fact imm.on " .. tostring(v))
+		end)
+	end)
+	-- Immersive Workspace's settings: kept, the shell told at once
+	on("mt.imm_mute_tog", function()
+		later(function()
+			local v = fact["mt.imm_mute"] == true
+			conf("imm_mute", v and "1" or "0")
+			call("say", "wm", "fact imm.mute " .. tostring(v))
+		end)
+	end)
+	on("mt.imm_glow_tog", function()
+		later(function()
+			local v = fact["mt.imm_glow"] == true
+			conf("imm_glow", v and "1" or "0")
+			call("say", "wm", "fact imm.glow " .. tostring(v))
 		end)
 	end)
 	on("mt.he", function()
@@ -99,6 +117,13 @@ return function()
 			local v = fact["mt.tb_on"] == true
 			conf("tile_border", v and "1" or "0")
 			call("say", "wm", "fact tl.bon " .. tostring(v))
+		end)
+	end)
+	on("mt.tpw", function()
+		later(function()
+			local v = fact["mt.tpw_on"] == true
+			conf("tiling_per_workspace", v and "1" or "0")
+			call("say", "wm", "fact tl.perws " .. tostring(v))
 		end)
 	end)
 	on("mt.tbw", function(n)

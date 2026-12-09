@@ -45,6 +45,8 @@ part LiteCompat {
     // here as mainline's: on Flamingo Plasma, KWin's script makes it,
     // logic/litewin.luau)
     fact imm.on = false
+    fact imm.mute = false               // (Immersive Workspace's settings: logic/gamemode.luau,
+    fact imm.glow = true                //  KWin's overview's glow, logic/litewin.luau)
     let imm.here = false
     let imm.ws = 0
     event th.reload ->
@@ -76,6 +78,10 @@ part LiteCompat {
     model lknt max 6 { icon: image 32, 32; app: text; many: number }
     // Lock (Quick Settings, the start menu): the desktop's own lock screen (logic/lite.luau)
     event lock ->
+    // (a shared part's lock, lk.open = true: the power button's suspend,
+    // Automatic Suspend, parts/power/power.plm: the desktop's own lock, and
+    // lk.open back, or the power button's dialog would never open again)
+    on change lk.open while lk.open { lk.open = false; emit lock }
     // Blur Shell: the shell's glass as mainline's (parts/wm/geometry.plm).
     // A layer surface cannot see the windows under it, so pleamar asks the
     // compositor to blur behind the glass's silhouette (ext-background-effect),
@@ -91,6 +97,11 @@ part LiteCompat {
     // Opacity is a plain veil of the same colour over the glass, under what
     // the flyout, the top bar or the dock holds)
     let sh.veil = if(sh.glass > 0, clamp(1 - (1 - ui.fx_alpha) / 0.65, 0, 1), 0)
+    // (with the glass, the flyouts' buttons and cards are the text colour
+    // laid thinly over it, as libadwaita's are —a button the foreground at
+    // 10 %, a card at 8 %—, not solid greys: the glass shows through them as
+    // through Flamingo Settings' cards, 2026-12-08)
+    let sh.ov = if(sh.glass > 0, 1, 0)
     let sh.hi = 0%
     let wm.fx_tint = if(ui.fx == 2, ui.fx_tint * 0.66, ui.fx_tint)
     let wm.fx_frost = if(ui.fx == 2, 45%, 100%)

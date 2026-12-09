@@ -415,6 +415,14 @@ part Lock {
                 }
             }
         }
+        // Appearance › Lock Screen › Primary Monitor Only: the other monitors
+        // dark, over everything, and a press there goes nowhere (the keys still
+        // reach the prompt of whichever monitor has the keyboard)
+        group {
+            show: ui.lockprim and screen.index != 0
+            box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000 }
+            zone box lk.dark { from: 0, 0; size: lk.W, lk.H; label: "Locked"; role: region; agent: no }
+        }
     }
     on press lk.any while lk.black { lk.black = false; focus lk.pw }
     on press lk.any while not lk.black and not lk.qs { lk.prompt = true; focus lk.pw }

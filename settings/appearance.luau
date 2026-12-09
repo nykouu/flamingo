@@ -714,17 +714,18 @@ return function()
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		fact["ap.static"] = c["static_workspace"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["ap.lockprim"] = c["lock_primary"] == "1"
 		fact["ap.autostyle"] = c["auto_style"] == "1"
 		fact["ap.wrand"] = c["wall_random"] == "1"
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
 	-- Fill / Fit / Stretch: GNOME's picture-options, and the shell told at once
-	local FIT = { [0] = "zoom", "scaled", "stretched" }
+	local FIT = { [0] = "zoom", "scaled", "stretched", "spanned" }
 	run("gsettings", { "get", "org.gnome.desktop.background", "picture-options" }, function(out, code)
 		if code ~= 0 then return end
 		local o = (out or ""):gsub("[%s']", "")
-		fact["ap.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or 0)
+		fact["ap.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or (o == "spanned" and 3 or 0))
 	end)
 	on("ap.fit_set", function(k)
 		k = tonumber(k) or 0
@@ -791,6 +792,15 @@ return function()
 				if code ~= 0 then log("appearance: settings.conf:", out) end
 			end)
 			tell_shell("fact ui.lockwall " .. tostring(v))
+		end)
+	end)
+	on("ap.lockprim_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.lockprim"] == true
+			run("python3", { CONFPY, "set", "lock_primary", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.lockprim " .. tostring(v))
 		end)
 	end)
 	-- Style › Switch Automatically (logic/autostyle.luau does it in the shell)
@@ -935,6 +945,7 @@ return function()
 		fact["ap.fxbh"] = c["fx_behind"] == "1"
 		fact["ap.fxsh"] = c["fx_shell"] ~= "0"
 		fact["ap.fxwin"] = c["fx_windows"] ~= "0"
+		fact["ap.fxweb"] = c["fx_websites"] == "1"
 		fact["ui.bwin"] = fact["ap.fxwin"]
 		-- the top bar's background (before it had its own choice, Blur Shell
 		-- made it glass too)
@@ -950,8 +961,11 @@ return function()
 		fact["ap.prev"] = c["window_previews"] == "1"
 		fact["ap.ind"] = ({ default = 0, dots = 1, line = 2 })[c["running_indicator"] or "default"] or 0
 		fact["ap.mic"] = ({ ["show-apps"] = 1, custom = 2 })[c["menu_button_icon"] or ""] or 0
-		fact["ap.msk"] = (c["menu_hotkey"] == "overview") and 1 or 0
+		fact["ap.msk"] = ({ overview = 1, search = 2 })[c["menu_hotkey"]] or 0
 		fact["ap.ovl"] = c["overview_on_login"] ~= "0"
+		fact["ap.bmp"] = c["bar_media"] == "1"
+		fact["ap.sdbl"] = c["super_double"] ~= "0"
+		fact["ap.bmb"] = c["bar_media_buttons"] ~= "0"
 	end)
 	local function extras() run("python3", { EXTRAS, "apply" }, function(out, code) if code ~= 0 then log("appearance: gtk-extras:", out) end end) end
 	local function keep(key, value, then_)
@@ -987,7 +1001,11 @@ return function()
 		after(30, function()
 			local v = tonumber(fact[f]) or 0
 			local key, shell = FXK2[f][1], FXK2[f][2]
-			fact[shell] = v
+			-- (Settings' own copy, where it has one: ui.fx_alpha, its window's
+			-- background. ui.fx_blur, fx_tint and fx_curve it has not: setting
+			-- one stopped here, and Blur Strength, Glass Tint and Glass
+			-- Curvature never reached the shell nor settings.conf, 2026-12-08)
+			pcall(function() fact[shell] = v end)
 			tell_shell("fact " .. shell .. " " .. string.format("%.3f", v))
 			fx_gen[f] = (fx_gen[f] or 0) + 1
 			local mine = fx_gen[f]
@@ -1034,6 +1052,9 @@ return function()
 	end
 	on("ap.ext_tog", function() adv_pick("ap.ext", "dock_extend", "lay.ext") end)
 	on("ap.sab_tog", function() adv_pick("ap.sab", "show_apps_button", "lay.sab") end)
+	on("ap.sdbl_tog", function() adv_pick("ap.sdbl", "super_double", "sup.dbl_on") end)
+	on("ap.bmp_tog", function() adv_pick("ap.bmp", "bar_media", "lay.bmp") end)
+	on("ap.bmb_tog", function() adv_pick("ap.bmb", "bar_media_buttons", "lay.bmb") end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
 	-- Icon: the distribution's logo, Show Apps', or a picture of one's own
@@ -1063,7 +1084,7 @@ return function()
 			end)
 		end)
 	end)
-	on("ap.msk_set", function() adv_pick("ap.msk", "menu_hotkey", "sm.super", { "start-menu", "overview" }) end)
+	on("ap.msk_set", function() adv_pick("ap.msk", "menu_hotkey", "sm.super", { "start-menu", "overview", "search" }) end)
 	on("ap.ovl_tog", function() adv_pick("ap.ovl", "overview_on_login", "ov.login") end)
 	on("ap.fxb_set", function() fx_keep("ap.fxb") end)
 	on("ap.fxa_set", function() fx_keep("ap.fxa") end)
@@ -1085,6 +1106,18 @@ return function()
 			fact["ui.bwin"] = v
 			keep("fx_windows", v and "1" or "0", extras)
 			tell_shell("fact ui.bwin " .. tostring(v))
+		end)
+	end)
+	-- Blur Websites: Firefox's and Zen's flags (tools/adapt-apps.py browsers)
+	local AA = home .. "/.config/pleamar/wm/tools/adapt-apps.py"
+	on("ap.fxweb_tog", function()
+		after(30, function()
+			local v = fact["ap.fxweb"] == true
+			-- (KWin at once, through the shell; the browsers' flags written again)
+			tell_shell("fact ui.bweb " .. tostring(v))
+			keep("fx_websites", v and "1" or "0", function()
+				run("python3", { AA, "browsers" }, function(out, code) if code ~= 0 then log("appearance: blur websites:", out) end end)
+			end)
 		end)
 	end)
 	on("ap.fxov_tog", function() fx_switch("ap.fxov", "fx_overview", "ui.ovblur") end)

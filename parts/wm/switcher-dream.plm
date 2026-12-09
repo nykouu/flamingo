@@ -49,7 +49,7 @@ part SwitcherDream {
         show: swd.on and sw.t > 0.005 and screen.index == 0 and sw.n > 0
         opacity: sw.t
         box { from: 0, 0; size: screen.width, screen.height; color: shell.system_base_color }
-        image wall { at: 0, 0; size: screen.width, screen.height; fit: cover; show: wall.fit == 0 }
+        image wall { at: 0, 0; size: screen.width, screen.height; fit: cover; show: wall.fit == 0 or wall.fit == 3 }
         image wall { at: 0, 0; size: screen.width, screen.height; fit: contain; show: wall.fit == 1 }
         image wall { at: 0, 0; size: screen.width, screen.height; fit: fill; show: wall.fit == 2 }
     }

@@ -37,6 +37,9 @@ part SettingsMultitasking {
     // (always, or only while tiling). settings.conf tile_border,
     // tile_border_width, tile_gap, focus_mode; the shell told at once.
     event mt.tb ->
+    event mt.tpw ->                     // Tiling › Per Workspace (settings.conf tiling_per_workspace)
+    fact mt.tpw_on = false
+    on mt.tpw { mt.tpw_on = not mt.tpw_on }
     event mt.tbw ->
     event mt.tgap ->
     event mt.focus ->
@@ -46,6 +49,21 @@ part SettingsMultitasking {
     fact mt.fm = 0                        // 0 on click, 1 on hover, 2 on hover while tiling
     event mt.imm ->
     fact mt.imm_on = false
+    // its settings (a cog, a dialog): Mute When Unfocused, Ambient Glow
+    // (settings.conf imm_mute, imm_glow: settings/shellprefs.luau)
+    fact mt.immd = false
+    event mt.immd_open
+    event mt.immd_done
+    fact mt.imm_mute = false
+    fact mt.imm_glow = true
+    event mt.imm_mute_tog ->
+    event mt.imm_glow_tog ->
+    on mt.immd_open { mt.immd = true }
+    on mt.immd_done { mt.immd = false }
+    on key Escape while mt.immd { mt.immd = false }
+    on change mt.immd { st.modal = mt.immd }
+    on mt.imm_mute_tog { mt.imm_mute = not mt.imm_mute }
+    on mt.imm_glow_tog { mt.imm_glow = not mt.imm_glow }
     fact mt.scroll = 0
     text mt.p_hot = ""
     text mt.p_edge = ""
@@ -70,7 +88,7 @@ part SettingsMultitasking {
     let mt.c4 = mt.g3 + mt.th
     let mt.g5 = mt.c4 + 2 * sx.row + 24
     let mt.c5 = mt.g5 + mt.th
-    let mt.g6 = mt.c5 + sx.row2 + 2 * sx.row + 24
+    let mt.g6 = mt.c5 + 2 * sx.row2 + 2 * sx.row + 24
     let mt.c6 = mt.g6 + mt.th
     let mt.g7 = mt.c6 + 3 * sx.row2 + 24
     let mt.c7 = mt.g7 + mt.th
@@ -221,11 +239,16 @@ part SettingsMultitasking {
         show: mt.here
         clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
         SHead(st.px, mt.g5, "Tiling")
-        SCard(st.px, mt.c5, st.pw, sx.row2 + 2 * sx.row)
+        SCard(st.px, mt.c5, st.pw, 2 * sx.row2 + 2 * sx.row)
         SText(st.px + 12, mt.c5, sx.row2, st.pw - 24 - 46 - 12, "Focused Window Border", "Outline the focused window in the accent color while tiling", true)
         SSwitch(st.px + st.pw - 12 - 46, mt.c5 + sx.row2 / 2 - 13, mt.tb_on, mt.act, mt.tb, "Focused Window Border")
         SSep(st.px, mt.c5 + sx.row2 - 1, st.pw)
         SSep(st.px, mt.c5 + sx.row2 + sx.row - 1, st.pw)
+        SSep(st.px, mt.c5 + sx.row2 + 2 * sx.row - 1, st.pw)
+        // Per Workspace (Flamingo's): Quick Settings' Tiling and its layout
+        // kept for each workspace (parts/quicksettings/quicksettings.plm tl.w*)
+        SText(st.px + 12, mt.c5 + sx.row2 + 2 * sx.row, sx.row2, st.pw - 24 - 46 - 12, "Per Workspace", "Quick Settings' tiling options apply to the workspace shown only", true)
+        SSwitch(st.px + st.pw - 12 - 46, mt.c5 + sx.row2 + 2 * sx.row + sx.row2 / 2 - 13, mt.tpw_on, mt.act, mt.tpw, "Per Workspace")
         // two spin rows: Border Size (1 to 8, insensitive without the border), Gap Size (0 to 32)
         repeat q in 0..2 {
             let sy = mt.c5 + sx.row2 + q * sx.row
@@ -278,8 +301,29 @@ part SettingsMultitasking {
         clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
         SHead(st.px, mt.g7, "More")
         SCard(st.px, mt.c7, st.pw, sx.row2)
-        SText(st.px + 12, mt.c7, sx.row2, st.pw - 24 - 46 - 12, "Immersive Workspace", "Fullscreen games get a workspace of their own, at the end (Super+0)", true)
+        SText(st.px + 12, mt.c7, sx.row2, st.pw - 24 - 46 - 12 - 34 - 6, "Immersive Workspace", "Fullscreen games get a workspace of their own, at the end (Super+0)", true)
+        // its settings (a cog) left of the switch, as Adapt Applications'
+        SIconButton(st.px + st.pw - 12 - 46 - 12 - 34, mt.c7 + sx.row2 / 2 - 17, mt.act, mt.immd_open, 0, "Immersive Workspace Settings")
+        image iw_emblem_system { at: st.px + st.pw - 12 - 46 - 12 - 34 + 9, mt.c7 + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
         SSwitch(st.px + st.pw - 12 - 46, mt.c7 + sx.row2 / 2 - 13, mt.imm_on, mt.act, mt.imm, "Immersive Workspace")
+    }
+    // ---- Immersive Workspace's settings (an AdwDialog: Done in its header bar)
+    group {
+        show: mt.immd and mt.here
+        let mt.dw = 460
+        let mt.dh = 47 + 12 + 2 * sx.row2 + 24
+        let mt.dx0 = round(st.W / 2 - mt.dw / 2)
+        let mt.dy0 = max(round(st.H / 2 - mt.dh / 2), st.hb + 6)
+        SDialogAt(mt.dw, mt.dh, mt.dy0, mt.immd)
+        text "Immersive Workspace" { at: st.W / 2, mt.dy0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(mt.dx0 + mt.dw - 6 - 80, mt.dy0 + 6, 80, "Done", false, true, mt.immd, mt.immd_done, 0)
+        let mt.dc = mt.dy0 + 47 + 12
+        SCard(mt.dx0 + 12, mt.dc, mt.dw - 24, 2 * sx.row2)
+        SSep(mt.dx0 + 12, mt.dc + sx.row2 - 1, mt.dw - 24)
+        SText(mt.dx0 + 24, mt.dc, sx.row2, mt.dw - 48 - 46 - 12, "Mute When Unfocused", "The game is silent while another window has the focus", true)
+        SSwitch(mt.dx0 + mt.dw - 24 - 46, mt.dc + sx.row2 / 2 - 13, mt.imm_mute, mt.immd, mt.imm_mute_tog, "Mute When Unfocused")
+        SText(mt.dx0 + 24, mt.dc + sx.row2, sx.row2, mt.dw - 48 - 46 - 12, "Ambient Glow", "The game's colors glow around its workspace in the overview", true)
+        SSwitch(mt.dx0 + mt.dw - 24 - 46, mt.dc + sx.row2 + sx.row2 / 2 - 13, mt.imm_glow, mt.immd, mt.imm_glow_tog, "Ambient Glow")
     }
     on mt.imm { mt.imm_on = not mt.imm_on }
     on mt.tb { mt.tb_on = not mt.tb_on }

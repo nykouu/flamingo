@@ -263,7 +263,8 @@ var launcherAction = []string{"plasmashell", "activate application launcher", "p
 
 var flamingoKeyActions = []string{"FlamingoLiteSuper", "FlamingoKey_vol_up", "FlamingoKey_vol_down", "FlamingoKey_vol_mute",
 	"FlamingoKey_mic_mute", "FlamingoKey_bri_up", "FlamingoKey_bri_down", "FlamingoKey_play_pause",
-	"FlamingoKey_media_next", "FlamingoKey_media_prev"}
+	"FlamingoKey_media_next", "FlamingoKey_media_prev", "FlamingoKey_screenshot_ui", "FlamingoKey_screenshot_full",
+	"FlamingoKey_screenshot_window", "FlamingoKey_power_key"}
 
 // a GVariant string array, for gdbus
 func gvStrings(l []string) string {
@@ -309,6 +310,8 @@ func (x *Install) restorePlasmaKeys() bool {
 			}
 			if ok {
 				_ = os.Remove(listPath)
+				// (the keys added to Flamingo's actions once: tools/lite-windows.py MORE_KEYS)
+				_ = os.Remove(filepath.Join(x.XConf, "flamingo", "plasma-keys-added.json"))
 			}
 			return ok
 		}

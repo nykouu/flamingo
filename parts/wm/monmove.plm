@@ -1,0 +1,76 @@
+// Move window one monitor to the left, right, up or down (Flamingo Desktop;
+// Flamingo Plasma's are KWin's, tools/lite-windows.py MONS).
+//
+// Needs before it: State (win.focus, sup.used), Layout (mon.*: the
+// monitors' places, logic/monitors.luau).
+
+part MonMove {
+    // Move window one monitor to the left/right/up/down (mutter's
+    // move-to-monitor-*; keys.conf Super+Ctrl+arrows): the monitor beside the
+    // focused window's in that direction, its centre the nearest along it
+    // (parts/layout.plm mon.*); with the places not known yet and two
+    // monitors, the other one
+    event mon_left
+    event mon_right
+    event mon_up
+    event mon_down
+    let mv.s = if(win.focus >= 0, win[win.focus].screen, -1)
+    let mv.n = max(mon.n, screens.count)
+    let mv.cx = pick(if(mon.sw, 1 - mv.s, mv.s), mon.0.x + mon.0.w / 2, mon.1.x + mon.1.w / 2, mon.2.x + mon.2.w / 2, mon.3.x + mon.3.w / 2)
+    let mv.cy = pick(if(mon.sw, 1 - mv.s, mv.s), mon.0.y + mon.0.h / 2, mon.1.y + mon.1.h / 2, mon.2.y + mon.2.h / 2, mon.3.y + mon.3.h / 2)
+    // each copy's centre, as seen from the focused window's monitor, and how
+    // far it lies each way (100000: not that way)
+    let mv.ox0 = pick(if(mon.sw, 1, 0), mon.0.x + mon.0.w / 2, mon.1.x + mon.1.w / 2, mon.2.x + mon.2.w / 2, mon.3.x + mon.3.w / 2) - mv.cx
+    let mv.oy0 = pick(if(mon.sw, 1, 0), mon.0.y + mon.0.h / 2, mon.1.y + mon.1.h / 2, mon.2.y + mon.2.h / 2, mon.3.y + mon.3.h / 2) - mv.cy
+    let mv.ok0 = 0 < mv.n and 0 != mv.s and mon.n > 1
+    let mv.l0 = if(mv.ok0 and mv.ox0 < 0, -mv.ox0 + 2 * abs(mv.oy0), 100000)
+    let mv.r0 = if(mv.ok0 and mv.ox0 > 0, mv.ox0 + 2 * abs(mv.oy0), 100000)
+    let mv.u0 = if(mv.ok0 and mv.oy0 < 0, -mv.oy0 + 2 * abs(mv.ox0), 100000)
+    let mv.d0 = if(mv.ok0 and mv.oy0 > 0, mv.oy0 + 2 * abs(mv.ox0), 100000)
+    let mv.ox1 = pick(if(mon.sw, 0, 1), mon.0.x + mon.0.w / 2, mon.1.x + mon.1.w / 2, mon.2.x + mon.2.w / 2, mon.3.x + mon.3.w / 2) - mv.cx
+    let mv.oy1 = pick(if(mon.sw, 0, 1), mon.0.y + mon.0.h / 2, mon.1.y + mon.1.h / 2, mon.2.y + mon.2.h / 2, mon.3.y + mon.3.h / 2) - mv.cy
+    let mv.ok1 = 1 < mv.n and 1 != mv.s and mon.n > 1
+    let mv.l1 = if(mv.ok1 and mv.ox1 < 0, -mv.ox1 + 2 * abs(mv.oy1), 100000)
+    let mv.r1 = if(mv.ok1 and mv.ox1 > 0, mv.ox1 + 2 * abs(mv.oy1), 100000)
+    let mv.u1 = if(mv.ok1 and mv.oy1 < 0, -mv.oy1 + 2 * abs(mv.ox1), 100000)
+    let mv.d1 = if(mv.ok1 and mv.oy1 > 0, mv.oy1 + 2 * abs(mv.ox1), 100000)
+    let mv.ox2 = pick(if(mon.sw, 2, 2), mon.0.x + mon.0.w / 2, mon.1.x + mon.1.w / 2, mon.2.x + mon.2.w / 2, mon.3.x + mon.3.w / 2) - mv.cx
+    let mv.oy2 = pick(if(mon.sw, 2, 2), mon.0.y + mon.0.h / 2, mon.1.y + mon.1.h / 2, mon.2.y + mon.2.h / 2, mon.3.y + mon.3.h / 2) - mv.cy
+    let mv.ok2 = 2 < mv.n and 2 != mv.s and mon.n > 1
+    let mv.l2 = if(mv.ok2 and mv.ox2 < 0, -mv.ox2 + 2 * abs(mv.oy2), 100000)
+    let mv.r2 = if(mv.ok2 and mv.ox2 > 0, mv.ox2 + 2 * abs(mv.oy2), 100000)
+    let mv.u2 = if(mv.ok2 and mv.oy2 < 0, -mv.oy2 + 2 * abs(mv.ox2), 100000)
+    let mv.d2 = if(mv.ok2 and mv.oy2 > 0, mv.oy2 + 2 * abs(mv.ox2), 100000)
+    let mv.ox3 = pick(if(mon.sw, 3, 3), mon.0.x + mon.0.w / 2, mon.1.x + mon.1.w / 2, mon.2.x + mon.2.w / 2, mon.3.x + mon.3.w / 2) - mv.cx
+    let mv.oy3 = pick(if(mon.sw, 3, 3), mon.0.y + mon.0.h / 2, mon.1.y + mon.1.h / 2, mon.2.y + mon.2.h / 2, mon.3.y + mon.3.h / 2) - mv.cy
+    let mv.ok3 = 3 < mv.n and 3 != mv.s and mon.n > 1
+    let mv.l3 = if(mv.ok3 and mv.ox3 < 0, -mv.ox3 + 2 * abs(mv.oy3), 100000)
+    let mv.r3 = if(mv.ok3 and mv.ox3 > 0, mv.ox3 + 2 * abs(mv.oy3), 100000)
+    let mv.u3 = if(mv.ok3 and mv.oy3 < 0, -mv.oy3 + 2 * abs(mv.ox3), 100000)
+    let mv.d3 = if(mv.ok3 and mv.oy3 > 0, mv.oy3 + 2 * abs(mv.ox3), 100000)
+    let mv.l01 = if(mv.l0 <= mv.l1, 0, 1)
+    let mv.l23 = if(mv.l2 <= mv.l3, 2, 3)
+    let mv.lt = if(min(mv.l0, mv.l1) <= min(mv.l2, mv.l3), mv.l01, mv.l23)
+    let mv.r01 = if(mv.r0 <= mv.r1, 0, 1)
+    let mv.r23 = if(mv.r2 <= mv.r3, 2, 3)
+    let mv.rt = if(min(mv.r0, mv.r1) <= min(mv.r2, mv.r3), mv.r01, mv.r23)
+    let mv.u01 = if(mv.u0 <= mv.u1, 0, 1)
+    let mv.u23 = if(mv.u2 <= mv.u3, 2, 3)
+    let mv.ut = if(min(mv.u0, mv.u1) <= min(mv.u2, mv.u3), mv.u01, mv.u23)
+    let mv.d01 = if(mv.d0 <= mv.d1, 0, 1)
+    let mv.d23 = if(mv.d2 <= mv.d3, 2, 3)
+    let mv.dt = if(min(mv.d0, mv.d1) <= min(mv.d2, mv.d3), mv.d01, mv.d23)
+    let mv.has_l = min(min(mv.l0, mv.l1), min(mv.l2, mv.l3)) < 100000
+    let mv.has_r = min(min(mv.r0, mv.r1), min(mv.r2, mv.r3)) < 100000
+    let mv.has_u = min(min(mv.u0, mv.u1), min(mv.u2, mv.u3)) < 100000
+    let mv.has_d = min(min(mv.d0, mv.d1), min(mv.d2, mv.d3)) < 100000
+    let mv.other = mon.n < 2 and screens.count == 2 and mv.s >= 0
+    on mon_left while win.focus >= 0 and screen.index == 0 and mv.has_l { sup.used = true; send win(win.focus) to mv.lt }
+    on mon_right while win.focus >= 0 and screen.index == 0 and mv.has_r { sup.used = true; send win(win.focus) to mv.rt }
+    on mon_up while win.focus >= 0 and screen.index == 0 and mv.has_u { sup.used = true; send win(win.focus) to mv.ut }
+    on mon_down while win.focus >= 0 and screen.index == 0 and mv.has_d { sup.used = true; send win(win.focus) to mv.dt }
+    on mon_left while win.focus >= 0 and screen.index == 0 and mv.other { sup.used = true; send win(win.focus) to (1 - mv.s) }
+    on mon_right while win.focus >= 0 and screen.index == 0 and mv.other { sup.used = true; send win(win.focus) to (1 - mv.s) }
+    on mon_up while win.focus >= 0 and screen.index == 0 and mv.other { sup.used = true; send win(win.focus) to (1 - mv.s) }
+    on mon_down while win.focus >= 0 and screen.index == 0 and mv.other { sup.used = true; send win(win.focus) to (1 - mv.s) }
+}

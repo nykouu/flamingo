@@ -28,7 +28,7 @@ part Power {
 
     // which delay applies now, or -1
     let su.k = if(su.on_bat, if(su.bat_on, su.bat_k, -1), if(su.ac_on, su.ac_k, -1))
-    let su.ok = wm.fs_here < 0.5
+    let su.ok = wm.fs_here < 0.5 and not caf.on       // (Quick Settings › Caffeine)
 
     on idle for 900s while su.k == 0 and su.ok { lk.open = true; emit su.now }
     on idle for 1200s while su.k == 1 and su.ok { lk.open = true; emit su.now }

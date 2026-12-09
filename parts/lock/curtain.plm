@@ -61,7 +61,7 @@ part Curtain {
         0ms emit idle.done { idle.o: 1 }
         16ms { idle.o: 1 }
     }
-    let idle.ok = not lk.open and not lk.sliding and not idle.fading and not idle.black and wm.fs_here < 0.5
+    let idle.ok = not lk.open and not lk.sliding and not idle.fading and not idle.black and wm.fs_here < 0.5 and not caf.on   // (Quick Settings › Caffeine)
     on idle for 60s while idle.k == 0 and idle.ok { emit idle.go }
     on idle for 120s while idle.k == 1 and idle.ok { emit idle.go }
     on idle for 180s while idle.k == 2 and idle.ok { emit idle.go }

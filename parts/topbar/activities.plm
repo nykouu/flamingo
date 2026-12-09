@@ -5,10 +5,11 @@
 // (parts/topbar/appindicators.plm tr.x0) and the status icons, as Dash to
 // Panel's.
 //
-// Needs before it: TopBar (tb.*), AppIndicators (tr.x0).
+// Needs before it: TopBar (tb.*), AppIndicators (tr.x0), BarPlayer (bp.x0:
+// the bar's media player, left of the tray's icons when it is shown).
 
 part Activities {
-    let ac.x = if(tb.tk, tr.x0 - tb.act_w, 0)
+    let ac.x = if(tb.tk, bp.x0 - tb.act_w, 0)
     group {
         z: tb.z
         show: tb.show

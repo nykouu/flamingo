@@ -1,0 +1,10 @@
+icons/w/caffeine-on-symbolic.svg and icons/w/caffeine-off-symbolic.svg are
+my-caffeine-on-symbolic.svg and my-caffeine-off-symbolic.svg from
+gnome-shell-extension-caffeine (https://github.com/eonpatapon/gnome-shell-extension-caffeine),
+with their grey (#bebebe) made white for Flamingo's tinting.
+
+That project is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 2 of the License, or (at your option) any later
+version. Flamingo uses them under the GNU General Public License version 3
+(see LICENSE at the top of this repository).

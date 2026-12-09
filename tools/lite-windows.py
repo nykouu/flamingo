@@ -20,8 +20,8 @@ in the overview that is the shell's to do.
   lite-windows.py watch       a JSON line now and at each change, until stopped:
                                 {"backend": "kwin" | "none", "overview": bool}  (first;
                                   overview: KWin has Flamingo's overview effect loaded)
-                                {"windows": [{"id", "app", "title", "active", "minimized"}]}
-                                {"desks": {"n", "cur"}}
+                                {"windows": [{"id", "app", "title", "active", "minimized", "cover", "pid", "imm"}]}
+                                {"desks": {"n", "cur", "imm"}}
                                 {"super": true}   {"search": true}
                                 {"dock": "K"}  {"launch": "K" | "K/J"}  {"type": "text"}  {"barclick": "x/width"}
                               and takes a line at a time on its input:
@@ -73,8 +73,48 @@ KEYS = [
     ("screenshot_ui", "Take a screenshot", "Print", 0x01000009),
     ("screenshot_full", "Screenshot the screen", "Shift+Print", 0x03000009),
     ("screenshot_window", "Screenshot the window", "Alt+Print", 0x09000009),
+    # the power button: Settings › Power › Power Button Behavior, as mainline's
+    # (parts/power/power.plm power_key: suspend, the power-off dialog, or
+    # nothing), taken from Plasma's power management (org_kde_powerdevil's
+    # PowerOff, given back with the rest when Flamingo Plasma is removed)
+    ("power_key", "Power button", "Power Off", 0x010000b7),
 ]
+# more keys for an event than its first (Qt's codes), given to Flamingo once:
+# Meta+Shift+S, Plasma's Spectacle key (and Windows' Snipping Tool's), opens
+# Flamingo's screenshot tool too (2026-12-08). Once given, a key the user takes
+# off it again stays off (plasma-keys-added.json).
+MORE_KEYS = {"screenshot_ui": [0x12000053]}
 KEY_NAMES = {k[0] for k in KEYS}
+# Move window one monitor to the left/right/up/down (mutter's
+# move-to-monitor-*; Flamingo's keys Super+Ctrl+arrows, as mainline's
+# keys.conf mon_left…), done by the KWin script itself: the monitor beside
+# the window's in that direction (its centre the nearest along it), the
+# window sent there (KWin keeps it maximized or tiled as it was). The keys
+# are taken from KWin's "Switch One Desktop to the Left…", which had them.
+# (direction, label, dx, dy, Qt's code)
+MONS = [("left", "Move window one monitor to the left", -1, 0, 0x15000012),
+        ("right", "Move window one monitor to the right", 1, 0, 0x15000014),
+        ("up", "Move window one monitor up", 0, -1, 0x15000013),
+        ("down", "Move window one monitor down", 0, 1, 0x15000015)]
+MON_JS = """
+function monMove(dx, dy) {
+    var w = active();
+    if (!w || w.specialWindow || w.desktopWindow || w.dock) return;
+    var cur = w.output, l = workspace.screens || [], best = null, bd = 1e9;
+    if (!cur) return;
+    var g = cur.geometry, cx = g.x + g.width / 2, cy = g.y + g.height / 2;
+    for (var i = 0; i < l.length; i++) {
+        if (l[i] === cur) continue;
+        var h = l[i].geometry, ox = h.x + h.width / 2 - cx, oy = h.y + h.height / 2 - cy;
+        var along = dx ? ox * dx : oy * dy, across = Math.abs(dx ? oy : ox);
+        if (along <= 0) continue;
+        var d = along + 2 * across;
+        if (d < bd) { bd = d; best = l[i]; }
+    }
+    if (best) workspace.sendClientToScreen(w, best);
+}
+""" + "".join('registerShortcut("FlamingoMon_%s", "Flamingo: %s", "Meta+Ctrl+%s", function () { monMove(%d, %d); });\n'
+              % (d, label, d.capitalize(), dx, dy) for d, label, dx, dy, _ in MONS)
 KEYS_JS = "".join(
     'registerShortcut("FlamingoKey_%s", "Flamingo: %s", "%s", function () {\n'
     '    callDBus("%%(bus)s", "%%(path)s", "%%(iface)s", "Key", "%s");\n});\n' % (e, label, key, e)
@@ -93,9 +133,15 @@ function send() {
         // (cover: maximized or fullscreen, on the workspace shown: it hides
         // the wallpaper, whose video then pauses)
         var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(workspace.currentDesktop) !== -1;
+        // (imm: on the Immersive Workspace, kwin/scripts/flamingo-wm's; its
+        // pid, for Mute When Unfocused: logic/gamemode.luau)
+        var imm = false;
+        if (!w.onAllDesktops && w.desktops && typeof w.desktops !== "number")
+            for (var j = 0; j < w.desktops.length; j++) if (String(w.desktops[j].name) === "Immersive") imm = true;
         out.push({ id: String(w.internalId), app: String(w.desktopFileName || w.resourceClass || ""),
                    title: String(w.caption || ""), active: w === a, minimized: !!w.minimized,
-                   cover: here && !w.minimized && (!!w.fullScreen || w.maximizeMode === 3) });
+                   cover: here && !w.minimized && (!!w.fullScreen || w.maximizeMode === 3),
+                   pid: w.pid || 0, imm: imm });
     }
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Windows", JSON.stringify(out));
 }
@@ -104,6 +150,7 @@ function hook(w) {
     if (w.minimizedChanged) w.minimizedChanged.connect(send);
     if (w.fullScreenChanged) w.fullScreenChanged.connect(send);
     if (w.maximizedChanged) w.maximizedChanged.connect(send);
+    if (w.desktopsChanged) w.desktopsChanged.connect(send);
 }
 (workspace.windowAdded || workspace.clientAdded).connect(function (w) { hook(w); send(); });
 (workspace.windowRemoved || workspace.clientRemoved).connect(send);
@@ -114,7 +161,9 @@ function desks() {
     var n, cur;
     if (typeof workspace.desktops === "number") { n = workspace.desktops; cur = workspace.currentDesktop - 1; }
     else { n = workspace.desktops.length; cur = workspace.desktops.indexOf(workspace.currentDesktop); }
-    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Desktops", JSON.stringify({ n: n, cur: cur }));
+    // (imm: the one shown is the Immersive Workspace, kwin/scripts/flamingo-wm's)
+    var imm = typeof workspace.desktops !== "number" && workspace.currentDesktop && String(workspace.currentDesktop.name) === "Immersive";
+    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Desktops", JSON.stringify({ n: n, cur: cur, imm: imm }));
 }
 // the monitors' scales and sizes (System Settings › Display): the shell is
 // started again when they change (a layer surface keeps the scale it opened at)
@@ -122,7 +171,8 @@ function screens() {
     var l = workspace.screens || [], out = [];
     for (var i = 0; i < l.length; i++) {
         var o = l[i];
-        out.push(String(o.name) + ":" + (o.scale !== undefined ? o.scale : o.devicePixelRatio) + ":" + o.geometry.width + "x" + o.geometry.height);
+        out.push(String(o.name) + ":" + (o.scale !== undefined ? o.scale : o.devicePixelRatio) + ":" + o.geometry.width + "x" + o.geometry.height
+                 + "@" + o.geometry.x + ";" + o.geometry.y);
     }
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Screens", out.join(","));
 }
@@ -452,6 +502,12 @@ def watch_kwin():
         bus.call("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut",
                  GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None, None, None)
 
+    def st_double():
+        try:
+            return json.loads(shell["json"]).get("super_double", True) is not False
+        except (ValueError, AttributeError):
+            return True
+
     def super_fast():
         try:
             st = json.loads(shell["json"])
@@ -463,10 +519,13 @@ def watch_kwin():
             return True                     # (Settings: Super does nothing)
         if st.get("layout") == 1 and st.get("super_menu", True):
             return False                    # the Taskbar's start menu: the shell's
+        if st.get("super_search"):
+            return False                    # Super Key Opens › Search: the shell's Quick Search
         # a second press within 400 ms of one that opened it (a double tap,
         # GTK's double-click time), or while it is still coming up: the grid
         now = time.monotonic()
-        opening = shell["kov"] and (now - shell["super_open"] < 0.4 or now - shell["kov_t"] < 0.25)
+        # (Super Key Opens › Double Tap off: a second press only closes it)
+        opening = st.get("super_double", True) and shell["kov"] and (now - shell["super_open"] < 0.4 or now - shell["kov_t"] < 0.25)
         if opening:
             shell["super_open"] = 0.0
             invoke("Flamingo App Grid")
@@ -505,7 +564,7 @@ def watch_kwin():
                 # where the key arrives, not in the shell after the trip
                 # through its logic, which made it come and go: 2026-12-07)
                 now = time.monotonic()
-                double = now - shell.get("super_prev", 0.0) < 0.4
+                double = now - shell.get("super_prev", 0.0) < 0.4 and st_double()
                 shell["super_prev"] = 0.0 if double else now
                 say({"super": True, "double": double})
         elif method == "Search":
@@ -582,9 +641,13 @@ def watch_kwin():
             # a monitor's scale or size changed (not the first word of them):
             # the shell is started again at the new scale (logic/litewin.luau)
             v = params.unpack()[0]
-            if shell.get("screens") is not None and v != shell["screens"]:
+            # (a place alone changing, "@X;Y", needs no new start: the
+            # wallpaper's Span reads it, parts/layout.plm mon.*)
+            size = re.sub(r"@-?\d+;-?\d+", "", v)
+            if shell.get("screens") is not None and size != shell["screens"]:
                 say({"rescale": v})
-            shell["screens"] = v
+            shell["screens"] = size
+            say({"mons": v})
         elif method == "Slide":
             # the overview effect slides the workspaces itself (KWin's slide
             # effect off): the shell's wallpaper surface keeps still
@@ -643,7 +706,7 @@ def watch_kwin():
     bus.register_object(PATH, node.interfaces[0], called, None, None)
     loop = GLib.MainLoop()
     names = {"bus": BUS, "path": PATH, "iface": IFACE}
-    names["keys"] = KEYS_JS % names
+    names["keys"] = KEYS_JS % names + MON_JS
 
     # Super alone and the keyboard's own keys, for Flamingo Plasma (KWin has
     # its overview). KWin 6's global shortcuts (kglobalacceld, in KWin) take
@@ -655,8 +718,10 @@ def watch_kwin():
     # taken from are kept in ~/.config/flamingo/plasma-keys.json, and
     # Uninstall gives them their defaults back (installer/lite.go).
     OURS = [("FlamingoLiteSuper", "Flamingo: Activities and the start menu", 0x01000022)] + \
-        [("FlamingoKey_" + e, "Flamingo: " + label, code) for e, label, _, code in KEYS]
+        [("FlamingoKey_" + e, "Flamingo: " + label, code) for e, label, _, code in KEYS] + \
+        [("FlamingoMon_" + d, "Flamingo: " + label, code) for d, label, _, _, code in MONS]
     TAKEN = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "plasma-keys.json")
+    ADDED = os.path.join(os.path.dirname(TAKEN), "plasma-keys-added.json")
 
     def accel(method, args, sig):
         return bus.call_sync("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", method,
@@ -680,10 +745,39 @@ def watch_kwin():
                     accel("setForeignShortcut", (mine, [code]), "(asai)")
             except GLib.Error as e:
                 print("lite-windows: the key for", name, "could not be given to Flamingo:", e.message, file=sys.stderr)
+        # (the events' further keys, MORE_KEYS: each taken from whatever holds
+        # it and added to Flamingo's action, once)
+        try:
+            added = json.load(open(ADDED))
+        except (OSError, ValueError):
+            added = []
+        for ev, codes in MORE_KEYS.items():
+            name = "FlamingoKey_" + ev
+            label = next(("Flamingo: " + l for e, l, _, _ in KEYS if e == ev), name)
+            mine = ["kwin", name, "KWin", label]
+            for code in codes:
+                tag = "%s:%d" % (name, code)
+                if tag in added:
+                    continue
+                try:
+                    who = list(accel("action", (code,), "(i)").unpack()[0])
+                    if len(who) >= 2 and not (who[0] == "kwin" and who[1] == name):
+                        keys = list(accel("shortcut", (who,), "(as)").unpack()[0])
+                        accel("setForeignShortcut", (who, [k for k in keys if k != code]), "(asai)")
+                        if who[:2] not in [t[:2] for t in taken]:
+                            taken.append(who)
+                    have = [k for k in accel("shortcut", (mine,), "(as)").unpack()[0] if k]
+                    if code not in have:
+                        accel("setForeignShortcut", (mine, have + [code]), "(asai)")
+                    added.append(tag)
+                except GLib.Error as e:
+                    print("lite-windows: a key for", name, "could not be given to Flamingo:", e.message, file=sys.stderr)
         try:
             os.makedirs(os.path.dirname(TAKEN), exist_ok=True)
             with open(TAKEN, "w") as f:
                 json.dump(taken, f, indent=1)
+            with open(ADDED, "w") as f:
+                json.dump(added, f, indent=1)
         except OSError:
             pass
 

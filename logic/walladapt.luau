@@ -24,8 +24,14 @@ return function(bus)
 		last = k
 		gen = gen + 1
 		local mine = gen
-		-- nothing drawn yet: the original at once, while the copy is made
-		if (text["wall.shown"] or "") == "" and src ~= "" then text["wall.shown"] = src; bus.changed("text:wall.shown") end
+		-- nothing drawn yet: the original, unless the copy comes first (one
+		-- made already comes at once; a login showed the original's colours
+		-- before it, 2026-12-08): after a moment, while a new copy is made
+		if (text["wall.shown"] or "") == "" and src ~= "" then
+			after(1500, function()
+				if mine == gen and (text["wall.shown"] or "") == "" then text["wall.shown"] = src; bus.changed("text:wall.shown") end
+			end)
+		end
 		run("python3", { TOOL, "show", src }, function(out, code)
 			if mine ~= gen then return end          -- a newer one was asked for
 			local p = (out or ""):gsub("%s+$", "")

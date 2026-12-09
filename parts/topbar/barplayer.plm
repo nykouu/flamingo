@@ -1,0 +1,99 @@
+// The bar's media player (Flamingo's own; Settings › Appearance › Advanced
+// Layout › Media on the Bar): Quick Settings' compact media card (its cover,
+// title and artist, its buttons) made small, left of the tray's icons
+// (parts/topbar/appindicators.plm tr.x0). On a taskbar the title over the
+// artist, as the compact card has them; on the top bar of every other
+// layout, one line. Its cover and texts bring the player forward; its
+// previous, play/pause and next (Playback Buttons) are Quick Settings' own
+// (qs.mp_btn, logic/qsmore.luau). As wide as its texts, up to a limit.
+//
+// Needs before it: TopBar (tb.*), QuickSettings (mp, mplayers, qsmart,
+// qs.mok, qs.mart_ok, qs.mp_btn), AppIndicators (tr.x0).
+// Before it is read: Activities (bp.x0, the edge the taskbar's workspace
+// indicator sits left of).
+
+part BarPlayer {
+    fact lay.bmp = false                // Media on the Bar
+    fact lay.bmb = true                 // its Playback Buttons
+    event bp.raise
+    on bp.raise { menu.open = none; emit qs.mp_btn(3) }
+
+    let bp.has = if(lay.bmp and mplayers.count > 0 and qs.mok, 1, 0)
+    let bp.two = tb.tk                  // a taskbar: two lines; the top bar: one
+    let bp.ip = shell.padding           // the space inside, between its pieces
+    let bp.a = round(if(bp.two, min(tb.h - 14, 36), tb.h - 12))
+    let bp.ib = shell.icon + 2 * shell.padding   // a button's circle
+    let bp.max = if(bp.two, 180, 240)   // the texts' widest
+    let bp.tsz = if(bp.two, font.base, shell.font)
+
+    // the texts' own widths, from copies never seen (opacity 0.003: one at 0
+    // is not laid out and measures nothing)
+    measure bp.tm
+    measure bp.am
+    text "{mp.title}" { at: -4000, -4000; size: bp.tsz; weight: 700; family: font.ui; color: tb.fg; opacity: 0.003; measure: bp.tm }
+    text "{mp.artist}" { at: -4000, -4000; size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.003; measure: bp.am }
+    let bp.has_a = bp.am.width > 0.5
+    // one line: the title, then the artist after a gap (the title keeps at
+    // most three fifths when both do not fit)
+    let bp.t1 = if(bp.has_a, min(bp.tm.width, max(bp.max * 0.6, bp.max - bp.am.width - 8)), min(bp.tm.width, bp.max))
+    let bp.a1 = if(bp.has_a, min(bp.am.width, bp.max - bp.t1 - 8), 0)
+    let bp.tw = if(bp.two, min(max(bp.tm.width, bp.am.width), bp.max), bp.t1 + if(bp.has_a, 8 + bp.a1, 0))
+
+    let bp.mw = bp.ip + bp.a + bp.ip + bp.tw + bp.ip          // the cover and the texts: one button
+    let bp.bw = if(lay.bmb, 3 * bp.ib + bp.ip, 0)               // the three buttons
+    let bp.w = bp.has * (bp.mw + bp.bw + bp.ip)
+    let bp.x0 = tr.x0 - bp.w
+    let bp.cy = tb.h / 2
+    let bp.tx = bp.x0 + bp.ip + bp.a + bp.ip
+    let bp.bx = bp.x0 + bp.mw
+
+    group {
+        z: tb.z
+        show: tb.show and bp.has > 0.5
+        move: 0, tb.dy
+        opacity: tb.fade
+        PanelButton(bp.x0, bp.mw, tb.h, 3, false, bp.raise, "Show Player", tb.fg, false) {
+            // the cover: the placeholder, then the player's picture rounded
+            box { from: bp.x0 + bp.ip, bp.cy - bp.a / 2; size: bp.a, bp.a; corner: shell.radius; color: tb.fg; opacity: 0.1 }
+            image iw_audio_x_generic { at: bp.x0 + bp.ip + bp.a / 2 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; opacity: 0.5 }
+            group {
+                clip box { from: bp.x0 + bp.ip, bp.cy - bp.a / 2; size: bp.a, bp.a; corner: shell.radius }
+                image mp.art { at: bp.x0 + bp.ip, bp.cy - bp.a / 2; size: bp.a, bp.a }
+                image qsmart { at: bp.x0 + bp.ip, bp.cy - bp.a / 2; size: bp.a, bp.a; fit: cover; show: qs.mart_ok }
+            }
+            // two lines (a taskbar)
+            group {
+                show: bp.two
+                text "{mp.title}" { at: bp.tx, bp.cy - if(bp.has_a, 8, 0); anchor: left center; width: bp.tw; lines: 1
+                                    size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+                text "{mp.artist}" { at: bp.tx, bp.cy + 9; anchor: left center; width: bp.tw; lines: 1
+                                     size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7; show: bp.has_a }
+            }
+            // one line (the top bar)
+            group {
+                show: not bp.two
+                text "{mp.title}" { at: bp.tx, bp.cy; anchor: left center; width: max(bp.t1, 1); lines: 1
+                                    size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+                text "{mp.artist}" { at: bp.tx + bp.t1 + 8, bp.cy; anchor: left center; width: max(bp.a1, 1); lines: 1
+                                     size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7; show: bp.has_a }
+            }
+        }
+        // previous, play/pause, next (Playback Buttons)
+        group {
+            show: lay.bmb
+            ellipse { at: bp.bx + bp.ib / 2, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.prev.hover + 0.11 * bp.prev.pressed }
+            image iw_media_skip_backward { at: bp.bx + bp.ib / 2 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
+            zone ellipse bp.prev { at: bp.bx + bp.ib / 2, bp.cy; radius: bp.ib / 2; cursor: default; label: "Previous Track"; role: button }
+            on press bp.prev { emit qs.mp_btn(0) }
+            ellipse { at: bp.bx + bp.ib * 1.5, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.play.hover + 0.11 * bp.play.pressed }
+            image iw_media_playback_pause { at: bp.bx + bp.ib * 1.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: mp.playing }
+            image iw_media_playback_start { at: bp.bx + bp.ib * 1.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not mp.playing }
+            zone ellipse bp.play { at: bp.bx + bp.ib * 1.5, bp.cy; radius: bp.ib / 2; cursor: default; label: "Play or Pause"; role: button }
+            on press bp.play { emit qs.mp_btn(1) }
+            ellipse { at: bp.bx + bp.ib * 2.5, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.next.hover + 0.11 * bp.next.pressed }
+            image iw_media_skip_forward { at: bp.bx + bp.ib * 2.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
+            zone ellipse bp.next { at: bp.bx + bp.ib * 2.5, bp.cy; radius: bp.ib / 2; cursor: default; label: "Next Track"; role: button }
+            on press bp.next { emit qs.mp_btn(2) }
+        }
+    }
+}

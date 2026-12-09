@@ -25,7 +25,33 @@ return function()
 	local pinned = {}
 	local ids = {}        -- the shown items' ids, as trl has them
 	local last = {}
-	local function show(list)
+	-- names for the items with no Title (Id "Claude_status_icon_1"): the
+	-- program behind each, by tools/tray-names.py (its .desktop Name, else
+	-- the tooltip's heading, else the Id tidied); asked when an untitled
+	-- item appears that it has not named yet
+	local NAMES = home .. "/.config/pleamar/wm/tools/tray-names.py"
+	local named, asking, show = {}, false, nil
+	local function tidy(id)
+		local s = (id or ""):gsub("_status_icon_%d+$", ""):gsub("_", " ")
+		if s == "chrome" or s == "chromium" or s == "electron" then return "" end
+		return s
+	end
+	local function ask_names()
+		if asking then return end
+		asking = true
+		run("python3", { NAMES }, function(out, code)
+			asking = false
+			local ok, v = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(v) ~= "table" then return end
+			for k, n in pairs(v) do named[k] = n end
+			-- (what it could not name keeps its tidied Id, not asked again)
+			for _, it in ipairs(last) do
+				if it.id and named[it.id] == nil then named[it.id] = false end
+			end
+			show(last)
+		end)
+	end
+	show = function(list)
 		last = list or {}
 		local rows = {}
 		keys, ids = {}, {}
@@ -34,8 +60,14 @@ return function()
 		for _, it in ipairs(last) do
 			if it.status ~= "Passive" and #rows < 16 then
 				local title = it.title
+				-- (the tray service gives the Id as the title of an item with
+				-- none: "Claude_status_icon_1" is no title)
+				if title ~= nil and it.id ~= nil and (title == it.id or title:match("_status_icon_%d+$")) then title = "" end
+				if (title == nil or title == "") and it.id and named[it.id] then title = named[it.id] end
+				if (title == nil or title == "") and it.id and named[it.id] == nil then ask_names() end
 				if title == nil or title == "" then title = it.tooltip end
-				if title == nil or title == "" then title = it.id or "" end
+				if title == nil or title == "" then title = tidy(it.id) end
+				if title == "" then title = it.id or "" end
 				local pin = it.id ~= nil and pinned[it.id] == true
 				rows[#rows + 1] = { title = title, icon = it.icon or "", menu = it.menu ~= nil and it.menu ~= "" and it.menu ~= false,
 					pin = pin, pi = pin and np or -1, gi = pin and -1 or nu }

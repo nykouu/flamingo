@@ -1,0 +1,106 @@
+// Settings › Online Accounts (gnome-control-center 51:
+// panels/online-accounts/cc-online-accounts-panel.blp,
+// cc-online-account-row.blp, cc-online-account-provider-row.blp).
+//
+// The page's description ("Allow apps to access online services by
+// connecting your cloud accounts"), then "Your Accounts" (only with some):
+// each account's provider icon, the provider's name, the account's name, an
+// "Error" box when it needs attention, an arrow; then "Connect an Account":
+// each provider GOA offers, its icon, its title and description
+// (gnome-control-center's own wording), an arrow. A row opens GNOME Online
+// Accounts' own dialog, as gnome-control-center does (the account's page,
+// or connecting a new one: tools/goa-panel.py through libgoa-backend).
+// Without goa-daemon (gnome-online-accounts not installed), an AdwStatusPage
+// says so (Flamingo's: GNOME hides the panel).
+//
+// The logic: settings/accounts.luau.
+
+part SettingsAccounts {
+    fact oa.ok = true                   // goa-daemon answers
+    fact oa.add = true                  // libgoa-backend is there (connecting new accounts)
+    fact oa.busy = false                // one of GOA's dialogs is open
+    fact oa.scroll = 0
+    model oaacc max 16 { title: text; sub: text; icon: image 32, 32; att: bool }
+    model oaprov max 12 { title: text; sub: text; icon: image 32, 32 }
+    event oa.acc ->                     // an account's row: its page
+    event oa.prov ->                    // a provider's row: connect an account
+
+    let oa.here = st.page == pg.accounts
+    let oa.act = oa.here and st.free and not st.sub and not oa.busy
+    let oa.th = round(font.base * 1.25) + 12
+    let oa.na = oaacc.count
+    let oa.np = oaprov.count
+    let oa.rh = sx.row2
+    let oa.y0 = st.hb + 24 - oa.scroll
+    let oa.dh = round(font.base * 1.3) + 18            // the page's description
+    let oa.g1 = oa.y0 + oa.dh
+    let oa.c1 = oa.g1 + oa.th
+    let oa.g2 = if(oa.na > 0, oa.c1 + oa.na * oa.rh + 24, oa.g1)
+    let oa.c2 = oa.g2 + oa.th
+    let oa.max = max(oa.c2 + max(oa.np, 1) * oa.rh + 24 + oa.scroll - st.H, 0)
+
+    group {
+        show: oa.here and not st.sub
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        zone box oa.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Online Accounts"; role: region }
+        group {
+            show: oa.ok
+            text "Allow apps to access online services by connecting your cloud accounts" { at: st.px + st.pw / 2, oa.y0 + round(font.base * 1.3) / 2; anchor: center; width: st.pw; lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            // Your Accounts
+            group {
+                show: oa.na > 0
+                SHead(st.px, oa.g1, "Your Accounts")
+                SCard(st.px, oa.c1, st.pw, oa.na * oa.rh)
+                for a in oaacc {
+                    let i = a.index
+                    let ry = oa.c1 + i * oa.rh
+                    SPress(st.px, ry, st.pw, oa.rh, i == 0, i == oa.na - 1, oa.act, oa.acc, i, "{a.title}")
+                    SSep(st.px, ry + oa.rh - 1, st.pw) { show: i < oa.na - 1 }
+                    image a.icon { at: st.px + 12, ry + oa.rh / 2 - 16; size: 32, 32 }
+                    text a.title { at: st.px + 12 + 32 + 12, ry + oa.rh / 2 - 9; anchor: left center; width: st.pw - 12 - 32 - 12 - 120; lines: 1
+                                   size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text a.sub { at: st.px + 12 + 32 + 12, ry + oa.rh / 2 + 10; anchor: left center; width: st.pw - 12 - 32 - 12 - 120; lines: 1
+                                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    // the error box (.error-box: the error colour, an icon and "Error")
+                    group {
+                        show: a.att
+                        image iw_dialog_error { at: st.px + st.pw - 12 - 16 - 12 - 6 - 40 - 6 - 16, ry + oa.rh / 2 - 8; size: 16, 16; tint: adw.error_color }
+                        text "Error" { at: st.px + st.pw - 12 - 16 - 12 - 6 - 40, ry + oa.rh / 2; anchor: left center
+                                       size: font.base; weight: 400; family: font.ui; color: adw.error_color }
+                    }
+                    image iw_go_next { at: st.px + st.pw - 12 - 16, ry + oa.rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+            }
+            // Connect an Account
+            SHead(st.px, oa.g2, "Connect an Account")
+            SCard(st.px, oa.c2, st.pw, max(oa.np, 1) * oa.rh)
+            for p in oaprov {
+                let i = p.index
+                let ry = oa.c2 + i * oa.rh
+                SPress(st.px, ry, st.pw, oa.rh, i == 0, i == oa.np - 1, oa.act and oa.add, oa.prov, i, "{p.title}")
+                SSep(st.px, ry + oa.rh - 1, st.pw) { show: i < oa.np - 1 }
+                group {
+                    opacity: if(oa.add, 1, 0.5)
+                    image p.icon { at: st.px + 12, ry + oa.rh / 2 - 16; size: 32, 32 }
+                    text p.title { at: st.px + 12 + 32 + 12, ry + oa.rh / 2 - 9; anchor: left center; width: st.pw - 12 - 32 - 12 - 40; lines: 1
+                                   size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                    text p.sub { at: st.px + 12 + 32 + 12, ry + oa.rh / 2 + 10; anchor: left center; width: st.pw - 12 - 32 - 12 - 40; lines: 1
+                                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    image iw_go_next { at: st.px + st.pw - 12 - 16, ry + oa.rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+            }
+        }
+        // no goa-daemon: AdwStatusPage (Flamingo's: GNOME hides the panel)
+        group {
+            show: not oa.ok
+            let oa.sy = st.hb + round((st.H - st.hb) / 2) - 80
+            image iw_gs_accounts_128 { at: st.cx + st.cw / 2 - 64, oa.sy; size: 128, 128; tint: st.fg; opacity: st.fg_a * adw.dim_a }
+            text "Online Accounts Unavailable" { at: st.cx + st.cw / 2, oa.sy + 128 + 36; anchor: center; width: st.cw - 48; lines: 1; align: center
+                 size: round(font.base * 1.8); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Install GNOME Online Accounts (gnome-online-accounts) to connect your cloud accounts" { at: st.cx + st.cw / 2, oa.sy + 128 + 36 + 36; anchor: center; width: min(st.cw - 48, 420); lines: 2; align: center
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
+    }
+    on scroll oa.sz while st.free { oa.scroll = clamp(oa.scroll - wheel * 48, 0, oa.max) }
+}

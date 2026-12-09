@@ -14,10 +14,11 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SRC, DST = os.path.join(HERE, "lite.plm"), os.path.join(HERE, "lite-taskbar.plm")
-OLD, NEW = "anchor: top; reserve: 32;", "anchor: bottom; reserve: 48;"
-# (the wallpaper's and the OSDs' surfaces take the bar's room back: lite.plm
-# lwall, losd; each of them)
-WOLD, WNEW = "anchor: top; margin: -32, 0, 0, 0;", "anchor: top; margin: 0, 0, -48, 0;"
+OLD, NEW = "size: full, 32; anchor: top; reserve: 32;", "size: full, 48; anchor: bottom; reserve: 48;"
+# (the bar's room is kept by a strip of its own, lres, on the first monitor;
+# the shell's, the wallpaper's and the OSDs' surfaces take it back there)
+WOLD, WNEW = ("anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0;",
+              "anchor: top; margin: 0, 0, if(screen.index == 0, -48, 0), 0;")
 
 
 def main():

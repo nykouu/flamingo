@@ -60,22 +60,6 @@ func questions(s *System) []Question {
 		pleamarBody += "\n\nInstalled now: " + pleamarNow + ". Yes updates it."
 	}
 
-	darklyBody := "A Qt style that looks like Adwaita, so Qt and KDE programs fit in. It does not install KDE Plasma."
-	switch s.Family {
-	case "arch":
-		darklyBody += "\n\nFrom the AUR with paru or yay when you have one, else built from source."
-	case "fedora":
-		darklyBody += "\n\nFrom the deltacopy/darkly COPR."
-	case "debian":
-		if !s.pkgAvailable("libkf6coreaddons-dev") {
-			darklyBody += "\n\n" + s.Distro + " has no KDE Frameworks 6, which Darkly needs: it would be skipped."
-		} else {
-			darklyBody += "\n\nBuilt from source (several minutes)."
-		}
-	default:
-		darklyBody += "\n\nBuilt from source (several minutes)."
-	}
-
 	dm := strings.TrimSuffix(currentDM(), ".service")
 	loginBody := "SDDM, with Flamingo's login screen: GNOME's (GDM) look in your style, accent color and wallpaper, which follow your Settings."
 	switch dm {
@@ -129,7 +113,6 @@ func questions(s *System) []Question {
 				{"keep", "Keep the current one", ""},
 			}, Def: 1},
 		{Key: "sddm", Title: "Install SDDM and Flamingo's login screen?", Body: loginBody, Opts: yesNo, Def: yes(dm == "sddm")},
-		{Key: "darkly", Title: "Install the Darkly Qt style?", Body: darklyBody, Opts: yesNo, Def: 1},
 		{Key: "walls", Title: "Download GNOME's wallpapers?",
 			Body: "GNOME's own wallpapers (about 60 MB from gnome-backgrounds), converted to PNG in ~/.local/share/wallpapers/gnome. Settings › Appearance lists them, and Adwaita becomes the wallpaper if yours is not a picture pleamar can draw.",
 			Opts: yesNo, Def: 1},

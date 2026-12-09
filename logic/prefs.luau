@@ -168,6 +168,8 @@ return function(b)
 		if c["dock_extend"] then fact["lay.ext"] = c["dock_extend"] == "1" end
 		if c["show_apps_button"] then fact["lay.sab"] = c["show_apps_button"] ~= "0" end
 		fact["lay.prev"] = c["window_previews"] == "1"
+		fact["lay.bmp"] = c["bar_media"] == "1"
+		fact["lay.bmb"] = c["bar_media_buttons"] ~= "0"
 		local IND = { default = 0, dots = 1, line = 2 }
 		if IND[c["running_indicator"] or ""] then fact["lay.ind"] = IND[c["running_indicator"]] end
 		if c["menu_button_icon"] then fact["sm.icon"] = ({ ["show-apps"] = 1, custom = 2 })[c["menu_button_icon"]] or 0 end
@@ -175,7 +177,8 @@ return function(b)
 			text["sm.custom_icon"] = c["menu_button_icon_path"]
 			fact["sm.has_cust"] = c["menu_button_icon_path"] ~= ""
 		end
-		if c["menu_hotkey"] then fact["sm.super"] = (c["menu_hotkey"] == "overview") and 1 or 0 end
+		fact["sup.dbl_on"] = c["super_double"] ~= "0"
+		if c["menu_hotkey"] then fact["sm.super"] = ({ overview = 1, search = 2 })[c["menu_hotkey"]] or 0 end
 		-- Settings › Multitasking › Tiling and More
 		if tonumber(c["tile_gap"]) then fact["tl.gap"] = tonumber(c["tile_gap"]) end
 		if c["hot_edge"] then fact["he.on"] = c["hot_edge"] == "1" end
@@ -191,6 +194,7 @@ return function(b)
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["ui.lockprim"] = c["lock_primary"] == "1"
 		fact["mic.ind"] = c["mic_indicator"] ~= "0"
 		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
@@ -199,12 +203,23 @@ return function(b)
 		fact["ui.fx_behind"] = c["fx_behind"] == "1"
 		fact["ui.bshell"] = c["fx_shell"] ~= "0"
 		fact["ui.bwin"] = c["fx_windows"] ~= "0"
+		fact["ui.bweb"] = c["fx_websites"] == "1"
+		fact["imm.mute"] = c["imm_mute"] == "1"
+		fact["imm.glow"] = c["imm_glow"] ~= "0"
 		fact["ui.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)
 		fact["ov.login"] = c["overview_on_login"] ~= "0"
 		fact["ui.ovblur"] = c["fx_overview"] == "1"
 		-- Quick Settings › Tiling: on or off, and its layout
 		if c["tiling"] then fact["tl.on"] = c["tiling"] == "1" end
 		if c["tiling_layout"] then fact["tl.mode"] = (c["tiling_layout"] == "scrolling") and 1 or 0 end
+		-- Multitasking › Tiling › Per Workspace, and each workspace's own
+		-- (parts/quicksettings/quicksettings.plm tl.w*)
+		fact["tl.perws"] = c["tiling_per_workspace"] == "1"
+		local k = 1
+		for v in (c["tiling_ws"] or ""):gmatch("[^,]+") do
+			if k <= 9 then fact["tl.w" .. k] = tonumber(v) or -1 end
+			k = k + 1
+		end
 		if fact["tl.on"] == true then gtk_look_later() end
 		keys_mode()
 	end)
@@ -223,7 +238,7 @@ return function(b)
 	run("gsettings", { "get", "org.gnome.desktop.background", "picture-options" }, function(out, code)
 		if code ~= 0 then return end
 		local o = unquote(out)
-		fact["wall.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or 0)
+		fact["wall.fit"] = (o == "scaled" or o == "centered") and 1 or (o == "stretched" and 2 or (o == "spanned" and 3 or 0))
 	end)
 	local function read_wall()
 	run("gsettings", { "get", "org.gnome.desktop.background", "picture-uri" }, function(out, code)
@@ -312,7 +327,14 @@ return function(b)
 	on("tl.changed", function()
 		local conf = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 		run("python3", { conf, "set", "tiling", fact["tl.on"] == true and "1" or "0" }, function()
-			run("python3", { conf, "set", "tiling_layout", (tonumber(fact["tl.mode"]) == 1) and "scrolling" or "tiling" }, function() end)
+			run("python3", { conf, "set", "tiling_layout", (tonumber(fact["tl.mode"]) == 1) and "scrolling" or "tiling" }, function()
+				-- (each workspace's, once the scene has kept the one shown)
+				after(50, function()
+					local w = {}
+					for k = 1, 9 do w[k] = tostring(math.floor(tonumber(fact["tl.w" .. k]) or -1)) end
+					run("python3", { conf, "set", "tiling_ws", table.concat(w, ",") }, function() end)
+				end)
+			end)
 		end)
 		gtk_look()
 		keys_mode()

@@ -16,5 +16,6 @@ QtObject {
     property var icon: "firefox"
     property int stackingOrder: 0
     property int pid: 1
+    property int layer: 2            // (KWin's Layer: NormalLayer; 3 Above, 9 Overlay)
     function closeWindow() { console.log("CLOSE", internalId); }
 }

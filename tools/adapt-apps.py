@@ -16,6 +16,9 @@ whole option) is turned off.
                                option is off); run when the style, theme or accent changes
   adapt-apps.py set on|off     the option; off puts every program back
   adapt-apps.py app ID on|off  one program in or out
+  adapt-apps.py browsers       Firefox and Zen alone: their frame see-through or not, as
+                               Settings › Appearance › Effect says (tools/gtk-extras.py),
+                               and Blur Websites' flags in their profiles
   adapt-apps.py update         what is fetched from the web (Catppuccin's
                                userstyles), pulled once a week; applied again
                                when it changed (the shell runs it daily)
@@ -31,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -40,6 +44,17 @@ DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
 FLAMINGO = os.path.join(CONF, "flamingo")
 STATE = os.path.join(FLAMINGO, "adapt-apps.json")
 MARK = "Flamingo (Appearance › Adapt Applications)"
+# the terminals whose background follows Window Opacity (term_alpha): applied
+# again with the browsers when Settings' Effect changes (tools/gtk-extras.py)
+TERMINALS = {"alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "tilix", "ptyxis",
+             "xfce4-terminal", "terminator", "blackbox", "qterminal"}
+ASK = False         # an option turned on by hand: a password may be asked (Spotify)
+ASK_OFF = False     # and turned off by hand (Spotify's updates let through again)
+
+
+def shlex_q(s):
+    import shlex
+    return shlex.quote(s)
 sys.path.insert(0, HERE)
 
 # libadwaita's palette (GNOME's named colours), 1 the lightest
@@ -222,6 +237,14 @@ def flatpaks():
 
 
 # ---- the programs
+def term_alpha():
+    """A terminal's background: opaque, or Window Opacity's see-through when
+    Settings' Effect makes windows see-through (Blur or Liquid Glass with
+    Blur Windows on), the compositor's glass behind it (2026-12-08)"""
+    a = fx_alpha()
+    return 1.0 if a is None else round(a, 2)
+
+
 class App:
     id = name = cmd = ""
     CREDIT = ""             # what it is given, by whom (Settings shows it under the name)
@@ -251,9 +274,18 @@ class Alacritty(App):
         out += '[colors.selection]\nbackground = "%s"\ntext = "%s"\n' % (p["accent"], p["accent_fg"])
         out += "[colors.normal]\n" + "".join('%s = "%s"\n' % (k, v) for k, v in zip(names, n))
         out += "[colors.bright]\n" + "".join('%s = "%s"\n' % (k, v) for k, v in zip(names, b))
+        out += "[window]\nopacity = %s\n" % term_alpha()
         write(self.OWN, out)
         main = os.path.join(self.DIR, "alacritty.toml")
         text = read(main) or ""
+        # (the main file's own window opacity would win over the import:
+        # commented out while Flamingo sets it, given back by Revert)
+        off = re.sub(r"(?m)^(\s*opacity\s*=.*)$", lambda m: "# %s  # %s" % (m.group(1), MARK + ": Window Opacity"),
+                     self.window_part(text)[1])
+        if off != self.window_part(text)[1]:
+            a, part, b = self.window_part(text)
+            text = a + off + b
+            write(main, text)
         if "flamingo-colors.toml" in text:
             return
         m = re.search(r'(?m)^import\s*=\s*\[', text)
@@ -266,9 +298,22 @@ class Alacritty(App):
             text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + '[general]  # %s\nimport = ["%s"]\n' % (MARK, self.REF)
         write(main, text)
 
+    @staticmethod
+    def window_part(text):
+        """(before, the [window] table, after)"""
+        m = re.search(r"(?m)^\[window\]\s*$", text)
+        if not m:
+            return text, "", ""
+        n = re.search(r"(?m)^\[", text[m.end():])
+        end = m.end() + n.start() if n else len(text)
+        return text[:m.start()], text[m.start():end], text[end:]
+
     def revert(self, state):
         main = os.path.join(self.DIR, "alacritty.toml")
         text = read(main)
+        if text is not None and MARK + ": Window Opacity" in text:
+            text = re.sub(r"(?m)^# (\s*opacity\s*=.*?)  # %s$" % re.escape(MARK + ": Window Opacity"), r"\1", text)
+            write(main, text)
         if text is not None and "flamingo-colors.toml" in text:
             text = re.sub(r'\n*\[general\]  # %s\nimport = \["%s"\]\n' % (re.escape(MARK), re.escape(self.REF)), "\n", text)
             text = re.sub(r'(?m)^import = \["%s"\]  # %s\n' % (re.escape(self.REF), re.escape(MARK)), "", text)
@@ -288,6 +333,7 @@ class Kitty(App):
         out = "# %s\nforeground %s\nbackground %s\ncursor %s\ncursor_text_color %s\nselection_foreground %s\nselection_background %s\n" % (
             MARK, p["fg"], p["bg"], p["accent"], p["accent_fg"], p["accent_fg"], p["accent"])
         out += "".join("color%d %s\n" % (i, c) for i, c in enumerate(n + b))
+        out += "background_opacity %s\n" % term_alpha()
         write(self.OWN, out)
         main = os.path.join(self.DIR, "kitty.conf")
         text = read(main) or ""
@@ -312,8 +358,8 @@ class Foot(App):
     def apply(self, p, state):
         n, b = ansi(p)
         h = lambda c: c.lstrip("#")
-        out = "# %s\n[colors]\nforeground=%s\nbackground=%s\nselection-foreground=%s\nselection-background=%s\n" % (
-            MARK, h(p["fg"]), h(p["bg"]), h(p["accent_fg"]), h(p["accent"]))
+        out = "# %s\n[colors]\nalpha=%s\nforeground=%s\nbackground=%s\nselection-foreground=%s\nselection-background=%s\n" % (
+            MARK, term_alpha(), h(p["fg"]), h(p["bg"]), h(p["accent_fg"]), h(p["accent"]))
         out += "".join("regular%d=%s\n" % (i, h(c)) for i, c in enumerate(n))
         out += "".join("bright%d=%s\n" % (i, h(c)) for i, c in enumerate(b))
         write(self.OWN, out)
@@ -397,7 +443,7 @@ class Konsole(App):
     def apply(self, p, state):
         n, b = ansi(p)
         c = lambda h: ",".join(str(v) for v in rgb(h))
-        out = "; %s\n[General]\nDescription=Flamingo\nOpacity=1\n\n" % MARK
+        out = "; %s\n[General]\nDescription=Flamingo\nOpacity=%s\n\n" % (MARK, term_alpha())
         out += "[Background]\nColor=%s\n\n[BackgroundIntense]\nColor=%s\n\n" % (c(p["bg"]), c(p["bg"]))
         out += "[Foreground]\nColor=%s\n\n[ForegroundIntense]\nColor=%s\n\n" % (c(p["fg"]), c(p["fg"]))
         for i in range(8):
@@ -555,6 +601,7 @@ class Ghostty(App):
             p["bg"], p["fg"], p["accent"], p["accent_fg"])
         out += "selection-background = %s\nselection-foreground = %s\n" % (p["accent"], p["accent_fg"])
         out += "".join("palette = %d=%s\n" % (i, c) for i, c in enumerate(n + b))
+        out += "background-opacity = %s\n" % term_alpha()
         write(self.OWN, out)
         main = self.main()
         text = read(main) or ""
@@ -661,6 +708,9 @@ class Firefox(App):
     REPO = "https://github.com/rafaelmardojai/firefox-gnome-theme"
     CREDIT = "Firefox GNOME Theme by Rafael Mardojai"
     CONTENT = True                      # (it has a userContent.css: new tab, about: pages)
+    # (its top bar —the tabs, the header bar, the bookmarks— opaque, the
+    # owner's choice, 2026-12-08; the sidebar and the window see-through)
+    OPAQUE_BARS = True
     # its configuration/user.js
     PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
              ("browser.uidensity", "0"), ("browser.theme.dark-private-windows", "false"),
@@ -682,6 +732,17 @@ class Firefox(App):
         """Their colour variables, the style's (theme/colors/light.css's names)."""
         acc = p["accent"]
         v = [("--gnome-accent-bg", acc), ("--gnome-accent", acc)]
+        alpha = browser_alpha()
+        if alpha is not None and p.get("adw"):
+            # (see-through: the window's own colours, libadwaita's, made so)
+            bg, dark = p["bg"], p["dark"]
+            head = "#2e2e32" if dark else "#ffffff"
+            side = "#2e2e32" if dark else "#ebebed"
+            bar = (lambda c: c) if self.OPAQUE_BARS else (lambda c: rgba(c, alpha))
+            v += [("--gnome-window-background", rgba(bg, alpha)), ("--gnome-headerbar-background", bar(head)),
+                  ("--gnome-tabbar-background", bar(head)), ("--gnome-toolbar-background", bar(head)),
+                  ("--gnome-sidebar-background", rgba(side, alpha)),
+                  ("--gnome-secondary-sidebar-background", rgba(mix(side, bg, 0.5), alpha))]
         if not p.get("adw"):
             r = p.get("roles") or {}
             bg, fg, dark = p["bg"], p["fg"], p["dark"]
@@ -694,12 +755,14 @@ class Firefox(App):
             card = role("card-bg-color", mix(bg, fg, 0.06))
             pop = role("popover-bg-color", mix(bg, fg, 0.06) if dark else mix(bg, "#ffffff", 0.7))
             vf = role("view-fg-color", fg)
-            v += [("--gnome-window-background", bg), ("--gnome-window-color", fg),
+            a = (lambda c: rgba(c, alpha)) if alpha is not None else (lambda c: c)
+            v += [("--gnome-window-background", a(bg)), ("--gnome-window-color", fg),
                   ("--gnome-view-background", view), ("--gnome-view-color", vf),
-                  ("--gnome-sidebar-background", side), ("--gnome-secondary-sidebar-background", mix(side, bg, 0.5)),
+                  ("--gnome-sidebar-background", a(side)), ("--gnome-secondary-sidebar-background", a(mix(side, bg, 0.5))),
                   ("--gnome-card-background", card), ("--gnome-menu-background", pop), ("--gnome-menu-color", fg),
-                  ("--gnome-headerbar-background", head), ("--gnome-tabbar-background", head),
-                  ("--gnome-toolbar-background", head), ("--gnome-toolbar-icon-fill", fg),
+                  ("--gnome-headerbar-background", head if self.OPAQUE_BARS else a(head)),
+                  ("--gnome-tabbar-background", head if self.OPAQUE_BARS else a(head)),
+                  ("--gnome-toolbar-background", head if self.OPAQUE_BARS else a(head)), ("--gnome-toolbar-icon-fill", fg),
                   ("--gnome-entry-background", mix(head, fg, 0.1)), ("--gnome-entry-color", fg),
                   ("--gnome-private-in-content-page-background", bg)]
             for hue in ("blue", "green", "yellow", "orange", "red", "purple", "brown"):
@@ -707,9 +770,29 @@ class Firefox(App):
                     v.append(("--gnome-palette-%s-%d" % (hue, n), c))
         out = "/* %s: written again when the style changes; the browser reads it when it starts */\n" % MARK
         out += ":root, :root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+        if alpha is not None:
+            out += self.CLEAR_CSS
         if self.NOVA:
             out += self.NOVA_CSS
         return out
+
+    # Settings › Appearance › Effect (Blur or Liquid Glass, Blur Windows on):
+    # the browser's own frame see-through as GTK's windows are
+    # (tools/gtk-extras.py, Window Opacity), the compositor's glass behind it;
+    # what sits under the theme's bars cleared, web pages as they are
+    CLEAR_CSS = """
+/* Window Opacity: the frame see-through (Settings › Appearance › Effect):
+   nothing under the theme's bars, each of which is laid once (the toolbox
+   under them cleared, or they would be laid twice) */
+:root, #main-window, body {
+  background-color: transparent !important;
+  background-image: none !important;
+  appearance: none !important;
+}
+#navigator-toolbox {
+  background: transparent !important;
+}
+"""
 
     # Firefox 157's Nova look paints a violet-to-orange gradient across the
     # toolbox and frames the active tab with one; the browser.nova.enabled
@@ -805,6 +888,7 @@ OLD_PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", tru
 class Zen(Firefox):
     id, name, cmd = "zen", "Zen Browser", "zen-browser"
     NOVA = False                # (Zen's own look: no Nova)
+    OPAQUE_BARS = False
     flatpak = "app.zen_browser.zen"
     ROOTS = [os.path.join(HOME, ".zen"), os.path.join(CONF, "zen"),
              os.path.join(HOME, ".var", "app", "app.zen_browser.zen", ".zen"),
@@ -815,8 +899,32 @@ class Zen(Firefox):
     CONTENT = False
     # its README's Usage
     PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
-             ("zen.theme.content-element-separation", "0")]
+             ("zen.theme.content-element-separation", "0"),
+             # (a see-through window, when Settings' Effect asks for one: CLEAR_CSS)
+             ("zen.widget.linux.transparency", "true")]
     zen = True
+
+    # (Zen's: its main background is the theme's sidebar colour, made
+    # see-through with the rest; only the window under it is cleared)
+    CLEAR_CSS = """
+/* Window Opacity: the frame see-through (Settings › Appearance › Effect) */
+:root, #main-window, body {
+  background-color: transparent !important;
+  background-image: none !important;
+  appearance: none !important;
+}
+/* and the layer Zen lays itself behind the window when it is see-through
+   (ZenGradientGenerator: rgba(0, 0, 0, 0.4) dark, white light, on its
+   background elements' own style): the theme's sidebar colour instead, as
+   the rest, so the clear page and the bars a website keeps solid read as
+   one colour (2026-12-08) */
+.zen-browser-generic-background {
+  --zen-main-browser-background: var(--gnome-sidebar-background) !important;
+  --zen-main-browser-background-toolbar: var(--gnome-sidebar-background) !important;
+  --zen-main-browser-background-old: var(--gnome-sidebar-background) !important;
+  --zen-main-browser-background-toolbar-old: var(--gnome-sidebar-background) !important;
+}
+"""
 
     def installed(self):
         return bool(moz_profiles(self.ROOTS)) or has("zen-browser", self.flatpak) or has("zen")
@@ -1316,20 +1424,32 @@ class WezTerm(App):
         write(self.SCHEME, out)
         cfg = self.config()
         text = read(cfg)
+        a = term_alpha()
         if text is None:
-            write(cfg, "-- %s: made by Flamingo\nreturn { color_scheme = \"Flamingo\" }\n" % MARK)
+            write(cfg, "-- %s: made by Flamingo\nreturn { color_scheme = \"Flamingo\", window_background_opacity = %s }\n" % (MARK, a))
             state.setdefault(self.id, {})["made"] = cfg
         elif MARK not in text:
             ms = list(re.finditer(r"(?m)^return\s+([A-Za-z_]\w*)\s*$", text))
             if ms:
                 m = ms[-1]
-                text = text[:m.start()] + '%s.color_scheme = "Flamingo"  -- %s\n' % (m.group(1), MARK) + text[m.start():]
+                text = text[:m.start()] + '%s.color_scheme = "Flamingo"  -- %s\n%s.window_background_opacity = %s  -- %s\n' % (
+                    m.group(1), MARK, m.group(1), a, MARK) + text[m.start():]
             else:
                 m = re.search(r"(?m)^return\s*\{", text)
                 if not m:
                     return                      # a config of another shape: left as it is
-                text = text[:m.end()] + '\n  color_scheme = "Flamingo",  -- %s' % MARK + text[m.end():]
+                text = text[:m.end()] + '\n  color_scheme = "Flamingo",  -- %s\n  window_background_opacity = %s,  -- %s' % (MARK, a, MARK) + text[m.end():]
             write(cfg, text)
+        else:
+            # (Window Opacity again: Flamingo's own line; one an older Flamingo
+            # did not write is added after its colour scheme line)
+            new = re.sub(r"(window_background_opacity = )[0-9.]+(,?  -- %s)" % re.escape(MARK), r"\g<1>%s\g<2>" % a, text)
+            if "window_background_opacity" not in new:
+                new = re.sub(r'(?m)^(\s*)([A-Za-z_]\w*\.)?color_scheme = "Flamingo"(,?)  -- %s$' % re.escape(MARK),
+                             lambda m: m.group(0) + "\n%s%swindow_background_opacity = %s%s  -- %s" % (
+                                 m.group(1), m.group(2) or "", a, m.group(3), MARK), new, count=1)
+            if new != text:
+                write(cfg, new)
         try:
             os.utime(cfg)                       # WezTerm reads its config again when it changes
         except OSError:
@@ -1368,12 +1488,18 @@ class DconfTerminal(App):
                 "cursor-foreground-color": sq(p["accent_fg"]), "highlight-colors-set": "true",
                 "highlight-background-color": sq(p["accent"]), "highlight-foreground-color": sq(p["accent_fg"])}
 
+    def opacity(self, a):
+        """the profile's own see-through keys"""
+        return {}
+
     def apply(self, p, state):
         sch = self.schema()
         if not sch:
             return
         mine = state.setdefault(self.id, {"schema": sch, "old": {}})
-        for k, v in self.values(p).items():
+        vals = self.values(p)
+        vals.update(self.opacity(term_alpha()))
+        for k, v in vals.items():
             if k not in mine["old"]:
                 mine["old"][k] = gs("get", sch, k)
             gs("set", sch, k, v)
@@ -1390,11 +1516,18 @@ class GnomeTerminal(DconfTerminal):
     LIST = "org.gnome.Terminal.ProfilesList"
     PROFILE = "org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:%s/"
 
+    def opacity(self, a):
+        return {"use-transparent-background": "true" if a < 1 else "false",
+                "background-transparency-percent": str(int(round((1 - a) * 100)))}
+
 
 class Tilix(DconfTerminal):
     id, name, cmd = "tilix", "Tilix", "tilix"
     LIST = "com.gexperts.Tilix.ProfilesList"
     PROFILE = "com.gexperts.Tilix.Profile:/com/gexperts/Tilix/profiles/%s/"
+
+    def opacity(self, a):
+        return {"background-transparency-percent": str(int(round((1 - a) * 100)))}
 
 
 class Ptyxis(App):
@@ -1417,11 +1550,16 @@ class Ptyxis(App):
             sch = "org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/%s/" % uuid.strip("'")
             mine = state.setdefault(self.id, {"schema": sch, "old": gs("get", sch, "palette")})
             gs("set", sch, "palette", "'Flamingo'")
+            if "opacity" not in mine:
+                mine["opacity"] = gs("get", sch, "opacity")
+            gs("set", sch, "opacity", str(term_alpha()))
 
     def revert(self, state):
         mine = state.pop(self.id, {})
         if mine.get("old"):
             gs("set", mine["schema"], "palette", mine["old"])
+        if mine.get("opacity"):
+            gs("set", mine["schema"], "opacity", mine["opacity"])
         for d in self.DIRS:
             remove(os.path.join(d, "Flamingo.palette"))
 
@@ -1435,7 +1573,9 @@ class Xfce4Terminal(App):
         return {"color-foreground": p["fg"], "color-background": p["bg"], "color-palette": ";".join(n + b),
                 "color-cursor": p["accent"], "color-cursor-foreground": p["accent_fg"], "color-cursor-use-default": "false",
                 "color-selection": p["accent_fg"], "color-selection-background": p["accent"],
-                "color-selection-use-default": "false"}
+                "color-selection-use-default": "false",
+                "background-mode": "TERMINAL_BACKGROUND_TRANSPARENT" if term_alpha() < 1 else "TERMINAL_BACKGROUND_SOLID",
+                "background-darkness": "%.2f" % term_alpha()}
 
     @staticmethod
     def rc_key(k):
@@ -1478,7 +1618,8 @@ class Terminator(App):
         n, b = ansi(p)
         vals = {"use_theme_colors": "False", "foreground_color": '"%s"' % p["fg"], "background_color": '"%s"' % p["bg"],
                 "cursor_color": '"%s"' % p["accent"], "cursor_bg_color": '"%s"' % p["accent"],
-                "cursor_fg_color": '"%s"' % p["accent_fg"], "palette": '"%s"' % ":".join(n + b)}
+                "cursor_fg_color": '"%s"' % p["accent_fg"], "palette": '"%s"' % ":".join(n + b),
+                "background_type": "transparent" if term_alpha() < 1 else "solid", "background_darkness": str(term_alpha())}
         mine = state.setdefault(self.id, {"old": {}})
         text = read(self.CFG)
         if text is None:
@@ -1588,6 +1729,9 @@ class BlackBox(App):
             if k not in mine:
                 mine[k] = self.gset("get", "com.raggesilver.BlackBox", k)
             self.gset("set", "com.raggesilver.BlackBox", k, "'Flamingo'")
+        if "opacity" not in mine:
+            mine["opacity"] = self.gset("get", "com.raggesilver.BlackBox", "opacity")
+        self.gset("set", "com.raggesilver.BlackBox", "opacity", str(int(round(term_alpha() * 100))))
 
     def revert(self, state):
         mine = state.pop(self.id, {})
@@ -1606,7 +1750,7 @@ class QTerminal(App):
     def apply(self, p, state):
         n, b = ansi(p)
         c = lambda h: ",".join(str(v) for v in rgb(h))
-        out = "; %s\n[General]\nDescription=Flamingo\nOpacity=1\n\n" % MARK
+        out = "; %s\n[General]\nDescription=Flamingo\nOpacity=%s\n\n" % (MARK, term_alpha())
         out += "[Background]\nColor=%s\n\n[BackgroundIntense]\nColor=%s\n\n" % (c(p["bg"]), c(p["bg"]))
         out += "[Foreground]\nColor=%s\n\n[ForegroundIntense]\nColor=%s\n\n" % (c(p["fg"]), c(p["fg"]))
         for i in range(8):
@@ -1619,11 +1763,16 @@ class QTerminal(App):
             if old != "Flamingo":
                 mine.setdefault("old", old)
             ini_set(self.INI, "General", "colorScheme", "Flamingo")
+            # (its own see-through, in percent: the scheme's Opacity it ignores)
+            old = ini_set(self.INI, "General", "TerminalTransparency", str(int(round((1 - term_alpha()) * 100))))
+            mine.setdefault("transparency", old)
 
     def revert(self, state):
         mine = state.pop(self.id, {})
         if os.path.exists(self.INI) and ini_get(self.INI, "General", "colorScheme") == "Flamingo":
             ini_set(self.INI, "General", "colorScheme", mine.get("old"))
+        if os.path.exists(self.INI) and "transparency" in mine:
+            ini_set(self.INI, "General", "TerminalTransparency", mine.get("transparency"))
         for d in self.DIRS:
             remove(os.path.join(d, "Flamingo.colorscheme"))
 
@@ -2635,6 +2784,14 @@ class Steam(App):
         c = adw_roles(p)
         bg, fg = c["bg"], c["fg"]
         shade = "rgba(0, 0, 0, %s)" % ("0.36" if c["dark"] else "0.07")
+        # (its title bar, the header bar with the window's buttons, in the
+        # colour of the windows' title bars: as logic/litewin.luau gives
+        # KWin's decoration (tools/plasma-deco.py), the style's sidebar
+        # colour, or Adwaita's own title bar's for the default style)
+        if p.get("adw"):
+            deco, deco_b = ("#2e2e32", "#28282c") if c["dark"] else ("#ebebed", "#f2f2f4")
+        else:
+            deco = deco_b = c["side"]
         v = [("--adw-color-scheme", "dark" if c["dark"] else "light"),
              ("--adw-accent-bg-light", c["accent"]), ("--adw-accent-bg-dark", c["accent"]),
              ("--adw-destructive-bg-light", c["red"]), ("--adw-destructive-bg-dark", c["red"]),
@@ -2644,7 +2801,7 @@ class Steam(App):
              ("--adw-destructive-fg", ink(c["red"])), ("--adw-success-fg", ink(c["green"])),
              ("--adw-warning-fg", ink(c["yellow"])), ("--adw-error-fg", ink(c["red"])),
              ("--adw-window-bg", bg), ("--adw-window-fg", fg), ("--adw-view-bg", c["view"]), ("--adw-view-fg", fg),
-             ("--adw-headerbar-bg", c["head"]), ("--adw-headerbar-fg", fg), ("--adw-headerbar-backdrop", bg),
+             ("--adw-headerbar-bg", deco), ("--adw-headerbar-fg", fg), ("--adw-headerbar-backdrop", deco_b),
              ("--adw-headerbar-border", fg), ("--adw-headerbar-shade", shade), ("--adw-headerbar-darker-shade", shade),
              ("--adw-sidebar-bg", c["side"]), ("--adw-sidebar-fg", fg), ("--adw-sidebar-backdrop", bg), ("--adw-sidebar-shade", shade),
              ("--adw-secondary-sidebar-bg", mix(c["side"], bg, 0.5)), ("--adw-secondary-sidebar-fg", fg),
@@ -2833,7 +2990,9 @@ class OBS(App):
     id, name, cmd = "obs", "OBS Studio", "obs"
     ROOTS = [os.path.join(CONF, "obs-studio"), os.path.join(HOME, ".var", "app", "com.obsproject.Studio", "config", "obs-studio")]
     ID = "com.flamingo.Yami.Flamingo"
-    CREDIT = "Based on Catppuccin for OBS"
+    # (no subtitle in Settings, the owner's choice, 2026-12-08: the credit
+    # stays in CREDITS.md)
+    CREDIT = ""
 
     def installed(self):
         return has("obs", "com.obsproject.Studio") or any(os.path.isdir(r) for r in self.ROOTS)
@@ -3102,8 +3261,167 @@ class Spotify(App):
     REPO = "https://github.com/spicetify/spicetify-themes"
     DIR = os.path.join(CONF, "spicetify")
 
+    # Spicetify itself, where it is missing: its latest release from GitHub
+    # into ~/.spicetify, as its own install.sh puts it (2026-12-08)
+    HOME_BIN = os.path.join(HOME, ".spicetify")
+    FLATPAK = "com.spotify.Client"
+
     def installed(self):
         return has("spotify", "com.spotify.Client") or os.path.isdir(self.DIR)
+
+    def fetch_spicetify(self):
+        import platform
+        import tarfile
+        import urllib.request
+        arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower())
+        if not arch:
+            return False
+        try:
+            req = urllib.request.Request("https://api.github.com/repos/spicetify/cli/releases/latest",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": "flamingo"})
+            rel = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            url = next(a["browser_download_url"] for a in rel.get("assets", [])
+                       if a.get("name", "").endswith("-linux-%s.tar.gz" % arch))
+            tmp = os.path.join(CACHE, "spicetify.tar.gz")
+            os.makedirs(CACHE, exist_ok=True)
+            with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            os.makedirs(self.HOME_BIN, exist_ok=True)
+            with tarfile.open(tmp) as t:
+                for m in t.getmembers():
+                    # (its own files only: nothing outside ~/.spicetify)
+                    if m.name.startswith("/") or ".." in m.name.split("/") or m.issym() or m.islnk():
+                        continue
+                    t.extract(m, self.HOME_BIN)
+            os.chmod(os.path.join(self.HOME_BIN, "spicetify"), 0o755)
+            os.remove(tmp)
+            print("adapt-apps: spotify: Spicetify %s installed in ~/.spicetify" % rel.get("tag_name", ""), file=sys.stderr)
+            return True
+        except Exception as e:
+            print("adapt-apps: spotify: Spicetify could not be downloaded: %s" % e, file=sys.stderr)
+            return False
+
+    def spotify_paths(self):
+        """(Spotify's own folder, its prefs file): the Flatpak's (its active
+        deployment, which follows its updates) or a package's"""
+        if has("flatpak") and subprocess.run(["flatpak", "info", self.FLATPAK], capture_output=True).returncode == 0:
+            loc = subprocess.run(["flatpak", "info", "--show-location", self.FLATPAK],
+                                 capture_output=True, text=True).stdout.strip()
+            if loc:
+                d = os.path.join(os.path.dirname(loc), "active", "files", "extra", "share", "spotify")
+                return d, os.path.join(HOME, ".var", "app", self.FLATPAK, "config", "spotify", "prefs")
+        for d in ("/opt/spotify", "/usr/share/spotify", "/usr/lib/spotify", os.path.join(HOME, ".local", "share", "spotify-launcher", "install", "usr", "share", "spotify")):
+            if os.path.isfile(os.path.join(d, "Apps", "xpui.spa")) or os.path.isdir(os.path.join(d, "Apps")):
+                return d, os.path.join(CONF, "spotify", "prefs")
+        return None, None
+
+    def writable(self, d):
+        apps = os.path.join(d, "Apps")
+        return os.access(d, os.W_OK) and (not os.path.isdir(apps) or os.access(apps, os.W_OK))
+
+    def prepare(self):
+        """Spicetify there, pointed at this Spotify, which it may write to;
+        False (and said why) when it cannot be"""
+        if self.spicetify("-v") is None and not self.fetch_spicetify():
+            return False
+        d, prefs = self.spotify_paths()
+        if not d:
+            print("adapt-apps: spotify: Spotify's own folder was not found", file=sys.stderr)
+            return False
+        if not os.path.isfile(prefs):
+            print("adapt-apps: spotify: open Spotify once first (%s is not there yet)" % prefs, file=sys.stderr)
+            return False
+        self.spicetify("config", "spotify_path", d + "/", "prefs_path", prefs)
+        # (root's work in one password prompt: Spotify's folder made writable
+        # for Spicetify, as its docs say, and a system Flatpak's updates
+        # held back (flatpak mask) while the option is on, so an update does
+        # not undo the theme. Asked only when the option is turned on in
+        # Settings, never behind a style change)
+        root = []
+        if not self.writable(d):
+            root.append("chmod -R a+wr %s" % shlex_q(os.path.realpath(d)))
+        inst = self.flatpak_installation()
+        if inst == "system" and not self.masked("system"):
+            root.append("flatpak mask --system %s" % self.FLATPAK)
+        elif inst == "user" and not self.masked("user"):
+            subprocess.run(["flatpak", "mask", "--user", self.FLATPAK], capture_output=True)
+        if root:
+            if not ASK:
+                if not self.writable(d):
+                    print("adapt-apps: spotify: Spicetify cannot write to %s (turn Spotify on again in Settings › "
+                          "Appearance › Adapt Applications)" % d, file=sys.stderr)
+                    return False
+            else:
+                r = subprocess.run(["pkexec", "sh", "-c", " && ".join(root)], capture_output=True, text=True)
+                if r.returncode != 0:
+                    print("adapt-apps: spotify: " + (r.stderr or "the password was not given").strip()[-200:], file=sys.stderr)
+            if not self.writable(d):
+                print("adapt-apps: spotify: no write access to %s" % os.path.realpath(d), file=sys.stderr)
+                return False
+        if not inst:
+            # (a package's Spotify: Spicetify's own block on its updater)
+            self.spicetify("spotify-updates", "block")
+        self.marketplace()
+        return True
+
+    def flatpak_installation(self):
+        """'system' or 'user' for the Flatpak, else ''"""
+        if not has("flatpak"):
+            return ""
+        out = subprocess.run(["flatpak", "info", self.FLATPAK], capture_output=True, text=True)
+        if out.returncode != 0:
+            return ""
+        m = re.search(r"(?m)^\s*Installation:\s*(\S+)", out.stdout)
+        return "user" if m and m.group(1) == "user" else "system"
+
+    def masked(self, where):
+        out = subprocess.run(["flatpak", "mask", "--" + where], capture_output=True, text=True).stdout
+        return any(l.strip() == self.FLATPAK for l in out.splitlines())
+
+    # Spicetify Marketplace (spicetify/marketplace, its latest release's
+    # marketplace.zip), a custom app of Spicetify's: unpacked into
+    # ~/.config/spicetify/CustomApps/marketplace and named in custom_apps,
+    # as its install script does; Flamingo's theme stays the theme
+    def marketplace(self):
+        import urllib.request
+        import zipfile
+        dst = os.path.join(self.DIR, "CustomApps", "marketplace")
+        if not os.path.isfile(os.path.join(dst, "index.js")):
+            try:
+                url = "https://github.com/spicetify/marketplace/releases/latest/download/marketplace.zip"
+                tmp = os.path.join(CACHE, "marketplace.zip")
+                os.makedirs(CACHE, exist_ok=True)
+                req = urllib.request.Request(url, headers={"User-Agent": "flamingo"})
+                with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                    shutil.copyfileobj(r, f)
+                shutil.rmtree(dst, ignore_errors=True)
+                os.makedirs(dst, exist_ok=True)
+                with zipfile.ZipFile(tmp) as z:
+                    for n in z.namelist():
+                        parts = n.split("/")
+                        if n.startswith("/") or ".." in parts:
+                            continue
+                        rel = "/".join(parts[1:]) if len(parts) > 1 else parts[0]   # (marketplace-dist/…)
+                        if not rel or n.endswith("/"):
+                            continue
+                        out = os.path.join(dst, rel)
+                        os.makedirs(os.path.dirname(out), exist_ok=True)
+                        with z.open(n) as src, open(out, "wb") as o:
+                            shutil.copyfileobj(src, o)
+                os.remove(tmp)
+            except Exception as e:
+                print("adapt-apps: spotify: Marketplace could not be downloaded: %s" % e, file=sys.stderr)
+                return
+        r = self.spicetify("config", "custom_apps")
+        if r is not None and "marketplace" not in (r.stdout or "").split():
+            self.spicetify("config", "custom_apps", "marketplace")
+
+    @staticmethod
+    def running():
+        for n in ("spotify", "Spotify"):
+            if subprocess.run(["pgrep", "-x", n], capture_output=True).returncode == 0:
+                return True
+        return False
 
     @staticmethod
     def spicetify(*args):
@@ -3125,8 +3443,8 @@ class Spotify(App):
         return "\n[flamingo]\n" + "".join("%-18s = %s\n" % (k, h(x)) for k, x in v)
 
     def apply(self, p, state):
-        if self.spicetify("-v") is None:
-            return                              # (no Spicetify: nothing can theme Spotify)
+        if not self.prepare():
+            return                              # (no Spicetify, or no Spotify it may change)
         src = theme_source("spicetify-themes", self.REPO, check="Ziro/color.ini", sparse="Ziro")
         if not src:
             return
@@ -3141,20 +3459,52 @@ class Spotify(App):
                 r = self.spicetify("config", k)
                 kept[k] = (r.stdout.strip() if r and r.returncode == 0 else "")
             kept["theme"] = True
-        if kept.get("applied") == scheme:
+        # (a Spotify update undoes Spicetify's changes: applied again then)
+        ver = ""
+        d, _ = self.spotify_paths()
+        try:
+            ver = str(os.stat(os.path.join(d, "Apps", "xpui.spa")).st_mtime_ns) if d else ""
+        except OSError:
+            pass
+        r0 = self.spicetify("config", "custom_apps")
+        apps = (r0.stdout or "").strip() if r0 is not None else ""
+        if kept.get("applied") == scheme and kept.get("spotify") == ver and ver and kept.get("apps") == apps:
             return
         self.spicetify("config", "current_theme", "Ziro", "color_scheme", "flamingo")
-        r = self.spicetify("apply")
+        # (Spicetify starts Spotify again after applying: only one that was
+        # open, so a style change does not open it, 2026-12-08)
+        nr = [] if self.running() else ["--no-restart"]
+        r = self.spicetify("apply", *nr)
         if r is not None and r.returncode != 0 and "backup" in (r.stdout + r.stderr).lower():
-            r = self.spicetify("backup", "apply")
+            r = self.spicetify("backup", "apply", *nr)
         if r is not None and r.returncode == 0:
             kept["applied"] = scheme
+            kept["apps"] = apps
+            try:
+                kept["spotify"] = str(os.stat(os.path.join(d, "Apps", "xpui.spa")).st_mtime_ns)
+            except OSError:
+                kept["spotify"] = ""
+        elif r is not None:
+            print("adapt-apps: spotify: spicetify apply: " + (r.stdout + r.stderr).strip()[-300:], file=sys.stderr)
 
     def revert(self, state):
         kept = state.pop("spotify", {})
+        # (Spotify's updates come again: the mask taken off (root's, for a
+        # system Flatpak: asked when the option is turned off in Settings),
+        # Spicetify's own block lifted; Marketplace no longer loaded)
+        inst = self.flatpak_installation()
+        if inst == "user" and self.masked("user"):
+            subprocess.run(["flatpak", "mask", "--user", "--remove", self.FLATPAK], capture_output=True)
+        elif inst == "system" and self.masked("system") and ASK_OFF:
+            subprocess.run(["pkexec", "flatpak", "mask", "--system", "--remove", self.FLATPAK], capture_output=True)
+        if not inst:
+            self.spicetify("spotify-updates", "unblock")
+        r = self.spicetify("config", "custom_apps")
+        if r is not None and "marketplace" in (r.stdout or "").split():
+            self.spicetify("config", "custom_apps", "marketplace-")
         if kept.get("theme"):
             self.spicetify("config", "current_theme", kept.get("current_theme") or "", "color_scheme", kept.get("color_scheme") or "")
-            self.spicetify("apply")
+        self.spicetify("apply", *([] if self.running() else ["--no-restart"]))
         shutil.rmtree(os.path.join(self.DIR, "Themes", "Ziro"), ignore_errors=True)
 
 
@@ -3603,6 +3953,10 @@ class Websites(App):
     NODE = os.path.join(DATA, "flamingo", "node")
     FILE = "flamingo-websites.css"
     PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // %s (websites)' % MARK
+    # (its see-through pages' flags, 2026-12-08 for an hour: Settings ›
+    # Appearance › Effect › Blur Websites now, blur_websites(); taken out)
+    PREFS_CLEAR = ['user_pref("browser.tabs.allow_transparent_browser", true); // %s (websites)' % MARK]
+    PREFS_CLEAR_ZEN = ['user_pref("zen.widget.linux.transparency", true); // %s (websites)' % MARK]
     WEEK = 7 * 24 * 3600
 
     def browsers(self):
@@ -3757,17 +4111,14 @@ ytd-masthead,
         kept["built"] = key
         return out
 
-    # Zen Internet (sameerasw/zeninternet), the Zen extension that makes
-    # websites see-through: its CSS (an author style, <style
-    # id="zeninternet-styles"> at the end of the page's head) loses to these
-    # user styles, whose page backgrounds then cover what it cleared. In Zen,
-    # the page's own layers (Catppuccin's base, mantle and crust) are written
-    # through variables that turn transparent while it styles the page; the
-    # cards, buttons and fields over them keep their colours.
-    ZI_ID = "zeninternet-styles"
-
-    def zen_css(self, data, p):
+    # The pages' own layers (Catppuccin's base, mantle and crust, in their
+    # backgrounds and the sites' background variables) see-through in the
+    # styles themselves, for Firefox and Zen alike, no add-on needed (Zen
+    # Internet's clearing until 2026-12-08); the cards, buttons and fields
+    # over them keep their colours.
+    def clear_css(self, data, p):
         c = self.palette(p)
+        alpha = browser_alpha()
         layers = {}
         for n in ("base", "mantle", "crust"):
             v = (c.get(n) or "").lower()
@@ -3780,20 +4131,77 @@ ytd-masthead,
                 if len(hx) == 4:
                     hx = "#" + "".join(ch * 2 for ch in hx[1:])
                 n = layers.get(hx)
-                return "var(--flamingo-zi-%s, %s)" % (n, h.group(0)) if n else h.group(0)
+                # (see-through in the styles themselves, no add-on needed: on
+                # Plasma clear, KWin laying the window colour at Window
+                # Opacity behind; elsewhere at Window Opacity, 2026-12-08)
+                return rgba(hx, alpha) if n and alpha is not None else h.group(0)
             # (not inside url(…): a picture's address)
             parts = re.split(r"(url\([^)]*\))", m.group(2))
             return m.group(1) + "".join(x if x.startswith("url(") else re.sub(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", one, x) for x in parts)
         # (background and background-color, and the sites' own colour
         # variables for a background, which many of the styles set instead:
         # --bgColor-default, --background-primary, --yt-spec-base-background…)
-        out = re.sub(r"((?:(?<![-\w])background(?:-color)?|--[\w-]*(?:background|[bB]g)[\w-]*)\s*:\s*)([^;}]*)", decl, data)
-        head = ("/* %s: Zen Internet (its <style id=\"%s\"> holding something): the pages' own backgrounds give way */\n"
-                ":root:has(style#%s:not(:empty)) {\n%s}\n") % (
-            MARK, self.ZI_ID, self.ZI_ID, "".join("  --flamingo-zi-%s: transparent !important;\n" % n for n in sorted(set(layers.values()))))
-        # (@charset and @import first: before anything else)
-        lead = re.match(r"(\s*(?:@(?:charset|import)[^;]*;\s*)*)", out)
-        return out[:lead.end()] + head + out[lead.end():]
+        prop = re.compile(r"((?:(?<![-\w])background(?:-color)?|--[\w-]*(?:background|[bB]g)[\w-]*)\s*:\s*)([^;}]*)")
+        # but not the bars that stay over the page as it scrolls (a header, a
+        # masthead, a sticky toolbar): see-through, the page showed through
+        # them, and YouTube's frosted masthead turned black (2026-12-08). By
+        # the rule's selector, the comment before it (Catppuccin's Google
+        # style names its obfuscated classes so: "header background"), or the
+        # variable's own name.
+        keep = re.compile(r"header|masthead|frosted|banner|sticky|navbar|nav-bar|topbar|top-bar|toolbar|appbar|app-bar"
+                          r"|chip-bar|chips-wrapper|guide"
+                          r"|sfbg|minidiv|searchform"
+                          # (Google's header, its obfuscated classes, named so
+                          # only in the style's comments, which the build drops)
+                          r"|CvDJxb|v6U7rf|JiJthb", re.I)
+
+        # (those bars in the colour the page shows: on Plasma the window's own,
+        # which KWin lays behind the clear page, not the style's base; the
+        # header and the page read as one, 2026-12-08)
+        page = (kwin_tint() or p.get("bg")) if alpha == 0.0 else None
+
+        def solid(m):
+            if not page:
+                return m.group(0)
+            def one(h):
+                hx = h.group(0).lower()
+                if len(hx) == 4:
+                    hx = "#" + "".join(ch * 2 for ch in hx[1:])
+                return page if layers.get(hx) == "base" else h.group(0)
+            parts = re.split(r"(url\([^)]*\))", m.group(2))
+            return m.group(1) + "".join(x if x.startswith("url(") else re.sub(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", one, x) for x in parts)
+
+        def keep_decl(m):
+            return solid(m) if keep.search(m.group(1)) else decl(m)
+
+        def block(m):
+            head, body = m.group(1), m.group(2)
+            if keep.search(head):
+                return head + "{" + prop.sub(solid, body) + "}"
+            return head + "{" + prop.sub(keep_decl, body) + "}"
+        # (each innermost rule: its selector, with the comment before it)
+        out = re.sub(r"([^{}]*)\{([^{}]*)\}", block, data)
+        # and the bars a site paints with the page's own colour (a variable
+        # now clear): the page's colour again, solid, on each styled site
+        # (YouTube's masthead; a page's banner)
+        base = page or c.get("base") or ""
+        if alpha is not None and re.match(r"^#[0-9a-fA-F]{6}$", base):
+            # (YouTube's chips under the masthead —its feed's filter bar, which
+            # stays as the page scrolls— too: see-through, the thumbnails
+            # showed through it as a glassy strip)
+            guard = ("\n#masthead-container #background, ytd-masthead #background, #frosted-glass, [role=\"banner\"], "
+                     "ytd-feed-filter-chip-bar-renderer, #chips-wrapper.ytd-feed-filter-chip-bar-renderer, "
+                     "ytd-rich-grid-renderer > #header, "
+                     # (and its sidebar, the guide —wide and mini—: the
+                     # header's colour, one frame around the page, 2026-12-08)
+                     # (over DeepDark's own sidebar rule, written after the
+                     # guard and as specific: #guide-content.ytd-app)
+                     "ytd-app #guide-content.ytd-app, ytd-app #guide-wrapper.ytd-app, "
+                     "tp-yt-app-drawer#guide #contentContainer.app-drawer, ytd-app #guide-inner-content, "
+                     "ytd-app ytd-guide-renderer, ytd-app ytd-mini-guide-renderer "
+                     "{ background-color: %s !important; }\n" % base)
+            out = re.sub(r"(@-moz-document[^{]*\{)", lambda m: m.group(1) + guard, out)
+        return out
 
     def apply(self, p, state):
         css = self.build(p, state)
@@ -3803,12 +4211,10 @@ ytd-masthead,
         zen_roots = tuple(os.path.join(r, "") for r in Zen.ROOTS)
         zen_data = None
         for prof in self.profiles():
-            if os.path.join(prof, "").startswith(zen_roots):
-                if zen_data is None:
-                    zen_data = self.zen_css(plain, p)
-                data = zen_data
-            else:
-                data = plain
+            # (both browsers: the pages' backgrounds see-through, clear_css)
+            if zen_data is None:
+                zen_data = self.clear_css(plain, p)
+            data = zen_data
             chrome = os.path.join(prof, "chrome")
             dst = os.path.join(chrome, self.FILE)
             if read(dst) != data:
@@ -3816,8 +4222,12 @@ ytd-masthead,
             Firefox.add_imports(os.path.join(chrome, "userContent.css"), [self.import_line()])
             uj = os.path.join(prof, "user.js")
             text = read(uj) or ""
-            if self.PREF not in text:
-                write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + self.PREF + "\n")
+            Firefox.drop_lines(uj, self.PREFS_CLEAR + self.PREFS_CLEAR_ZEN)
+            text = read(uj) or ""
+            want = [l for l in [self.PREF] if l not in text]
+            if want:
+                write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(want) + "\n")
+        blur_websites()
 
     def revert(self, state):
         state.pop("websites", None)
@@ -3825,7 +4235,7 @@ ytd-masthead,
             chrome = os.path.join(prof, "chrome")
             Firefox.drop_lines(os.path.join(chrome, "userContent.css"), [self.import_line()])
             remove(os.path.join(chrome, self.FILE))
-            Firefox.drop_lines(os.path.join(prof, "user.js"), [self.PREF])
+            Firefox.drop_lines(os.path.join(prof, "user.js"), [self.PREF] + self.PREFS_CLEAR + self.PREFS_CLEAR_ZEN)
 
     def update(self, state):
         """Catppuccin's styles pulled once a week; True when they changed."""
@@ -3849,14 +4259,490 @@ ytd-masthead,
         return changed
 
 
+
+
+# RetroArch: its three menus in the style's colours, in each retroarch.cfg
+# found (its own and the Flatpak's), what was set before kept for Revert.
+#   RGUI: an exact theme of its own (rgui_menu_color_theme 0, custom, from
+#         a file of 0xAARRGGBB colours beside retroarch.cfg).
+#   XMB:  its Custom Wallpaper theme (xmb_menu_color_theme 10) over a
+#         picture in the style's background, its text in the style's.
+#   Ozone: has no custom theme (menu/drivers/ozone.c, its presets only):
+#         the preset of the same palette when there is one (Gruvbox, Nord,
+#         Dracula, Solarized), else the nearest by background, text and
+#         accent. Its numbers are the ones RetroArch still maps
+#         (configuration.c, legacy_ozone_color_themes).
+# Read when RetroArch starts; one that is running writes its settings back
+# when it quits (2026-12-08).
+class RetroArch(App):
+    id, name, cmd = "retroarch", "RetroArch", "retroarch"
+    flatpak = "org.libretro.RetroArch"
+    CFGS = [os.path.join(CONF, "retroarch", "retroarch.cfg"),
+            os.path.join(HOME, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "retroarch.cfg")]
+    # (number, name, background, text, accent: ozone.c's own)
+    OZONE = [(0, "basic_white", "#ebebeb", "#333333", "#374cff"), (1, "basic_black", "#2d2d2d", "#ffffff", "#00d9ae"),
+             (2, "nord", "#2e3440", "#eceff4", "#a9c791"), (3, "gruvbox", "#282828", "#ebdbb2", "#8ec07c"),
+             (7, "dracula", "#282a36", "#f8f8f2", "#ff79c6"), (8, "solarized-dark", "#002b36", "#93a1a1", "#268bd2"),
+             (9, "solarized-light", "#fdf6e3", "#586e75", "#cb4b16"), (10, "gray-dark", "#101010", "#ffffff", "#ffffff"),
+             (13, "selenium", "#2a2a2a", "#a6a6a6", "#91a666"), (14, "evergarden", "#232a2e", "#f8f9e8", "#cbe3b3")]
+    KEYS = ("rgui_menu_color_theme", "rgui_menu_theme_preset", "xmb_menu_color_theme", "menu_wallpaper",
+            "menu_wallpaper_opacity", "menu_font_color_red", "menu_font_color_green", "menu_font_color_blue",
+            "ozone_menu_color_theme", "menu_use_preferred_system_color_theme")
+
+    def installed(self):
+        return has(self.cmd, self.flatpak) or any(os.path.isfile(c) for c in self.CFGS)
+
+    def ozone(self, p):
+        tid = ""
+        try:
+            tid = (json.load(open(os.path.join(FLAMINGO, "theme.json"))).get("id") or "").lower()
+        except (OSError, ValueError):
+            pass
+        for n, name, *_ in self.OZONE:
+            if name.split("-")[0] in tid and (("light" in name) == (not p["dark"]) or "-" not in name):
+                return n
+        def d(a, b):
+            return sum((x - y) ** 2 for x, y in zip(rgb(a), rgb(b))) ** 0.5
+        cands = [o for o in self.OZONE if (lum(o[2]) > 0.4) == (not p["dark"])]
+        return min(cands or self.OZONE, key=lambda o: 3 * d(o[2], p["bg"]) + d(o[3], p["fg"]) + 0.5 * d(o[4], p["accent"]))[0]
+
+    def rgui(self, p):
+        bg, fg, acc = p["bg"], p["fg"], p["accent"]
+        c = lambda h: "0xFF" + h.lstrip("#").upper()
+        rows = [("rgui_entry_normal_color", fg), ("rgui_entry_hover_color", acc), ("rgui_title_color", acc),
+                ("rgui_bg_dark_color", bg), ("rgui_bg_light_color", mix(bg, fg, 0.04)),
+                ("rgui_border_dark_color", mix(bg, fg, 0.18)), ("rgui_border_light_color", mix(bg, fg, 0.28)),
+                ("rgui_shadow_color", "#000000"), ("rgui_particle_color", acc)]
+        return "# %s\n" % MARK + "".join('%s = "%s"\n' % (k, c(v)) for k, v in rows)
+
+    def wallpaper(self, p, path):
+        # (XMB's background: the style's, the accent coming in towards the
+        # bottom as XMB's own gradients do)
+        from PIL import Image
+        w, h = 1920, 1080
+        top, bottom = rgb(p["bg"]), rgb(mix(p["bg"], p["accent"], 0.22 if p["dark"] else 0.12))
+        col = Image.new("RGB", (1, h))
+        for y in range(h):
+            t = (y / (h - 1)) ** 1.6
+            col.putpixel((0, y), tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        col.resize((w, h)).save(path + ".tmp.png")
+        os.replace(path + ".tmp.png", path)
+
+    @staticmethod
+    def cfg_get(text, key):
+        m = re.search(r'(?m)^%s\s*=\s*"?([^"\n]*)"?\s*$' % re.escape(key), text)
+        return m.group(1) if m else None
+
+    @staticmethod
+    def cfg_set(text, key, val):
+        line = '%s = "%s"' % (key, val)
+        pat = re.compile(r'(?m)^%s\s*=.*$' % re.escape(key))
+        if val is None:
+            return pat.sub("", text).replace("\n\n\n", "\n\n")
+        if pat.search(text):
+            return pat.sub(lambda m: line, text, count=1)
+        return text.rstrip("\n") + "\n" + line + "\n"
+
+    def targets(self):
+        out = [c for c in self.CFGS if os.path.isfile(c)]
+        if not out and has(self.cmd):
+            out = [self.CFGS[0]]
+        return out
+
+    def apply(self, p, state):
+        mine = state.setdefault("retroarch", {})
+        fg = rgb(p["fg"])
+        for cfg in self.targets():
+            own = os.path.join(os.path.dirname(cfg), "flamingo")
+            write(os.path.join(own, "rgui.cfg"), self.rgui(p))
+            wall = os.path.join(own, "xmb.png")
+            self.wallpaper(p, wall)
+            want = {"rgui_menu_color_theme": "0", "rgui_menu_theme_preset": os.path.join(own, "rgui.cfg"),
+                    "xmb_menu_color_theme": "10", "menu_wallpaper": wall, "menu_wallpaper_opacity": "1.000000",
+                    "menu_font_color_red": str(fg[0]), "menu_font_color_green": str(fg[1]),
+                    "menu_font_color_blue": str(fg[2]), "ozone_menu_color_theme": str(self.ozone(p)),
+                    "menu_use_preferred_system_color_theme": "false"}
+            text = read(cfg) or ""
+            kept = mine.setdefault(cfg, {})
+            for k, v in want.items():
+                if k not in kept:
+                    kept[k] = self.cfg_get(text, k)
+                text = self.cfg_set(text, k, v)
+            write(cfg, text)
+
+    def revert(self, state):
+        mine = state.pop("retroarch", {})
+        for cfg, kept in mine.items():
+            text = read(cfg)
+            if text is None:
+                continue
+            for k, v in kept.items():
+                text = self.cfg_set(text, k, v)
+            write(cfg, text)
+            own = os.path.join(os.path.dirname(cfg), "flamingo")
+            for n in ("rgui.cfg", "xmb.png"):
+                remove(os.path.join(own, n))
+            try:
+                os.rmdir(own)
+            except OSError:
+                pass
+
+
+# Wine (and Bottles' bottles): Windows programs' system colours, the classic
+# "Control Panel\Colors" a Windows colour scheme sets, from the style, in each
+# prefix's user.reg (~/.wine, $WINEPREFIX, Bottles' bottles): the dialogs'
+# background and text, the views', selections in the accent, 3D edges
+# lighter and darker than the face. Wine's own visual style (light.msstyles)
+# draws over those colours, so it is turned off ("(No theme)" in winecfg)
+# while this is on; Windows' light/dark switch (Personalize, which Wine 9
+# and newer programs read) follows the style. A prefix reads user.reg when
+# its wineserver starts, and a running wineserver writes its own copy back
+# when it ends: programs already open keep their colours until Wine is
+# started again (2026-12-08).
+class Wine(App):
+    id, name, cmd = "wine", "Wine", "wine"
+    COLORS = "Control Panel\\\\Colors"
+    THEME = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\ThemeManager"
+    LIGHT = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Themes\\\\Personalize"
+
+    def prefixes(self):
+        out = [os.path.join(HOME, ".wine")]
+        if os.environ.get("WINEPREFIX"):
+            out.append(os.path.expanduser(os.environ["WINEPREFIX"]))
+        for root in (os.path.join(DATA, "bottles", "bottles"),
+                     os.path.join(HOME, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles")):
+            try:
+                out += [os.path.join(root, d) for d in sorted(os.listdir(root))]
+            except OSError:
+                pass
+        seen, regs = set(), []
+        for d in out:
+            r = os.path.realpath(os.path.join(d, "user.reg"))
+            if r not in seen and os.path.isfile(r):
+                seen.add(r)
+                regs.append(r)
+        return regs
+
+    def installed(self):
+        return has(self.cmd, "com.usebottles.bottles") or bool(self.prefixes())
+
+    @staticmethod
+    def section(text, name):
+        """Where a key's lines are in user.reg: (start of its values, end), or None."""
+        m = re.search(r"(?m)^\[%s\][^\n]*\n" % re.escape(name), text)
+        if not m:
+            return None
+        n = re.search(r"(?m)^\[", text[m.end():])
+        return m.end(), (m.end() + n.start() if n else len(text))
+
+    @classmethod
+    def reg_set(cls, text, name, values):
+        """Sets (or, for None, removes) values in a key; gives the text and what was there."""
+        old = {}
+        at = cls.section(text, name)
+        if at is None:
+            if all(v is None for v in values.values()):
+                return text, {k: None for k in values}
+            text = text.rstrip("\n") + "\n\n[%s] %d\n" % (name, int(time.time())) + "\n"
+            at = cls.section(text, name)
+        a, b = at
+        body = text[a:b]
+        for k, v in values.items():
+            pat = re.compile(r'(?m)^"%s"=(.*)\n' % re.escape(k))
+            m = pat.search(body)
+            old[k] = m.group(1) if m else None
+            line = '"%s"=%s\n' % (k, v) if v is not None else ""
+            if m:
+                body = body[:m.start()] + line + body[m.end():]
+            elif v is not None:
+                body = (body.rstrip("\n") + "\n" if body.strip() else "") + line
+        if not re.search(r'(?m)^["@]', body):
+            # (a key left with nothing in it, as one this made: gone again)
+            h = text.rfind("\n[", 0, a)
+            return (text[:h + 1] if h >= 0 else text[:a]).rstrip("\n") + "\n" + \
+                ("\n" + text[b:] if b < len(text) else ""), old
+        if not body.endswith("\n\n") and b < len(text):
+            body = body.rstrip("\n") + "\n\n"
+        return text[:a] + body + text[b:], old
+
+    def colors(self, p):
+        bg, fg, acc, dark = p["bg"], p["fg"], p["accent"], p["dark"]
+        roles = p.get("roles") or {}
+        view = roles.get("view-bg-color") or ("#1d1d20" if dark and p.get("adw") else
+                                              mix(bg, "#000000", 0.15) if dark else "#ffffff")
+        edge = (lambda t: mix(bg, fg, t)) if dark else (lambda t: mix(bg, "#ffffff", t))
+        deep = (lambda t: mix(bg, "#000000", t)) if dark else (lambda t: mix(bg, fg, t))
+        rows = {"Background": deep(0.2), "AppWorkSpace": deep(0.1), "Window": view, "WindowText": fg,
+                "WindowFrame": mix(bg, fg, 0.2), "ButtonFace": bg, "ButtonText": fg,
+                "ButtonAlternateFace": mix(bg, fg, 0.1), "ButtonHilight": edge(0.18 if dark else 0.8),
+                "ButtonLight": edge(0.1 if dark else 0.4), "ButtonShadow": deep(0.35 if dark else 0.3),
+                "ButtonDkShadow": deep(0.6), "Menu": bg, "MenuBar": bg, "MenuText": fg, "MenuHilight": acc,
+                "Hilight": acc, "HilightText": p["accent_fg"], "HotTrackingColor": acc,
+                "GrayText": mix(fg, bg, 0.5), "InfoWindow": mix(bg, fg, 0.1), "InfoText": fg,
+                "Scrollbar": mix(bg, fg, 0.08), "ActiveTitle": mix(bg, fg, 0.08),
+                "GradientActiveTitle": mix(bg, fg, 0.08), "TitleText": fg, "InactiveTitle": bg,
+                "GradientInactiveTitle": bg, "InactiveTitleText": mix(fg, bg, 0.4),
+                "ActiveBorder": bg, "InactiveBorder": bg}
+        return {k: '"%s"' % " ".join(str(c) for c in rgb(v)) for k, v in rows.items()}
+
+    def apply(self, p, state):
+        mine = state.setdefault("wine", {})
+        light = "dword:%08x" % (0 if p["dark"] else 1)
+        for reg in self.prefixes():
+            text = read(reg)
+            if text is None or not text.startswith("WINE REGISTRY"):
+                continue
+            kept = mine.setdefault(reg, {})
+            for name, values in ((self.COLORS, self.colors(p)), (self.THEME, {"ThemeActive": '"0"'}),
+                                 (self.LIGHT, {"AppsUseLightTheme": light, "SystemUsesLightTheme": light})):
+                text, old = self.reg_set(text, name, values)
+                had = kept.setdefault(name, {})
+                for k, v in old.items():
+                    had.setdefault(k, v)
+            write(reg, text)
+
+    def revert(self, state):
+        for reg, kept in state.pop("wine", {}).items():
+            text = read(reg)
+            if text is None:
+                continue
+            for name, values in kept.items():
+                text, _ = self.reg_set(text, name, values)
+            write(reg, text)
+
+
+# Kvantum (Qt's style, every edition; the installer installs it and makes it
+# Qt's style with this theme): KvLibadwaita, libadwaita's look for Qt
+# programs (GabePoel/KvLibadwaita, GPL-3.0, bundled in themes/kvlibadwaita/),
+# recoloured from the style: its greys laid between the style's background
+# and text where libadwaita's lie between its own, its blues the accent at
+# the same lightness, its red the style's. Written as the "Flamingo" theme
+# (~/.config/Kvantum/Flamingo/) and made Kvantum's theme, whatever Adapt
+# Applications says: tools/gtk-extras.py runs `adapt-apps.py kvantum` with
+# the rest of the style (theme.py after a style change, Settings' Effect).
+# With Settings' Effect making windows see-through (Blur Windows),
+# Kvantum's translucent windows at Window Opacity: the window's own
+# background see-through, KWin's Flamingo Glass blurring behind it, as for
+# GTK's (tools/gtk-extras.py) (2026-12-08).
+class Kvantum(App):
+    id, name, cmd = "kvantum", "Kvantum", "kvantummanager"
+    CREDIT = "KvLibadwaita by GabePoel"
+    SRC = os.path.join(os.path.dirname(HERE), "themes", "kvlibadwaita")
+    DIR = os.path.join(CONF, "Kvantum")
+    OWN = os.path.join(DIR, "Flamingo")
+    KV = os.path.join(DIR, "kvantum.kvconfig")
+    # libadwaita's own, as KvLibadwaita draws them: background, text, accent
+    REF = {True: ("#2c2c2c", "#dfdfdf", "#3584e4"), False: ("#f5f5f5", "#444444", "#3c84f7")}
+
+    def installed(self):
+        if has(self.cmd):
+            return True
+        for d in ("/usr/lib/qt6/plugins/styles", "/usr/lib64/qt6/plugins/styles",
+                  "/usr/lib/x86_64-linux-gnu/qt6/plugins/styles"):
+            if os.path.exists(os.path.join(d, "libkvantum.so")):
+                return True
+        return False
+
+    @staticmethod
+    def hsl(h):
+        r, g, b = [v / 255 for v in rgb(h)]
+        mx, mn = max(r, g, b), min(r, g, b)
+        l = (mx + mn) / 2
+        if mx == mn:
+            return 0.0, 0.0, l
+        d = mx - mn
+        s = d / (2 - mx - mn) if l > 0.5 else d / (mx + mn)
+        if mx == r:
+            hh = ((g - b) / d) % 6
+        elif mx == g:
+            hh = (b - r) / d + 2
+        else:
+            hh = (r - g) / d + 4
+        return hh * 60, s, l
+
+    def recolour(self, p, dark):
+        bg0, fg0, acc0 = self.REF[dark]
+        bg, fg, acc = p["bg"], p["fg"], p["accent"]
+        v = lambda h: sum(rgb(h)) / 3
+        vb, vf = v(bg0), v(fg0)
+        la = self.hsl(acc0)[2]
+
+        def one(h):
+            hh, s, l = self.hsl(h)
+            if s >= 0.3 and 190 <= hh <= 235:               # libadwaita's blues: the accent
+                if l >= la:
+                    return mix(acc, "#ffffff", (l - la) / max(1 - la, 1e-6))
+                return mix(acc, "#000000", (la - l) / max(la, 1e-6))
+            if s >= 0.3 and (hh < 15 or hh >= 345):          # its red
+                return pick(p, "red")
+            if s >= 0.3 and 260 <= hh < 300:                 # its purple (visited links)
+                return pick(p, "purple")
+            if s >= 0.3:
+                return h
+            x = v(h)
+            t = (x - vb) / (vf - vb)                         # 0 the background, 1 the text
+            if 0 <= t <= 1:
+                return mix(bg, fg, t)
+            if t > 1:                                        # past the text: towards its extreme
+                end = 255 if vf > vb else 0
+                return mix(fg, "#ffffff" if end else "#000000", (x - vf) / (end - vf) if end != vf else 1)
+            end = 0 if vf > vb else 255
+            return mix(bg, "#000000" if end == 0 else "#ffffff", (x - vb) / (end - vb) if end != vb else 1)
+        return one
+
+    def apply(self, p, state):
+        dark = bool(p["dark"])
+        base = "KvLibadwaitaDark" if dark else "KvLibadwaita"
+        svg = read(os.path.join(self.SRC, base + ".svg"))
+        conf = read(os.path.join(self.SRC, base + ".kvconfig"))
+        if not svg or not conf:
+            raise RuntimeError("KvLibadwaita is missing from themes/kvlibadwaita")
+        one = self.recolour(p, dark)
+        cache = {}
+
+        def sub(m):
+            h = m.group(1).lower()
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            if h not in cache:
+                cache[h] = one("#" + h)[1:]
+            return "#" + cache[h] + (m.group(2) or "")
+        hexes = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])([0-9a-fA-F]{2})?(?![0-9a-fA-F])")
+        svg = hexes.sub(sub, svg)
+        conf = hexes.sub(sub, conf)
+        # (KvLibadwaita's highlight text: what reads on the accent)
+        conf = re.sub(r"(?m)^highlight\.text\.color=.*$", "highlight.text.color=" + p["accent_fg"], conf)
+        # (links in the accent, as libadwaita's)
+        conf = re.sub(r"(?m)^link\.color=.*$", "link.color=" + p["accent"], conf)
+        # Window Opacity (Settings › Appearance › Effect, Blur Windows): the
+        # window's background see-through, menus a little less; KWin blurs
+        a = fx_alpha()
+        keys = {"translucent_windows": "true" if a is not None else "false",
+                "reduce_window_opacity": str(int(round((1 - a) * 100))) if a is not None else "0",
+                "reduce_menu_opacity": str(int(round((1 - a) * 50))) if a is not None else "0",
+                "blurring": "false", "popup_blurring": "false"}
+        for k, val in keys.items():
+            conf, n = re.subn(r"(?m)^%s=.*$" % re.escape(k), "%s=%s" % (k, val), conf)
+            if not n:
+                conf = conf.replace("[%General]\n", "[%%General]\n%s=%s\n" % (k, val), 1)
+        if a is not None:
+            # (what lies on the window: the panels Qt's widgets draw from the
+            # theme (a tab widget's pane, frames) and the lists' background,
+            # half as opaque as the window, so the whole window lets the
+            # glass through, not only its edges)
+            x = a * 0.5
+            conf = re.sub(r"(?m)^((?:alt\.)?base\.color)=(#[0-9a-fA-F]{6})[0-9a-fA-F]{0,2}$",
+                          lambda m: "%s=%s%02x" % (m.group(1), m.group(2), int(round(x * 255))), conf)
+
+            # (each piece of the pane: its middle, and its edges and corners,
+            # which carry some of its fill: groups, faded as a whole)
+            def panel(m):
+                tag = m.group(0)
+                if not re.search(r'\bid="tabframe-normal(?:-(?:top|bottom|left|right)(?:left|right)?)?"', tag):
+                    return tag
+                if re.search(r'\sopacity="', tag):
+                    return re.sub(r'(\sopacity=")([0-9.]+)"', lambda f: '%s%.4f"' % (f.group(1), float(f.group(2)) * x), tag, count=1)
+                return re.sub(r"\s*/?>$", lambda e: ' opacity="%.3f"%s' % (x, e.group(0)), tag, count=1)
+            svg = re.sub(r"<(?:g|path|rect)\b(?:(?!<)[^>])*>", panel, svg, flags=re.S)
+        conf = conf.replace("[%General]\n", "[%General]\n# Flamingo: written from the style (tools/adapt-apps.py kvantum), from KvLibadwaita (GPL-3.0)\n", 1)
+        write(os.path.join(self.OWN, "Flamingo.svg"), svg)
+        write(os.path.join(self.OWN, "Flamingo.kvconfig"), conf)
+        ini_set(self.KV, "General", "theme", "Flamingo")
+
+
 APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerminal(), Ptyxis(), Tilix(),
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
-        Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), Godot(), Unity(),
+        Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
         CoolRetroTerm(), Limine()]
 
 
+# ---- Firefox's and Zen's transparency flags, always on (2026-12-08):
+# browser.tabs.allow_transparent_browser (a page whose background is
+# see-through, as the website userstyles make
+# it, shows what is behind the window) and Zen's window transparency, in
+# every profile's user.js, whatever Adapt Applications says. Whether that
+# shows the glass or a solid backdrop is KWin's, at once: Settings ›
+# Appearance › Effect › Blur Websites (kwinrc [Effect-flamingo_glass]
+# Websites, written by the shell, logic/litewin.luau). Read when they start;
+# written again whenever the Effect changes (adapt-apps.py browsers).
+BLUR_WEB = 'user_pref("browser.tabs.allow_transparent_browser", true); // %s (blur websites)' % MARK
+BLUR_WEB_ZEN = 'user_pref("zen.widget.linux.transparency", true); // %s (blur websites)' % MARK
+# (Zen greys an unfocused window out, over the glass too: not here, 2026-12-08)
+ZEN_NO_GREY = 'user_pref("zen.view.grey-out-inactive-windows", false); // %s (blur websites)' % MARK
+# (taken out: the flag said false for an hour, and Firefox's theme's own line)
+BLUR_WEB_OFF = 'user_pref("browser.tabs.allow_transparent_browser", false); // %s (blur websites)' % MARK
+OLD_CLEAR = 'user_pref("browser.tabs.allow_transparent_browser", true); // %s' % MARK
+
+
+def blur_websites():
+    zen_roots = tuple(os.path.join(r, "") for r in Zen.ROOTS)
+    for prof in moz_profiles(Firefox.ROOTS) + moz_profiles(Zen.ROOTS):
+        uj = os.path.join(prof, "user.js")
+        Firefox.drop_lines(uj, [OLD_CLEAR, BLUR_WEB_OFF])
+        lines = [BLUR_WEB] + ([BLUR_WEB_ZEN, ZEN_NO_GREY] if os.path.join(prof, "").startswith(zen_roots) else [])
+        text = read(uj) or ""
+        want = [l for l in lines if l not in text]
+        if want:
+            write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(want) + "\n")
+
+
 # ---- settings
+def kde_here():
+    return "KDE" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper().split(":") or bool(os.environ.get("KDE_FULL_SESSION"))
+
+
+def kwin_tint():
+    """The colour Flamingo Glass lays behind Firefox and Zen (kwinrc
+    [Effect-flamingo_glass] TintColor, the shell's: logic/litewin.luau)."""
+    for tool in ("kreadconfig6", "kreadconfig5"):
+        if shutil.which(tool):
+            try:
+                v = subprocess.run([tool, "--file", "kwinrc", "--group", "Effect-flamingo_glass", "--key", "TintColor"],
+                                   capture_output=True, text=True, timeout=5).stdout.strip()
+            except Exception:
+                v = ""
+            return v if re.fullmatch(r"#[0-9a-fA-F]{6}", v) else None
+    return None
+
+
+def browser_alpha():
+    """Firefox's and Zen's own colours' alpha: on Plasma none, their bars and
+    the website userstyles' backgrounds clear, KWin's Flamingo Glass laying
+    the window colour at Window Opacity behind them (live, kwinrc WebAlpha);
+    elsewhere Window Opacity itself, read when they start."""
+    if kde_here():
+        return 0.0
+    return fx_alpha()
+
+
+def fx_alpha(browser=False):
+    """Window Opacity, when Settings › Appearance › Effect makes windows
+    see-through (Blur or Liquid Glass, Blur Windows on): as tools/gtk-extras.py
+    reads it; None when they are opaque. browser: Firefox's and Zen's (their
+    frame and the website userstyles), on Plasma always see-through, KWin's
+    Flamingo Glass giving them the glass or a solid backdrop at once
+    (Blur Websites)."""
+    try:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return None
+    c = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    if not (browser and kde_here()) and (c.get("window_effect", "none") not in ("blur", "glass") or c.get("fx_windows") == "0"):
+        return None
+    try:
+        return min(max(float(c.get("fx_alpha", "0.78")), 0.3), 1.0)
+    except ValueError:
+        return 0.78
+
+
+def rgba(h, a):
+    h = h.lstrip("#")
+    return "rgba(%d, %d, %d, %.3f)" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
+
+
 def conf_get():
     try:
         out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
@@ -3873,14 +4759,14 @@ def conf_set(key, value):
     subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "set", key, value], capture_output=True, timeout=10)
 
 
-def apply_all():
+def apply_all(only=None):
     on, off = conf_get()
     state = load_state()
     if not on:
         return 0
     p = palette()
     for a in APPS:
-        if a.id in off or not a.installed():
+        if a.id in off or not a.installed() or (only is not None and a.id not in only):
             continue
         try:
             a.apply(p, state)
@@ -3910,10 +4796,28 @@ def main(a):
     if cmd == "list":
         on, off = conf_get()
         print(json.dumps({"on": on, "apps": [{"id": x.id, "name": x.name, "installed": x.installed(),
-                                               "on": x.id not in off, "credit": getattr(x, "CREDIT", "")} for x in APPS]}))
+                                               "on": x.id not in off, "credit": getattr(x, "CREDIT", "")}
+                                              # (Settings lists them in this order: by name)
+                                              for x in sorted(APPS, key=lambda a: a.name.casefold())]}))
         return 0
     if cmd == "apply":
         return apply_all()
+    if cmd == "kvantum":
+        # (Qt's Kvantum theme, Flamingo's own, written whatever Adapt
+        # Applications says: tools/gtk-extras.py runs this)
+        k = Kvantum()
+        if not k.installed():
+            return 0
+        k.apply(palette(), {})
+        return 0
+    if cmd == "browsers":
+        # (Settings › Appearance › Effect changed: Firefox's and Zen's frame
+        # made see-through or not, tools/gtk-extras.py; and Blur Websites)
+        # (and the websites' styles: their solid bars take the window colour
+        # KWin lays behind the clear page, which these settings change)
+        blur_websites()
+        # (and the terminals: their background opaque or at Window Opacity)
+        return apply_all({"firefox", "zen", "websites"} | TERMINALS)
     if cmd == "update":
         # (once a day from the shell: what is fetched from the web, pulled
         # when a week old, and applied again if it changed)
@@ -3932,6 +4836,11 @@ def main(a):
         revert([x.id for x in APPS])
         return 0
     if cmd == "app" and len(a) > 2:
+        # (turned on by hand in Settings: a program that needs it may ask for
+        # a password, Spotify's write access for Spicetify)
+        global ASK, ASK_OFF
+        ASK = a[2] == "on"
+        ASK_OFF = a[2] == "off"
         _, off = conf_get()
         if a[2] == "on":
             off.discard(a[1])

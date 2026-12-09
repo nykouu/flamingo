@@ -24,8 +24,8 @@ scene FlamingoLite {
     // something of it is open. lite-taskbar.plm is this file for the Taskbar
     // layout (the bottom edge, 48 px: a surface's edge and room are fixed
     // numbers), written from it by tools/lite-entry.py: edit this one.
-    surface { size: full, full; anchor: top; reserve: 32; level: top, overlay while shot.on or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open
-              screens: each max 1; keyboard: exclusive while shot.on or menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open }
+    surface { size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: top, overlay while screen.index == 0 and (shot.on or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open)
+              screens: each max 4; keyboard: exclusive while screen.index == 0 and (shot.on or menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open) }
     permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "window", "window.*", "video", "video.*"; run: "gsettings", "id", "getent", "python3", "paplay", "loginctl", "sh" }
 
     include "theme/palette.plm"
@@ -59,16 +59,19 @@ scene FlamingoLite {
     on change lite.kov { emit pb.reset }
     on still lsup.quick for 400ms while lsup.quick { lsup.quick = false }
     let lsup.tb = lay.tb and sm.super == 0
+    let lsup.sq = sm.super == 2                 // Super Key Opens › Search: Quick Search, every layout
     let lsup.opening = lite.kov and lite.kovt < 0.999
+    on lite_super while lsup.sq and lite.kov { emit lite.overview }
+    on lite_super while lsup.sq and not lite.kov { menu.open = none; emit search_open }
     on lite_super while lsup.tb and lite.kov { menu.open = none; emit lite.overview }
-    on lite_super while lsup.tb and not lite.kov and menu.open != start { sq.on = false; ov.open = false; menu.open = start; lsup.quick = true }
+    on lite_super while lsup.tb and not lite.kov and menu.open != start { sq.on = false; ov.open = false; menu.open = start; lsup.quick = sup.dbl_on }
     on lite_super while lsup.tb and not lite.kov and menu.open == start and lsup.quick and lite.plasma { menu.open = none; lsup.quick = false; emit lite.overview }
     on lite_super while lsup.tb and not lite.kov and menu.open == start and lsup.quick and not lite.plasma { menu.open = none; lsup.quick = false; emit search_open }
     on lite_super while lsup.tb and not lite.kov and menu.open == start and not lsup.quick { menu.open = none }
-    on lite_super while not lsup.tb and ov.open { ov.open = false }
-    on lite_super while not lsup.tb and not ov.open and lite.plasma and lsup.opening { emit lite.apps }
-    on lite_super while not lsup.tb and not ov.open and lite.plasma and not lsup.opening { sq.on = false; menu.open = none; emit lite.overview }
-    on lite_super while not lsup.tb and not ov.open and not lite.plasma { emit search_open }
+    on lite_super while not lsup.tb and not lsup.sq and ov.open { ov.open = false }
+    on lite_super while not lsup.tb and not lsup.sq and not ov.open and lite.plasma and lsup.opening { emit lite.apps }
+    on lite_super while not lsup.tb and not lsup.sq and not ov.open and lite.plasma and not lsup.opening { sq.on = false; menu.open = none; emit lite.overview }
+    on lite_super while not lsup.tb and not lsup.sq and not ov.open and not lite.plasma { emit search_open }
     // (a double tap the bridge timed: with the start menu, the overview;
     // with the overview up, its app grid; otherwise as a single press)
     on lite_super2 while lsup.tb and not lite.kov { menu.open = none; lsup.quick = false; emit lite.overview }
@@ -134,6 +137,7 @@ scene FlamingoLite {
     include "parts/quicksettings/quicksettings.plm"
     include "parts/topbar/indicators.plm"
     include "parts/topbar/appindicators.plm"
+    include "parts/topbar/barplayer.plm"
     include "parts/topbar/activities.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"
@@ -223,11 +227,19 @@ scene FlamingoLite {
     let dsk.mopen = ov.open or lite.kov
     let dsk.mws = lite.ws_cur
     include "parts/background/desktop-menu.plm"
+    // The bar's room, kept on the first monitor only (its copy draws the
+    // bar: tb.show), by a strip of its own: a surface's reserve is one number
+    // for all its copies, so the copies above keep none and take it back
+    // with a margin on the first monitor (2026-12-08, multi-monitor).
+    surface lres {
+        size: full, 32; anchor: top; reserve: 32; level: background; screens: each max 1
+        box { from: 0, 0; size: lres.width, lres.height; color: shell.system_base_color; opacity: 0 }
+    }
     surface lwall {
         // (over the whole monitor, the bar's room too: KWin places a layer
         // surface clear of the others' room, so it is taken back with a
         // margin as large; the overview's cards draw this surface as it is)
-        size: full, full; anchor: top; margin: -32, 0, 0, 0; level: background; screens: each max 1
+        size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: background; screens: each max 4
         open: lite.wall
         // (between the sliding workspaces: the overview's background, #overviewGroup)
         box { from: 0, 0; size: lwall.width, lwall.height; color: shell.system_base_color }
@@ -247,14 +259,28 @@ scene FlamingoLite {
             let x = (floor(lw.p) + d - lw.p) * (lwall.width + shell.ws_spacing)
             group {
                 show: x < lwall.width and x > -lwall.width
-                image lwp { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wv.on and wall.fit == 0 }
+                image lwp { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wv.on and wall.cover }
+                // (Span: this monitor's part of the box round them all)
+                group {
+                    show: not wv.on and wall.span
+                    clip box { from: x, 0; size: lwall.width, lwall.height }
+                    image lwp { at: x + (mon.bx - mon.x) * lwall.width / screen.width, (mon.by - mon.y) * lwall.height / screen.height
+                                size: mon.bw * lwall.width / screen.width, mon.bh * lwall.height / screen.height; fit: cover }
+                }
                 image lwp { at: x, 0; size: lwall.width, lwall.height; fit: contain; show: not wv.on and wall.fit == 1 }
                 image lwp { at: x, 0; size: lwall.width, lwall.height; fit: fill; show: not wv.on and wall.fit == 2 }
             }
             group {
                 show: wv.on and x < lwall.width and x > -lwall.width
                 shader: wv.shader, 1, 0, clamp(x, 0, lwall.width - 960), 0, x, 0, lwall.width, lwall.height while wv.lut
-                image wv.pic { at: x, 0; size: lwall.width, lwall.height; fit: cover }
+                image wv.pic { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wall.span }
+                // (Span: this monitor's part of the box round them all, as the picture's)
+                group {
+                    show: wall.span
+                    clip box { from: x, 0; size: lwall.width, lwall.height }
+                    image wv.pic { at: x + (mon.bx - mon.x) * lwall.width / screen.width, (mon.by - mon.y) * lwall.height / screen.height
+                                   size: mon.bw * lwall.width / screen.width, mon.bh * lwall.height / screen.height; fit: cover }
+                }
                 image wv.lutstrip { at: clamp(x, 0, lwall.width - 960), lwall.height - 8; size: 960, 8; show: wv.lut }
             }
         }
@@ -291,7 +317,7 @@ scene FlamingoLite {
     // of their own at KWin's overlay level, over a fullscreen window as
     // GNOME's are (the bar's surface stays below it), there only while one shows
     surface losd {
-        size: full, full; anchor: top; margin: -32, 0, 0, 0; level: overlay; screens: each max 1
+        size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: overlay; screens: each max 1
         // (on the facts: open on their springs, it never opened; the fade out
         // is cut short)
         open: osd.show or wso.on

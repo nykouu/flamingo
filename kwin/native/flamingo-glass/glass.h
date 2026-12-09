@@ -19,6 +19,7 @@
 #include <QColor>
 #include <QImage>
 #include <QList>
+#include <QStringList>
 
 #include <unordered_map>
 
@@ -39,6 +40,12 @@ struct GlassWindowData
     std::optional<RegionF> frame;
     // the whole window, by Flamingo's Window Effect (not asked by the program)
     bool forced = false;
+    // Firefox or Zen with Settings' Blur Websites off (or no Effect): a solid
+    // backdrop of the window colour behind them instead of the glass
+    bool opaque = false;
+    // Firefox or Zen: they draw their bars clear, and the window colour is
+    // laid here at Window Opacity (WebAlpha), so the slider reaches them live
+    bool web = false;
     std::unordered_map<RenderView *, GlassRenderData> render;
     std::unique_ptr<BackgroundEffectItem> blurItem;
 };
@@ -78,6 +85,7 @@ public Q_SLOTS:
 private:
     void initBlurStrengthValues();
     bool wantsForce(const EffectWindow *w) const;
+    bool isWebApp(const EffectWindow *w) const;
     RegionF blurRegion(EffectWindow *w) const;
     RegionF decorationBlurRegion(const EffectWindow *w) const;
     bool decorationSupportsBlurBehind(const EffectWindow *w) const;
@@ -142,6 +150,12 @@ private:
     // `lens` picture: tools/lens-wall.py's ~/.cache/flamingo/lens.png), laid
     // on each monitor as the wallpaper is (WallFit: 0 cover, 1 fit, 2 stretch)
     bool m_behind = true;
+    // Settings › Appearance › Effect › Blur Websites: Firefox and Zen, always
+    // see-through (tools/adapt-apps.py), get the glass, or else a solid
+    // backdrop; at once, where their own setting waits for a restart
+    bool m_websites = true;
+    float m_webAlpha = 0.78;  // Window Opacity, for Firefox and Zen (WebAlpha)
+    QStringList m_webApps;
     int m_wallFit = 0;
     QImage m_wallImage;
     qint64 m_wallStamp = -1;

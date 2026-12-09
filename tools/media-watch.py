@@ -75,7 +75,8 @@ def players():
         title = meta.get("xesam:title") or ""
         out.append({"name": n, "status": props.get("PlaybackStatus") or "", "title": title,
                     "art": meta.get("mpris:artUrl") or "", "len": (meta.get("mpris:length") or 0) / 1e6,
-                    "rate": props.get("Rate") or 1.0})
+                    "rate": props.get("Rate") or 1.0, "track": meta.get("mpris:trackid") or "",
+                    "canseek": bool(props.get("CanSeek"))})
     return out
 
 
@@ -195,7 +196,34 @@ def on_input(src, cond):
         position()
     elif cmd == "raise":
         raise_player()
+    elif cmd.startswith("seek "):
+        seek(cmd[5:])
     return True
+
+
+def seek(frac):
+    """The miniplayer's bar dragged: the shown player to that share of its
+    song (MPRIS SetPosition, which needs the track's id), then where it is"""
+    p = shown_player()
+    try:
+        f = min(max(float(frac), 0.0), 1.0)
+    except ValueError:
+        return
+    if not p or not p["len"] or not p["canseek"]:
+        return
+    try:
+        if p["track"]:
+            call(p["name"], "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "SetPosition",
+                 GLib.Variant("(ox)", (p["track"], int(f * p["len"] * 1e6))))
+        else:
+            # (no track id: a relative seek from where it is)
+            pos = call(p["name"], "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
+                       GLib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", "Position")), "(v)").unpack()[0] or 0
+            call(p["name"], "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Seek",
+                 GLib.Variant("(x)", (int(f * p["len"] * 1e6) - int(pos),)))
+    except GLib.Error as e:
+        print("# seek: " + e.message, file=sys.stderr, flush=True)
+    position(p)
 
 
 def seeked(*_):

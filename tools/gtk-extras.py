@@ -14,15 +14,13 @@ the theme (tools/theme.py writes the theme itself).
     so what the shell draws behind them (a blur or a glass) shows through,
     instead of the whole window being dimmed; the surfaces over them (cards,
     boxed lists, dialogs, popovers, menus) a little, half as see-through as
-    the window (the owner's choice, 2026-12-07). Qt programs with the Darkly
-    style get the same through Darkly's own opacity settings (~/.config/
-    darklyrc [Style]; what was there is kept in ~/.config/flamingo/
-    replaced-darklyrc.json and put back when the effect is off) and, for the
-    window's background itself, the colour scheme's: Darkly makes a window
-    see-through only when kdeglobals' [Colors:Window] BackgroundNormal has
-    an alpha (Lightly's way), so Window's and View's get the window's
-    opacity (r,g,b,a) while the effect is on, and lose it again when it is
-    off (tools/theme.py writes them, then runs this).
+    the window (the owner's choice, 2026-12-07). Qt programs get the same
+    through Flamingo's Kvantum theme (`adapt-apps.py kvantum`, run from
+    here: Kvantum's translucent windows at the same opacity), Kvantum being
+    Flamingo's Qt style since 2026-12-08. Darkly's settings that Flamingo
+    once changed (~/.config/flamingo/replaced-darklyrc.json) are put back,
+    and kdeglobals' colours lose any alpha an older Flamingo gave them
+    (tools/theme.py writes them, then runs this).
 
   python3 gtk-extras.py apply      write them from settings.conf (and theme.json)
   python3 gtk-extras.py off        take them all off
@@ -332,11 +330,24 @@ def apply(everything=True):
     changed = write("gtk-4.0", css4)
     changed = write("gtk-3.0", css3) or changed
     arrows(style == "breeze")
-    darkly(effect in ("blur", "glass"), alpha)
+    # (Darkly is no longer Flamingo's Qt style, Kvantum is (2026-12-08):
+    # Darkly's own settings as they were before Flamingo changed them)
+    darkly(False)
     # (Qt's backgrounds stay opaque: an alpha in the colour scheme was
     # painted over a solid window by Darkly —the body darker than its title
     # bar, nothing seen through— 2026-12-07; this takes it out again)
     kde_alpha(False, alpha)
+    # (Firefox's and Zen's GNOME themes, Adapt Applications': their frame
+    # see-through with the same opacity, or opaque again; read when they start)
+    # And Qt's: Flamingo's Kvantum theme, in the style's colours, its windows
+    # see-through with the same opacity or opaque (programs read it when they
+    # start)
+    for what in ("browsers", "kvantum"):
+        try:
+            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "adapt-apps.py"), what],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
     if changed:
         # what Rewaita does: GTK programs read their style again when high
         # contrast flips (open windows take the new CSS at once)

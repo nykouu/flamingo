@@ -45,6 +45,9 @@ part Layout {
     // Effect › Blur Windows: the windows take it (off: only the shell's
     // glass, settings.conf fx_windows; both on unless turned off)
     fact ui.bwin = true
+    // Effect › Blur Websites: Firefox and Zen get the glass (KWin's Flamingo
+    // Glass: else a solid backdrop; logic/litewin.luau), settings.conf fx_websites
+    fact ui.bweb = false
     // Effect › Top Bar: the top bar's (or taskbar's) background: 0 Opaque,
     // 1 Blurred (the shell's glass), 2 Transparent (settings.conf topbar_style)
     fact ui.tbs = 0
@@ -56,6 +59,43 @@ part Layout {
     // wallpaper (blurred, darkened), or over the style's window colour
     // (settings.conf lock_wallpaper)
     fact ui.lockwall = true
+    fact ui.lockprim = false            // Appearance › Lock Screen › Primary Monitor Only (settings.conf lock_primary): the other monitors dark
+    // The monitors' places, in logical pixels (logic/monitors.luau on
+    // Flamingo Desktop, logic/litewin.luau from KWin on Flamingo Plasma; 0
+    // monitors until told): pleamar gives each copy its size only. Their
+    // order is taken to be the copies'; with two, swapped when the sizes say
+    // the copies are the other way round.
+    fact mon.n = 0
+    fact mon.0.x = 0
+    fact mon.0.y = 0
+    fact mon.0.w = 0
+    fact mon.0.h = 0
+    fact mon.1.x = 0
+    fact mon.1.y = 0
+    fact mon.1.w = 0
+    fact mon.1.h = 0
+    fact mon.2.x = 0
+    fact mon.2.y = 0
+    fact mon.2.w = 0
+    fact mon.2.h = 0
+    fact mon.3.x = 0
+    fact mon.3.y = 0
+    fact mon.3.w = 0
+    fact mon.3.h = 0
+    let mon.sw = mon.n == 2 and abs(screen.width - pick(screen.index, mon.0.w, mon.1.w)) + abs(screen.height - pick(screen.index, mon.0.h, mon.1.h)) > abs(screen.width - pick(screen.index, mon.1.w, mon.0.w)) + abs(screen.height - pick(screen.index, mon.1.h, mon.0.h)) + 1
+    // this copy's monitor, and the box round them all (the Span wallpaper fit)
+    let mon.me = if(mon.sw, 1 - screen.index, screen.index)
+    let mon.x = pick(mon.me, mon.0.x, mon.1.x, mon.2.x, mon.3.x)
+    let mon.y = pick(mon.me, mon.0.y, mon.1.y, mon.2.y, mon.3.y)
+    let mon.bx = min(min(mon.0.x, if(mon.n > 1, mon.1.x, mon.0.x)), min(if(mon.n > 2, mon.2.x, mon.0.x), if(mon.n > 3, mon.3.x, mon.0.x)))
+    let mon.by = min(min(mon.0.y, if(mon.n > 1, mon.1.y, mon.0.y)), min(if(mon.n > 2, mon.2.y, mon.0.y), if(mon.n > 3, mon.3.y, mon.0.y)))
+    let mon.bw = max(max(mon.0.x + mon.0.w, if(mon.n > 1, mon.1.x + mon.1.w, 0)), max(if(mon.n > 2, mon.2.x + mon.2.w, 0), if(mon.n > 3, mon.3.x + mon.3.w, 0))) - mon.bx
+    let mon.bh = max(max(mon.0.y + mon.0.h, if(mon.n > 1, mon.1.y + mon.1.h, 0)), max(if(mon.n > 2, mon.2.y + mon.2.h, 0), if(mon.n > 3, mon.3.y + mon.3.h, 0))) - mon.by
+    // Span (Appearance › Background › Wallpaper Fit, GNOME's "spanned"): one
+    // picture over the box round every monitor, each showing its part; with
+    // the places not known yet (or one monitor), Fill
+    let wall.span = wall.fit == 3 and mon.n > 1 and mon.bw > 0 and mon.bh > 0
+    let wall.cover = wall.fit == 0 or (wall.fit == 3 and not wall.span)
     // Appearance › Style › Switch Automatically: light by day, dark from
     // sunset to sunrise (settings.conf auto_style; logic/autostyle.luau)
     fact ui.autostyle = false
@@ -78,7 +118,8 @@ part Layout {
     fact sm.icon = 0                    // the start button: 0 the distribution's logo, 1 Show Apps' (ArcMenu menu-button-icon), 2 a picture of one's own
     text sm.custom_icon = ""            // (2: settings.conf menu_button_icon_path)
     fact sm.has_cust = false
-    fact sm.super = 0                   // Super on its own: 0 the start menu, 1 the overview (ArcMenu menu-hotkey)
+    fact sup.dbl_on = true              // Super Key Opens › Double Tap (settings.conf super_double): a quick second press goes on (start menu → overview, overview → app grid)
+    fact sm.super = 0                   // Super on its own: 0 the start menu, 1 the overview (ArcMenu menu-hotkey), 2 Quick Search (every layout)
     fact sm.hh = 540                    // the start menu's height (ArcMenu menu-height)
     let lay.tb = lay.mode == 1
     let lay.dock = lay.mode == 2 or lay.mode == 3

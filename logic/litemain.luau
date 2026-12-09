@@ -27,6 +27,8 @@ return function(opt)
 	start("indicators")
 	start("qsmore", bus)
 	start("endsession")
+	start("gamemode", bus)
+	start("caffeine")
 	start("litewin", bus)
 	-- (greeter: the login screen in your colours and wallpaper, again on
 	-- every style change, as in the window manager's shell)

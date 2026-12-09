@@ -126,7 +126,10 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 0
-            text: Qt.formatDateTime(ui.now, ui.style.h24 ? "HH:mm" : "h:mm")
+            // (12 hours: "12:20 AM", as mainline's lock screen, logic/lock.luau;
+            // Qt's "h" without "AP" is still 0 to 23)
+            text: ui.style.h24 ? Qt.formatDateTime(ui.now, "HH:mm")
+                : ((ui.now.getHours() % 12) || 12) + ":" + ("0" + ui.now.getMinutes()).slice(-2) + (ui.now.getHours() < 12 ? " AM" : " PM")
             font.family: ui.family; font.pixelSize: Math.round(ui.clkTime); font.weight: 800
             color: ui.fg
         }
@@ -201,11 +204,24 @@ Item {
             layer.enabled: true
             Rectangle { anchors.fill: parent; radius: ui.av / 2; color: "black" }
         }
-        MultiEffect {
-            // (the picture cut to the circle)
+        Image {
+            // (the picture already cut to a circle, tools/plasma-lock.py: a
+            // plain image, which comes back after the computer slept)
+            id: faceRound
             width: ui.av; height: ui.av
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: face.status === Image.Ready
+            readonly property string path: ui.style.faceRound || ""
+            source: path === "" ? "" : "file://" + path.split("/").map(encodeURIComponent).join("/")
+            sourceSize: Qt.size(ui.av, ui.av)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            visible: status === Image.Ready
+        }
+        MultiEffect {
+            // (the picture cut to the circle, where there is no round copy)
+            width: ui.av; height: ui.av
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: face.status === Image.Ready && faceRound.status !== Image.Ready
             source: face
             maskEnabled: true
             maskSource: mask
@@ -332,5 +348,20 @@ Item {
                 entry.text += event.text
             event.accepted = true
         }
+    }
+
+    // Appearance › Lock Screen › Primary Monitor Only (settings.conf
+    // lock_primary, Style.qml's primaryOnly): kscreenlocker shows this file
+    // on every monitor; on all but the primary one (Qt's first screen, which
+    // KWin's primary output is) it is dark and a press there goes nowhere,
+    // as mainline's (parts/lock/lock.plm). The keys still reach the prompt.
+    readonly property bool darkHere: (style.primaryOnly || false) && Qt.application.screens.length > 1
+                                     && Screen.name !== "" && Screen.name !== Qt.application.screens[0].name
+    Rectangle {
+        anchors.fill: parent
+        z: 1000
+        visible: ui.darkHere
+        color: "black"
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     }
 }

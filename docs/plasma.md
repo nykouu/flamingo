@@ -648,7 +648,11 @@ whatever its `tint` (about 35 %, measured with a test scene, 2026-12-07), so
 Flamingo Plasma adds a plain veil of the same colour for the rest (compat.plm
 sh.veil) over Quick Settings, the date menu, the start menu, the dock and a
 Blurred top bar or taskbar. Measured on the owner's session: Quick
-Settings' background flat at 95 %, the blur showing through at 50 %. Qt programs are not see-through: an alpha in kdeglobals' Window and View
+Settings' background flat at 95 %, the blur showing through at 50 %. With the glass, the flyouts' buttons
+and cards are the text colour laid thinly over it (a button 12 %, a card
+8 %, as libadwaita's), not solid greys, so the glass shows through them as
+through Flamingo Settings' cards (sh.ov, 2026-12-08): seen over a red test
+layer at 78 % and 85 %, the red through the panel and the toggles alike. Qt programs are not see-through: an alpha in kdeglobals' Window and View
 backgrounds (tried 2026-12-07) was painted by Darkly over a solid window
 (Prism Launcher: its body and toolbar darker than its title bar, nothing seen
 through), so tools/gtk-extras.py takes it out; Darkly's own menu and toolbar
@@ -779,8 +783,9 @@ which the installer built before, is turned off where it is installed.
 
 ## Flamingo's screenshot tool and color picker on Plasma (2026-12-07)
 
-Quick Settings' Screenshot and Color Picker, and Print, Shift+Print and
-Alt+Print, open Flamingo's own screenshot tool (parts/screenshot/
+Quick Settings' Screenshot and Color Picker, and Print, Shift+Print,
+Alt+Print and Meta+Shift+S (Spectacle's key, given to Print's action once,
+tools/lite-windows.py MORE_KEYS, 2026-12-08), open Flamingo's own screenshot tool (parts/screenshot/
 screenshot.plm, included by lite.plm) instead of Spectacle. KWin takes the
 screen for it: tools/screenshot.py grab calls `org.kde.KWin.ScreenShot2`
 CaptureScreen (raw pixels through a pipe, at the monitor's own resolution;
@@ -830,4 +835,29 @@ owner's session: the volume OSD on the overlay surface. Not seen over a real
 fullscreen game. pleamar keeps a closed surface mapped (empty), so this
 surface sits over a fullscreen window all the time, transparent and taking no
 input; whether that costs a game KWin's direct scanout has not been measured.
+While the workspaces slide (the overview effect draws the slide, KWin's own
+slide effect off), the shell's bar surface is drawn over them from a
+thumbnail made as soon as the surface is known, not when the slide starts:
+one made then drew nothing for its first frames and the bar, dock or top bar
+blinked out and back (2026-12-07). The OSD surface is told apart from the
+bar's by its layer (KWin's overlay, 9) and drawn over the slide too
+(ScreenView `osdWindow`; kwin/tests/states.qml checks both). Not yet seen
+in a real slide.
 
+Flamingo Settings rounds its own corners on Plasma (settings.plm: a clip at
+the window's radius, square while maximized; settings.luau sets st.round
+from KDE's session), since Rounded Corners excludes pleamar's windows (the
+shell's surfaces share its window class). Seen on the owner's session
+(2026-12-08).
+
+## Several monitors (2026-12-08)
+
+The shell's surface, the wallpaper's (`lwall`) and the desktop menu's copies
+are on every monitor (`screens: each max 4`); the bar, its menus, the desktop
+icons and the OSDs stay on the first (`screen.index == 0`), as GNOME's panel
+is on the primary monitor only. The bar's room is kept on the first monitor
+only, by `lres` (docs/pleamar-workarounds.md). Seen on the owner's laptop with
+a second monitor: the wallpaper on both, the taskbar on the laptop's, nothing
+reserved on the other. Not checked yet: a video wallpaper on the second
+monitor (its copy shows the picture), the KWin overview's cards per monitor,
+and which monitor KWin calls first when the primary is changed.
