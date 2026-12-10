@@ -17,6 +17,8 @@ GNOME Foundation.
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nykouu/flamingo/main/installer.sh | bash
 ```
+> [!CAUTION]
+> Please backup your dotfiles first, Flamingo's customization options can possibly overwrite them during or after installation.
 
 **Supported:** systemd distributions with pacman (Arch, CachyOS,
 EndeavourOS, Manjaro), dnf (Fedora 42+), zypper (openSUSE Tumbleweed) or apt
