@@ -9,9 +9,9 @@ Flamingo (named after another type of garden ornament) is a remake of the GNOME 
 
 Flamingo currently comes in three editions:
 
-- Flamingo Plasma (Recommended) - A more stable experience of KDE Plasma stripped down to bare KWin running over the Flamingo pleamar shell, with a custom KWin effect to patch in the overview and window management behavior. Best for gaming and graphically intensive workflows, at the cost of slightly worse system integration and visual effects.
-- Flamingo Desktop - The premiere Flamingo experience, with a fully integrated window manager and settings. Currently lacking in a few backend features and stability due to pleamar-wm's early state.
-- Flamingo Lite - The standalone workspace experience (no overview) as a shell for various window managers
+- **Flamingo Plasma (Recommended)** - A stable experience of KDE Plasma stripped down to bare KWin running over the Flamingo pleamar shell, with a custom KWin effect to patch in the overview and window management behavior. Best for gaming and graphically intensive workflows, at the cost of slightly worse settings integration and visual effects.
+- **Flamingo Desktop** - The premiere Flamingo experience, with a fully integrated window manager and settings. Currently lacking in a few backend features and stability due to pleamar-wm's early state.
+- **Flamingo Lite** - The standalone workspace experience (no overview) as a shell for various window managers.
 
 You can install multiple editions on one system and most preferences will sync between sessions.
 
