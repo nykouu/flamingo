@@ -3,14 +3,14 @@
 > [!WARNING]  
 > This project is entirely vibecoded, and was primarily made for my own personal use. Expect bugs and install it at your own risk.
 
-Flamingo (named after another type of garden ornament) is a remake of the GNOME desktop within [pleamar-wm](https://github.com/k4ditano/pleamar-wm), replicating the visuals and behavior while also expanding upon it with new features.
+Flamingo (named after another type of garden ornament) is a remake of the GNOME desktop for different window managers with the power of [Pleamar](https://github.com/k4ditano/pleamar). Flamingo aims to replicate the visuals and behavior of GNOME for an easy transition, but also to expand upon it with new features and more user freedom.
 
 # Editions
 
 Flamingo currently comes in three editions:
 
 - **Flamingo Plasma (Recommended)** - A stable experience of KDE Plasma stripped down to bare KWin running over the Flamingo pleamar shell, with a custom KWin effect to patch in the overview and window management behavior. Best for gaming and graphically intensive workflows, at the cost of slightly worse settings integration and visual effects.
-- **Flamingo Desktop** - The premiere Flamingo experience, with a fully integrated window manager and settings. Currently lacking in a few backend features and stability due to pleamar-wm's early state.
+- **Flamingo Desktop** - The premiere Flamingo experience based on pleamar-wm, with a fully integrated window manager and settings. Currently lacking in a few backend features and stability due to pleamar-wm's early state.
 - **Flamingo Lite** - The standalone workspace experience (no overview) as a shell for various window managers.
 
 You can install multiple editions on one system and most preferences will sync between sessions.
