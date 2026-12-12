@@ -3,7 +3,7 @@
 > [!WARNING]  
 > This project is entirely vibecoded, and was primarily made for my own personal use. Expect bugs and install it at your own risk.
 
-Flamingo (named after another type of garden ornament) is a remake of the GNOME desktop for different window managers with the power of [Pleamar](https://github.com/k4ditano/pleamar). Flamingo aims to replicate the visuals and behavior of GNOME for an easy transition, but also to expand upon it with new features and more user freedom.
+Flamingo (named after another type of garden ornament) is a remake of the GNOME desktop for different window managers utilizing the power of [Pleamar](https://github.com/k4ditano/pleamar). Flamingo aims to replicate the visuals and behavior of GNOME for an easy transition, but also to expand upon it with new features and more user freedom.
 
 # Editions
 
