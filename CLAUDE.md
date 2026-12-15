@@ -311,6 +311,14 @@ program's behaviour, and a folder Flamingo creates. For each, write the
 command an install script would run, why it is needed, and whether it is done
 on this machine. The user will turn that file into an install script.
 
+## Pushing means releasing (the owner's standing request, 2026-12-15)
+Every time the owner asks to push Flamingo, Flamingo Files or Flamingo
+Store, the version goes up and a release is made: bump the version (Files and
+Store: `packaging/bump-version.sh X.Y.Z "summary"`, which `check-version.sh`
+checks), commit it, tag `vX.Y.Z` and push the branch and the tag (their
+release workflow builds the packages and publishes them). The next patch
+version unless the owner says otherwise.
+
 ## Distributions and the installer
 Flamingo is distribution-neutral: no distribution's paths, wallpapers or
 package names in the shell or Settings (look in every XDG data folder; find a

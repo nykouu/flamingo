@@ -12,7 +12,14 @@ sound comes from PulseAudio / PipeWire: the default output's monitor
 beside it by ffmpeg and mixed in when it stops.
 
   screenrec.py start AUDIO    AUDIO 0 none, 1 the system's, 2 the system's and the microphone
+  screenrec.py start AUDIO X,Y,W,H,SW gif|video
+                              a part of the screen (the screenshot tool's GIF and
+                              Video; logical pixels of a screen SW wide): wf-recorder
+                              records just that, the portal's whole monitor is cut
+                              to it when it stops; a GIF is made from it by ffmpeg
+                              (15 frames a second, at most 960 wide, its own palette)
   screenrec.py stop           ends it; prints the file (~/Videos/Screencasts)
+  screenrec.py cancel         ends it and keeps nothing (the screenshot tool's Cancel)
   screenrec.py check          "ok", or what is missing
   screenrec.py portal AUDIO   (start's, on Plasma: the portal's session and
                               GStreamer, for as long as the recording goes)
@@ -67,7 +74,17 @@ TOKEN = os.path.join(DIR, "restore-token")
 STATUS = os.path.join(DIR, "portal.status")
 
 
-def portal_start(audio):
+def parse_geom(g):
+    """X,Y,W,H,SW → ints, W and H even (H.264's 4:2:0 wants them so), or None."""
+    try:
+        x, y, w, h, sw = [int(float(v)) for v in g.split(",")]
+    except (ValueError, AttributeError):
+        return None
+    w, h = max(2, w - w % 2), max(2, h - h % 2)
+    return {"x": max(0, x), "y": max(0, y), "w": w, "h": h, "sw": max(1, sw)}
+
+
+def portal_start(audio, geom=None, kind="video"):
     """Start's way on Plasma: the portal's recorder, detached, waited for
     until it records (the first time, Plasma asks which monitor: a minute)."""
     for c in ("gst-launch-1.0",):
@@ -97,7 +114,7 @@ def portal_start(audio):
     else:
         p.send_signal(signal.SIGINT)
         sys.exit("the portal did not answer")
-    st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True}
+    st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True, "geom": geom, "kind": kind}
     if audio == 2 and shutil.which("ffmpeg"):
         src = default_node("source") or "@DEFAULT_SOURCE@"
         m = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "pulse", "-i", src, "-c:a", "libopus",
@@ -236,9 +253,11 @@ def portal_record(audio):
     return 0
 
 
-def start(audio):
+def start(audio, geom=None, kind="video"):
+    if kind == "gif" and not shutil.which("ffmpeg"):
+        fail("missing: ffmpeg", "A GIF needs ffmpeg.")
     if kde_here():
-        return portal_start(audio)
+        return portal_start(audio, geom, kind)
     if not shutil.which("wf-recorder"):
         fail("missing: wf-recorder", "It needs wf-recorder.")
     os.makedirs(DIR, exist_ok=True)
@@ -248,13 +267,16 @@ def start(audio):
         if os.path.exists(f):
             os.remove(f)
     cmd = ["wf-recorder", "-y", "-f", video, "-c", "libx264", "-p", "preset=veryfast"]
+    if geom:
+        cmd += ["-g", "%d,%d %dx%d" % (geom["x"], geom["y"], geom["w"], geom["h"])]
     if audio >= 1:
         # without pactl or wpctl, the sound server's own name for it
         sink = default_node("sink")
         cmd.append("--audio=" + (sink + ".monitor" if sink else "@DEFAULT_MONITOR@"))
     log = open(os.path.join(DIR, "wf-recorder.log"), "w")
     rec = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-    st = {"rec": rec.pid, "mic": None, "audio": audio, "t": time.time()}
+    st = {"rec": rec.pid, "mic": None, "audio": audio, "t": time.time(), "kind": kind,
+          "geom": geom}
     if audio == 2 and shutil.which("ffmpeg"):
         src = default_node("source") or "@DEFAULT_SOURCE@"
         if src:
@@ -300,6 +322,17 @@ def stop():
         sys.exit("no recording was written")
     out_dir = videos_dir()
     os.makedirs(out_dir, exist_ok=True)
+    geom = st.get("geom")
+    # the portal's whole monitor, cut to the part chosen (wf-recorder's is already)
+    crop = crop_filter(video, geom) if (geom and st.get("portal")) else None
+    if st.get("kind") == "gif":
+        return stop_gif(video, mic, out_dir, st, crop)
+    if crop:
+        cut = os.path.join(DIR, "cut.mkv")
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-vf", crop, "-c:v", "libx264",
+                            "-preset", "veryfast", "-c:a", "copy", cut])
+        if r.returncode == 0:
+            os.replace(cut, video)
     # GNOME's name (screencast.js: "Screencast From %Y-%m-%d %H-%M-%S")
     out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.mp4"))
     if st.get("mic") and os.path.exists(mic) and shutil.which("ffmpeg"):
@@ -326,14 +359,81 @@ def stop():
                           "Screencast recorded", "Saved in Videos › Screencasts."], start_new_session=True)
     print(out)
 
+def cancel():
+    """Ends the recording and throws it away."""
+    try:
+        st = json.load(open(STATE))
+    except Exception:
+        sys.exit("not recording")
+    os.remove(STATE)
+    for key in ("rec", "mic"):
+        pid = st.get(key)
+        if pid and alive(pid):
+            os.kill(pid, signal.SIGINT)
+    for key in ("rec", "mic"):
+        pid = st.get(key)
+        if pid:
+            wait_gone(pid, 15)
+    for f in ("video.mkv", "mic.ogg", "cut.mkv"):
+        p = os.path.join(DIR, f)
+        if os.path.exists(p):
+            os.remove(p)
+    print("cancelled")
+
+
+def crop_filter(video, geom):
+    """ffmpeg's crop for geom (logical pixels of a screen geom.sw wide) on
+    the video's own pixels, or None when its size can't be read."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=width,height", "-of", "csv=p=0", video], capture_output=True, text=True,
+                             timeout=10).stdout.strip()
+        vw, vh = [int(v) for v in out.split(",")[:2]]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    k = vw / float(geom["sw"])
+    x, y = round(geom["x"] * k), round(geom["y"] * k)
+    w, h = min(round(geom["w"] * k), vw - x), min(round(geom["h"] * k), vh - y)
+    w, h = w - w % 2, h - h % 2
+    if w <= 0 or h <= 0:
+        return None
+    return "crop=%d:%d:%d:%d" % (w, h, x, y)
+
+
+def stop_gif(video, mic, out_dir, st, crop):
+    """The recording as a GIF: 15 frames a second, at most 960 px wide, one
+    palette made for it (palettegen / paletteuse), beside the screencasts."""
+    out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.gif"))
+    vf = ((crop + ",") if crop else "") + "fps=15,scale='min(iw,960)':-2:flags=lanczos,split[a][b];" \
+         "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-an", "-filter_complex", vf, out])
+    for f in (video, mic):
+        if os.path.exists(f):
+            os.remove(f)
+    if r.returncode != 0:
+        sys.exit("the GIF could not be made")
+    # (on the clipboard too, as a file a chat or a mail can take)
+    if shutil.which("wl-copy"):
+        subprocess.Popen(["wl-copy", "-t", "text/uri-list", "file://" + out], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if shutil.which("notify-send"):
+        subprocess.Popen(["notify-send", "--app-name=Screen Recording", "--icon=media-record-symbolic",
+                          "GIF recorded", "Saved in Videos › Screencasts."], start_new_session=True)
+    print(out)
+
+
 def main(a):
     if not a or a[0] == "check":
         miss = [c for c in (("gst-launch-1.0",) if kde_here() else ("wf-recorder",)) + ("ffmpeg",) if not shutil.which(c)]
         print("missing: " + " ".join(miss) if miss else "ok")
     elif a[0] == "start":
-        start(int(a[1]) if len(a) > 1 else 1)
+        geom = parse_geom(a[2]) if len(a) > 2 else None
+        kind = a[3] if len(a) > 3 and a[3] in ("gif", "video") else "video"
+        start(int(a[1]) if len(a) > 1 else 1, geom, kind)
     elif a[0] == "stop":
         stop()
+    elif a[0] == "cancel":
+        cancel()
     elif a[0] == "portal":
         sys.exit(portal_record(int(a[1]) if len(a) > 1 else 1))
     else:

@@ -50,6 +50,7 @@ return function(bus, opt)
 	end)
 
 	local function close()
+		fact["shot.capt"] = false
 		fact["shot.on"] = false
 		fact["shot.ed"] = false
 		fact["shot.pk"] = false
@@ -156,10 +157,24 @@ return function(bus, opt)
 	on("shot.take", function(kind)
 		local K = ({ [0] = "region", "window", "screen" })[tonumber(kind) or -1]
 		if not K or fact["shot.busy"] == true then return end
+		-- GIF and Video: that part of the screen recorded (logic/screenrec.luau),
+		-- stopped from the top bar's indicator or Quick Settings
+		local mode = tonumber(fact["shot.mode"]) or 0
+		if mode > 0 then
+			local rr = require("logic/bus").rec_region
+			local n = function(v) return tonumber(fact[v]) or 0 end
+			local x, y, w, h = n("shot.rx"), n("shot.ry"), n("shot.rw"), n("shot.rh")
+			if K == "screen" then x, y, w, h = 0, 0, n("shot.scw"), n("shot.sch") end
+			close()
+			if not rr then log("screenshot: no screen recording here") return end
+			if not rr(mode == 1, x, y, w, h, n("shot.scw")) then log("screenshot: already recording") end
+			return
+		end
 		fact["shot.busy"] = true
 		local f = function(n) return tostring(math.floor((tonumber(fact[n]) or 0) + 0.5)) end
+		local function take(live)
 		run("python3", { TOOL, "take", K, f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"), f("shot.scw"), f("shot.sch"),
-			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr") }, function(out, code)
+			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr"), live and "live" or "" }, function(out, code)
 			fact["shot.busy"] = false
 			if code ~= 0 then log("screenshot: " .. tostring(out)); close(); return end
 			local w, h = (out or ""):match("(%d+)%s+(%d+)")
@@ -181,6 +196,27 @@ return function(bus, opt)
 			fact["shot.ed"] = true
 			run("python3", { TOOL, "finish", fact["shot.save"] == true and "1" or "0" }, function(p) saved = (p or ""):match("[^\n]*") or "" end)
 		end)
+		end
+		-- A window alone, whatever covers it (GNOME takes the window's own
+		-- picture): the shell draws it above the others for a moment
+		-- (shot.capt: the frozen screen is shown meanwhile on a surface
+		-- pictures leave out, parts/screenshot/screenshot.plm) and its box is
+		-- taken live. Where that cannot be (Lite: KWin's windows), as it
+		-- shows in the frozen screen.
+		local wi = tonumber(fact["shot.wi"]) or -1
+		if K == "window" and not LITE and wi >= 0 then
+			fact["shot.capt"] = true
+			after(150, function()
+				run("python3", { TOOL, "grabwin", f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"),
+					fact["shot.ptr"] == true and "1" or "0" }, function(out, code)
+					fact["shot.capt"] = false
+					if code ~= 0 then log("screenshot: the window alone: " .. tostring(out)) end
+					take(code == 0)
+				end)
+			end)
+			return
+		end
+		take(false)
 	end)
 
 	-- annotations

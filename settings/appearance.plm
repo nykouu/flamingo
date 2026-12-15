@@ -242,7 +242,9 @@ part SettingsAppearance {
     fact ap.bmb_p = true                // the bar's player: Previous, Play/Pause, Next
     fact ap.bmb_t = true
     fact ap.bmb_n = true
-    fact ap.bms = false                 // its texts scroll when they do not fit
+    fact ap.bmsc = false                // its texts scroll when they do not fit (not ap.bms: the
+                                        // bar editor's menu side has that name, and two facts of
+                                        // one name left this switch saving nothing: 2026-12-15)
     fact ap.bm2 = true                  // two lines on a taskbar (one: as on the top bar)
     fact ap.bmw = 200                   // its texts' widest, px
     event ap.bmbp_tog ->
@@ -254,7 +256,7 @@ part SettingsAppearance {
     on ap.bmbp_tog { ap.bmb_p = not ap.bmb_p }
     on ap.bmbt_tog { ap.bmb_t = not ap.bmb_t }
     on ap.bmbn_tog { ap.bmb_n = not ap.bmb_n }
-    on ap.bms_tog { ap.bms = not ap.bms }
+    on ap.bms_tog { ap.bmsc = not ap.bmsc }
     on ap.bm2_tog { ap.bm2 = not ap.bm2 }
     on ap.bmw_set(v) { ap.bmw = 120 + round(v * 28) * 10 }
     // the Taskbar's Position tab (Dash to Panel's): its edge, length, anchor,
@@ -1302,7 +1304,7 @@ part SettingsAppearance {
         // and its Width)
         let ad.bmp_on = ap.mpl
         let ad.bmo = ap.mpl and ap.bmp
-        let ad.mc = ad.R + if(ad.bmp_on, ad.R, 0) + if(ad.bmo, 4 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
+        let ad.mc = ad.R + if(ad.bmp_on, ad.R, 0) + if(ad.bmo, 2 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
         let ad.h3 = 2 * ad.H + 3 * ad.R + ad.mc + ad.gap
         let ad.ch = pick(ad.pg, if(ap.lay == 1, ad.h0t, ad.h0d), ad.h1, ad.h2, ad.h3)
         let ad.full = 47 + 12 + ad.ch + 18
@@ -1502,7 +1504,7 @@ part SettingsAppearance {
             // (parts/topbar/barplayer.plm); with it, its own options
             let y_bar = f2 + ad.R
             let y_b1 = y_bar + ad.R
-            let y_two = y_b1 + 4 * ad.R
+            let y_two = y_b1 + 2 * ad.R
             let y_w = y_two + if(ap.lay == 1, ad.R, 0)
             SHead(ad.cx, g2, "Media")
             SCard(ad.cx, f2, ad.cw, ad.mc)
@@ -1516,15 +1518,28 @@ part SettingsAppearance {
             }
             group {
                 show: ad.bmo
-                repeat k in 0..4 { SSep(ad.cx, y_b1 + k * ad.R - 1, ad.cw) }
-                SText(ad.cx + 12, y_b1, ad.R, ad.cw - 24 - 46 - 12, "Previous Button", "Goes back a track", true)
-                SSwitch(ad.swx, y_b1 + ad.R / 2 - 13, ap.bmb_p, ap.adv and ad.bmo, ap.bmbp_tog, "Previous Button")
-                SText(ad.cx + 12, y_b1 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Play/Pause Button", "Plays or pauses what is playing", true)
-                SSwitch(ad.swx, y_b1 + ad.R + ad.R / 2 - 13, ap.bmb_t, ap.adv and ad.bmo, ap.bmbt_tog, "Play/Pause Button")
-                SText(ad.cx + 12, y_b1 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Next Button", "Goes on to the next track", true)
-                SSwitch(ad.swx, y_b1 + 2 * ad.R + ad.R / 2 - 13, ap.bmb_n, ap.adv and ad.bmo, ap.bmbn_tog, "Next Button")
-                SText(ad.cx + 12, y_b1 + 3 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Scrolling Text", "Titles too long for the room scroll by", true)
-                SSwitch(ad.swx, y_b1 + 3 * ad.R + ad.R / 2 - 13, ap.bms, ap.adv and ad.bmo, ap.bms_tog, "Scrolling Text")
+                repeat k in 0..2 { SSep(ad.cx, y_b1 + k * ad.R - 1, ad.cw) }
+                // Buttons: the bar's own three, as it draws them, each pressed
+                // to show or hide it (shown: in the accent, as a checked
+                // toggle button; hidden: dim)
+                SText(ad.cx + 12, y_b1, ad.R, ad.cw - 24 - 3 * 34 - 2 * 6 - 12, "Buttons", "Which show on the bar", true)
+                repeat k in 0..3 {
+                    let bx = ad.cx + ad.cw - 12 - 3 * 34 - 2 * 6 + k * (34 + 6) + 17
+                    let by = y_b1 + ad.R / 2
+                    let shown = pick(k, ap.bmb_p, ap.bmb_t, ap.bmb_n)
+                    ellipse { at: bx, by; radius: 17; color: accent_bg_color; opacity: if(shown, 1, 0) }
+                    ellipse { at: bx, by; radius: 17; color: st.fg; opacity: if(shown, 0.1 * apmb.$k.hover, 0.1 + 0.05 * apmb.$k.hover) }
+                    image iw_media_skip_backward { at: bx - 8, by - 8; size: 16, 16; tint: if(shown, accent_fg_color, st.fg); opacity: if(shown, 1, 0.5); show: k == 0 }
+                    image iw_media_playback_start { at: bx - 8, by - 8; size: 16, 16; tint: if(shown, accent_fg_color, st.fg); opacity: if(shown, 1, 0.5); show: k == 1 }
+                    image iw_media_skip_forward { at: bx - 8, by - 8; size: 16, 16; tint: if(shown, accent_fg_color, st.fg); opacity: if(shown, 1, 0.5); show: k == 2 }
+                    zone ellipse apmb.$k { at: bx, by; radius: 17; cursor: pointer; active: ap.adv and ad.bmo and by - 17 >= st.hb
+                                           label: pick(k, "Previous Button", "Play/Pause Button", "Next Button"); role: toggle; checked: shown }
+                }
+                on press apmb.0 { emit ap.bmbp_tog }
+                on press apmb.1 { emit ap.bmbt_tog }
+                on press apmb.2 { emit ap.bmbn_tog }
+                SText(ad.cx + 12, y_b1 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Scrolling Text", "The title and artist scroll by, always as wide as Width", true)
+                SSwitch(ad.swx, y_b1 + ad.R + ad.R / 2 - 13, ap.bmsc, ap.adv and ad.bmo, ap.bms_tog, "Scrolling Text")
                 group {
                     show: ap.lay == 1
                     SSep(ad.cx, y_two - 1, ad.cw)

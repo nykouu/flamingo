@@ -147,6 +147,8 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.04, "the flamingo command", stepCommand, true},
 		{0.02, "the login screen's theme", stepLoginTheme, true},
 		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
+		{0.03, "the keyring: oo7 (the Secret Service)", stepKeyring, true},
+		{0.01, "sudo's password feedback (asterisks)", stepPwfeedback, true},
 		{0.01, "icon themes: Breeze for the icons they lack", stepIconInherits, true},
 		{0.03, "Themes for Style Applications", stepAppThemes, true},
 		{0.02, "Qt's style: Kvantum with Flamingo's theme", stepQtStyle, true},

@@ -29,6 +29,9 @@ import datetime, json, os, shutil, subprocess, sys
 
 DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "screenshot")
 FULL, FULL_C, SHOT, OUT = (os.path.join(DIR, n) for n in ("full.png", "full-c.png", "shot.png", "result.png"))
+# a window alone: its box taken live while the shell draws it above the
+# others (and shows the frozen screen on a surface pictures leave out)
+WIN = os.path.join(DIR, "window.png")
 # = theme/palette.plm adw.red_3, yellow_3, green_4, blue_3, light_1, dark_5
 COLORS = [(0xe0, 0x1b, 0x24), (0xf6, 0xd3, 0x2d), (0x2e, 0xc2, 0x7e), (0x35, 0x84, 0xe4), (255, 255, 255), (0, 0, 0)]
 
@@ -200,7 +203,21 @@ def rounded_mask(size, r):
     return m
 
 
-def take(kind, x, y, w, h, sw, sh, ptr, alpha, radius):
+def grab_window(x, y, w, h, ptr):
+    """The box of a window, taken live (logical pixels): grim -g."""
+    need("grim")
+    os.makedirs(DIR, exist_ok=True)
+    if os.path.exists(WIN):
+        os.remove(WIN)
+    cmd = ["grim", "-l", "0", "-g", "%d,%d %dx%d" % (round(x), round(y), max(1, round(w)), max(1, round(h)))]
+    if ptr:
+        cmd.append("-c")
+    if subprocess.run(cmd + [WIN]).returncode != 0:
+        sys.exit("grim failed")
+    print("ok")
+
+
+def take(kind, x, y, w, h, sw, sh, ptr, alpha, radius, live=False):
     from PIL import Image, ImageFilter
     src = Image.open(FULL_C if ptr else FULL).convert("RGBA")
     k = src.size[0] / float(sw)                       # the screen's scale
@@ -209,6 +226,9 @@ def take(kind, x, y, w, h, sw, sh, ptr, alpha, radius):
     if kind == "screen":
         box = [0, 0, src.size[0], src.size[1]]
     im = src.crop(box)
+    # a window taken alone (grab_window): what covered it is not in it
+    if kind == "window" and live and os.path.exists(WIN):
+        im = Image.open(WIN).convert("RGBA")
     if kind == "window" and alpha:
         # the window's own corners, on nothing, with a soft shadow below it
         # (Adwaita's window shadow: 0 2 14 rgba(0,0,0,.24), as libadwaita draws it)
@@ -387,7 +407,9 @@ def main(a):
     elif a[0] == "grab":
         grab()
     elif a[0] == "take":
-        take(a[1], *(float(v) for v in a[2:8]), a[8] == "1", a[9] == "1", float(a[10]))
+        take(a[1], *(float(v) for v in a[2:8]), a[8] == "1", a[9] == "1", float(a[10]), len(a) > 11 and a[11] == "live")
+    elif a[0] == "grabwin":
+        grab_window(*(float(v) for v in a[1:5]), len(a) > 5 and a[5] == "1")
     elif a[0] == "finish":
         finish(a[1] == "1", a[2] if len(a) > 2 else None, a[3] if len(a) > 3 else "")
     elif a[0] == "pick":

@@ -115,6 +115,9 @@ part Icons {
     image iw_media_playback_start = file "w/media-playback-start-symbolic.svg", 16, 16
     image iw_media_skip_backward = file "w/media-skip-backward-symbolic.svg", 16, 16
     image iw_media_skip_forward = file "w/media-skip-forward-symbolic.svg", 16, 16
+    image iw_media_playlist_shuffle = file "w/media-playlist-shuffle-symbolic.svg", 16, 16
+    image iw_media_playlist_repeat = file "w/media-playlist-repeat-symbolic.svg", 16, 16
+    image iw_media_playlist_repeat_song = file "w/media-playlist-repeat-song-symbolic.svg", 16, 16
     image iw_weather_clear_night = file "w/weather-clear-night-symbolic.svg", 32, 32
     image iw_weather_clear = file "w/weather-clear-symbolic.svg", 32, 32
     image iw_weather_few_clouds_night = file "w/weather-few-clouds-night-symbolic.svg", 32, 32

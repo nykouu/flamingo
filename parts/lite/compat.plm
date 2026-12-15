@@ -14,6 +14,8 @@ part LiteCompat {
     // (Quick Settings' Tiling toggle is pleamar-wm's: off here)
     fact tl.on = false
     fact tl.mode = 0
+    // (Super held: pleamar-wm's; Quick Settings' tiling waits for it to go up)
+    fact keys.super = false
     // (KWin has Flamingo's overview effect: Flamingo Plasma; logic/litewin.luau)
     fact lite.plasma = false
     // KWin's overview open (Flamingo Plasma: the effect says it; logic/litewin.luau),

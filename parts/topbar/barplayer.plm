@@ -9,8 +9,11 @@
 // the bar's menus (a pointer moved onto it from Quick Settings or the date
 // menu opens it, and the other way round), whose cover brings the player
 // forward; its previous, play/pause and next (each its own switch) are
-// Quick Settings' own (qs.mp_btn, logic/qsmore.luau). As wide as its texts,
-// up to Width; with Scrolling Text, a text that does not fit scrolls by.
+// Quick Settings' own (qs.mp_btn, logic/qsmore.luau), and around them
+// Shuffle and Repeat, under them its volume, where the player has them. As
+// wide as its texts, up to Width; with Scrolling Text, always Width wide
+// and its texts always scrolling by (on one line, the title and the artist
+// together, as one: the owner's choice, 2026-12-15).
 //
 // Needs before it: TopBar (tb.*), QuickSettings (mp, mplayers, qsmart,
 // qs.mok, qs.mart_ok, qs.mp_btn), AppIndicators (tr.x0).
@@ -53,20 +56,31 @@ part BarPlayer {
     // most three fifths when both do not fit)
     let bp.t1 = if(bp.has_a, min(bp.tm.width, max(bp.max * 0.6, bp.max - bp.am1.width - 8)), min(bp.tm.width, bp.max))
     let bp.a1 = if(bp.has_a, min(bp.am1.width, bp.max - bp.t1 - 8), 0)
-    let bp.tw = if(bp.two, min(max(bp.tm.width, bp.am.width), bp.max), bp.t1 + if(bp.has_a, 8 + bp.a1, 0))
+    // (one line scrolling: the title and the artist as one strip, the artist
+    // after a gap)
+    let bp.u1 = bp.tm.width + if(bp.has_a, 8 + bp.am1.width, 0)
+    let bp.ov1 = lay.bms and not bp.two
+    // (scrolling: always Width wide)
+    let bp.tw = if(lay.bms, bp.max, if(bp.two, min(max(bp.tm.width, bp.am.width), bp.max), bp.t1 + if(bp.has_a, 8 + bp.a1, 0)))
 
-    // Scrolling Text: a text wider than its room goes by, 30 px a second,
-    // and comes round again after a gap of 40 (on a clock that runs only
-    // while one does: not `time`, or the shell would never rest; the first
-    // monitor copy steps it, as qs.mclk)
-    let bp.ov_t2 = lay.bms and bp.two and bp.tm.width > bp.tw + 0.5
+    // Scrolling Text: the texts go by, 15 px a second, always, even those
+    // that would fit (the owner's choice, 2026-12-15; on two lines the
+    // artist only when it does not), while the music plays
+    // (paused, they stay where they are), each coming round again a gap of
+    // 40 after it, or as it leaves when it is shorter than the room (on a
+    // clock that runs only while one does: not `time`, or the shell would
+    // never rest; the first monitor copy steps it, as qs.mclk)
+    let bp.ov_t2 = lay.bms and bp.two
+    // (two lines: the title always, on its own; the artist only when it is
+    // too long for the room)
     let bp.ov_a2 = lay.bms and bp.two and bp.has_a and bp.am.width > bp.tw + 0.5
-    let bp.ov_t1 = lay.bms and not bp.two and bp.tm.width > bp.t1 + 0.5
-    let bp.ov_a1 = lay.bms and not bp.two and bp.has_a and bp.am1.width > bp.a1 + 0.5
-    let bp.ov = bp.ov_t2 or bp.ov_a2 or bp.ov_t1 or bp.ov_a1
+    let bp.pt = max(bp.tm.width + 40, bp.tw)   // each text's turn: where its next copy starts
+    let bp.pa = max(bp.am.width + 40, bp.tw)
+    let bp.p1 = max(bp.u1 + 40, bp.tw)
+    let bp.ov = bp.ov_t2 or bp.ov_a2 or bp.ov1
     prop bp.scl = 0
-    spin bp.scl by if(bp.ov and bp.has > 0.5 and tb.show and screen.index == 0, 1, 0)
-    let bp.sp = bp.scl * 30
+    spin bp.scl by if(bp.ov and bp.has > 0.5 and mp.playing and tb.show and screen.index == 0, 1, 0)
+    let bp.sp = bp.scl * 15
 
     // the buttons asked for, side by side: previous, play/pause, next
     let bp.nb = if(lay.bmb_p, 1, 0) + if(lay.bmb_t, 1, 0) + if(lay.bmb_n, 1, 0)
@@ -106,7 +120,7 @@ part BarPlayer {
                 show: bp.ov_t2
                 clip box { from: bp.tx, bp.cy - if(bp.has_a, 8, 0) - 10; size: bp.tw, 20 }
                 repeat r in 0..2 {
-                    text "{mp.title}" { at: bp.tx - mod(bp.sp, bp.tm.width + 40) + r * (bp.tm.width + 40), bp.cy - if(bp.has_a, 8, 0); anchor: left center
+                    text "{mp.title}" { at: bp.tx - mod(bp.sp, bp.pt) + r * bp.pt, bp.cy - if(bp.has_a, 8, 0); anchor: left center
                                         size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
                 }
             }
@@ -119,34 +133,30 @@ part BarPlayer {
                 show: bp.ov_a2
                 clip box { from: bp.tx, bp.cy + 9 - 9; size: bp.tw, 18 }
                 repeat r in 0..2 {
-                    text "{mp.artist}" { at: bp.tx - mod(bp.sp, bp.am.width + 40) + r * (bp.am.width + 40), bp.cy + 9; anchor: left center
+                    text "{mp.artist}" { at: bp.tx - mod(bp.sp, bp.pa) + r * bp.pa, bp.cy + 9; anchor: left center
                                          size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
                 }
             }
-            // one line (the top bar, or a taskbar asked for one)
+            // one line (the top bar, or a taskbar asked for one): the title,
+            // then the artist; scrolling, both as one strip
             group {
-                show: not bp.two and not bp.ov_t1
+                show: not bp.two and not bp.ov1
                 text "{mp.title}" { at: bp.tx, bp.cy; anchor: left center; width: max(bp.t1, 1); lines: 1
                                     size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
             }
             group {
-                show: bp.ov_t1
-                clip box { from: bp.tx, bp.cy - 10; size: max(bp.t1, 1), 20 }
-                repeat r in 0..2 {
-                    text "{mp.title}" { at: bp.tx - mod(bp.sp, bp.tm.width + 40) + r * (bp.tm.width + 40), bp.cy; anchor: left center
-                                        size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
-                }
-            }
-            group {
-                show: not bp.two and bp.has_a and not bp.ov_a1
+                show: not bp.two and bp.has_a and not bp.ov1
                 text "{mp.artist}" { at: bp.tx + bp.t1 + 8, bp.cy; anchor: left center; width: max(bp.a1, 1); lines: 1
                                      size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
             }
             group {
-                show: bp.ov_a1
-                clip box { from: bp.tx + bp.t1 + 8, bp.cy - 10; size: max(bp.a1, 1), 20 }
+                show: bp.ov1
+                clip box { from: bp.tx, bp.cy - 10; size: max(bp.tw, 1), 20 }
                 repeat r in 0..2 {
-                    text "{mp.artist}" { at: bp.tx + bp.t1 + 8 - mod(bp.sp, bp.am1.width + 40) + r * (bp.am1.width + 40), bp.cy; anchor: left center
+                    let sx = bp.tx - mod(bp.sp, bp.p1) + r * bp.p1
+                    text "{mp.title}" { at: sx, bp.cy; anchor: left center
+                                        size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+                    text "{mp.artist}" { at: sx + bp.tm.width + 8, bp.cy; anchor: left center; show: bp.has_a
                                          size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
                 }
             }
@@ -180,7 +190,11 @@ part BarPlayer {
     // the cover large across the top (pressed, the player's window), the
     // title and artist centred under it, how far into the song (pressed or
     // dragged to go there), then previous / play-pause (wider) / next,
-    // centred; on a popover as the bar's other menus (.popup-menu's radius,
+    // centred, between Shuffle and Repeat (2026-12-15: each only where the
+    // player has it; on, in the accent), and right of them its volume: an
+    // icon whose vertical slider rises over the player while the pointer is
+    // on it (the player's own sound stream, else its MPRIS volume;
+    // logic/qsmore.luau qs.mvol); on a popover as the bar's other menus (.popup-menu's radius,
     // colours, border and shadow; 150 ms, as im.*), Quick Settings' width,
     // centred under the button (over a taskbar)
     let bm.open = menu.open == media
@@ -202,6 +216,20 @@ part BarPlayer {
     let bm.px = bm.cx - bm.bw / 2                  // play/pause, centred
     let bm.pvx = bm.px - shell.padding - qs.ib     // previous, left of it
     let bm.nx = bm.px + bm.bw + shell.padding      // next, right of it
+    let bm.shx = bm.pvx - shell.padding - qs.ib    // shuffle, left of previous
+    let bm.rpx = bm.nx + qs.ib + shell.padding     // repeat, right of next
+    // the volume: its icon right of repeat (of next, without repeat), and
+    // over it, while the pointer is on either, a pill as wide as the button
+    // holding a vertical slider (QuickSlider's trough, fill and handle,
+    // standing), the icon at its foot
+    let bm.vlx = if(qs.mloop_ok, bm.rpx + qs.ib + shell.padding, bm.rpx)
+    let bm.vcx = bm.vlx + qs.ib / 2
+    let bm.vtop = bm.by - qs.ib / 2 - shell.padding - 128   // the pill's top
+    let bm.vy0 = bm.vtop + 8 + shell.icon / 2                // the slider's ends: full at the top
+    let bm.vy1 = bm.by - qs.ib / 2 - 4 - shell.icon / 2
+    fact bm.vd = -1                                // the volume being dragged (its value at once)
+    let bm.v = clamp(if(bm.vd >= 0, bm.vd, qs.mvol), 0, 1)
+    prop bm.vt = 0 ~150ms
     prop bm.t = 0 ~150ms
     follow bm.t = if(bm.open, 1, 0)
     group {
@@ -244,6 +272,27 @@ part BarPlayer {
             ellipse { at: bm.nx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * bm.next.hover + 0.08 * bm.next.pressed }
             image iw_media_skip_forward { at: bm.nx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
             zone ellipse bm.next { at: bm.nx + qs.ib / 2, bm.by; radius: qs.ib / 2; cursor: pointer; active: bm.open; label: "Next Track"; role: button }
+            // Shuffle and Repeat (Repeat: the playlist, then this song)
+            group {
+                show: qs.msh_ok
+                ellipse { at: bm.shx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: accent_bg_color; opacity: if(qs.msh, 1, 0) }
+                ellipse { at: bm.shx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.06 * bm.shz.hover + 0.08 * bm.shz.pressed }
+                image iw_media_playlist_shuffle { at: bm.shx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon
+                                                  tint: if(qs.msh, accent_fg_color, shell.fg_color) }
+                zone ellipse bm.shz { at: bm.shx + qs.ib / 2, bm.by; radius: qs.ib / 2; cursor: pointer; active: bm.open and qs.msh_ok
+                                      label: "Shuffle"; role: toggle; checked: qs.msh }
+            }
+            group {
+                show: qs.mloop_ok
+                ellipse { at: bm.rpx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: accent_bg_color; opacity: if(qs.mloop > 0, 1, 0) }
+                ellipse { at: bm.rpx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.06 * bm.rpz.hover + 0.08 * bm.rpz.pressed }
+                image iw_media_playlist_repeat { at: bm.rpx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon
+                                                 tint: if(qs.mloop > 0, accent_fg_color, shell.fg_color); show: qs.mloop != 2 }
+                image iw_media_playlist_repeat_song { at: bm.rpx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon
+                                                      tint: accent_fg_color; show: qs.mloop == 2 }
+                zone ellipse bm.rpz { at: bm.rpx + qs.ib / 2, bm.by; radius: qs.ib / 2; cursor: pointer; active: bm.open and qs.mloop_ok
+                                      label: pick(qs.mloop, "Repeat", "Repeat: Playlist", "Repeat: Song"); role: button }
+            }
             // how far into the song (none for a stream with no length)
             group {
                 show: qs.mlen_ > 0
@@ -251,6 +300,34 @@ part BarPlayer {
                 box { from: bm.x0, bm.sy; size: bm.cw * clamp(qs.mdone, 0, 1), 4; corner: 2; color: accent_bg_color }
                 ellipse { at: bm.x0 + bm.cw * clamp(qs.mdone, 0, 1), bm.sy + 2; radius: 6; color: shell.fg_color; opacity: max(bm.sk.hover, if(qs.scrub, 1, 0)) }
                 zone box bm.sk { from: bm.x0 - 6, bm.sy - 8; size: bm.cw + 12, 20; cursor: pointer; active: bm.open; label: "Song position"; role: slider }
+            }
+            // its volume: the icon (the level's), and the slider over it while
+            // the pointer is on either (or drags it); last, so over the song's
+            // bar and its presses first
+            group {
+                show: qs.mvol_ok
+                group {
+                    show: bm.vt > 0.005
+                    opacity: bm.vt
+                    body {
+                        color: shell.bg_color
+                        shadow: 0, 2, 4, shell.shadow_a
+                        box { from: bm.vlx, bm.vtop; size: qs.ib, bm.by + qs.ib / 2 - bm.vtop; corner: qs.ib / 2 }
+                    }
+                    box { from: bm.vlx + 0.5, bm.vtop + 0.5; size: qs.ib - 1, bm.by + qs.ib / 2 - bm.vtop - 1; corner: qs.ib / 2; stroke: 1; color: shell.outer_borders_color }
+                    box { from: bm.vcx - 2, bm.vy0; size: 4, bm.vy1 - bm.vy0; corner: 2; color: shell.fg_color; opacity: 0.1 }
+                    box { from: bm.vcx - 2, mix(bm.vy1, bm.vy0, bm.v); size: 4, (bm.vy1 - bm.vy0) * bm.v; corner: 2; color: accent_bg_color }
+                    ellipse { at: bm.vcx, mix(bm.vy1, bm.vy0, bm.v); radius: shell.icon / 2; color: shell.slider_color }
+                }
+                ellipse { at: bm.vcx, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.06 * bm.vic.hover + 0.08 * bm.vic.pressed }
+                image iw_audio_volume_muted { at: bm.vcx - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: bm.v < 0.005 }
+                image iw_audio_volume_low { at: bm.vcx - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: bm.v >= 0.005 and bm.v < 0.34 }
+                image iw_audio_volume_medium { at: bm.vcx - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: bm.v >= 0.34 and bm.v < 0.67 }
+                image iw_audio_volume_high { at: bm.vcx - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: bm.v >= 0.67 }
+                zone ellipse bm.vic { at: bm.vcx, bm.by; radius: qs.ib / 2; active: bm.open and qs.mvol_ok
+                                      label: "Player Volume"; role: button }
+                zone box bm.vz { from: bm.vlx, bm.vtop; size: qs.ib, bm.by - qs.ib / 2 - bm.vtop; corner: qs.ib / 2; cursor: pointer
+                                 active: bm.open and qs.mvol_ok and bm.vt > 0.5; label: "Player Volume"; role: slider; value: bm.v }
             }
         }
     }
@@ -260,6 +337,13 @@ part BarPlayer {
     on press bm.prev { emit qs.mp_btn(0) }
     on press bm.play { emit qs.mp_btn(1) }
     on press bm.next { emit qs.mp_btn(2) }
+    on press bm.shz { emit qs.mp_btn(4) }
+    on press bm.rpz { emit qs.mp_btn(5) }
+    // (the slider stays while the pointer is on the icon or on it, or drags it)
+    follow bm.vt = if(bm.open and (bm.vic.hover + bm.vz.hover > 0.4 or bm.vd >= 0), 1, 0)
+    on press bm.vz { bm.vd = clamp((bm.vy1 - pointer.y) / max(bm.vy1 - bm.vy0, 1), 0, 1); emit qs.mp_vol(round(bm.vd * 1000)) }
+    on drag bm.vz { bm.vd = clamp((bm.vy1 - pointer.y) / max(bm.vy1 - bm.vy0, 1), 0, 1); emit qs.mp_vol(round(bm.vd * 1000)) }
+    on release bm.vz { bm.vd = -1 }
     on press bm.sk { qs.scrub = true; qs.sfrac = clamp((pointer.x - bm.x0) / max(bm.cw, 1), 0, 1) }
     on drag bm.sk { qs.sfrac = clamp((pointer.x - bm.x0) / max(bm.cw, 1), 0, 1) }
     on release bm.sk { emit qs.mp_seek(round(qs.sfrac * 1000)); qs.scrub = false }

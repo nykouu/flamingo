@@ -4,6 +4,9 @@
 -- On Flamingo Plasma tools/screenrec.py records through the desktop portal
 -- (Plasma asks which monitor the first time: start waits for the answer).
 -- opt.fallback (Flamingo Lite): what to do where nothing here can record.
+-- The screenshot tool's GIF and Video (logic/screenshot.luau) start one of
+-- a part of the screen through bus.rec_region(gif, x, y, w, h, sw): the
+-- same recording, the same indicator and Stop; a GIF has no sound.
 return function(opt)
 	local fallback = type(opt) == "table" and opt.fallback or nil
 	local home = sys.ask("env", "HOME") or ""
@@ -40,24 +43,35 @@ return function(opt)
 			tick(mine)
 		end)
 	end
-	local function stop()
+	-- (the screenshot tool's recording: its border and Done / Cancel,
+	-- parts/screenshot/screenshot.plm shot.rec)
+	local function untool()
+		if fact["shot.rec"] == true then fact["shot.rec"] = false end
+	end
+	local function stop(discard)
 		if busy then return end
 		busy = true
 		gen = gen + 1
 		fact["rec.on"] = false
+		untool()
 		subtitle()
-		run("python3", { TOOL, "stop" }, function(out, code)
+		run("python3", { TOOL, discard == true and "cancel" or "stop" }, function(out, code)
 			busy = false
 			if code ~= 0 then log("screenrec: " .. tostring(out)) end
 		end)
 	end
-	local function start()
+	local function start(region)
 		if busy then return end
 		busy = true
 		fact["menu.open"] = "none"
-		-- (the menu fades out of the picture first)
+		local args = { TOOL, "start", tostring(tonumber(fact["rec.audio"]) or 1) }
+		if region then
+			args = { TOOL, "start", region.gif and "0" or tostring(tonumber(fact["rec.audio"]) or 1),
+				region.geom, region.gif and "gif" or "video" }
+		end
+		-- (the menu, or the screenshot tool, fades out of the picture first)
 		after(300, function()
-			run("python3", { TOOL, "start", tostring(tonumber(fact["rec.audio"]) or 1) }, function(out, code)
+			run("python3", args, function(out, code)
 				busy = false
 				if code ~= 0 then
 					if fallback and (out or ""):find("missing", 1, true) then fallback() return end
@@ -67,6 +81,11 @@ return function(opt)
 				secs = 0
 				gen = gen + 1
 				fact["rec.on"] = true
+				if region then
+					fact["shot.rec_x"], fact["shot.rec_y"] = region.x, region.y
+					fact["shot.rec_w"], fact["shot.rec_h"] = region.w, region.h
+					fact["shot.rec"] = true
+				end
 				subtitle()
 				tick(gen)
 			end)
@@ -75,5 +94,14 @@ return function(opt)
 	on("qs.rec_toggle", function()
 		if fact["rec.on"] == true then stop() else start() end
 	end)
-	on("rec.stop", stop)
+	require("logic/bus").rec_region = function(gif, x, y, w, h, sw)
+		if fact["rec.on"] == true then return false end
+		local r = function(v) return tostring(math.floor((tonumber(v) or 0) + 0.5)) end
+		start({ gif = gif, geom = table.concat({ r(x), r(y), r(w), r(h), r(sw) }, ","),
+			x = tonumber(x) or 0, y = tonumber(y) or 0, w = tonumber(w) or 0, h = tonumber(h) or 0 })
+		return true
+	end
+	on("rec.stop", function() stop() end)
+	on("shot.rec_done", function() stop() end)
+	on("shot.rec_cancel", function() stop(true) end)
 end

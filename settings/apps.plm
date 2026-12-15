@@ -141,11 +141,15 @@ part SettingsApps {
             let df.pn = dfapps.count
             let df.pw = 280
             let df.px = st.px + st.pw - df.pw
-            let df.py = df.c0 + (df.pop + 1) * sx.row + 4
+            // under its row, or over it when the window ends first (the
+            // Files row is near the bottom and has ten apps or more)
+            let df.ph = 12 + df.pn * 34
+            let df.pyb = df.c0 + (df.pop + 1) * sx.row + 4
+            let df.py = if(df.pyb + df.ph <= st.H - 6, df.pyb, max(st.hb + 6, df.c0 + df.pop * sx.row - 4 - df.ph))
             body {
                 color: adw.popover_bg_color
                 shadow: 0, 2, 8, 0.25
-                box { from: df.px, df.py; size: df.pw, 12 + df.pn * 34; corner: 12 }
+                box { from: df.px, df.py; size: df.pw, df.ph; corner: 12 }
             }
             for o in dfapps {
                 let oy = df.py + 6 + o.index * 34

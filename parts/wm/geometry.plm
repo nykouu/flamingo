@@ -89,6 +89,41 @@ part WmGeometry {
     let tl.tot = tl.fn * tl.cw + (tl.fn - 1) * tl.g
     prop wm.scx = 0 ~250ms
     follow wm.scx = if(tl.tot <= tl.tw, 0, clamp(tl.fp * (tl.cw + tl.g) - (tl.tw - tl.cw) / 2, 0, tl.tot - tl.tw))
+    // Each workspace keeps its own (2026-12-15): with Per Workspace on, a
+    // window is laid out by its own workspace's tiling and layout (tl.w1 …
+    // tl.w9, parts/quicksettings/quicksettings.plm; tl.on / tl.mode are the
+    // one shown, which Quick Settings switches), and in Scrolling every
+    // workspace keeps where its strip was scrolled (tl.s1 … tl.s9). So a
+    // workspace sliding out keeps its windows where they were, and the one
+    // sliding in arrives as it was left: nothing is laid out again mid-slide.
+    let tl.gcode = if(tl.on, 1, 0) + 2 * tl.mode
+    fact tl.s1 = 0
+    fact tl.s2 = 0
+    fact tl.s3 = 0
+    fact tl.s4 = 0
+    fact tl.s5 = 0
+    fact tl.s6 = 0
+    fact tl.s7 = 0
+    fact tl.s8 = 0
+    fact tl.s9 = 0
+    on change wm.scx while screen.index == 0 and win.shown.0 == 1 { tl.s1 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 2 { tl.s2 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 3 { tl.s3 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 4 { tl.s4 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 5 { tl.s5 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 6 { tl.s6 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 7 { tl.s7 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 8 { tl.s8 = wm.scx }
+    on change wm.scx while screen.index == 0 and win.shown.0 == 9 { tl.s9 = wm.scx }
+    on change win.shown.0 while win.shown.0 == 1 { wm.scx: tl.s1 ~0ms }
+    on change win.shown.0 while win.shown.0 == 2 { wm.scx: tl.s2 ~0ms }
+    on change win.shown.0 while win.shown.0 == 3 { wm.scx: tl.s3 ~0ms }
+    on change win.shown.0 while win.shown.0 == 4 { wm.scx: tl.s4 ~0ms }
+    on change win.shown.0 while win.shown.0 == 5 { wm.scx: tl.s5 ~0ms }
+    on change win.shown.0 while win.shown.0 == 6 { wm.scx: tl.s6 ~0ms }
+    on change win.shown.0 while win.shown.0 == 7 { wm.scx: tl.s7 ~0ms }
+    on change win.shown.0 while win.shown.0 == 8 { wm.scx: tl.s8 ~0ms }
+    on change win.shown.0 while win.shown.0 == 9 { wm.scx: tl.s9 ~0ms }
 
 
     let wm.rx[16]
@@ -214,16 +249,27 @@ part WmGeometry {
 
         let full = win.$i.fullscreen
         // its tile, when tiling
-        let tiled = tl.on and win.$i.place >= 0 and not win.$i.dialog and win.$i.screen == screen.index
+        // (its workspace's tiling: the one shown follows Quick Settings at once,
+        // the others keep theirs; -1, never set there: off)
+        let wws = win.$i.workspace
+        let wslot = if(wws >= 1 and wws <= 9, pick(clamp(wws - 1, 0, 8), tl.w1, tl.w2, tl.w3, tl.w4, tl.w5, tl.w6, tl.w7, tl.w8, tl.w9), -2)
+        let wcur = wws == win.shown.0
+        let wcode = if(not tl.perws or wslot == -2, tl.gcode, if(wcur and wslot < 0, tl.gcode, wslot))
+        let won = wcode >= 0 and mod(wcode, 2) == 1
+        let wmode = if(wcode >= 0, floor(wcode / 2), tl.mode)
+        let tiled = won and win.$i.place >= 0 and not win.$i.dialog and win.$i.screen == screen.index
         let tn = max(win.$i.among, 1)
         let tp = max(win.$i.place, 0)
         let mw = if(tn == 1, tl.tw, tl.cw)
         let sh = if(tn > 1, (tl.th - (tn - 2) * tl.g) / (tn - 1), tl.th)
-        let sx = tl.tx + if(tl.tot < tl.tw, (tl.tw - tl.tot) / 2, 0) + tp * (tl.cw + tl.g) - wm.scx
-        let kx = if(tl.mode == 1, sx, if(tp == 0, tl.tx, tl.tx + mw + tl.g))
-        let ky = if(tl.mode == 1, tl.ty, if(tp == 0, tl.ty, tl.ty + (tp - 1) * (sh + tl.g)))
-        let kw = if(tl.mode == 1, tl.cw, if(tp == 0, mw, tl.tw - mw - tl.g))
-        let kh = if(tl.mode == 1, tl.th, if(tp == 0, tl.th, sh))
+        // (its own strip: its workspace's windows, scrolled as that workspace was)
+        let wtot = tn * tl.cw + (tn - 1) * tl.g
+        let wscx = if(wcur or wws < 1 or wws > 9, wm.scx, pick(clamp(wws - 1, 0, 8), tl.s1, tl.s2, tl.s3, tl.s4, tl.s5, tl.s6, tl.s7, tl.s8, tl.s9))
+        let sx = tl.tx + if(wtot < tl.tw, (tl.tw - wtot) / 2, 0) + tp * (tl.cw + tl.g) - wscx
+        let kx = if(wmode == 1, sx, if(tp == 0, tl.tx, tl.tx + mw + tl.g))
+        let ky = if(wmode == 1, tl.ty, if(tp == 0, tl.ty, tl.ty + (tp - 1) * (sh + tl.g)))
+        let kw = if(wmode == 1, tl.cw, if(tp == 0, mw, tl.tw - mw - tl.g))
+        let kh = if(wmode == 1, tl.th, if(tp == 0, tl.th, sh))
         follow wm.tg.$i = if(tiled, 1, 0)
         follow wm.kx.$i = kx
         follow wm.ky.$i = ky

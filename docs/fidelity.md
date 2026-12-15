@@ -640,6 +640,8 @@ before; it is the same with Legacy Flyouts on.
 | Choosing | the window under the pointer gets an accent border (its corners): a click takes it; a drag draws a box (its size beside it): letting go takes it; a click on no window, or Enter, takes the screen; the rest is dimmed | the frozen picture and the window boxes are the first monitor's only (screen.index 0): on several monitors grim's picture is of them all, and the tool assumes the first is at the top left |
 | The bar | Show Pointer, Save to File (off: the clipboard only), Transparent Window (a window cut out with its own corners on nothing, with a soft shadow), Cancel; the switches are remembered | the shadow is drawn by Pillow like Adwaita's (0 2 14 at 32 %), not the window's own; a window partly covered is taken as it shows in the frozen picture |
 | After | copied (and saved) at once; the editor opens: Pen, Highlighter, Arrow, Box, Redact (pixelated), six colours, Undo (Ctrl+Z), Close, Done (copies and saves again, with what was drawn); GNOME's notification "Screenshot captured" when it closes | no text tool, no crop in the editor. Checked headless with a saved picture instead of grim (an experiment copy): choosing, the window's border, taking a window, the editor and the pen; the Pillow side (corners, shadow, every annotation) checked on its own. grim and wl-clipboard are not installed here, so a real capture and the clipboard are untested |
+| Image / GIF / Video (2026-12-15) | a three-way selector at the bar's start (a trough, the chosen one raised in the accent, sliding 200 ms); GIF and Video record what is chosen (a box, a window, the screen) with Quick Settings' Screen Record (tools/screenrec.py: wf-recorder with `-g`; on Flamingo Plasma the portal's monitor, cut to it by ffmpeg when it stops), stopped from the top bar's indicator or Quick Settings; a GIF (15 frames a second, at most 960 px wide, its own palette, no sound) is saved beside the screencasts and copied as a file; the selector goes back to Image every time the tool closes; the four switches are dimmed and still while GIF or Video is chosen | the recordings have no editor and follow Screen Record's sound setting (a video) or none (a GIF); a window recorded is its box on the screen (what covers it is recorded too); Show Pointer does not apply to them (wf-recorder draws the pointer as it does). The GIF conversion was checked on a test video (crop, size, frames); a real recording from the tool is untested |
+| Recording, and windows alone (2026-12-15) | while a GIF or video the tool started records, its box keeps an accent border and a pill holds the time, Cancel (stops, keeps nothing: `screenrec.py cancel`) and Done (stops and saves), under the box, else over it, else inside it; both on a surface recordings leave out (`captures: hidden`), so even inside the box they are not recorded. A window clicked (or Alt+Print) is taken alone: for a moment the shell draws it above every other window, shows the frozen screen meanwhile on a surface pictures leave out, and grim takes its box live, so what covered it is not in the picture | seen headless: the border and the pill placed under a box. Not yet tried live: a window taken alone, and Cancel / Done on a real recording. A window's picture still has what is above all windows over it (the top bar, when they overlap), and on Flamingo Plasma / Lite windows are still cut from the frozen screen |
 
 ## Options and fixes (2026-12-02, evening)
 
@@ -790,7 +792,9 @@ machine is not confirmed.
     500 ms on a taskbar or dock item with windows shows them live with
     their titles; click brings one, × closes it; gone 300 ms after the
     pointer leaves the bar/dock and the previews. Tested headless (two
-    terminals on the taskbar).
+    terminals on the taskbar). Each title has its app's icon on its left
+    (16 px, the window's own icon as the overview shows it, `wicon.N`), the
+    two centred together, regular weight (2026-12-15).
   - Multitasking: Hot Corner and Hot Edge are one row, "Open the Activities
     Overview from a Screen Edge": a switch, and the two as Scroll
     Direction's options (CcSplitRow look). Hot Edge has no GNOME picture:
@@ -1537,8 +1541,16 @@ and this does not show (there is no window picker under it).
   51 only opens Calendar), on its day with no id. The row lightens under the
   pointer.
 - **Multitasking › Tiling › Per Workspace** (Flamingo's): Quick Settings'
-  Tiling and its layout kept for workspaces 1 to 9; one never set is not
-  tiled. Each workspace's is saved (settings.conf tiling_ws).
+  Tiling and its layout kept for workspaces 1 to 9. Each workspace's is saved
+  (settings.conf tiling_ws). Since 2026-12-15 every window is laid out by its
+  own workspace's tiling and layout (parts/wm/geometry.plm), not by the one
+  shown: switching workspaces lays nothing out again, the workspace sliding
+  out and the one sliding in keep their windows where they were, and in
+  Scrolling each workspace keeps its strip's scroll. Turning Per Workspace
+  on starts every workspace as things are; turning tiling on or off changes
+  only the workspace shown. The programs' own buttons and the window keys
+  follow the workspace shown once the slide is over (and Super is up). Not
+  yet watched in a real session.
 - **Super Key Opens › Double Tap** (Flamingo's): off, a second Super only
   closes what the first opened (no overview from the start menu, no app grid
   from the overview).
@@ -1564,3 +1576,28 @@ and this does not show (there is no window picker under it).
   Dash to Panel's left/right edges and per-monitor settings are not offered
   (the owner chose Bottom and Top only); dodge on Flamingo Desktop counts
   windows on the shown workspace of that monitor, on Plasma KWin's.
+
+## The bar's music player: scrolling, Shuffle, Repeat, volume (2026-12-15)
+
+- **Scrolling Text did nothing**: Settings had two facts named `ap.bms` (the
+  bar editor's menu side, a number, and this switch's), so the switch saved
+  nothing to settings.conf. Its own is `ap.bmsc` now.
+- **One line**: the title and the artist scroll together, as one strip (the
+  artist after an 8 px gap, dimmer). With Scrolling Text the player is
+  always Width wide and its texts always scroll, even those that would fit
+  (the owner's choice: before, it scrolled only when the text was too long
+  and shrank to fit a short one, so with a short title nothing moved and
+  the Width slider seemed to do nothing). 15 px a second, still while the
+  music is paused. On two lines the title scrolls on its own, always, and
+  the artist only when it is longer than Width.
+- **The flyout** (Flamingo's own design): Shuffle left of previous and
+  Repeat right of next (none → the playlist → the song; on, in the accent),
+  each only where the player has it (MPRIS Shuffle / LoopStatus with
+  CanControl, tools/media-watch.py); right of Repeat the player's volume:
+  an icon whose vertical slider rises over the player in a pill while the
+  pointer is on it. It sets the player's own sound stream in the mixer when
+  one goes by its names (DesktopEntry, bus name, Identity), else its MPRIS
+  Volume; without either there is no icon. Icons: Adwaita's
+  media-playlist-shuffle / -repeat / -repeat-song (icons/w).
+- **Settings › Advanced Layout › Media**: the three button switches are one
+  row of the bar's own buttons, each pressed to show or hide it.

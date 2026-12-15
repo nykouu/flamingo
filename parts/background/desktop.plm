@@ -139,14 +139,18 @@ part DesktopIcons {
         box { from: dsk.bl + 0.5, dsk.bt + 0.5; size: max(dsk.br - dsk.bl - 1, 0), max(dsk.bb - dsk.bt - 1, 0); corner: shell.radius / 2; stroke: 1; color: accent_bg_color }
     }
     on drop bg.desk { dsk.dropx = pointer.x; dsk.dropy = pointer.y; dsk.dropto = -1 }
-    on press bg.desk while dsk.onwin { dsk.pwin = true }
-    on press bg.desk while not dsk.onwin { dsk.pwin = false; dsk.sel = -1; dsk.menu = -3; dsk.bs = false; dsk.gdrag = false; dsk.bx0 = pointer.x; dsk.by0 = pointer.y; dsk.bx1 = pointer.x; dsk.by1 = pointer.y }
+    on press bg.desk while dsk.onwin { dsk.pwin = true; dsk.pdesk = false }
+    on press bg.desk while not dsk.onwin { dsk.pwin = false; dsk.pdesk = true; dsk.sel = -1; dsk.menu = -3; dsk.bs = false; dsk.gdrag = false; dsk.bx0 = pointer.x; dsk.by0 = pointer.y; dsk.bx1 = pointer.x; dsk.by1 = pointer.y }
     // No band while something else is being dragged: an icon carried, or
     // what the includer says (dsk.others: a window carried or stretched)
     let dsk.busy = dsk.pwin or dsk.others or dsk.dg >= 0
-    on drag bg.desk while screen.index == 0 and not dsk.ovopen and dsk.show and not dsk.busy { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    // (only a drag whose press was the desktop's: a drag that began on a
+    // window, whose press the desktop never heard, is the window's; and a
+    // band starts only off the windows)
+    on drag bg.desk while screen.index == 0 and not dsk.ovopen and dsk.show and not dsk.busy and dsk.pdesk and (dsk.band or not dsk.onwin) { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
     on change dsk.busy while dsk.busy { dsk.band = false }
     on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
+    on release bg.desk { dsk.pdesk = false }
     // (after a group was put down it stays selected, as in a file manager:
     // the selection is the icons the band took, not its rectangle)
     on change dsk.dropn while dsk.gdrag { dsk.gdrag = false }

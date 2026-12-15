@@ -96,12 +96,17 @@ on("ap.pi_up", function(k)
 	k = (tonumber(k) or 0) + 1
 	if k < 2 or not pitems[k] then return end
 	pitems[k], pitems[k - 1] = pitems[k - 1], pitems[k]
+	-- (past an item placed elsewhere on the panel, it joins that item's
+	-- place: the order counts only among the items of one place, so a
+	-- Centered taskbar moved up past the Left Box would not move at all)
+	pitems[k - 1][3] = pitems[k][3]
 	panel_items_show(); panel_items_keep()
 end)
 on("ap.pi_down", function(k)
 	k = (tonumber(k) or 0) + 1
 	if not pitems[k + 1] then return end
 	pitems[k], pitems[k + 1] = pitems[k + 1], pitems[k]
+	pitems[k + 1][3] = pitems[k][3]
 	panel_items_show(); panel_items_keep()
 end)
 on("ap.pi_pos", function(k)
@@ -1050,7 +1055,7 @@ return function()
 		fact["ap.bmb_p"] = btn("bar_media_prev")
 		fact["ap.bmb_t"] = btn("bar_media_play")
 		fact["ap.bmb_n"] = btn("bar_media_next")
-		fact["ap.bms"] = c["bar_media_scroll"] == "1"
+		fact["ap.bmsc"] = c["bar_media_scroll"] == "1"
 		fact["ap.bm2"] = c["bar_media_two_lines"] ~= "0"
 		if tonumber(c["bar_media_width"]) then fact["ap.bmw"] = tonumber(c["bar_media_width"]) end
 		fact["ap.mpl"] = c["media_player"] ~= "0"
@@ -1156,7 +1161,7 @@ return function()
 	on("ap.bmbp_tog", function() adv_pick("ap.bmb_p", "bar_media_prev", "lay.bmb_p") end)
 	on("ap.bmbt_tog", function() adv_pick("ap.bmb_t", "bar_media_play", "lay.bmb_t") end)
 	on("ap.bmbn_tog", function() adv_pick("ap.bmb_n", "bar_media_next", "lay.bmb_n") end)
-	on("ap.bms_tog", function() adv_pick("ap.bms", "bar_media_scroll", "lay.bms") end)
+	on("ap.bms_tog", function() adv_pick("ap.bmsc", "bar_media_scroll", "lay.bms") end)
 	on("ap.bm2_tog", function() adv_pick("ap.bm2", "bar_media_two_lines", "lay.bm2") end)
 	on("ap.mpl_tog", function() adv_pick("ap.mpl", "media_player", "lay.mpl") end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)

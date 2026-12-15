@@ -55,6 +55,27 @@ part Screenshot {
     fact shot.save = true
     fact shot.alpha = false
     fact shot.ann = true                // Annotate: the editor after taking it (off: copied, saved, done)
+    fact shot.mode = 0                  // the bar's selector: 0 Image, 1 GIF, 2 Video (back to Image each time
+                                        // it closes; GIF and Video record what is chosen: logic/screenrec.luau)
+    prop shot.mx = 0 ~200ms
+    follow shot.mx = shot.mode
+    // a recording the tool started (GIF, Video): its box stays outlined, and
+    // Done / Cancel sit under it (or over it, or inside it, wherever there is
+    // room) on a surface of their own that recordings leave out
+    // (captures: hidden). Set by logic/screenrec.luau.
+    // a window taken alone: shot.wi, the one chosen; shot.capt, while its
+    // box is taken live (logic/screenshot.luau): it is drawn above the
+    // others (parts/wm/windows.plm) and the frozen screen shows meanwhile
+    // on shotfreeze, which pictures leave out
+    fact shot.wi = -1
+    fact shot.capt = false
+    fact shot.rec = false
+    fact shot.rec_x = 0
+    fact shot.rec_y = 0
+    fact shot.rec_w = 0
+    fact shot.rec_h = 0
+    event shot.rec_done ->
+    event shot.rec_cancel ->
     text shot.img = ""
     text shot.imgc = ""
     text shot.shot = ""
@@ -140,12 +161,12 @@ part Screenshot {
     on change shot.on while shot.on and shot.quick == 2 and screen.index == 0 { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; shot.quick = -1; emit shot.take(2) }
     on change shot.on while shot.on and shot.quick == 1 and screen.index == 0 and shot.fw >= 0 {
         shot.rx = wm.rx[shot.fw]; shot.ry = wm.ry[shot.fw]; shot.rw = wm.rw[shot.fw]; shot.rh = wm.rh[shot.fw]
-        shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius; shot.quick = -1; emit shot.take(1) }
-    on change shot.on while not shot.on { shot.quick = -1; shot.drag = false }
+        shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius; shot.quick = -1; shot.wi = shot.fw; emit shot.take(1) }
+    on change shot.on while not shot.on { shot.quick = -1; shot.drag = false; shot.mode = 0 }
 
     group {
         z: 1000050
-        show: shot.here
+        show: shot.here and not shot.capt
         // the screen as it was (with the pointer when Show Pointer is on)
         image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
         image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
@@ -191,6 +212,7 @@ part Screenshot {
                 shot.bx = pointer.x; shot.by = pointer.y
                 shot.rx = shot.x0; shot.ry = shot.y0; shot.rw = shot.x1 - shot.x0; shot.rh = shot.y1 - shot.y0
                 shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius
+                shot.wi = if(shot.sel, -1, shot.hw)
                 emit shot.take(if(shot.sel, 0, if(shot.hw >= 0, 1, 2)))
                 shot.drag = false
             }
@@ -209,7 +231,8 @@ part Screenshot {
             }
             // what to do, at the top
             measure shot.hintm
-            let shot.hint_w = shot.hintm.width + shell.padding * 6
+            measure shot.hintr
+            let shot.hint_w = if(shot.mode == 0 or shot.has_err, shot.hintm.width, shot.hintr.width) + shell.padding * 6
             body {
                 color: shell.system_overlay_bg_color
                 shadow: 0, 2, 8, shell.shadow_a
@@ -217,9 +240,20 @@ part Screenshot {
                 show: not shot.drag
             }
             text if(shot.has_err, shot.err, "Click a window or the screen, or drag to select an area") { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
-                 color: shell.system_fg_color; measure: shot.hintm; show: not shot.drag }
+                 color: shell.system_fg_color; measure: shot.hintm; show: not shot.drag and (shot.mode == 0 or shot.has_err) }
+            text "Click a window or the screen, or drag to select an area to record" { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
+                 color: shell.system_fg_color; measure: shot.hintr; show: not shot.drag and shot.mode > 0 and not shot.has_err }
 
-            // the bar: the three switches, then Cancel
+            // the bar: Image / GIF / Video, the four switches (for pictures
+            // only), then Cancel
+            measure shot.m0m
+            measure shot.m1m
+            measure shot.m2m
+            text "Image" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.003; measure: shot.m0m }
+            text "GIF" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.003; measure: shot.m1m }
+            text "Video" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.003; measure: shot.m2m }
+            let shot.segw = max(max(shot.m0m.width, shot.m1m.width), shot.m2m.width) + shell.padding * 4
+            let shot.sgw = 3 * shot.segw + 6
             measure shot.t0m
             measure shot.t1m
             measure shot.t2m
@@ -228,10 +262,11 @@ part Screenshot {
             let shot.tw1 = shot.t1m.width + shell.padding * 5 + shell.icon
             let shot.tw2 = shot.t2m.width + shell.padding * 5 + shell.icon
             let shot.tw3 = shot.t3m.width + shell.padding * 5 + shell.icon
-            let shot.bw = shell.padding * 2 + shot.tw0 + shot.tw1 + shot.tw2 + shell.padding + shot.tw3 + shell.padding * 3 + 36 + shell.padding * 2
+            let shot.bw = shell.padding * 2 + shot.sgw + shell.padding * 2 + shot.tw0 + shot.tw1 + shot.tw2 + shell.padding + shot.tw3 + shell.padding * 3 + 36 + shell.padding * 2
             let shot.bx0 = round(shot.W / 2 - shot.bw / 2)
             let shot.by0 = shot.H - 40 - shot.bar_h
-            let shot.t0x = shot.bx0 + shell.padding * 2
+            let shot.sgx = shot.bx0 + shell.padding * 2
+            let shot.t0x = shot.sgx + shot.sgw + shell.padding * 2
             let shot.t1x = shot.t0x + shot.tw0 + shell.padding
             let shot.t2x = shot.t1x + shot.tw1 + shell.padding
             let shot.t3x = shot.t2x + shot.tw2 + shell.padding
@@ -243,34 +278,50 @@ part Screenshot {
                     shadow: 0, 4, 16, shell.shadow_a
                     box { from: shot.bx0, shot.by0; size: shot.bw, shot.bar_h; corner: shot.bar_h / 2 }
                 }
+                // the selector: a trough, the chosen one raised in the accent
+                box { from: shot.sgx, shot.by0 + 8; size: shot.sgw, 36; corner: 18; color: shell.system_fg_color; opacity: 0.08 }
+                box { from: shot.sgx + 3 + shot.mx * shot.segw, shot.by0 + 11; size: shot.segw, 30; corner: 15; color: accent_bg_color }
+                repeat k in 0..3 {
+                    box { from: shot.sgx + 3 + k * shot.segw, shot.by0 + 11; size: shot.segw, 30; corner: 15; color: shell.system_fg_color
+                          opacity: 0.06 * shot.mz.$k.hover * if(shot.mode == k, 0, 1) }
+                    text pick(k, "Image", "GIF", "Video") { at: shot.sgx + 3 + k * shot.segw + shot.segw / 2, shot.by0 + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui
+                         color: mix(shell.system_fg_color, accent_fg_color, clamp(1 - abs(shot.mx - k), 0, 1)) }
+                    zone box shot.mz.$k { from: shot.sgx + 3 + k * shot.segw, shot.by0 + 11; size: shot.segw, 30; corner: 15; cursor: pointer
+                                          label: pick(k, "Image", "GIF", "Video"); role: toggle; checked: shot.mode == k }
+                    on press shot.mz.$k { shot.mode = k }
+                }
+                // (the switches are for pictures: dimmed and still while recording is chosen)
+                group {
+                opacity: if(shot.mode == 0, 1, 0.5)
                 box { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; color: if(shot.ptr, mix(accent_bg_color, shell.accent_hover, shot.tz0.hover), shell.system_fg_color)
                       opacity: if(shot.ptr, 1, 0.08 + 0.06 * shot.tz0.hover) }
                 image iw_input_mouse { at: shot.t0x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.ptr, accent_fg_color, shell.system_fg_color) }
                 text "Show Pointer" { at: shot.t0x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
                      color: if(shot.ptr, accent_fg_color, shell.system_fg_color); measure: shot.t0m }
-                zone box shot.tz0 { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; cursor: pointer; label: "Show Pointer"; role: toggle; checked: shot.ptr }
+                zone box shot.tz0 { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Show Pointer"; role: toggle; checked: shot.ptr }
                 on press shot.tz0 { emit shot.opt(0) }
                 box { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; color: if(shot.save, mix(accent_bg_color, shell.accent_hover, shot.tz1.hover), shell.system_fg_color)
                       opacity: if(shot.save, 1, 0.08 + 0.06 * shot.tz1.hover) }
                 image iw_document_save { at: shot.t1x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.save, accent_fg_color, shell.system_fg_color) }
                 text "Save to File" { at: shot.t1x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
                      color: if(shot.save, accent_fg_color, shell.system_fg_color); measure: shot.t1m }
-                zone box shot.tz1 { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; cursor: pointer; label: "Save to File"; role: toggle; checked: shot.save }
+                zone box shot.tz1 { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Save to File"; role: toggle; checked: shot.save }
                 on press shot.tz1 { emit shot.opt(1) }
                 box { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; color: if(shot.alpha, mix(accent_bg_color, shell.accent_hover, shot.tz2.hover), shell.system_fg_color)
                       opacity: if(shot.alpha, 1, 0.08 + 0.06 * shot.tz2.hover) }
                 image iw_focus_windows { at: shot.t2x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.alpha, accent_fg_color, shell.system_fg_color) }
                 text "Transparent Window" { at: shot.t2x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
                      color: if(shot.alpha, accent_fg_color, shell.system_fg_color); measure: shot.t2m }
-                zone box shot.tz2 { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; cursor: pointer; label: "Transparent Window"; role: toggle; checked: shot.alpha }
+                zone box shot.tz2 { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Transparent Window"; role: toggle; checked: shot.alpha }
                 on press shot.tz2 { emit shot.opt(2) }
                 box { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; color: if(shot.ann, mix(accent_bg_color, shell.accent_hover, shot.tz3.hover), shell.system_fg_color)
                       opacity: if(shot.ann, 1, 0.08 + 0.06 * shot.tz3.hover) }
                 image iw_document_edit { at: shot.t3x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.ann, accent_fg_color, shell.system_fg_color) }
                 text "Annotate" { at: shot.t3x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
                      color: if(shot.ann, accent_fg_color, shell.system_fg_color); measure: shot.t3m }
-                zone box shot.tz3 { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; cursor: pointer; label: "Annotate"; role: toggle; checked: shot.ann }
+                zone box shot.tz3 { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Annotate"; role: toggle; checked: shot.ann }
                 on press shot.tz3 { emit shot.opt(3) }
+                }
                 ellipse { at: shot.cxx + 18, shot.by0 + shot.bar_h / 2; radius: 18; color: shell.system_fg_color; opacity: 0.08 + 0.06 * shot.cz.hover }
                 image iw_window_close { at: shot.cxx + 18 - shell.icon / 2, shot.by0 + shot.bar_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color }
                 zone ellipse shot.cz { at: shot.cxx + 18, shot.by0 + shot.bar_h / 2; radius: 18; cursor: pointer; label: "Cancel"; role: button }
@@ -447,6 +498,87 @@ part Screenshot {
             on press shot.dnz { emit shot.done }
         }
     }
+    // ---- a window being taken alone: the frozen screen as it was shown,
+    // the window outlined, on a surface pictures leave out, while the shell
+    // draws the window above the others under it for grim
+    surface shotfreeze {
+        size: full, full
+        level: overlay
+        captures: hidden
+        keyboard: none
+        open: shot.capt
+        image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
+        image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
+        box { from: 0, 0; size: shot.W, shot.ry; color: adw.dark_5; opacity: 0.4 }
+        box { from: 0, shot.ry + shot.rh; size: shot.W, shot.H - shot.ry - shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: 0, shot.ry; size: shot.rx, shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: shot.rx + shot.rw, shot.ry; size: shot.W - shot.rx - shot.rw, shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: shot.rx - 1, shot.ry - 1; size: shot.rw + 2, shot.rh + 2; corner: adw.window_radius + 1; stroke: 2; color: accent_bg_color }
+    }
+
+    // Done and Cancel (and how long it has gone): under the box, else over
+    // it, else inside its bottom; centred on it, kept on the screen
+    let rp.w = 300
+    let rp.h = shot.bar_h
+    let rp.pad = 12
+    let rp.below = shot.rec_y + shot.rec_h + 2 + rp.pad + rp.h <= screen.height - rp.pad
+    let rp.above = shot.rec_y - 2 - rp.pad - rp.h >= rp.pad
+    let rp.inside = not rp.below and not rp.above
+    let rp.x = round(clamp(shot.rec_x + shot.rec_w / 2 - rp.w / 2, rp.pad, screen.width - rp.pad - rp.w))
+    let rp.y = round(if(rp.below, shot.rec_y + shot.rec_h + 2 + rp.pad, if(rp.above, shot.rec_y - 2 - rp.pad - rp.h, shot.rec_y + shot.rec_h - rp.pad - rp.h)))
+    // the pill: the time (a red dot before it), Cancel (flat), Done (the accent)
+    component ShotRecPill(x: number, y: number) {
+        size: 300, 52
+        body {
+            color: shell.system_overlay_bg_color
+            shadow: 0, 4, 16, shell.shadow_a
+            box { from: x, y; size: rp.w, rp.h; corner: rp.h / 2 }
+        }
+        ellipse { at: x + shell.padding * 3 + 4, y + rp.h / 2; radius: 5; color: adw.destructive_bg_color }
+        text rec.time { at: x + shell.padding * 3 + 14, y + rp.h / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color }
+        let cx = x + rp.w - 8 - 96 - 8 - 96
+        let dx = x + rp.w - 8 - 96
+        box { from: cx, y + 8; size: 96, 36; corner: 18; color: shell.system_fg_color; opacity: 0.08 + 0.06 * cz.hover + 0.08 * cz.pressed }
+        text "Cancel" { at: cx + 48, y + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui; color: shell.system_fg_color }
+        zone box cz { from: cx, y + 8; size: 96, 36; corner: 18; cursor: pointer; label: "Cancel"; role: button }
+        on press cz { emit shot.rec_cancel }
+        box { from: dx, y + 8; size: 96, 36; corner: 18; color: mix(accent_bg_color, shell.accent_hover, dz.hover) }
+        text "Done" { at: dx + 48, y + 8 + 18; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
+        zone box dz { from: dx, y + 8; size: 96, 36; corner: 18; cursor: pointer; label: "Done"; role: button }
+        on press dz { emit shot.rec_done }
+    }
+    // Drawn with the rest of the shell, outside the box, where a recording
+    // of the box does not reach: the border, just outside it (no side at the
+    // screen's edge), and the pill when it fits under or over the box
+    group {
+        z: 1000040
+        show: shot.rec and screen.index == 0
+        let rb.x0 = shot.rec_x - 2
+        let rb.y0 = shot.rec_y - 2
+        let rb.x1 = shot.rec_x + shot.rec_w + 2
+        let rb.y1 = shot.rec_y + shot.rec_h + 2
+        box { from: rb.x0, rb.y0; size: rb.x1 - rb.x0, 2; color: accent_bg_color; show: rb.y0 >= 0 }
+        box { from: rb.x0, rb.y1 - 2; size: rb.x1 - rb.x0, 2; color: accent_bg_color; show: rb.y1 <= screen.height }
+        box { from: rb.x0, rb.y0; size: 2, rb.y1 - rb.y0; color: accent_bg_color; show: rb.x0 >= 0 }
+        box { from: rb.x1 - 2, rb.y0; size: 2, rb.y1 - rb.y0; color: accent_bg_color; show: rb.x1 <= screen.width }
+        group {
+            show: not rp.inside
+            ShotRecPill(rp.x, rp.y)
+        }
+    }
+    // With no room outside (the whole screen recorded), the pill goes inside
+    // the box, on a surface recordings leave out (captures: hidden). (The
+    // scene's own surfaces take no clicks from the windows under them, its
+    // zones do.)
+    surface shotrec {
+        size: full, full
+        level: overlay
+        captures: hidden
+        keyboard: none
+        open: shot.rec and rp.inside
+        ShotRecPill(rp.x, rp.y)
+    }
+
     // an error while closed (grim missing): a short note at the top
     group {
         z: 1000050

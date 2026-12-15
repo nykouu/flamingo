@@ -325,6 +325,10 @@ def defaults():
             for a in Gio.AppInfo.get_recommended_for_type(t):
                 if a.should_show() and a.get_id() not in seen:
                     seen.add(a.get_id()); apps.append(a)
+        # Files: only file managers (Categories FileManager): image viewers,
+        # editors and disk-usage tools say they open folders too
+        if key == "files":
+            apps = [a for a in apps if "FileManager" in (a.get_categories() or "").split(";")]
         cur = Gio.AppInfo.get_default_for_type(ct, False)
         # the default kept, even if only a parent type brought it
         if cur and cur.should_show() and all(a.get_id() != cur.get_id() for a in apps):
@@ -395,7 +399,11 @@ def _capture(f, args):
 # started again so it reads it.
 PORTALS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "xdg-desktop-portal")
 PORTAL_OF = {"org.kde.dolphin": "kde", "dolphin": "kde", "org.gnome.nautilus": "gnome", "nautilus": "gnome",
-             "sonda": "sonda", "org.bahia.sonda": "sonda"}
+             "sonda": "sonda", "org.bahia.sonda": "sonda",
+             # Flamingo Files (its own package's flamingofiles.portal; the
+             # Flatpak, the AppImage and a copy run from its folder have none)
+             "io.github.nykouu.flamingofiles": "flamingofiles", "flamingo-files-dev": "flamingofiles",
+             "flamingo-files": "flamingofiles"}
 
 
 def portal_backends():
@@ -423,6 +431,14 @@ def file_picker(aid):
     # (by Flamingo's list, else a backend named in the app's id: Tuck's
     # io.github.anuzdhk.Tuck and tuck.portal)
     want = PORTAL_OF.get(name) or next((b for b in sorted(have) if b not in ("gtk", "gnome") and b in name.split(".")), None)
+    if want and want not in have:
+        # (said, not silently GTK's: the app has file dialogs, not here)
+        if shutil.which("notify-send"):
+            subprocess.Popen(["notify-send", "--app-name=Settings", "--icon=system-file-manager-symbolic",
+                              "Other apps keep their usual file dialogs",
+                              "This copy of the file manager has no file dialogs for other apps. Install it from its "
+                              "package (Arch, .deb or .rpm) to use them."],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     chain = ([want] if want and want in have else []) + (["gtk"] if "gtk" in have else [])
     if not chain:
         return

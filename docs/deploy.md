@@ -81,6 +81,7 @@ runs.
 | pleamar's build: pleamar-wm's half only with Flamingo Desktop (2026-12-12: Plasma and Lite alone build pleamar with its install.sh `--alone`, which pleamar-update remembers; `--all` adds pleamar-wm when Desktop is chosen later) | `installer/system.go` pkgsPleamarBuild / pkgsPleamarAlone | same | same | same |
 | the system monitor on Ctrl+Shift+Esc: Resources (`net.nokyan.Resources`) from Flathub, for the user (`flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; flatpak install --user -y flathub net.nokyan.Resources`, `installer/steps.go` stepResources; skipped when `resources` or the Flatpak is already there) | `flatpak` | `flatpak` | `flatpak` | `flatpak` |
 | Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
+| the keyring (2026-12-15, every edition, on install and update: `installer/keyring.go` stepKeyring): oo7, the Secret Service that replaces gnome-keyring. A distribution without it keeps its keyring (a warning) | `oo7` | `oo7-daemon` | `oo7` (Tumbleweed) | `oo7-daemon` (where packaged) |
 
 When something new needs a package, add it here **and** to `installer/system.go`'s
 lists for all four families (CLAUDE.md).
@@ -1640,3 +1641,36 @@ under a `# flamingo-minimize-all` marker; a Super+m of the user's own stays.
 Flamingo Plasma: kwin/scripts/flamingo-wm's `FlamingoMinimizeAll` (Meta+M),
 given its key by `tools/plasma-shortcuts.py apply` (the installer's Plasma
 step). Done on this machine (Plasma; keys.conf synced too).
+
+## Keyring: oo7 (2026-12-15)
+
+The installer (and every `flamingo update`) makes oo7 the desktop's Secret
+Service (`installer/keyring.go`, stepKeyring), when the distribution has
+it (§1):
+
+- `systemctl --user enable oo7-daemon.service` (and starts it, when
+  nothing else holds `org.freedesktop.secrets`; otherwise from the next login).
+- `systemctl --user mask gnome-keyring-daemon.service gnome-keyring-daemon.socket`
+  (gnome-keyring stays installed; `systemctl --user unmask …` brings it back).
+- `~/.config/kwalletrc` `[org.freedesktop.secrets] apiEnabled=false`:
+  KWallet no longer answers as the Secret Service (Flamingo Plasma).
+- **root**: in `/etc/pam.d/{sddm,gdm-password,lightdm,greetd,login}` (those
+  that exist), when `pam_oo7.so` is installed: `-auth optional pam_oo7.so`,
+  `-session optional pam_oo7.so auto_start` and `-password optional
+  pam_oo7.so` after the last line of each kind, and gnome-keyring's and
+  KWallet's lines turned into comments (`# flamingo (oo7 is the keyring): …`).
+  The first time, each file is copied to `….flamingo-bak`. The leading `-`
+  and `optional` mean a missing or failing module never stops a login. Without
+  the PAM module, the keyring asks for its password once after each login.
+- Not done on this machine yet (the installer has not run since; Arch:
+  `sudo pacman -S oo7`, then `installer.sh --update`).
+
+
+## sudo's password feedback (2026-12-15)
+
+**root**: the installer's Dependencies stage (and every `flamingo update`;
+`installer/pwfeedback.go`) writes `/etc/sudoers.d/flamingo-pwfeedback`
+(`Defaults pwfeedback`, mode 0440, checked with `visudo -cf` first), so sudo's
+password prompt shows an asterisk for each key. Skipped when sudo's settings
+already say `pwfeedback` or `!pwfeedback`. Deleting the file undoes it. Not
+done on this machine yet.

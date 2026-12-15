@@ -45,8 +45,120 @@ part StartMenu {
     prop sm.t = 0 ~150ms
     follow sm.t = if(sm.open, 1, 0)
     on change menu.open while menu.open == start { emit sm.opened; focus sm.q }
+    // What is typed while it is open is its search's, never the window's
+    // behind it: in a window manager a key goes to the window that has the
+    // keyboard unless a field has it, and the scene losing the keyboard (a
+    // window taking it a moment, a click) takes the field's cursor with it,
+    // for good. So it is given back at once (2026-12-15).
+    on blur while sm.open { focus sm.q }
+    on focus while sm.open { focus sm.q }
     on change menu.open while menu.open != start and sm.t > 0.5 { blur }
     on key Escape while sm.open { menu.open = none }
+    // What is typed while it is open is its search's, never the window's
+    // behind it: in pleamar-wm a key the scene has no rule for goes on to the
+    // window with the keyboard, and the search is passive (the arrows and
+    // Return are the menu's), so the logic types the letters
+    // (logic/startmenu.luau key_down) and the window had them as well. A rule
+    // for each key that types keeps them in the scene (2026-12-15).
+    fact sm.typed = false
+    on change menu.open while menu.open != start { sm.typed = false }
+    on key a while sm.open { sm.typed = true }
+    on key b while sm.open { sm.typed = true }
+    on key c while sm.open { sm.typed = true }
+    on key d while sm.open { sm.typed = true }
+    on key e while sm.open { sm.typed = true }
+    on key f while sm.open { sm.typed = true }
+    on key g while sm.open { sm.typed = true }
+    on key h while sm.open { sm.typed = true }
+    on key i while sm.open { sm.typed = true }
+    on key j while sm.open { sm.typed = true }
+    on key k while sm.open { sm.typed = true }
+    on key l while sm.open { sm.typed = true }
+    on key m while sm.open { sm.typed = true }
+    on key n while sm.open { sm.typed = true }
+    on key o while sm.open { sm.typed = true }
+    on key p while sm.open { sm.typed = true }
+    on key q while sm.open { sm.typed = true }
+    on key r while sm.open { sm.typed = true }
+    on key s while sm.open { sm.typed = true }
+    on key t while sm.open { sm.typed = true }
+    on key u while sm.open { sm.typed = true }
+    on key v while sm.open { sm.typed = true }
+    on key w while sm.open { sm.typed = true }
+    on key x while sm.open { sm.typed = true }
+    on key y while sm.open { sm.typed = true }
+    on key z while sm.open { sm.typed = true }
+    on key A while sm.open { sm.typed = true }
+    on key B while sm.open { sm.typed = true }
+    on key C while sm.open { sm.typed = true }
+    on key D while sm.open { sm.typed = true }
+    on key E while sm.open { sm.typed = true }
+    on key F while sm.open { sm.typed = true }
+    on key G while sm.open { sm.typed = true }
+    on key H while sm.open { sm.typed = true }
+    on key I while sm.open { sm.typed = true }
+    on key J while sm.open { sm.typed = true }
+    on key K while sm.open { sm.typed = true }
+    on key L while sm.open { sm.typed = true }
+    on key M while sm.open { sm.typed = true }
+    on key N while sm.open { sm.typed = true }
+    on key O while sm.open { sm.typed = true }
+    on key P while sm.open { sm.typed = true }
+    on key Q while sm.open { sm.typed = true }
+    on key R while sm.open { sm.typed = true }
+    on key S while sm.open { sm.typed = true }
+    on key T while sm.open { sm.typed = true }
+    on key U while sm.open { sm.typed = true }
+    on key V while sm.open { sm.typed = true }
+    on key W while sm.open { sm.typed = true }
+    on key X while sm.open { sm.typed = true }
+    on key Y while sm.open { sm.typed = true }
+    on key Z while sm.open { sm.typed = true }
+    on key 0 while sm.open { sm.typed = true }
+    on key 1 while sm.open { sm.typed = true }
+    on key 2 while sm.open { sm.typed = true }
+    on key 3 while sm.open { sm.typed = true }
+    on key 4 while sm.open { sm.typed = true }
+    on key 5 while sm.open { sm.typed = true }
+    on key 6 while sm.open { sm.typed = true }
+    on key 7 while sm.open { sm.typed = true }
+    on key 8 while sm.open { sm.typed = true }
+    on key 9 while sm.open { sm.typed = true }
+    on key space while sm.open { sm.typed = true }
+    on key BackSpace while sm.open { sm.typed = true }
+    on key Delete while sm.open { sm.typed = true }
+    on key period while sm.open { sm.typed = true }
+    on key comma while sm.open { sm.typed = true }
+    on key minus while sm.open { sm.typed = true }
+    on key underscore while sm.open { sm.typed = true }
+    on key plus while sm.open { sm.typed = true }
+    on key equal while sm.open { sm.typed = true }
+    on key apostrophe while sm.open { sm.typed = true }
+    on key quotedbl while sm.open { sm.typed = true }
+    on key slash while sm.open { sm.typed = true }
+    on key question while sm.open { sm.typed = true }
+    on key colon while sm.open { sm.typed = true }
+    on key semicolon while sm.open { sm.typed = true }
+    on key exclam while sm.open { sm.typed = true }
+    on key at while sm.open { sm.typed = true }
+    on key numbersign while sm.open { sm.typed = true }
+    on key dollar while sm.open { sm.typed = true }
+    on key percent while sm.open { sm.typed = true }
+    on key ampersand while sm.open { sm.typed = true }
+    on key asterisk while sm.open { sm.typed = true }
+    on key parenleft while sm.open { sm.typed = true }
+    on key parenright while sm.open { sm.typed = true }
+    on key bracketleft while sm.open { sm.typed = true }
+    on key bracketright while sm.open { sm.typed = true }
+    on key braceleft while sm.open { sm.typed = true }
+    on key braceright while sm.open { sm.typed = true }
+    on key less while sm.open { sm.typed = true }
+    on key greater while sm.open { sm.typed = true }
+    on key bar while sm.open { sm.typed = true }
+    on key backslash while sm.open { sm.typed = true }
+    on key grave while sm.open { sm.typed = true }
+    on key asciitilde while sm.open { sm.typed = true }
+    on key asciicircum while sm.open { sm.typed = true }
 
     let sm.w = 580
     // above a taskbar on the bottom edge, below one at the top; by the
@@ -123,7 +235,7 @@ part StartMenu {
                                       size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                         image iw_go_next { at: sm.lx + sm.lw - 8 - 16, y + sm.row / 2 - 8; size: 16, 16; tint: shell.fg_color; opacity: 0.7 }
                         zone box smcz { from: sm.lx, y; size: sm.lw, sm.row; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and sm.view == 0; label: "{c.name}"; role: button }
-                        on press smcz { sm.kcat = i; sm.kf = -1; emit sm.cat(i) }
+                        on press smcz { sm.kcat = i; sm.kf = -1; emit sm.cat(i); focus sm.q }
                     }
                 }
                 group {
@@ -214,7 +326,9 @@ part StartMenu {
     }
     on press sm.catch { menu.open = none }
     on press sm.qz { focus sm.q }
-    on press smbk { sm.view = 0; sm.scroll = 0; sm.kf = -1 }
+    on press smbk { sm.view = 0; sm.scroll = 0; sm.kf = -1; focus sm.q }
+    on press sm.body { focus sm.q }
+    on press sm.lz { focus sm.q }
     on press smpl.8 { menu.open = none; emit st.open(-1) }
     on press smpl.9 { menu.open = none; emit sm.overview }
     on press smpw.0 { menu.open = none; es.kind = logout; es.open = true }

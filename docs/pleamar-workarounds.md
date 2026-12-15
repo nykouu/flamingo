@@ -347,3 +347,25 @@ at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
   from settings.conf) and starts again when it changes
   (logic/litemain.luau). A reserve that takes an expression, or a closed
   surface that keeps none, would drop the restart.
+- **A passive field's letters reach the window too** (2026-12-15): in
+  pleamar-wm a key the scene has no `on key` rule for goes on to the window
+  with the keyboard, even while the logic types it into a passive field
+  (render.rs: only a field that takes the key, or a rule, keeps it). The
+  start menu's search is passive (its arrows and Return are rules), so
+  parts/taskbar/startmenu.plm has an `on key` rule for every key that
+  types while it is open. A way to keep all keys in the scene while a menu
+  is open would drop the 97 rules.
+- **A drag can reach a zone that never heard its press** (2026-12-15): a
+  drag that began on a window drew the desktop's selection band
+  (parts/background/desktop.plm); the band now starts only from a press
+  the desktop heard (`dsk.pdesk`) and never over a window.
+- **A named overlay surface of the shell was not seen in the real session**
+  (2026-12-15): the screenshot tool's recording border and Done / Cancel on
+  `surface shotrec` (`captures: hidden`, `level: overlay`) painted, and
+  showed in a headless look, but not on the owner's screen (eDP-1, scale
+  1.25, wf-recorder running). They are drawn in the shell's own surface now,
+  outside the recorded box; the hidden surface is kept only for the pill
+  when the box leaves no room outside it, and for the frozen screen while a
+  window is taken alone (shotfreeze), both still unseen there. Also: a named
+  surface inside pleamar-wm is placed once, as it is made: its `margin:`
+  does not follow facts there.

@@ -361,6 +361,7 @@ return function(b)
 	on("bl.reload", gtk_look)
 	-- Tiling turned on or off, or its layout changed: kept, and the programs'
 	-- own buttons go (or come back)
+	local tl_gen = 0
 	on("tl.changed", function()
 		local conf = home .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 		run("python3", { conf, "set", "tiling", fact["tl.on"] == true and "1" or "0" }, function()
@@ -373,8 +374,16 @@ return function(b)
 				end)
 			end)
 		end)
-		gtk_look()
-		keys_mode()
+		-- (after the workspaces have slid: the programs redrawing their own
+		-- buttons and pleamar-wm reading keys.conf again, mid-slide, made it
+		-- stutter; a burst of changes is one)
+		tl_gen = tl_gen + 1
+		local mine = tl_gen
+		after(450, function()
+			if mine ~= tl_gen then return end
+			gtk_look()
+			keys_mode()
+		end)
 	end)
 	-- GNOME's window buttons for programs that draw them from the icon theme
 	-- (Chromium, Electron): tools/window-icons.py shadows Breeze's four

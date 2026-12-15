@@ -184,7 +184,19 @@ return function(bus)
 	on("qs.mp_btn", function(k)
 		k = tonumber(k)
 		if k == 0 then call("media.previous") elseif k == 1 then call("media.toggle") elseif k == 2 then call("media.next")
-		elseif k == 3 then mw_say("raise") end
+		elseif k == 3 then mw_say("raise")
+		elseif k == 4 then mw_say("shuffle") elseif k == 5 then mw_say("loop") end
+	end)
+	-- the bar's music player's volume (parts/topbar/barplayer.plm): the
+	-- player's own sound stream when the mixer has one of its names (every
+	-- player has one while it plays), else its MPRIS Volume when it has one;
+	-- mp_vol_update is filled in with the mixer, further down
+	local mp_names, mp_vol, mp_stream = {}, nil, nil
+	local mp_vol_update = function() end
+	on("qs.mp_vol", function(v)
+		v = math.clamp((tonumber(v) or 0) / 1000, 0, 1)
+		if mp_stream then call("audio.app_volume", mp_stream.id, v)
+		else mw_say("volume " .. string.format("%.3f", v)) end
 	end)
 	-- the bar dragged and let go: the song to there (thousandths of it)
 	on("qs.mp_seek", function(v)
@@ -239,6 +251,15 @@ return function(bus)
 		local art = type(v.art) == "string" and v.art or ""
 		if art ~= "" then text["qs.mart"] = art end
 		fact["qs.mart_ok"] = art ~= ""
+		-- Shuffle and Repeat, where the player has them (null: not)
+		fact["qs.msh_ok"] = type(v.shuffle) == "boolean"
+		fact["qs.msh"] = v.shuffle == true
+		local LOOP = { None = 0, Playlist = 1, Track = 2 }
+		fact["qs.mloop_ok"] = LOOP[v.loop] ~= nil
+		fact["qs.mloop"] = LOOP[v.loop] or 0
+		mp_vol = tonumber(v.vol)
+		mp_names = type(v.names) == "table" and v.names or {}
+		mp_vol_update()
 	end
 	local function mw_start()
 		local ok, id = pcall(spawn, "python3", { MW }, mw_line, function(_, code)
@@ -343,8 +364,29 @@ return function(bus)
 			end
 			for i = #rows + 1, #mixer do mixer[i] = nil end
 			model["qsapps"] = rows
+			mp_vol_update()
 		end
 	end)
+	-- (the bar's music player: its stream among them, by a name it goes by)
+	mp_vol_update = function()
+		mp_stream = nil
+		for _, s in ipairs(mixer) do
+			local b, n = string.lower(s.binary or ""), string.lower(s.name or "")
+			for _, w in ipairs(mp_names) do
+				if w ~= "" and (b == w or n == w or string.find(n, w, 1, true) ~= nil) then mp_stream = s break end
+			end
+			if mp_stream then break end
+		end
+		if mp_stream then
+			fact["qs.mvol_ok"] = true
+			fact["qs.mvol"] = mp_stream.muted == true and 0 or (tonumber(mp_stream.volume) or 0)
+		elseif mp_vol then
+			fact["qs.mvol_ok"] = true
+			fact["qs.mvol"] = mp_vol
+		else
+			fact["qs.mvol_ok"] = false
+		end
+	end
 	-- an app's volume: index + value (0 … 0.999); mute: the index
 	on("qs.app_vol", function(v)
 		v = tonumber(v) or -1

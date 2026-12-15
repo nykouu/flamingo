@@ -868,9 +868,15 @@ class Firefox(App):
         text = read(path)
         if text is None:
             return
-        new = text
-        for l in lines:
-            new = new.replace(l + "\n", "").replace(l, "")
+        # Whole lines only: taken out of the middle of a longer line, an
+        # older line that began the same way left its tail behind
+        # (" (blur websites)", " (transparent browsers)"), and a browser reading user.js stops at such
+        # a line ("expected 'user_pref'"). Those tails go too (2026-12-15).
+        drop = {l.strip() for l in lines}
+        keep = [l for l in text.split("\n")
+                if l.strip() not in drop
+                and not (path.endswith("user.js") and re.fullmatch(r"\s*\([^()]*\)\s*", l))]
+        new = "\n".join(keep)
         if new != text:
             if new.strip():
                 write(path, new)

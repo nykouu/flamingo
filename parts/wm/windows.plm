@@ -303,7 +303,8 @@ part Windows {
         let odr = odw and (wm.od.moved and wm.odrag == i or wm.odk > 0.001)
         let osd = if(odw, mix(1, min(1, 256 / max(max(ov.ow[i], ov.oh[i]), 1)), wm.odk), 1)
         group {
-          z: wm.zst[i] + if(odr, 200000, 0)
+          // (the screenshot tool taking this window alone: above the others)
+          z: wm.zst[i] + if(odr, 200000, 0) + if(shot.capt and shot.wi == i, 300000, 0)
           pivot: wm.od.x0, wm.od.y0
           scale: osd
           move: if(odw, wm.odx, 0), if(odw, wm.ody, 0)

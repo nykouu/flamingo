@@ -87,7 +87,12 @@ return function()
 
 	-- mutter's supported scales (meta-monitor.c): steps of a quarter from 1
 	-- to 4, each the nearest one at which the logical size is whole pixels,
-	-- while the logical area is at least 800 × 480
+	-- while the logical area is at least 800 × 480.
+	-- Below 100 % too, which GNOME never offers (the owner's request,
+	-- 2026-12-15; pleamar-wm takes 0.5 to 4): 75 % and 50 %, each only on a
+	-- monitor with the pixels for it, its long side × the scale at least
+	-- 1920 (75 % from 2560 px, 50 % from 3840 px).
+	local SUB_MIN = 1920
 	local function gcd(a, b) while b ~= 0 do a, b = b, a % b end return a end
 	local function scales(m)
 		local md = mode_of(m)
@@ -95,8 +100,9 @@ return function()
 		local w, h = md.w, md.h
 		local step = w / gcd(w, h)          -- the logical width must be a multiple of this
 		local out = {}
-		for q = 4, 16 do
+		for q = 2, 16 do
 			local s = q / 4
+			if q < 4 and math.max(w, h) * s < SUB_MIN - 1e-6 then continue end
 			local best
 			if q == 4 then best = 1 else
 				local lw = w / s
@@ -109,7 +115,7 @@ return function()
 					end
 				end
 			end
-			if best and (w / best) * (h / best) >= 800 * 480 then out[#out + 1] = best end
+			if best and best >= 0.5 and (w / best) * (h / best) >= 800 * 480 then out[#out + 1] = best end
 		end
 		return out
 	end

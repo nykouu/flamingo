@@ -7,12 +7,18 @@ counts a player that plays nothing (Spotify open, stopped: no title) and
 draws no cover from the web (Spotify's are https URLs). This watches the
 same players over D-Bus and prints a JSON line now and on every change:
 
-  {"ok": true, "art": "/home/…/.cache/flamingo/media-art/<sha1>.jpg"}
+  {"ok": true, "art": "/home/…/.cache/flamingo/media-art/<sha1>.jpg",
+   "shuffle": false, "loop": "None", "vol": 0.8, "names": ["spotify"]}
 
-  ok   a player has something to show (a title); the card hides without
-  art  the cover of the player shown (the one playing, else the first with a
-       title), fetched once into ~/.cache/flamingo/media-art when it is on
-       the web (a file:// cover as it is); "" when there is none
+  ok       a player has something to show (a title); the card hides without
+  art      the cover of the player shown (the one playing, else the first with
+           a title), fetched once into ~/.cache/flamingo/media-art when it is
+           on the web (a file:// cover as it is); "" when there is none
+  shuffle  its Shuffle (true / false), null when it has none or can't be told
+  loop     its LoopStatus ("None", "Track", "Playlist"), null likewise
+  vol      its own Volume (0 to 1), null likewise
+  names    the names it goes by (its DesktopEntry, its bus name, its
+           Identity), lower case: for the shell to find its sound stream
 
 And, for the card's progress and its cover's press, a line on its input:
 
@@ -23,6 +29,10 @@ And, for the card's progress and its cover's press, a line on its input:
   raise    the player shown asked to Raise() when it can, and
            {"focus": ["spotify", …]}: the names its window may go by (its
            DesktopEntry, its bus name), for the shell to bring it forward
+  shuffle  its Shuffle turned the other way (the bar's music player)
+  loop     its LoopStatus to the next: None → Playlist → Track → None
+  volume F its own Volume to F (0 to 1), when it has no sound stream of its
+           own the shell can set
 
   python3 media-watch.py     until it is stopped (or the shell that started it goes)
 """
@@ -76,7 +86,9 @@ def players():
         out.append({"name": n, "status": props.get("PlaybackStatus") or "", "title": title,
                     "art": meta.get("mpris:artUrl") or "", "len": (meta.get("mpris:length") or 0) / 1e6,
                     "rate": props.get("Rate") or 1.0, "track": meta.get("mpris:trackid") or "",
-                    "canseek": bool(props.get("CanSeek"))})
+                    "canseek": bool(props.get("CanSeek")), "canctl": bool(props.get("CanControl")),
+                    "shuffle": props.get("Shuffle"), "loop": props.get("LoopStatus"),
+                    "vol": props.get("Volume")})
     return out
 
 
@@ -136,10 +148,34 @@ def shown_player(ps=None):
     return next((p for p in with_title if p["status"] == "Playing"), None) or (with_title[0] if with_title else None)
 
 
+def names_of(name):
+    """The names a player goes by (its DesktopEntry, its bus name, its
+    Identity), lower case: asked once per player"""
+    known = state.setdefault("names", {})
+    if name not in known:
+        try:
+            root = call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
+                        GLib.Variant("(s)", ("org.mpris.MediaPlayer2",)), "(a{sv})").unpack()[0]
+        except GLib.Error:
+            root = {}
+        ns = [root.get("DesktopEntry") or "", name[len(PREFIX):].split(".instance")[0], root.get("Identity") or ""]
+        known[name] = [n.lower() for n in dict.fromkeys(ns) if n]
+    return known[name]
+
+
 def update(*_):
     ps = players()
     shown = shown_player(ps)
     out = {"ok": shown is not None, "art": art_of(shown["art"]) if shown else ""}
+    if shown:
+        # (what the bar's music player can turn: only what the player has
+        # and lets be set)
+        ctl = shown["canctl"]
+        out["shuffle"] = shown["shuffle"] if ctl and isinstance(shown["shuffle"], bool) else None
+        out["loop"] = shown["loop"] if ctl and shown["loop"] in ("None", "Track", "Playlist") else None
+        v = shown["vol"]
+        out["vol"] = max(0.0, min(1.0, float(v))) if ctl and isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        out["names"] = names_of(shown["name"])
     line = json.dumps(out)
     if line != state["last"]:
         state["last"] = line
@@ -198,7 +234,34 @@ def on_input(src, cond):
         raise_player()
     elif cmd.startswith("seek "):
         seek(cmd[5:])
+    elif cmd in ("shuffle", "loop") or cmd.startswith("volume "):
+        setting(cmd)
     return True
+
+
+def setting(cmd):
+    """The bar's music player: Shuffle turned, LoopStatus stepped, Volume set
+    on the player shown (MPRIS properties; it says the change back itself)"""
+    p = shown_player()
+    if not p or not p["canctl"]:
+        return
+    if cmd == "shuffle" and isinstance(p["shuffle"], bool):
+        prop, value = "Shuffle", GLib.Variant("b", not p["shuffle"])
+    elif cmd == "loop" and p["loop"] in ("None", "Track", "Playlist"):
+        nxt = {"None": "Playlist", "Playlist": "Track", "Track": "None"}[p["loop"]]
+        prop, value = "LoopStatus", GLib.Variant("s", nxt)
+    elif cmd.startswith("volume "):
+        try:
+            prop, value = "Volume", GLib.Variant("d", max(0.0, min(1.0, float(cmd[7:]))))
+        except ValueError:
+            return
+    else:
+        return
+    try:
+        call(p["name"], "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Set",
+             GLib.Variant("(ssv)", ("org.mpris.MediaPlayer2.Player", prop, value)))
+    except GLib.Error as e:
+        print("# " + prop + ": " + e.message, file=sys.stderr, flush=True)
 
 
 def seek(frac):

@@ -55,12 +55,23 @@ part Previews {
             let s = min(hp.tw / max(win.$i.width, 1), hp.th / max(win.$i.height, 1))
             let pw = win.$i.width * s
             let ph = win.$i.height * s
+            // the app's icon (parts/wm/windows.plm wicon) left of the title,
+            // both centred together, clear of the close button (as Flamingo
+            // Plasma's, kwin/previews; 2026-12-15): the title's own width
+            // from a copy never seen
+            measure hpm.$i
+            text win.$i.title { at: -4000, -4000; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: hpm.$i }
+            // (centred when it fits; a long one starts at the left edge and runs
+            // up to the close button, 28 px, rather than being cut to the
+            // centred room)
+            let ttw = min(hpm.$i.width + 1, hp.tw - 4 - 28 - 22)
+            let hx = min(max(tx + 4, tx + hp.tw / 2 - (22 + ttw) / 2), tx + hp.tw - 28 - 22 - ttw)
             group {
                 show: mine
                 box { from: tx - hp.pad / 2, ty - hp.pad / 2; size: hp.tw + hp.pad, hp.h - hp.pad; corner: shell.radius * 1.5; color: shell.fg_color
                       opacity: 0.08 * hpw.$i.hover + 0.06 * hpw.$i.pressed + if(win.$i.focused, 0.06, 0) }
-                // (centred, clear of the close button on both sides)
-                text win.$i.title { at: tx + hp.tw / 2, ty + hp.lh / 2; anchor: center; width: hp.tw - 56; lines: 1; align: center
+                image wicon.$i { at: hx, ty + hp.lh / 2 - 8; size: 16, 16 }
+                text win.$i.title { at: hx + 22, ty + hp.lh / 2; anchor: left center; width: max(ttw, 1); lines: 1
                                     size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                 window win.$i { at: tx + hp.tw / 2 - pw / 2, ty + hp.lh + hp.pad / 2 + hp.th / 2 - ph / 2; size: pw, ph; ask: -1, -1 }
                 zone box hpw.$i { from: tx - hp.pad / 2, ty - hp.pad / 2; size: hp.tw + hp.pad, hp.h - hp.pad; corner: shell.radius * 1.5; cursor: pointer; active: mine and hp.t > 0.5

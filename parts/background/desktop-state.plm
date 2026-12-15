@@ -76,4 +76,5 @@ part DesktopIconsState {
     event dsk.cp ->
     // (a press on a window is the window's: dsk.onwin)
     fact dsk.pwin = false
+    fact dsk.pdesk = false              // the button went down on the empty desktop (a band may start)
 }
