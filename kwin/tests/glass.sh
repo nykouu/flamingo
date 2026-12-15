@@ -7,9 +7,8 @@
 # the installed flamingo-overview effect; the shell's state as virtual.sh
 # serves it), and Blur Windows Behind off (4-wallpaper.png: a picture of
 # its own as the wallpaper, yellow above, blue below, a white dot top left,
-# behind the glass in place of the stripes), and Blur Websites (5-solid,
-# 6-webblur, 7-solid-none: the test window taken for Firefox) in OUT
-# (default .status/kg); kwin.txt has KWin's words, drive.txt the steps.
+# behind the glass in place of the stripes) in OUT (default .status/kg);
+# kwin.txt has KWin's words, drive.txt the steps.
 #   sh kwin/tests/glass.sh [OUT]       (EXTRA_INC: see build.sh)
 # SPDX-License-Identifier: GPL-3.0-or-later
 R=$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")
@@ -81,17 +80,6 @@ gdbus call --session --timeout 5 --dest org.kde.kglobalaccel --object-path /comp
 sleep 1.5
 kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key Behind false
 mode 1; sleep 1; shot 4-wallpaper
-# Blur Websites (Firefox and Zen: here the test window, by its class): off, a
-# solid backdrop (5-solid); on, the glass (6-webblur); off with no Effect at
-# all, solid still (7-solid-none)
-kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key Behind true
-kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key WebApps "qml,org.qt-project.qml,glass-window"
-kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key Websites false
-mode 1; sleep 1; shot 5-solid
-kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key Websites true
-mode 1; sleep 1; shot 6-webblur
-kwriteconfig6 --file kwinrc --group Effect-flamingo_glass --key Websites false
-mode 0; sleep 1; shot 7-solid-none
 log done
 IN
 cat > "$W/inner.sh" << IN

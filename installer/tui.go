@@ -583,7 +583,7 @@ func (m *model) content() string {
 		b.WriteString(fmt.Sprintf("%s  %s (%s)\n", sDim.Render("Distribution"), m.x.Sys.Distro, support))
 		b.WriteString(fmt.Sprintf("%s     %s\n", sDim.Render("Flamingo"), tilde(m.x.Dest)))
 		b.WriteString(fmt.Sprintf("%s          %s\n\n", sDim.Render("Log"), tilde(m.x.Log.Path)))
-		b.WriteString(m.wrap("This installs pleamar and pleamar-wm, the Flamingo you choose next (Flamingo Desktop, Flamingo Plasma, Flamingo Lite: any of them, together), and the extras, one question at a time. Nothing is changed until you confirm at the end. It asks for your password (sudo) for packages and system files.") + "\n\n")
+		b.WriteString(m.wrap("This installs pleamar, the Flamingo you choose next (Flamingo Plasma, Flamingo Desktop, Flamingo Lite: any of them, together; pleamar-wm with Flamingo Desktop), and the extras, one question at a time. Nothing is changed until you confirm at the end. It asks for your password (sudo) for packages and system files.") + "\n\n")
 		b.WriteString(sChosen.Render("Start") + "\n\n")
 		if liteInstalled(m.x) || plasmaInstalled(m.x) {
 			what := "Flamingo Lite"

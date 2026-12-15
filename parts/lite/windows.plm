@@ -43,12 +43,17 @@ part LiteWindows {
         text dk.xnm.$j = ""
         image dkxi.$j = from dk.xic.$j, 64, 64
     }
-    // (no window previews yet: mainline's draw pleamar-wm's windows; the
-    // items' menus are parts/overview/appmenu.plm, lite.plm)
+    // The window previews (mainline's parts/taskbar/previews.plm draws
+    // pleamar-wm's windows; here KWin draws them, kwin/previews/main.qml,
+    // told by logic/litewin.luau): the item shown (hp.k, set by the taskbar
+    // and the dock as mainline's), where (hp.ax, hp.ay, hp.side), and
+    // whether the pointer is on them (hp.over, KWin says). hp.on: lite.plm;
+    // their going: parts/lite/dock.plm. The items' menus are
+    // parts/overview/appmenu.plm.
     fact hp.k = -1
     fact hp.ax = 0
     fact hp.ay = 0
     fact hp.side = 0
-    let hp.on = false
+    fact hp.over = false
     fact apm.open = -1
 }

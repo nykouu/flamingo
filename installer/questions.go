@@ -54,8 +54,8 @@ func questions(s *System) []Question {
 	if out, err := exec.Command("pleamar", "--version").Output(); err == nil {
 		pleamarNow = strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
 	}
-	pleamarBody := "pleamar runs Flamingo's scenes and pleamar-wm is the window manager. " +
-		"pleamar's own installer builds both from source into ~/.local (Rust; a first build takes several minutes)."
+	pleamarBody := "pleamar runs Flamingo's scenes; pleamar-wm, Flamingo Desktop's window manager, is built with it only when Flamingo Desktop is chosen. " +
+		"pleamar's own installer builds them from source into ~/.local (Rust; a first build takes several minutes)."
 	if pleamarNow != "" {
 		pleamarBody += "\n\nInstalled now: " + pleamarNow + ". Yes updates it."
 	}
@@ -74,29 +74,29 @@ func questions(s *System) []Question {
 	// folder, one Settings)
 	here := "KDE Plasma is installed"
 	if !hasPlasma() {
-		here = "KDE Plasma is not installed (Flamingo Plasma would install KWin and Plasma's session)"
+		here = "KDE Plasma is not installed (Flamingo Plasma installs it)"
 	}
 	if hosts := liteDesktops(); len(hosts) > 0 {
 		here += "; for Flamingo Lite there is " + strings.Join(hosts, ", ")
 	} else {
 		here += "; no desktop Flamingo Lite knows was found"
 	}
-	editionsBody := "Flamingo Desktop is the whole desktop: pleamar-wm with Flamingo as its window manager and shell, chosen on the login screen.\n\n" +
-		"Flamingo Plasma is KDE Plasma's session with Flamingo in the place of Plasma's own shell: the bar, the dock, Quick Settings, notifications and the password dialog are Flamingo's, " +
-		"and KWin gets Flamingo's overview, window animations, dynamic workspaces and tiling as its own effects. Plasma's shell is turned off for your user; " +
+	editionsBody := "Flamingo Plasma (recommended) is KDE Plasma's session with Flamingo in the place of Plasma's own shell: the bar, the dock, Quick Settings, notifications and the password dialog are Flamingo's, " +
+		"and KWin gets Flamingo's overview, window animations, dynamic workspaces and tiling as its own effects. KDE Plasma is installed with it where it is missing. Plasma's shell is turned off for your user; " +
 		"Uninstall on this installer's first screen puts it back.\n\n" +
+		"Flamingo Desktop is the whole desktop: pleamar-wm with Flamingo as its window manager and shell, chosen on the login screen.\n\n" +
 		"Flamingo Lite is the shell alone (bar or taskbar, dock, Quick Settings, calendar, notifications, password dialog, search, app grid) on another desktop " +
 		"such as Hyprland, Sway or niri, whose windows and workspaces stay its own.\n\n" +
-		"All three share the same files and the same Settings. On this computer: " + here + "."
+		"All three share the same files and the same Settings; pleamar-wm is built only for Flamingo Desktop. On this computer: " + here + "."
 	editions := Question{Key: "editions", Title: "Which Flamingo?", Body: editionsBody, Multi: true, DefSet: []int{0},
 		Opts: []Option{
+			{"plasma", "Flamingo Plasma (Recommended)", "on KDE Plasma, with KWin"},
 			{"desktop", "Flamingo Desktop", "the whole desktop, on pleamar-wm"},
-			{"plasma", "Flamingo Plasma", "on KDE Plasma, with KWin"},
 			{"lite", "Flamingo Lite", "the shell alone, on another desktop"},
 		}}
 	return []Question{
 		editions,
-		{Key: "pleamar", Title: "Build pleamar and pleamar-wm?", Body: pleamarBody, Opts: yesNo, Def: 0},
+		{Key: "pleamar", Title: "Build pleamar?", Body: pleamarBody, Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
 			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",
 			Opts: yesNo, Def: 0},

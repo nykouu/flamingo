@@ -143,7 +143,7 @@ part DateMenu {
                       shell.margin + dm.today_h + shell.margin + shell.padding + dm.cal_h + shell.margin)
     let dm.h = 1 + dm.inset + dm.col_h + dm.inset + 1
     let dm.x = clamp(round(screen.width / 2 - dm.w / 2), 6, screen.width - 6 - dm.w)
-    let dm.y = shell.panel_h + 6
+    let dm.y = tb.h + 6
     let dm.cx = dm.x + 1 + dm.inset + dm.list_box + shell.padding     // the calendar column
     let dm.cy = dm.y + 1 + dm.inset
     let dm.lx = dm.x + 1 + dm.inset                                     // the message list
@@ -189,15 +189,16 @@ part DateMenu {
     group {
         z: 1000001
         show: dm.t > 0.005 and screen.index == 0
-        zone box dm.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: dm.open; label: "Close menu"; role: region }
+        zone box dm.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: dm.open; label: "Close menu"; role: region }
 
-        // (over a taskbar: above it, at its right end, under the clock)
-        let dm.shift_x = if(tb.tk, screen.width - 6 - dm.w - dm.x, 0)
-        let dm.shift_y = if(tb.tk, lay.bar_y - 6 - dm.h - dm.y, 0)
+        // (over a taskbar: by the clock, wherever its elements put it; above
+        // a taskbar on the bottom edge)
+        let dm.shift_x = if(tb.tk, clamp(round(tb.clock_x + tb.clock_w / 2 - dm.w / 2), 6, screen.width - 6 - dm.w) - dm.x, 0)
+        let dm.shift_y = if(tb.up, lay.bar_y - 6 - dm.h - dm.y, 0)
         group {
-            pivot: dm.x + dm.w / 2, dm.y + if(tb.tk, dm.h, 0)
+            pivot: dm.x + dm.w / 2, dm.y + if(tb.up, dm.h, 0)
             scale: mix(0.96, 1, dm.t)
-            move: dm.shift_x, dm.shift_y + if(tb.tk, 6, -6) * (1 - dm.t)
+            move: dm.shift_x, dm.shift_y + if(tb.up, 6, -6) * (1 - dm.t)
             opacity: dm.t
 
             body {

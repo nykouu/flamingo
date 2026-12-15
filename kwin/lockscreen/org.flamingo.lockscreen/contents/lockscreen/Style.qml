@@ -6,6 +6,7 @@ import QtQuick
 QtObject {
     readonly property bool useWall: true
     readonly property bool primaryOnly: false
+    readonly property bool mediaPlayer: true
     readonly property string picture: ""
     readonly property color bg: "#222226"
     readonly property color fg: "#fafafb"

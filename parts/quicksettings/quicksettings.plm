@@ -64,8 +64,8 @@ part QuickSettings {
     let qs.th = shell.icon * 3                            // min-height: 48
     let qs.cw = 2 * qs.tw + qs.gap                        // content width
     let qs.w = qs.cw + 2 * qs.pad + 2                     // + 1 px border each side
-    let qs.x = min(tb.qs_x + tb.qs_w / 2 - qs.w / 2, screen.width - 6 - qs.w)
-    let qs.y = shell.panel_h + 6
+    let qs.x = max(min(tb.qs_x + tb.qs_w / 2 - qs.w / 2, screen.width - 6 - qs.w), 6)
+    let qs.y = tb.h + 6
     let qs.cx = qs.x + 1 + qs.pad
     let qs.cy = qs.y + 1 + qs.pad
     let qs.ib = shell.icon + 2 * shell.padding * 1.75     // .quick-settings .icon-button: 37
@@ -182,11 +182,11 @@ part QuickSettings {
     on change qs.open { qs.edit = false }
     // edit mode's wiggle (an iPhone's home screen): a clock that runs only
     // while editing; each toggle rocks on it, a little out of step. 1600°/s
-    // (about 4.4 rocks a second): it was written as 400 when the shell ran
-    // four monitor copies, and each copy stepped the clock (2026-12-04, one
-    // copy since: it had slowed to a quarter)
+    // (about 4.4 rocks a second). Every monitor copy steps a spin, so only
+    // the first's does (2026-12-09: with a copy per monitor again it ran two
+    // or four times as fast; before, 400 for four copies, then 1600 for one)
     prop qs.wt = 0
-    spin qs.wt by if(qs.edit and menu.open == quick and not ui.legacy, 1600, 0)
+    spin qs.wt by if(qs.edit and menu.open == quick and not ui.legacy and screen.index == 0, 1600, 0)
     // compact (redesigned, the concept's): with three notifications or more
     // the sliders go, the toggles become a row of circles, the player a strip,
     // and "Expand Settings" brings the rest back until the menu closes
@@ -484,7 +484,7 @@ part QuickSettings {
     fact qs.mplay = false
     fact qs.mposk = 0
     fact qs.mpos_ok = false
-    spin qs.mclk by if(menu.open == quick and (mp.playing or qs.mplay) and mplayers.count > 0 and not ui.legacy, 1, 0)
+    spin qs.mclk by if((menu.open == quick and not ui.legacy or menu.open == media) and (mp.playing or qs.mplay) and mplayers.count > 0 and screen.index == 0, 1, 0)   // (the first monitor copy steps it: each copy would)
     fact qs.mheard = 0
     on change mp.position while not qs.mpos_ok { qs.mheard = qs.mclk }
     on change qs.mposk { qs.mheard = qs.mclk }
@@ -513,7 +513,12 @@ part QuickSettings {
     // (the cover as tall as the title, the artist and the buttons' row
     // under them, with room between: at 64 the buttons ran into the artist)
     let qs.art = 80
-    let qs.has_mp = if(qs.redo and mplayers.count > 0 and qs.mok, 1, 0)
+    // Settings › Appearance › Advanced Layout › Media Player (settings.conf
+    // media_player): off, no media player anywhere (here, the bar's, the
+    // lock screen's)
+    fact lay.mpl = true
+    // (with Media on the Bar it is there instead: parts/topbar/barplayer.plm)
+    let qs.has_mp = if(lay.mpl and not lay.bmp and qs.redo and mplayers.count > 0 and qs.mok, 1, 0)
     let qs.mp_h = if(qs.cmp, 2 * shell.padding * 1.5 + 40, 2 * shell.padding * 2 + qs.art + shell.padding * 2 + 4)
     let qs.xb_h = 34
     let qs.has_xb = if(qs.cmp or (qs.xp and nt.count > 2 and not ui.legacy), 1, 0)
@@ -606,14 +611,15 @@ part QuickSettings {
         show: qs.t > 0.005 and screen.index == 0
 
         // the grab: the rest of the screen, below the bar
-        zone box qs.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: qs.open; label: "Close menu"; role: region }
+        zone box qs.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: qs.open; label: "Close menu"; role: region }
 
-        // (over a taskbar, it opens upwards from it: the whole popover moved)
-        let qs.shift = if(tb.tk, lay.bar_y - 6 - qs.h - qs.y, 0)
+        // (over a taskbar on the bottom edge, it opens upwards from it: the
+        // whole popover moved)
+        let qs.shift = if(tb.up, lay.bar_y - 6 - qs.h - qs.y, 0)
         group {
-            pivot: qs.x + qs.w / 2, qs.y + if(tb.tk, qs.h, 0)
+            pivot: qs.x + qs.w / 2, qs.y + if(tb.up, qs.h, 0)
             scale: mix(0.96, 1, qs.t)
-            move: 0, qs.shift + if(tb.tk, 6, -6) * (1 - qs.t)
+            move: 0, qs.shift + if(tb.up, 6, -6) * (1 - qs.t)
             opacity: qs.t
 
             body {
@@ -642,9 +648,12 @@ part QuickSettings {
             measure qs.batm
             let qs.bx = if(ui.legacy, 0, 8)                       // (redesigned) the 24 px battery
             let qs.bat_w = shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5 + qs.batm.width + shell.padding * 2
-            // (over a taskbar: its start menu has Settings, Lock and Power Off,
-            // so the row keeps the battery and the edit button, at the right end)
-            let qs.sx_shot = if(tb.tk, qs.cx + qs.cw - qs.ib, if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
+            // (over a taskbar whose start menu Super opens: that menu has
+            // Settings, Lock and Power Off, so the row keeps the battery and the
+            // edit button, at the right end; with Super on the overview or the
+            // search, the whole row, as on the top bar: the owner's, 2026-12-12)
+            let qs.trim = tb.tk and sm.super == 0
+            let qs.sx_shot = if(qs.trim, qs.cx + qs.cw - qs.ib, if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
             let qs.sx_set = qs.sx_shot + qs.ib + qs.gap
             let qs.sx_lock = qs.cx + qs.cw - 2 * qs.ib - qs.gap
             let qs.sx_pow = qs.cx + qs.cw - qs.ib
@@ -698,7 +707,7 @@ part QuickSettings {
             zone ellipse qs.z_shot { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: if(ui.legacy, "Take Screenshot", "Edit Quick Settings"); role: button }
 
             group {
-            show: not tb.tk
+            show: not qs.trim
             ellipse { at: qs.sx_set + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.z_set.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.z_set.hover, sh.ov) }
             image iw_org_gnome_Settings { at: qs.sx_set + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
             zone ellipse qs.z_set { at: qs.sx_set + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: "Settings"; role: button }

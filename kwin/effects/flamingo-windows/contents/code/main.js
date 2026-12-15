@@ -26,6 +26,14 @@
     tiled windows (parts/wm/geometry.plm wm.tl ~250ms): its size, and the
     move of its middle (as Peter Fajdiga's Geometry Change effect does it).
     Not a window being dragged or resized by hand.
+    Quick tiling (Super+Left/Right, KWin's quick tiles, tiling off): the same
+    ease into the tile and out of it, as mutter's tile animation. Told by
+    KWin's tile signals where it has them (EffectWindow::windowTileChanged,
+    after 6.8); before that, by the boxes: a move or resize no hand made
+    into or out of a box against the monitor's left or right edge and at
+    least three fifths of its height (a half, a maximized window), not one
+    of a stream (a program resizing itself as it goes), nor a maximize or
+    restore (KWin's own maximize effect has those).
 
     Shaped after KWin's own scale and squash effects (the same calls).
     SPDX-License-Identifier: GPL-3.0-or-later
@@ -39,6 +47,8 @@ const DESTROY_TIME = 150;           // DESTROY_WINDOW_ANIMATION_TIME
 const DIALOG_DESTROY_TIME = 100;    // DIALOG_DESTROY_WINDOW_ANIMATION_TIME
 const MINIMIZE_TIME = 400;          // MINIMIZE_WINDOW_ANIMATION_TIME
 const TILE_TIME = 250;              // parts/wm/geometry.plm wm.tl
+const TILE_LATE = 150;              // (a tile change and its move: how far apart they may come)
+const TILE_STREAM = 300;            // (moves closer than this to the one before: a program's own)
 
 class FlamingoWindows {
     constructor() {
@@ -89,11 +99,49 @@ class FlamingoWindows {
             && !window.popupWindow && !window.lockScreen;
     }
 
-    // tiling: the layout moved or resized a window
+    // a window's quick tile changing: its next move or resize (just after,
+    // or just before when KWin tells it after) eases as the layout's do
+    tileChanging(window) {
+        window.flamingoTileAt = Date.now();
+    }
+    tileChanged(window) {
+        const last = window.flamingoLastMove;
+        window.flamingoTileAt = Date.now();
+        if (last && !last.done && Date.now() - last.at < TILE_LATE) {
+            last.done = true;
+            this.ease(window, last.old);
+        }
+    }
+
+    // tiling: the layout moved or resized a window (or quick tiling did)
     moved(window, old) {
-        if (!this.tiling || effects.hasActiveFullScreenEffect || !this.ours(window) || !window.visible) {
+        if (effects.hasActiveFullScreenEffect || !this.ours(window) || !window.visible) {
             return;
         }
+        // (maximize and restore are KWin's own maximize effect's)
+        const maxed = Date.now() - (window.flamingoMaxAt || 0) < TILE_LATE;
+        const stream = Date.now() - (window.flamingoLastMove ? window.flamingoLastMove.at : 0) < TILE_STREAM;
+        const tiled = window.windowTileChanged
+            ? Date.now() - (window.flamingoTileAt || 0) < TILE_LATE
+            : !stream && !window.move && !window.resize && !maxed && (this.edged(window, old) || this.edged(window, window.geometry));
+        window.flamingoLastMove = { old: old, at: Date.now(), done: tiled || this.tiling };
+        if (!this.tiling && !tiled) {
+            return;
+        }
+        this.ease(window, old);
+    }
+
+    // a box against the monitor's left or right edge, three fifths of its height or more
+    edged(window, box) {
+        const scr = window.screen ? window.screen.geometry : null;
+        if (!scr || !box) {
+            return false;
+        }
+        const side = Math.abs(box.x - scr.x) < 2 || Math.abs(box.x + box.width - (scr.x + scr.width)) < 2;
+        return side && box.height >= scr.height * 0.6;
+    }
+
+    ease(window, old) {
         if (window.move || window.resize || window.minimized || window.fullScreen || window.flamingoIn || window.flamingoOut) {
             return;
         }
@@ -120,9 +168,13 @@ class FlamingoWindows {
         });
     }
 
-    ended(window) {
-        if (window.flamingoTile) {
-            delete window.flamingoTile;
+    // (each animation's own mark goes when it ends: an opening's stayed,
+    // and a window that had opened with one never eased into the layout)
+    ended(window, id) {
+        for (const k of ["flamingoTile", "flamingoIn"]) {
+            if (window[k] !== undefined && (id === undefined || window[k] == id)) {
+                delete window[k];
+            }
         }
         window.setData(Effect.WindowForceBlurRole, null);
     }
@@ -131,6 +183,15 @@ class FlamingoWindows {
         // (KWin 6: the window's own signal, EffectWindow::windowFrameGeometryChanged)
         if (window.windowFrameGeometryChanged) {
             window.windowFrameGeometryChanged.connect((w, old) => this.moved(w || window, old));
+        }
+        if (window.windowMaximizedStateAboutToChange) {
+            window.windowMaximizedStateAboutToChange.connect((w) => { (w || window).flamingoMaxAt = Date.now(); });
+        }
+        if (window.windowTileAboutToChange) {
+            window.windowTileAboutToChange.connect((w) => this.tileChanging(w || window));
+        }
+        if (window.windowTileChanged) {
+            window.windowTileChanged.connect((w) => this.tileChanged(w || window));
         }
         window.minimizedChanged.connect(() => {
             if (window.minimized) {

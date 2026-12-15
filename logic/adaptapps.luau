@@ -1,4 +1,4 @@
--- Appearance › Style › Adapt Applications (tools/adapt-apps.py): the
+-- Appearance › Style › Style Applications (tools/adapt-apps.py): the
 -- programs that keep colours of their own get the style's again whenever the
 -- style, the palette theme or the accent changes (told: session.luau's
 -- bus); run once they have been still for 1.5 s. The tool does nothing while

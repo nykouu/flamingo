@@ -97,7 +97,9 @@ def kwin_report():
                              Gio.DBusCallFlags.NONE, 3000, None)
     try:
         sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", GLib.Variant("(ss)", (path, name)), "(i)").unpack()[0]
-        kwin("/Scripting/Script%d" % sid, "org.kde.kwin.Script", "run")
+        # (Scripting.start runs it: /Scripting/ScriptN can be another script's,
+        # KWin numbering a new one by how many it holds; tools/lite-windows.py)
+        kwin("/Scripting", "org.kde.kwin.Scripting", "start")
         GLib.timeout_add(2000, loop.quit)
         loop.run()
     except GLib.Error as e:

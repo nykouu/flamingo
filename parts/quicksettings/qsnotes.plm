@@ -13,11 +13,11 @@ part QsNotes {
         z: 1000001
         show: qs.t > 0.005 and qs.has_nt > 0.5 and screen.index == 0
         // the popover's own movement (quicksettings.plm)
-        let qn.shift = if(tb.tk, lay.bar_y - 6 - qs.h - qs.y, 0)
+        let qn.shift = if(tb.up, lay.bar_y - 6 - qs.h - qs.y, 0)
         group {
-            pivot: qs.x + qs.w / 2, qs.y + if(tb.tk, qs.h, 0)
+            pivot: qs.x + qs.w / 2, qs.y + if(tb.up, qs.h, 0)
             scale: mix(0.96, 1, qs.t)
-            move: 0, qn.shift + if(tb.tk, 6, -6) * (1 - qs.t)
+            move: 0, qn.shift + if(tb.up, 6, -6) * (1 - qs.t)
             opacity: qs.t
             let ny = qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.has_xb * (qs.gap + qs.xb_h) + qs.gap
             // the heading, and Clear at its end

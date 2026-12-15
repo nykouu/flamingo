@@ -273,7 +273,7 @@ part Windows {
         // button; their place among those shown, logic/dockfilter.luau), or
         // the monitor's top-left corner
         let mk = max(win.$i.dockat, 0)
-        let mtx = if(lay.tb, lay.tbh + 4 + if(ui.sw_here, dk.hp[mk], mk) * lay.tbh + lay.tbh / 2, 0)
+        let mtx = if(lay.tb, pn.x.3 + if(ui.sw_here, dk.hp[mk], mk) * lay.tbh + lay.tbh / 2, 0)
         let mty = if(lay.tb, lay.bar_y + lay.bar_h / 2, 0)
         let alpha = wm.map.$i * (1 - wm.gone.$i) * mmv
         // square only maximized or fullscreen: tiled windows (the layout, or a
@@ -658,6 +658,9 @@ part Windows {
 
         // its title bar's buttons
         on wm.btn(v) while v == i * 4 + 1 and win.$i.screen == screen.index { minimize win.$i }
+        // Super+M (keys.conf minimize_all, Flamingo's: the owner's, 2026-12-12):
+        // every window, as GNOME's show-desktop "Hide all normal windows"
+        on minimize_all while win.$i.open and not win.$i.minimized and screen.index == 0 { minimize win.$i }
         on wm.btn(v) while v == i * 4 + 2 and win.$i.screen == screen.index { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
         on wm.btn(v) while v == i * 4 + 3 and win.$i.screen == screen.index { close win.$i }
 
@@ -720,11 +723,13 @@ part Windows {
     event tile_right
     event fullscreen
     event window_minimize
+    event minimize_all
     event window_maximize
     on close { close win(win.focus) }
     // (any of them used while Super is held: not the overlay key)
     on close { sup.used = true }
     on minimize { sup.used = true }
+    on minimize_all { sup.used = true }
     on maximize { sup.used = true }
     on unmaximize { sup.used = true }
     on tile_left { sup.used = true }

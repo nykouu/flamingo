@@ -80,7 +80,11 @@ part SettingsAccess {
         text "A" { at: ua.dx + 24 + 18, ua.sy + 32; anchor: center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         text "A" { at: ua.dx + ua.dw - 24 - 22, ua.sy + 32; anchor: center; size: font.base * 2; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         let ua.tx0 = ua.dx + 24 + 40
-        let ua.tw = ua.dw - 48 - 90
+        // (the reset button, the owner's as Settings' SScale, between the
+        // scale and the large "A": the scale 38 px shorter for it)
+        let ua.tw = ua.dw - 48 - 90 - 38
+        let ua.rx = ua.tx0 + ua.tw + 14
+        let ua.off = ua.ts > 0.04
         box { from: ua.tx0, ua.sy + 30; size: ua.tw, 4; corner: 2; color: st.fg; opacity: 0.15 }
         box { from: ua.tx0, ua.sy + 30; size: max(ua.tw * ua.ts, 4), 4; corner: 2; color: accent_bg_color }
         body {
@@ -89,6 +93,12 @@ part SettingsAccess {
             ellipse { at: ua.tx0 + ua.tw * ua.ts, ua.sy + 32; radius: 10 }
         }
         zone box ua.tsz { from: ua.tx0 - 10, ua.sy + 16; size: ua.tw + 20, 32; cursor: pointer; active: ua.tsd; label: "Text Size"; role: slider; value: 1 + ua.ts }
+        group {
+            opacity: if(ua.off, 1, 0.5)
+            zone box ua.tsr { from: ua.rx, ua.sy + 17; size: 30, 30; corner: 15; cursor: pointer; active: ua.tsd and ua.off; label: "Reset Text Size"; role: button }
+            box { from: ua.rx, ua.sy + 17; size: 30, 30; corner: 15; color: st.fg; opacity: adw.hover_a * ua.tsr.hover + 0.09 * ua.tsr.pressed }
+            image iw_edit_undo { at: ua.rx + 7, ua.sy + 24; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
         // Sample text, at the scale chosen
         text "Sample text" { at: ua.dx + ua.dw / 2, ua.sy + 64 + 24 + font.base * (1 + ua.ts) * 0.65; anchor: center; size: font.base * (1 + ua.ts); weight: 400; family: font.ui
              color: st.fg; opacity: st.fg_a * adw.dim_a }
@@ -96,4 +106,5 @@ part SettingsAccess {
     // (snapped to tenths, as the dialog's adjustment steps)
     on press ua.tsz { ua.ts = round(clamp((pointer.x - ua.tx0) / ua.tw, 0, 1) * 10) / 10 }
     on drag ua.tsz { ua.ts = round(clamp((pointer.x - ua.tx0) / ua.tw, 0, 1) * 10) / 10 }
+    on press ua.tsr { ua.ts = 0 }
 }

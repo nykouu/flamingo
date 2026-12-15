@@ -83,6 +83,13 @@ case "${1:-start}" in
     start) stop; start ;;
     stop) stop ;;
     # (on its own: whoever asked, Lite's own logic, ends with the old one)
-    restart) setsid -f sh "$0" start > /dev/null 2>&1 ;;
+    # (under a picture of the screen, Flamingo Transition's, KWin's effect from
+    # kwin/native/flamingo-transition: the shell's surfaces going and coming
+    # back are not seen; the new shell lets it fade, logic/litewin.luau, and
+    # it goes by itself after 8 s. Without the effect, nothing.)
+    restart)
+        gdbus call --session --dest org.kde.KWin --object-path /org/flamingo/Transition \
+            --method org.flamingo.Transition.Freeze > /dev/null 2>&1 && sleep 0.15
+        setsid -f sh "$0" start > /dev/null 2>&1 ;;
     *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

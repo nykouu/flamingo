@@ -107,4 +107,23 @@ loginctl terminate-session "${XDG_SESSION_ID:-}"]] }, function(out, code)
 			after(400, function() run("sh", { TOOLS .. "flamingo-lite.sh", "restart" }, function() end) end)
 		end
 	end)
+	-- the taskbar's room is a fixed number in that file too (its edge,
+	-- thickness and autohide, written from settings.conf when Lite starts):
+	-- when they change, Lite starts again with the new one, once they have
+	-- stayed put a moment (a slider being dragged) and settings.conf has them
+	local room_gen = 0
+	local function room_changed()
+		if not (opt and opt.taskbar == true) then return end
+		room_gen = room_gen + 1
+		local mine = room_gen
+		after(1500, function()
+			if mine ~= room_gen then return end
+			local ah = tonumber(fact["lay.ah"]) or 0
+			local same = (tonumber(fact["lay.tpos"]) or 0) == (tonumber(fact["lite.rpos"]) or 0)
+				and ah == (tonumber(fact["lite.rah"]) or 0)
+				and (ah ~= 0 or math.floor((tonumber(fact["lay.tbh"]) or 48) + 0.5) == (tonumber(fact["lite.rsize"]) or 48))
+			if not same then run("sh", { TOOLS .. "flamingo-lite.sh", "restart" }, function() end) end
+		end)
+	end
+	for _, n in ipairs({ "fact:lay.tpos", "fact:lay.tbh", "fact:lay.ah" }) do on(n, room_changed) end
 end

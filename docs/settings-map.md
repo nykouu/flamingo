@@ -30,7 +30,7 @@ gnome-control-center 51's sidebar, in its order (shell/cc-panel-list.c
 
 | GNOME | Flamingo |
 | --- | --- |
-| (none: Zorin OS's Layout; extensions' preferences) Advanced Layout Settings | Flamingo's own: a row under Layout opening a two-page dialog. **Panel & Dock** (Dash to Panel, Dash to Dock): Panel Thickness 32–64 px (Taskbar) → `panel_size`; Dock Icon Size 32–64 px (Top Bar & Dock, Ubuntu) → `dock_icon_size`; Extend to Screen Edge (Top Bar & Dock) → `dock_extend`; Background Opacity (Taskbar, both docks) → `panel_opacity`; Running Indicator Default / Dots / Line (Taskbar, both docks) → `running_indicator`; Show Apps Button (both docks) → `show_apps_button`. Window Previews (Taskbar, both docks) → `window_previews`. Media: Media on the Bar (every layout; Quick Settings' compact player left of the app indicators, two lines on a taskbar, one on the top bar) → `bar_media`; Playback Buttons (previous, play/pause, next beside it) → `bar_media_buttons`. **Start Menu** (ArcMenu, Taskbar only): Icon Distribution Logo / Show Apps → `menu_button_icon`; Super Key Opens Start Menu / Overview / Search (Quick Search; every layout, as is Overview) → `menu_hotkey` (`start-menu`, `overview`, `search`); Menu Height 400–800 px → `menu_height`. All in settings.conf, the shell told at once; a row the chosen layout has no use for is dimmed and inactive, its subtitle naming the layouts that use it |
+| (none: Zorin OS's Layout; extensions' preferences) Advanced Layout Settings | Flamingo's own: a row under Layout opening a dialog whose pages are the chosen layout's (2026-12-14: Taskbar: Panel, Items, Start Menu, General; Top Bar & Dock and Ubuntu: Dock, General; GNOME: General alone). **Panel & Dock** (Dash to Panel, Dash to Dock): Panel Thickness 32–96 px (Taskbar) → `panel_size`; Dock Icon Size 32–64 px (Top Bar & Dock, Ubuntu) → `dock_icon_size`; Extend to Screen Edge (Top Bar & Dock) → `dock_extend`; Background Opacity (Taskbar, both docks) → `panel_opacity`; Running Indicator Default / Dots / Line (Taskbar, both docks) → `running_indicator`; Show Apps Button (both docks) → `show_apps_button`. Window Previews (Taskbar, both docks) → `window_previews`. Media: Media on the Bar (every layout; Quick Settings' compact player left of the app indicators, two lines on a taskbar, one on the top bar) → `bar_media`; Playback Buttons (previous, play/pause, next beside it) → `bar_media_buttons`. **Start Menu** (ArcMenu, Taskbar only): Icon Distribution Logo / Show Apps → `menu_button_icon`; Super Key Opens Start Menu / Overview / Search (Quick Search; every layout, as is Overview) → `menu_hotkey` (`start-menu`, `overview`, `search`); Menu Height 400–800 px → `menu_height`. All in settings.conf, the shell told at once; only the rows the chosen layout uses are shown (a row that depends on another, such as Anchor or the bar player's, shows with it) |
 | Style: Default / Dark (previews of the background) | ✅ writes `color-scheme`; the shell's `style` fact is told |
 | Accent Color: nine | ✅ writes `accent-color`; the shell's `accent` fact is told; GTK 4 apps follow `accent-color` themselves |
 | Background: the installed wallpapers | ✅ lists `/usr/share/backgrounds` and `/usr/share/wallpapers` (png, jpg, webp, and animated GIF / APNG / WebP, which play; GNOME's .jxl and XML slideshows cannot be drawn by pleamar and are left out); writes `picture-uri` and `picture-uri-dark`; the shell's `wall.path` is told |
@@ -62,3 +62,19 @@ settings.conf `tiling_per_workspace`, each workspace's in `tiling_ws`).
 Appearance › Advanced Layout › Start Menu gains **Double Tap** under Super Key
 Opens (settings.conf `super_double`).
 
+Appearance › Advanced Layout gains a **Taskbar** page (2026-12-14; Dash to
+Panel's Position tab, the Taskbar layout only): Panel Position Bottom / Top →
+`panel_position` (`bottom`, `top`); Panel Length 10–100 % → `panel_length`;
+Dynamic Length → `panel_length_dynamic`; Anchor Start / Middle / End →
+`panel_anchor`; Autohide Off / Always / Dodge Windows → `panel_autohide`
+(`off`, `always`, `dodge`; Dash to Panel's Intellihide); Panel Items, nine
+rows in their order (Show Apps Button, Activities Button, Left Box, Taskbar,
+Center Box, Right Box, Date Menu, System Menu, Desktop Button), each moved up
+or down, shown or not, and Stacked to Start / Stacked to End / Centered /
+Monitor Center → `panel_elements` (`id:1:left,…`; ids `showapps`,
+`activities`, `leftbox`, `taskbar`, `centerbox`, `rightbox`, `datemenu`,
+`systemmenu`, `desktop`; places `left`, `right`, `center`, `monitor`). The
+shell: parts/layout.plm (`lay.tpos`, `lay.tlen`, `lay.tdyn`, `lay.tanc`,
+`lay.ah`, `lay.tbr`, `pe.r/v/p.N`), parts/taskbar/panel.plm. Dash to Panel's
+left/right positions and its dropdown for an item's place are not here: the
+place is a button that steps through the four.

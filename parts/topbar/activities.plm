@@ -9,10 +9,11 @@
 // the bar's media player, left of the tray's icons when it is shown).
 
 part Activities {
-    let ac.x = if(tb.tk, bp.x0 - tb.act_w, 0)
+    // (a taskbar's: where its elements put it, parts/taskbar/panel.plm)
+    let ac.x = if(tb.tk, pn.x.1, 0)
     group {
         z: tb.z
-        show: tb.show
+        show: tb.show and tb.e1
         move: 0, tb.dy
         opacity: tb.fade
         PanelButton(ac.x, tb.act_w, tb.h, 3, tb.ov_open, tb.activities, "Activities", tb.fg, false) {

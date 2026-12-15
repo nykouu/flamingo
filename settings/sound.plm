@@ -102,8 +102,8 @@ part SettingsSound {
                 image iw_audio_volume_high { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 0 and lvl == 3 }
                 image iw_microphone_high { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 1 and not muted }
                 image iw_microphone_muted { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: g == 1 and muted }
-                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 0, sn.vol, "Output Volume") { show: g == 0 }
-                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 1, sn.ivol, "Input Volume") { show: g == 1 }
+                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 0, sn.vol, "Output Volume", -1) { show: g == 0 }
+                SScale(sn.sx, vy + sx.row / 2 - 12, sn.sw, if(muted, 0, v), sn.main and g == 1, sn.ivol, "Input Volume", -1) { show: g == 1 }
             }
 
             // ---- Output › Balance (a scale centred on its mark) and the group's Test… button
@@ -114,8 +114,8 @@ part SettingsSound {
                 text "Balance" { at: st.px + 12, sn.by + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                 let sn.bx = st.px + 12 + 120
                 let sn.bw = st.pw - 24 - 120
-                box { from: sn.bx + sn.bw / 2 - 0.5, sn.by + sx.row / 2 - 12; size: 1, 6; color: st.fg; opacity: 0.4 }
-                SScale(sn.bx, sn.by + sx.row / 2 - 12, sn.bw, sn.bal_v, sn.main and sn.has_bal, sn.bal, "Balance")
+                box { from: sn.bx + (sn.bw - 40) / 2 - 0.5, sn.by + sx.row / 2 - 12; size: 1, 6; color: st.fg; opacity: 0.4 }
+                SScale(sn.bx, sn.by + sx.row / 2 - 12, sn.bw, sn.bal_v, sn.main and sn.has_bal, sn.bal, "Balance", 0.5)
             }
             measure sn.testm
             let sn.tw = 10 + sn.testm.width + 10

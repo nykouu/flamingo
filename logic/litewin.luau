@@ -265,8 +265,15 @@ return function(bus)
 		-- (Settings › Multitasking › Fixed Number of Workspaces: GNOME's num-workspaces)
 		conf("Script-flamingo-wm", "Count", tostring(math.max(1, math.min(20, math.floor(tonumber(fact["ws.count"]) or 4)))))
 		conf("Effect-flamingo-overview", "HotCorner", tostring(fact["hc.on"] ~= false))
-		-- Hot Edge (Flamingo's own): the bottom edge, not with the taskbar there
-		conf("Effect-flamingo-overview", "HotEdge", tostring(fact["he.on"] == true and mode ~= 1))
+		-- Hot Edge (Flamingo's own): the bottom edge (KWin's screen edge: a
+		-- push, so the taskbar there keeps its presses)
+		conf("Effect-flamingo-overview", "HotEdge", tostring(fact["he.on"] == true))
+		-- (with no glow where the pointer meets an edge: KWin's Screen Edge
+		-- effect, which GNOME has nothing like; the owner's, 2026-12-13)
+		conf("Plugins", "screenedgeEnabled", "false")
+		-- (nor the pointer growing when it is shaken: KWin's Shake Cursor,
+		-- which GNOME 51 has not got either; the owner's, 2026-12-13)
+		conf("Plugins", "shakecursorEnabled", "false")
 		-- where a minimized window goes: the taskbar or dock's edge, or GNOME's corner
 		conf("Effect-flamingo-windows", "Target", mode == 3 and "left" or (mode == 0 and "corner" or "bottom"))
 		-- Settings › Multitasking › App Switching: KWin's Alt+Tab (Flamingo's
@@ -302,12 +309,6 @@ return function(bus)
 		-- (Blur Windows off: no window takes it, the shell keeps its own)
 		local fx = fact["ui.bwin"] == false and 0 or math.floor(tonumber(fact["ui.fx"]) or 0)
 		conf("Effect-flamingo_glass", "Mode", tostring(fx))
-		-- (Blur Websites: Firefox and Zen, always see-through, get the glass,
-		-- or else a solid backdrop of the window colour, at once)
-		conf("Effect-flamingo_glass", "Websites", tostring(fact["ui.bweb"] == true))
-		-- (and Window Opacity: Firefox and Zen draw their bars clear, and
-		-- Flamingo Glass lays the window colour at it behind them, live)
-		conf("Effect-flamingo_glass", "WebAlpha", string.format("%.2f", math.max(0, math.min(1, tonumber(fact["ui.fx_alpha"]) or 0.78))))
 		local b = tonumber(fact["ui.fx_blur"]) or 2.5
 		conf("Effect-flamingo_glass", "Strength", tostring(math.max(1, math.min(15, math.floor(1 + (b - 1) / 5 * 14 + 0.5)))))
 		local function r2(v) return string.format("%.2f", v) end
@@ -329,9 +330,6 @@ return function(bus)
 		conf("Effect-flamingo-overview", "Glass", tostring(fx))
 		conf("Effect-flamingo-overview", "GlassTint", tintc)
 		conf("Effect-flamingo-overview", "GlassTintAmount", r2(math.max(0, math.min(1, tonumber(fact["ui.fx_tint"]) or 0.18))))
-		-- (Firefox and Zen there too: Blur Websites and Window Opacity)
-		conf("Effect-flamingo-overview", "WebGlass", tostring(fact["ui.bweb"] == true))
-		conf("Effect-flamingo-overview", "WebAlpha", string.format("%.2f", math.max(0, math.min(1, tonumber(fact["ui.fx_alpha"]) or 0.78))))
 	end
 	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
 	on("text:sw.here", function(v)
@@ -415,9 +413,12 @@ return function(bus)
 	end)
 	local function took(list)
 		wins = {}
-		local cover = false
+		local cover, bar = false, false
 		for _, w in ipairs(list or {}) do
 			if w.cover == true then cover = true end
+			-- (it touches the taskbar: KWin works it out against the band
+			-- it was told, below; the taskbar's Intellihide)
+			if w.bar == true then bar = true end
 			wins[#wins + 1] = { id = tostring(w.id), app = tostring(w.app or w.class or ""), title = w.title or "",
 				active = w.active == true, minimized = w.minimized == true, pid = tonumber(w.pid) or 0, imm = w.imm == true }
 		end
@@ -433,6 +434,7 @@ return function(bus)
 		end
 		-- (a video wallpaper pauses behind it: lite.plm)
 		if fact["lite.wcov"] ~= cover then fact["lite.wcov"] = cover end
+		if fact["lite.tbcov"] ~= bar then fact["lite.tbcov"] = bar end
 		show()
 	end
 
@@ -475,11 +477,19 @@ return function(bus)
 		local it = items[(tonumber(k) or -1) + 1]
 		if not it then return end
 		if #it.wins == 0 then launch(it) return end
-		local n = 1
-		for j, w in ipairs(it.wins) do if w.active then n = j % #it.wins + 1 end end
-		act("activate", it.wins[n].id)
+		-- (a press on a running item's icon toggles it, tk.mini: here it has
+		-- no focus, so its windows come back, the first one on top)
+		for j = #it.wins, 1, -1 do
+			local w = it.wins[j]
+			if w.minimized or j == 1 then act("activate", w.id) end
+		end
 	end
 	on("tk.go", go)
+	on("tk.mini", function(k)
+		local it = items[(tonumber(k) or -1) + 1]
+		if not it then return end
+		for _, w in ipairs(it.wins) do if not w.minimized then act("minimize", w.id) end end
+	end)
 	on("tk.new", function(k)
 		local it = items[(tonumber(k) or -1) + 1]
 		if it then launch(it) end
@@ -689,23 +699,80 @@ return function(bus)
 			if t:match("^[%w]+$") then
 				after(80, function() run("sh", { "-c", 'pleamar --say wm "text ov.query $1"', "sh", t }, function() end) end)
 			end
+		elseif v.phover ~= nil then
+			-- the pointer on KWin's window previews (kwin/previews/main.qml),
+			-- or a click on one there: they go
+			if v.phover == "done" then fact["hp.over"] = false; fact["hp.k"] = -1
+			else fact["hp.over"] = v.phover == "1" end
 		elseif v.barclick ~= nil then
-			-- a press on the bar's picture there (x/width): the clock's menu
-			-- in the middle of a top bar, Quick Settings at its right end
+			-- a press on the bar's picture there (x/width): the scene finds
+			-- what is under it (lite.plm lite.bc), as its overview drew it
 			local x, w = tostring(v.barclick):match("^(%d+)/(%d+)$")
-			local f = (tonumber(x) or 0) / math.max(tonumber(w) or 1, 1)
-			-- (the Taskbar layout's bar is GNOME's top bar in the overview: lite.plm)
-			local tb = (tonumber(fact["lay.mode"]) or 0) == 1 and fact["lite.kov"] ~= true
-			if f > 0.85 then emit("tb.quicksettings")
-			elseif not tb and f > 0.4 and f < 0.6 then emit("tb.datemenu") end
+			emit("lite.bc", (tonumber(x) or 0) / math.max(tonumber(w) or 1, 1))
 		end
 	end, function(_, code) helper = nil; if not backend_known then backend() end end, { stdin = "open" })
 	if ok then helper = id else own_service(); backend() end
+	-- Window previews (KWin draws them: kwin/previews/main.qml, through
+	-- tools/lite-windows.py): the windows of the item the pointer rests on
+	-- (hp.k, set by the taskbar and the dock), where it is, the colours
+	local last_pv = ""
+	local function previews()
+		if not helper then return end
+		local k = tonumber(fact["hp.k"]) or -1
+		local it = k >= 0 and items[k + 1] or nil
+		local st
+		if it and #it.wins > 0 then
+			local ids = {}
+			for _, w in ipairs(it.wins) do ids[#ids + 1] = w.id end
+			st = { show = true, ids = ids, x = tonumber(fact["hp.ax"]) or 0, y = tonumber(fact["hp.ay"]) or 0,
+				side = tonumber(fact["hp.side"]) or 0, pal = palette(), font = "Adwaita Sans" }
+		else
+			st = { show = false, ids = {} }
+		end
+		local line = "previews " .. json.encode(st)
+		if line == last_pv then return end
+		last_pv = line
+		write(helper, line .. "\n")
+	end
+	for _, n in ipairs({ "fact:hp.k", "fact:hp.ax", "fact:hp.ay", "fact:hp.side" }) do on(n, previews) end
+	-- The screen transition (Flamingo Transition, KWin's effect from
+	-- kwin/native/flamingo-transition; parts/wm/transition.plm): a style's
+	-- change under a picture of the screen, held 600 ms and faded in 900, as
+	-- on Flamingo Desktop. Without the effect the change happens as before.
+	on("sty.cap", function()
+		if helper then write(helper, "freeze\n") end
+		-- (the picture is taken at KWin's next frame)
+		after(80, function() fact["sty.ok"] = false; emit("sty.ready") end)
+	end)
+	on("sty.release", function() if helper then write(helper, "thaw 600 900\n") end end)
+	-- Started again under a picture (a layout's change, tools/flamingo-lite.sh
+	-- restart): it fades once this shell is up, its wallpaper too
+	after(3000, function() if helper then write(helper, "thaw 0 500\n") end end)
 	-- Flamingo Plasma: the overview (Super, Activities), and its settings kept in step
 	on("lite.overview", function() if helper then write(helper, "overview\n") end end)
 	-- Show Apps (the dock, the start menu): the overview's app grid
 	on("lite.apps", function() if helper then write(helper, "appgrid\n") end end)
 	on("tl.changed", sync)
+	-- the taskbar's Show Desktop button (parts/taskbar/panel.plm): KWin's own
+	-- (it brings the windows back on the next press)
+	on("pn.desk", function() if helper then write(helper, "showdesktop\n") end end)
+	-- where the taskbar is, for KWin to say which windows touch it (its
+	-- Intellihide, Advanced Layout Settings › Autohide › Dodge Windows): the
+	-- edge, thickness, length (%, or 0: as long as it holds, the whole edge
+	-- for this), anchor, and whether it dodges at all
+	local band_last = ""
+	local function band()
+		if not helper then return end
+		local dodge = (tonumber(fact["lay.mode"]) or 0) == 1 and (tonumber(fact["lay.ah"]) or 0) == 2
+		local line = string.format("band %d %d %d %d %d\n", tonumber(fact["lay.tpos"]) or 0, math.floor((tonumber(fact["lay.tbh"]) or 48) + 0.5),
+			fact["lay.tdyn"] and 0 or math.floor((tonumber(fact["lay.tlen"]) or 100) + 0.5), tonumber(fact["lay.tanc"]) or 1, dodge and 1 or 0)
+		if line == band_last then return end
+		band_last = line
+		write(helper, line)
+	end
+	for _, n in ipairs({ "fact:lay.mode", "fact:lay.tpos", "fact:lay.tbh", "fact:lay.tlen", "fact:lay.tdyn", "fact:lay.tanc", "fact:lay.ah" }) do on(n, band) end
+	-- (Flamingo's settings, read at start by logic/prefs.luau: not heard as a change)
+	after(3000, band)
 	-- the wheel over the bar or the dock (parts/topbar/topbar.plm): KWin's
 	-- next or previous workspace, none past the ends (as pleamar-wm's)
 	local function step(d)
@@ -715,7 +782,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.bweb", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

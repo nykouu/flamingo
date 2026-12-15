@@ -95,7 +95,17 @@ return function()
 			add({ kind = 1, group = true, icon = 20, title = "Region & Language", sub = "System language and localization", act = function() go(4, "Region & Language") end })
 			add({ kind = 1, icon = 21, title = "Date & Time", sub = "Time zone and clock settings", act = function() go(1, "Date & Time") end })
 			add({ kind = 1, icon = 22, title = "Users", sub = "Add and remove accounts, change password", act = function() go(5, "Users") end })
-			add({ kind = 1, icon = 23, title = "Remote Desktop", sub = "Allow this device to be used remotely", act = function() go(7, "Remote Desktop") end })
+			-- (Flamingo Plasma: KRDP's page in System Settings, KWin's own
+			-- remote desktop; the page here is pleamar-wm remote's)
+			add({ kind = 1, icon = 23, title = "Remote Desktop", sub = "Allow this device to be used remotely", act = function()
+				if fact["st.plasma"] then
+					run("systemsettings", { "kcm_krdpserver" }, function(out, code)
+						if code ~= 0 then log("system: System Settings (KRDP):", out) end
+					end)
+				else
+					go(7, "Remote Desktop")
+				end
+			end })
 			add({ kind = 1, icon = 24, title = "Secure Shell", sub = "SSH network access", act = function() go(2, "Secure Shell") end })
 			add({ kind = 1, icon = 26, title = "System Update", sub = "Flamingo, system packages and Flatpak apps", act = function() go(8, "System Update") end })
 			add({ kind = 1, icon = 25, title = "About", sub = "Hardware details and software versions", act = function() go(3, "About") end })

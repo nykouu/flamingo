@@ -216,8 +216,8 @@ part SettingsAppearance {
     // windows behind show through (settings.conf fx_blur, fx_alpha, fx_tint, fx_behind)
     // ---- Advanced Layout Settings (Flamingo's own: an extension's
     // preferences window, as Dash to Panel's, Dash to Dock's and ArcMenu's
-    // are): their options the four layouts can use, each dimmed while the
-    // layout chosen has no use for it. Pages: 0 Panel & Dock, 1 Start Menu.
+    // are): only the options the layout chosen uses (the dialog's pages,
+    // ad.pg: 0 Panel or Dock, 1 Panel Items, 2 Start Menu, 3 General).
     // settings.conf panel_size, dock_icon_size, panel_opacity, dock_extend,
     // running_indicator, show_apps_button, menu_button_icon, menu_hotkey,
     // menu_height; the shell told at once (parts/layout.plm)
@@ -239,7 +239,59 @@ part SettingsAppearance {
     fact ap.sdbl = true                 // Super Key Opens › Double Tap (settings.conf super_double)
     event ap.sdbl_tog ->
     on ap.sdbl_tog { ap.sdbl = not ap.sdbl }
-    fact ap.bmb = true
+    fact ap.bmb_p = true                // the bar's player: Previous, Play/Pause, Next
+    fact ap.bmb_t = true
+    fact ap.bmb_n = true
+    fact ap.bms = false                 // its texts scroll when they do not fit
+    fact ap.bm2 = true                  // two lines on a taskbar (one: as on the top bar)
+    fact ap.bmw = 200                   // its texts' widest, px
+    event ap.bmbp_tog ->
+    event ap.bmbt_tog ->
+    event ap.bmbn_tog ->
+    event ap.bms_tog ->
+    event ap.bm2_tog ->
+    event ap.bmw_set ->
+    on ap.bmbp_tog { ap.bmb_p = not ap.bmb_p }
+    on ap.bmbt_tog { ap.bmb_t = not ap.bmb_t }
+    on ap.bmbn_tog { ap.bmb_n = not ap.bmb_n }
+    on ap.bms_tog { ap.bms = not ap.bms }
+    on ap.bm2_tog { ap.bm2 = not ap.bm2 }
+    on ap.bmw_set(v) { ap.bmw = 120 + round(v * 28) * 10 }
+    // the Taskbar's Position tab (Dash to Panel's): its edge, length, anchor,
+    // autohide (settings.conf panel_position, panel_length,
+    // panel_length_dynamic, panel_anchor, panel_autohide) and its elements
+    // (panel_elements: logic in appearance.luau, the rows in their order)
+    fact ap.tpos = 0
+    fact ap.tlen = 100
+    fact ap.tdyn = false
+    fact ap.tanc = 1
+    fact ap.ah = 0
+    // (one row each, in their order: settings/appearance.luau fills them; a
+    // repeat, not a model's for, which loses its texts to a switch's body)
+    repeat k in 0..9 {
+        text ap.pin.$k = ""
+        fact ap.piv.$k = true
+        fact ap.pip.$k = 0
+        event ap.pivt.$k ->
+        prop ap.pik.$k = 0 ~200ms          // its switch's knob (drawn here: SSwitch's own spring is not each row's in a repeat)
+        follow ap.pik.$k = if(ap.piv.$k, 1, 0)
+    }
+    event ap.tpos_set ->
+    event ap.tlen_set ->
+    event ap.tdyn_tog ->
+    event ap.tanc_set ->
+    event ap.ah_set ->
+    event ap.pi_up ->
+    event ap.pi_down ->
+    event ap.pi_pos ->
+    on ap.tpos_set(k) { ap.tpos = k }
+    on ap.tlen_set(v) { ap.tlen = 10 + round(v * 18) * 5 }
+    on ap.tdyn_tog { ap.tdyn = not ap.tdyn }
+    on ap.tanc_set(k) { ap.tanc = k }
+    on ap.ah_set(k) { ap.ah = k }
+    fact ap.mpl = true                  // Media Player (settings.conf media_player): every one of them
+    event ap.mpl_tog ->
+    on ap.mpl_tog { ap.mpl = not ap.mpl }
     event ap.adv_open
     event ap.adv_done
     event ap.advp_set
@@ -255,31 +307,30 @@ part SettingsAppearance {
     event ap.msk_set ->
     event ap.ovl_tog ->
     event ap.bmp_tog ->
-    event ap.bmb_tog ->
     on ap.adv_open { ap.adv = true }
     on ap.adv_done { ap.adv = false }
     on key Escape while ap.adv { ap.adv = false }
     on change ap.adv { st.modal = ap.adv }
     on ap.advp_set(k) { ap.advp = k }
-    on ap.tbh_set(v) { ap.tbh = 32 + round(v * 32) }
+    // (the Dock's switcher: Dock, General)
+    event ap.advd_set
+    on ap.advd_set(k) { ap.advp = if(k == 1, 3, 0) }
+    // (Super Key Opens without the start menu: Overview, Search)
+    event ap.msk2_set
+    on ap.msk2_set(k) { ap.msk = k + 1; emit ap.msk_set(k + 1) }
+    on ap.tbh_set(v) { ap.tbh = 32 + round(v * 64) }
     on ap.di_set(v) { ap.di = 32 + round(v * 32) }
     on ap.op_set(v) { ap.op = round(v * 100) / 100 }
     on ap.mh_set(v) { ap.mh = 400 + round(v * 40) * 10 }
     on ap.ext_tog { ap.ext = not ap.ext }
     on ap.sab_tog { ap.sab = not ap.sab }
     on ap.bmp_tog { ap.bmp = not ap.bmp }
-    on ap.bmb_tog { ap.bmb = not ap.bmb }
     on ap.prev_tog { ap.prev = not ap.prev }
     on ap.ind_set(k) { ap.ind = k }
     on ap.mic_set(k) { ap.mic = k }
     on ap.msk_set(k) { ap.msk = k }
     on ap.ovl_tog { ap.ovl = not ap.ovl }
-    // which layouts use them: 1 Taskbar, 2 Top Bar & Dock, 3 Ubuntu
-    let ap.uT = ap.lay == 1
-    let ap.uD = ap.lay == 2
-    let ap.uDU = ap.lay == 2 or ap.lay == 3
-    let ap.uTDU = ap.lay >= 1
-    // Style › Adapt Applications (tools/adapt-apps.py): the switch, and its
+    // Style › Style Applications (tools/adapt-apps.py): the switch, and its
     // cog's dialog: the supported programs installed here, each in or out
     fact ap.aa = false
     fact ap.aad = false
@@ -378,7 +429,7 @@ part SettingsAppearance {
     // -- Accent Color (gone with a style that has a single accent of its own:
     // Adaptive, Zorin OS's)
     let ap.acc_on = not ap.single
-    // under the styles, one row: Adapt Applications
+    // under the styles, one row: Style Applications
     let ap.aay = ap.c1y + ap.c1h + 12
     // (and Switch Automatically, its second row)
     let ap.g2y = ap.aay + 2 * sx.row2 + 24
@@ -438,7 +489,11 @@ part SettingsAppearance {
     let ap.tbw = ap.pw - 24
     let ap.tby = ap.c4y + 12
     let ap.hy = ap.tby + 46 + 12
-    let ap.total = 24 + ap.title_h + ap.lch + 12 + sx.row + 24 + ap.title_h + ap.c1h + 12 + 2 * sx.row2 + 24 + if(ap.acc_on, ap.title_h + ap.c2h + 24, 0) + ap.title_h + ap.c9h + 24 + 40 + ap.c3h + 24 + ap.title_h + ap.c4h + 24 + ap.title_h + ap.c10h + 24 + ap.title_h + ap.c5h + 24 + 12 + sx.row2 + 12 + 2 * sx.row2 + 24 + ap.title_h + sx.row2 + 24 + ap.title_h + sx.row2 + sx.row2
+    // (from where the page starts to the end of its last card, More, and the
+    // page's bottom margin: worked out from the cards' places, so a row
+    // added to one is counted. The sum it was missed Lock Screen's second
+    // row, and the page's end could not be scrolled to: 2026-12-13)
+    let ap.total = ap.c7y + 2 * sx.row2 + 24 - ap.ly0 + 24
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -569,15 +624,15 @@ part SettingsAppearance {
             }
         }
         MoreButton(ap.px, ap.c1y + ap.c1h - 12 - ap.mbh, ap.pw, ap.tmore, ap.on and ap.tcan > 1, ap.tmore_ev)
-        // Adapt Applications: its settings (a cog) left of the switch
+        // Style Applications: its settings (a cog) left of the switch
         SCard(ap.px, ap.aay, ap.pw, 2 * sx.row2)
         SSep(ap.px, ap.aay + sx.row2 - 1, ap.pw)
         SText(ap.px + 12, ap.aay + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Switch Automatically", "Light during the day, dark from sunset to sunrise", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.aay + sx.row2 + sx.row2 / 2 - 13, ap.autostyle, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.autostyle_tog, "Switch Automatically")
-        SText(ap.px + 12, ap.aay, sx.row2, ap.pw - 24 - 46 - 12 - 34 - 6, "Adapt Applications", "Terminals and other programs use the style's colors", true)
-        SIconButton(ap.px + ap.pw - 12 - 46 - 12 - 34, ap.aay + sx.row2 / 2 - 17, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aad_open, 0, "Adapt Applications Settings")
+        SText(ap.px + 12, ap.aay, sx.row2, ap.pw - 24 - 46 - 12 - 34 - 6, "Style Applications", "Terminals and other programs use the style's colors", true)
+        SIconButton(ap.px + ap.pw - 12 - 46 - 12 - 34, ap.aay + sx.row2 / 2 - 17, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aad_open, 0, "Style Applications Settings")
         image iw_emblem_system { at: ap.px + ap.pw - 12 - 46 - 12 - 34 + 9, ap.aay + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.aay + sx.row2 / 2 - 13, ap.aa, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aa_tog, "Adapt Applications")
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.aay + sx.row2 / 2 - 13, ap.aa, ap.on and ap.tk < 0 and not ap.indpop and not ap.bm, ap.aa_tog, "Style Applications")
 
         // ---- Accent Color
         group {
@@ -1147,11 +1202,11 @@ part SettingsAppearance {
             text number(pick(q, 0, ap.fxa * 100, ap.fxt * 100, ap.fxc * 100), 0, " %") { at: ap.fx0 + ap.fw - 24, qy + 12; anchor: right center; show: q > 0
                  size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
         }
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 26, ap.fw - 68, (ap.fxb - 1) / 5, ap.fxd, ap.fxb_set, "Blur Strength")
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + ap.fq + 26, ap.fw - 68, (ap.fxa - 0.5) / 0.45, ap.fxd, ap.fxa_set, "Window Opacity")
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 2 * ap.fq + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint")
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 26, ap.fw - 68, (ap.fxb - 1) / 5, ap.fxd, ap.fxb_set, "Blur Strength", 0.3)
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + ap.fq + 26, ap.fw - 68, (ap.fxa - 0.5) / 0.45, ap.fxd, ap.fxa_set, "Window Opacity", 0.28 / 0.45)
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 2 * ap.fq + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint", 0.45)
         // (Liquid Glass only: how much the glass's edge bends what is behind)
-        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 3 * ap.fq + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature")
+        SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 3 * ap.fq + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature", 0.8)
         let ap.fby = ap.fy0 + 47 + 12 + 4 * ap.fq
         SText(ap.fx0 + 24, ap.fby, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows Behind", "Windows under it show through, not just the wallpaper (slower)", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd, ap.fxbh_tog, "Blur Windows Behind")
@@ -1160,10 +1215,10 @@ part SettingsAppearance {
         // (off, only the shell is glass: Blur Shell without the windows)
         SText(ap.fx0 + 24, ap.fby + 2 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows", "Application windows take the same effect", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 2 * sx.row2 + sx.row2 / 2 - 13, ap.fxwin, ap.fxd, ap.fxwin_tog, "Blur Windows")
-        // (Firefox and Zen, always see-through: the glass behind them, or a
-        // solid backdrop, KWin's Flamingo Glass; only with Blur Windows)
-        SText(ap.fx0 + 24, ap.fby + 3 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Websites", "Firefox and Zen, and see-through pages in them, show the glass", true)
-        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 3 * sx.row2 + sx.row2 / 2 - 13, ap.fxweb, ap.fxd and ap.fxwin, ap.fxweb_tog, "Blur Websites")
+        // (Firefox's and Zen's own transparency flags, in their profiles:
+        // tools/adapt-apps.py browsers; only with Blur Windows)
+        SText(ap.fx0 + 24, ap.fby + 3 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Transparent Browsers", "Firefox and Zen take the same effect after they restart", true)
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 3 * sx.row2 + sx.row2 / 2 - 13, ap.fxweb, ap.fxd and ap.fxwin, ap.fxweb_tog, "Transparent Browsers")
         // the top bar's background (the taskbar's, in that layout): its
         // colour, the shell's glass, or none
         SText(ap.fx0 + 24, ap.fby + 4 * sx.row2, sx.row2, ap.fw - 48 - 320 - 12, "Top Bar", "", false)
@@ -1171,7 +1226,7 @@ part SettingsAppearance {
         SText(ap.fx0 + 24, ap.fby + 5 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 5 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
     }
-    // ---- Adapt Applications' programs (an AdwDialog: Done in its header bar;
+    // ---- Style Applications' programs (an AdwDialog: Done in its header bar;
     // a boxed list, each program's name and its switch)
     // (as many rows as the window has room for, the rest scrolled)
     let apd.n = max(apaa.count, 1)
@@ -1185,7 +1240,7 @@ part SettingsAppearance {
         let apd.x0 = round(st.W / 2 - apd.w / 2)
         let apd.y0 = round(st.H / 2 - apd.h / 2)
         SDialog(apd.w, apd.h, ap.aad)
-        text "Adapt Applications" { at: st.W / 2, apd.y0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Style Applications" { at: st.W / 2, apd.y0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(apd.x0 + apd.w - 6 - 80, apd.y0 + 6, 80, "Done", false, true, ap.aad, ap.aad_done, 0)
         SCard(apd.x0 + 12, apd.y0 + 47 + 12, apd.w - 24, apd.vis)
         zone box apds { from: apd.x0 + 12, apd.y0 + 47 + 12; size: apd.w - 24, apd.vis; active: ap.aad; label: "Programs"; role: list }
@@ -1209,160 +1264,298 @@ part SettingsAppearance {
     }
     on scroll apds { ap.aascroll = clamp(ap.aascroll - wheel * sx.row, 0, apd.max) }
     on change ap.aad { ap.aascroll = 0 }
-    // ---- Advanced Layout Settings: an AdwPreferencesDialog of two pages
-    // (its view switcher in the header bar, Done at the end)
+    // ---- Advanced Layout Settings: an AdwPreferencesDialog whose pages and
+    // rows are only those the chosen layout uses (2026-12-14, the owner's:
+    // nothing dimmed). Pages (ad.pg): 0 Panel (Taskbar) or Dock (Top Bar &
+    // Dock, Ubuntu), 1 Panel Items, 2 Start Menu (both Taskbar), 3 General
+    // (every layout; the only one with the Top Bar). Its view switcher in the
+    // header bar, Done at the end; a row that depends on another (Anchor on a
+    // shorter panel, the bar player's on Media on the Bar) shows with it.
     group {
         show: ap.adv and st.page == pg.appearance
         let ad.w = 600
         let ad.sr = 66                                  // a slider row: title and subtitle, the scale under them
         let ad.gap = 12
+        let ad.R = sx.row2
+        let ad.H = ap.title_h
+        let ad.pg = if(ap.lay == 0, 3, if(ap.lay == 1, ap.advp, if(ap.advp == 3, 3, 0)))
+        // -- each page's rows, and how tall it is
+        // Panel (Taskbar): Position (Panel Position, Panel Length unless
+        // dynamic, Dynamic Length, Anchor when shorter than the edge), Style
+        // (Thickness, Background Opacity, Running Indicator), Behavior
+        // (Autohide, Window Previews)
+        let ad.tlen_on = not ap.tdyn
+        let ad.tanc_on = ap.tdyn or ap.tlen < 100
+        let ad.tpc = ad.R + if(ad.tlen_on, ad.sr, 0) + ad.R + if(ad.tanc_on, ad.R, 0)
+        let ad.h0t = 3 * ad.H + ad.tpc + (2 * ad.sr + ad.R) + 2 * ad.R + 2 * ad.gap
+        // Dock: Size (Icon Size, Extend to Screen Edge with the Top Bar &
+        // Dock), Style (Background Opacity, Running Indicator), Behavior (Show
+        // Apps Button, Window Previews)
+        let ad.ext_on = ap.lay == 2
+        let ad.dsc = ad.sr + if(ad.ext_on, ad.R, 0)
+        let ad.h0d = 3 * ad.H + ad.dsc + (ad.sr + ad.R) + 2 * ad.R + 2 * ad.gap
+        let ad.h1 = ad.H + 9 * sx.row
+        let ad.h2 = 2 * ad.H + ad.R + ad.sr + ad.gap
+        // General: Behavior (Super Key Opens, Double Tap, Show Overview on
+        // Login), Media (Media Player; with it Media on the Bar; with that
+        // the bar player's buttons, Scrolling Text, Two Lines on a Taskbar
+        // and its Width)
+        let ad.bmp_on = ap.mpl
+        let ad.bmo = ap.mpl and ap.bmp
+        let ad.mc = ad.R + if(ad.bmp_on, ad.R, 0) + if(ad.bmo, 4 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
+        let ad.h3 = 2 * ad.H + 3 * ad.R + ad.mc + ad.gap
+        let ad.ch = pick(ad.pg, if(ap.lay == 1, ad.h0t, ad.h0d), ad.h1, ad.h2, ad.h3)
+        let ad.full = 47 + 12 + ad.ch + 18
+        let ad.fullp = ad.full
         // (taller than the window leaves room for, with its shadow: the
         // dialog is as tall as fits and its pages scroll, as an
         // AdwPreferencesDialog's do)
-        let ad.full = 47 + 12 + 3 * ap.title_h + (2 * ad.sr + sx.row2) + (ad.sr + sx.row2) + 3 * sx.row2 + 2 * ad.gap + 14 + ap.title_h + 2 * sx.row2 + ad.gap
         let ad.h = min(ad.full, st.H - sx.dlg_room)
         let ad.x0 = round(st.W / 2 - ad.w / 2)
         let ad.y0 = round(st.H / 2 - ad.h / 2)
         let ad.cx = ad.x0 + 24
         let ad.cw = ad.w - 48
         let ad.y = ad.y0 + 47 + 12 - ap.adsc
+        let ad.swx = ad.cx + ad.cw - 12 - 46
         SDialog(ad.w, ad.h, ap.adv)
         box { from: ad.x0, ad.y0 + 46; size: ad.w, 1; color: #000006; opacity: sx.shade_a }
         zone box adsz { from: ad.x0, ad.y0 + 47; size: ad.w, ad.h - 47; active: ap.adv and ad.full > ad.h; label: "Advanced Layout Settings"; role: region }
         group {
           clip box { from: ad.x0, ad.y0 + 47; size: ad.w, ad.h - 47 }
 
-        // -- Panel & Dock (Dash to Panel, Dash to Dock)
+        // -- Panel (Dash to Panel's Position and Style tabs; Taskbar)
         group {
-            show: ap.advp == 0
-            let p1 = ad.y
-            let c1 = p1 + ap.title_h
-            let p2 = c1 + 2 * ad.sr + sx.row2 + ad.gap
-            let c2 = p2 + ap.title_h
-            let p3 = c2 + ad.sr + sx.row2 + ad.gap
-            let c3 = p3 + ap.title_h
-            let p4 = c3 + 3 * sx.row2 + ad.gap
-            let c4 = p4 + ap.title_h
-            SHead(ad.cx, p1, "Position")
-            SCard(ad.cx, c1, ad.cw, 2 * ad.sr + sx.row2)
-            SSep(ad.cx, c1 + ad.sr - 1, ad.cw)
-            SSep(ad.cx, c1 + 2 * ad.sr - 1, ad.cw)
-            SHead(ad.cx, p2, "Style")
-            SCard(ad.cx, c2, ad.cw, ad.sr + sx.row2)
-            SSep(ad.cx, c2 + ad.sr - 1, ad.cw)
-            SHead(ad.cx, p3, "Behavior")
-            SCard(ad.cx, c3, ad.cw, 3 * sx.row2)
-            SSep(ad.cx, c3 + sx.row2 - 1, ad.cw)
-            SSep(ad.cx, c3 + 2 * sx.row2 - 1, ad.cw)
-            // Show Overview on Login (GNOME's startup animation into the
-            // overview: overview.js runStartupAnimation), every layout
-            SText(ad.cx + 12, c3 + 2 * sx.row2, sx.row2, ad.cw - 24 - 46 - 12, "Show Overview on Login", "The overview opens when the session starts, as in GNOME", true)
-            SSwitch(ad.cx + ad.cw - 12 - 46, c3 + 2 * sx.row2 + sx.row2 / 2 - 13, ap.ovl, ap.adv, ap.ovl_tog, "Show Overview on Login")
-            // Window Previews (Dash to Panel's show-window-previews)
+            show: ad.pg == 0 and ap.lay == 1
+            let t1 = ad.y
+            let e1 = t1 + ad.H
+            let t2 = e1 + ad.tpc + ad.gap
+            let e2 = t2 + ad.H
+            let t3 = e2 + 2 * ad.sr + ad.R + ad.gap
+            let e3 = t3 + ad.H
+            // (Position's rows, each under the last shown)
+            let y_len = e1 + ad.R
+            let y_dyn = y_len + if(ad.tlen_on, ad.sr, 0)
+            let y_anc = y_dyn + ad.R
+            SHead(ad.cx, t1, "Position")
+            SCard(ad.cx, e1, ad.cw, ad.tpc)
+            SSep(ad.cx, y_len - 1, ad.cw)
+            SSep(ad.cx, y_dyn - 1, ad.cw) { show: ad.tlen_on }
+            SSep(ad.cx, y_anc - 1, ad.cw) { show: ad.tanc_on }
+            SText(ad.cx + 12, e1, ad.R, ad.cw - 24 - 240 - 12, "Panel Position", "The screen edge it sits on", true)
+            SToggles(ad.cx + ad.cw - 12 - 240, e1 + ad.R / 2 - 17, 240, 2, ap.tpos, ap.adv, ap.tpos_set, "Bottom", "Top", "")
             group {
-                opacity: if(ap.uTDU, 1, 0.5)
-                SText(ad.cx + 12, c3, sx.row2, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an item shows its windows · Taskbar, Top Bar & Dock, Ubuntu", true)
-                SSwitch(ad.cx + ad.cw - 12 - 46, c3 + sx.row2 / 2 - 13, ap.prev, ap.adv and ap.uTDU, ap.prev_tog, "Window Previews")
+                show: ad.tlen_on
+                SText(ad.cx + 12, y_len + 4, 36, ad.cw - 24 - 80, "Panel Length", "A share of the screen edge", true)
+                text number(ap.tlen, 0, " %") { at: ad.cx + ad.cw - 12, y_len + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                SScale(ad.cx + 22, y_len + 38, ad.cw - 44, (ap.tlen - 10) / 90, ap.adv and ad.tlen_on, ap.tlen_set, "Panel Length", 1)
             }
-            // Panel Thickness
+            SText(ad.cx + 12, y_dyn, ad.R, ad.cw - 24 - 46 - 12, "Dynamic Length", "As long as what it holds", true)
+            SSwitch(ad.swx, y_dyn + ad.R / 2 - 13, ap.tdyn, ap.adv, ap.tdyn_tog, "Dynamic Length")
             group {
-                opacity: if(ap.uT, 1, 0.5)
-                SText(ad.cx + 12, c1 + 4, 36, ad.cw - 24 - 80, "Panel Thickness", "Taskbar", true)
-                text number(ap.tbh, 0, " px") { at: ad.cx + ad.cw - 12, c1 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-                SScale(ad.cx + 22, c1 + 38, ad.cw - 44, (ap.tbh - 32) / 32, ap.adv and ap.uT, ap.tbh_set, "Panel Thickness")
+                show: ad.tanc_on
+                SText(ad.cx + 12, y_anc, ad.R, ad.cw - 24 - 300 - 12, "Anchor", "Where the shorter panel sits", true)
+                SToggles(ad.cx + ad.cw - 12 - 300, y_anc + ad.R / 2 - 17, 300, 3, ap.tanc, ap.adv and ad.tanc_on, ap.tanc_set, "Start", "Middle", "End")
             }
-            // Dock Icon Size
+            SHead(ad.cx, t2, "Style")
+            SCard(ad.cx, e2, ad.cw, 2 * ad.sr + ad.R)
+            SSep(ad.cx, e2 + ad.sr - 1, ad.cw)
+            SSep(ad.cx, e2 + 2 * ad.sr - 1, ad.cw)
+            SText(ad.cx + 12, e2 + 4, 36, ad.cw - 24 - 80, "Thickness", "How tall the panel is", true)
+            text number(ap.tbh, 0, " px") { at: ad.cx + ad.cw - 12, e2 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SScale(ad.cx + 22, e2 + 38, ad.cw - 44, (ap.tbh - 32) / 64, ap.adv, ap.tbh_set, "Thickness", 0.25)
+            SText(ad.cx + 12, e2 + ad.sr + 4, 36, ad.cw - 24 - 80, "Background Opacity", "", true)
+            text number(ap.op * 100, 0, " %") { at: ad.cx + ad.cw - 12, e2 + ad.sr + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SScale(ad.cx + 22, e2 + ad.sr + 38, ad.cw - 44, ap.op, ap.adv, ap.op_set, "Background Opacity", 1)
+            SText(ad.cx + 12, e2 + 2 * ad.sr, ad.R, ad.cw - 24 - 240 - 12, "Running Indicator", "", false)
+            SToggles(ad.cx + ad.cw - 12 - 240, e2 + 2 * ad.sr + ad.R / 2 - 17, 240, 3, ap.ind, ap.adv, ap.ind_set, "Default", "Dots", "Line")
+            SHead(ad.cx, t3, "Behavior")
+            SCard(ad.cx, e3, ad.cw, 2 * ad.R)
+            SSep(ad.cx, e3 + ad.R - 1, ad.cw)
+            SText(ad.cx + 12, e3, ad.R, ad.cw - 24 - 420 - 12, "Autohide", "", false)
+            SToggles(ad.cx + ad.cw - 12 - 420, e3 + ad.R / 2 - 17, 420, 3, ap.ah, ap.adv, ap.ah_set, "Off", "Always", "Dodge Windows")
+            SText(ad.cx + 12, e3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
+            SSwitch(ad.swx, e3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv, ap.prev_tog, "Window Previews")
+        }
+
+        // -- Dock (Dash to Dock's; Top Bar & Dock, Ubuntu)
+        group {
+            show: ad.pg == 0 and ap.lay != 1
+            let u1 = ad.y
+            let v1 = u1 + ad.H
+            let u2 = v1 + ad.dsc + ad.gap
+            let v2 = u2 + ad.H
+            let u3 = v2 + ad.sr + ad.R + ad.gap
+            let v3 = u3 + ad.H
+            SHead(ad.cx, u1, "Size")
+            SCard(ad.cx, v1, ad.cw, ad.dsc)
+            SText(ad.cx + 12, v1 + 4, 36, ad.cw - 24 - 80, "Icon Size", "", true)
+            text number(ap.di, 0, " px") { at: ad.cx + ad.cw - 12, v1 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SScale(ad.cx + 22, v1 + 38, ad.cw - 44, (ap.di - 32) / 32, ap.adv, ap.di_set, "Icon Size", 0.5)
             group {
-                opacity: if(ap.uDU, 1, 0.5)
-                SText(ad.cx + 12, c1 + ad.sr + 4, 36, ad.cw - 24 - 80, "Dock Icon Size", "Top Bar & Dock, Ubuntu", true)
-                text number(ap.di, 0, " px") { at: ad.cx + ad.cw - 12, c1 + ad.sr + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-                SScale(ad.cx + 22, c1 + ad.sr + 38, ad.cw - 44, (ap.di - 32) / 32, ap.adv and ap.uDU, ap.di_set, "Dock Icon Size")
+                show: ad.ext_on
+                SSep(ad.cx, v1 + ad.sr - 1, ad.cw)
+                SText(ad.cx + 12, v1 + ad.sr, ad.R, ad.cw - 24 - 46 - 12, "Extend to Screen Edge", "The dock as a panel from edge to edge", true)
+                SSwitch(ad.swx, v1 + ad.sr + ad.R / 2 - 13, ap.ext, ap.adv and ad.ext_on, ap.ext_tog, "Extend to Screen Edge")
             }
-            // Extend to Screen Edge
-            group {
-                opacity: if(ap.uD, 1, 0.5)
-                SText(ad.cx + 12, c1 + 2 * ad.sr, sx.row2, ad.cw - 24 - 46 - 12, "Extend to Screen Edge", "Top Bar & Dock: the dock as a panel from edge to edge", true)
-                SSwitch(ad.cx + ad.cw - 12 - 46, c1 + 2 * ad.sr + sx.row2 / 2 - 13, ap.ext, ap.adv and ap.uD, ap.ext_tog, "Extend to Screen Edge")
-            }
-            // Background Opacity
-            group {
-                opacity: if(ap.uTDU, 1, 0.5)
-                SText(ad.cx + 12, c2 + 4, 36, ad.cw - 24 - 80, "Background Opacity", "Taskbar, Top Bar & Dock, Ubuntu", true)
-                text number(ap.op * 100, 0, " %") { at: ad.cx + ad.cw - 12, c2 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-                SScale(ad.cx + 22, c2 + 38, ad.cw - 44, ap.op, ap.adv and ap.uTDU, ap.op_set, "Background Opacity")
-            }
-            // Running Indicator
-            group {
-                opacity: if(ap.uTDU, 1, 0.5)
-                SText(ad.cx + 12, c2 + ad.sr, sx.row2, ad.cw - 24 - 240 - 12, "Running Indicator", "Taskbar, Top Bar & Dock, Ubuntu", true)
-                SToggles(ad.cx + ad.cw - 12 - 240, c2 + ad.sr + sx.row2 / 2 - 17, 240, 3, ap.ind, ap.adv and ap.uTDU, ap.ind_set, "Default", "Dots", "Line")
-            }
-            // Show Apps Button
-            group {
-                opacity: if(ap.uDU, 1, 0.5)
-                SText(ad.cx + 12, c3 + sx.row2, sx.row2, ad.cw - 24 - 46 - 12, "Show Apps Button", "Top Bar & Dock, Ubuntu", true)
-                SSwitch(ad.cx + ad.cw - 12 - 46, c3 + sx.row2 + sx.row2 / 2 - 13, ap.sab, ap.adv and ap.uDU, ap.sab_tog, "Show Apps Button")
-            }
-            // Media on the Bar: Quick Settings' compact player, left of the
-            // tray's icons (parts/topbar/barplayer.plm), every layout
-            SHead(ad.cx, p4, "Media")
-            SCard(ad.cx, c4, ad.cw, 2 * sx.row2)
-            SSep(ad.cx, c4 + sx.row2 - 1, ad.cw)
-            SText(ad.cx + 12, c4, sx.row2, ad.cw - 24 - 46 - 12, "Media on the Bar", "What is playing, left of the app indicators", true)
-            SSwitch(ad.cx + ad.cw - 12 - 46, c4 + sx.row2 / 2 - 13, ap.bmp, ap.adv, ap.bmp_tog, "Media on the Bar")
-            group {
-                opacity: if(ap.bmp, 1, 0.5)
-                SText(ad.cx + 12, c4 + sx.row2, sx.row2, ad.cw - 24 - 46 - 12, "Playback Buttons", "Previous, play and next beside it", true)
-                SSwitch(ad.cx + ad.cw - 12 - 46, c4 + sx.row2 + sx.row2 / 2 - 13, ap.bmb, ap.adv and ap.bmp, ap.bmb_tog, "Playback Buttons")
+            SHead(ad.cx, u2, "Style")
+            SCard(ad.cx, v2, ad.cw, ad.sr + ad.R)
+            SSep(ad.cx, v2 + ad.sr - 1, ad.cw)
+            SText(ad.cx + 12, v2 + 4, 36, ad.cw - 24 - 80, "Background Opacity", "", true)
+            text number(ap.op * 100, 0, " %") { at: ad.cx + ad.cw - 12, v2 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SScale(ad.cx + 22, v2 + 38, ad.cw - 44, ap.op, ap.adv, ap.op_set, "Background Opacity", 1)
+            SText(ad.cx + 12, v2 + ad.sr, ad.R, ad.cw - 24 - 240 - 12, "Running Indicator", "", false)
+            SToggles(ad.cx + ad.cw - 12 - 240, v2 + ad.sr + ad.R / 2 - 17, 240, 3, ap.ind, ap.adv, ap.ind_set, "Default", "Dots", "Line")
+            SHead(ad.cx, u3, "Behavior")
+            SCard(ad.cx, v3, ad.cw, 2 * ad.R)
+            SSep(ad.cx, v3 + ad.R - 1, ad.cw)
+            SText(ad.cx + 12, v3, ad.R, ad.cw - 24 - 46 - 12, "Show Apps Button", "At the end of the dock", true)
+            SSwitch(ad.swx, v3 + ad.R / 2 - 13, ap.sab, ap.adv, ap.sab_tog, "Show Apps Button")
+            SText(ad.cx + 12, v3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
+            SSwitch(ad.swx, v3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv, ap.prev_tog, "Window Previews")
+        }
+
+        // -- Panel Items (Dash to Panel's Position tab; Taskbar): in their
+        // order, each moved, shown or not, and where on the panel
+        group {
+            show: ad.pg == 1 and ap.lay == 1
+            let w1 = ad.y
+            let x1 = w1 + ad.H
+            SHead(ad.cx, w1, "Panel Items")
+            SCard(ad.cx, x1, ad.cw, 9 * sx.row)
+            repeat k in 1..9 { SSep(ad.cx, x1 + k * sx.row - 1, ad.cw) }
+            repeat k in 0..9 {
+                let ry = x1 + k * sx.row
+                group {
+                    opacity: if(ap.piv.$k, 1, 0.55)
+                    SText(ad.cx + 12 + 2 * 34 + 8, ry, sx.row, ad.cw - 24 - 2 * 34 - 8 - 46 - 12 - 160 - 12, ap.pin.$k, "", false)
+                }
+                SIconButton(ad.cx + 6, ry + sx.row / 2 - 17, ap.adv and k > 0, ap.pi_up, k, "Move Up")
+                image iw_pan_up { at: ad.cx + 6 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * if(k > 0, 1, adw.dim_a) }
+                SIconButton(ad.cx + 6 + 34, ry + sx.row / 2 - 17, ap.adv and k < 8, ap.pi_down, k, "Move Down")
+                image iw_pan_down { at: ad.cx + 6 + 34 + 9, ry + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a * if(k < 8, 1, adw.dim_a) }
+                // where on the panel: a button that steps through the four
+                SButton(ad.cx + ad.cw - 12 - 46 - 12 - 160, ry + sx.row / 2 - 17, 160, pick(ap.pip.$k, "Stacked to Start", "Stacked to End", "Centered", "Monitor Center"), false, false, ap.adv and ap.piv.$k, ap.pi_pos, k)
+                // its switch: GtkSwitch as SSwitch draws it, the knob's
+                // shadow as two ellipses (a body in a repeat loses texts)
+                let swy = ry + sx.row / 2 - 13
+                box { from: ad.swx, swy; size: 46, 26; corner: 13; color: st.fg; opacity: (0.15 + 0.05 * apsw.$k.hover) * (1 - ap.pik.$k) }
+                box { from: ad.swx, swy; size: 46, 26; corner: 13; color: accent_bg_color; opacity: ap.pik.$k }
+                ellipse { at: ad.swx + 13 + 20 * ap.pik.$k, swy + 14; radius: 11; color: #000000; opacity: 0.12 }
+                ellipse { at: ad.swx + 13 + 20 * ap.pik.$k, swy + 13; radius: 10; color: #ffffff }
+                zone box apsw.$k { from: ad.swx - 4, swy - 4; size: 54, 34; corner: 17; cursor: pointer; active: ap.adv and swy - 4 >= st.hb
+                                   label: "Show {ap.pin.$k}"; role: toggle; checked: ap.piv.$k }
+                on press apsw.$k { emit ap.pivt.$k }
             }
         }
 
-        // -- Start Menu (ArcMenu)
+        // -- Start Menu (ArcMenu's; Taskbar)
         group {
-            show: ap.advp == 1
+            show: ad.pg == 2 and ap.lay == 1
             let q1 = ad.y
-            let d1 = q1 + ap.title_h
-            let q2 = d1 + sx.row2 + ad.gap
-            let d2 = q2 + ap.title_h
+            let d1 = q1 + ad.H
+            let q2 = d1 + ad.R + ad.gap
+            let d2 = q2 + ad.H
             SHead(ad.cx, q1, "Menu Button")
-            SCard(ad.cx, d1, ad.cw, sx.row2)
+            SCard(ad.cx, d1, ad.cw, ad.R)
+            SText(ad.cx + 12, d1, ad.R, ad.cw - 24 - 360 - 12, "Icon", "", false)
+            SToggles(ad.cx + ad.cw - 12 - 360, d1 + ad.R / 2 - 17, 360, 3, ap.mic, ap.adv, ap.mic_set, "Distribution Logo", "Show Apps", "Custom…")
             SHead(ad.cx, q2, "Menu")
-            SCard(ad.cx, d2, ad.cw, 2 * sx.row2 + ad.sr)
-            SSep(ad.cx, d2 + sx.row2 - 1, ad.cw)
-            SSep(ad.cx, d2 + 2 * sx.row2 - 1, ad.cw)
+            SCard(ad.cx, d2, ad.cw, ad.sr)
+            SText(ad.cx + 12, d2 + 4, 36, ad.cw - 24 - 80, "Menu Height", "", true)
+            text number(ap.mh, 0, " px") { at: ad.cx + ad.cw - 12, d2 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            SScale(ad.cx + 22, d2 + 38, ad.cw - 44, (ap.mh - 400) / 400, ap.adv, ap.mh_set, "Menu Height", 0.35)
+        }
+
+        // -- General (every layout)
+        group {
+            show: ad.pg == 3
+            let g1 = ad.y
+            let f1 = g1 + ad.H
+            let g2 = f1 + 3 * ad.R + ad.gap
+            let f2 = g2 + ad.H
+            SHead(ad.cx, g1, "Behavior")
+            SCard(ad.cx, f1, ad.cw, 3 * ad.R)
+            SSep(ad.cx, f1 + ad.R - 1, ad.cw)
+            SSep(ad.cx, f1 + 2 * ad.R - 1, ad.cw)
+            // Super Key Opens: the start menu (the Taskbar's only), the
+            // overview or Quick Search
             group {
-                opacity: if(ap.uT, 1, 0.5)
-                SText(ad.cx + 12, d1, sx.row2, ad.cw - 24 - 360 - 12, "Icon", "Taskbar", true)
-                SToggles(ad.cx + ad.cw - 12 - 360, d1 + sx.row2 / 2 - 17, 360, 3, ap.mic, ap.adv and ap.uT, ap.mic_set, "Distribution Logo", "Show Apps", "Custom…")
+                show: ap.lay == 1
+                SText(ad.cx + 12, f1, ad.R, ad.cw - 24 - 360 - 12, "Super Key Opens", "", false)
+                SToggles(ad.cx + ad.cw - 12 - 360, f1 + ad.R / 2 - 17, 360, 3, ap.msk, ap.adv and ap.lay == 1, ap.msk_set, "Start Menu", "Overview", "Search")
             }
-            // Super Key Opens: the start menu (the Taskbar's), the overview or
-            // Quick Search (every layout: elsewhere the start menu's choice is
-            // the overview)
-            SText(ad.cx + 12, d2, sx.row2, ad.cw - 24 - 360 - 12, "Super Key Opens", "Start Menu: Taskbar", true)
-            SToggles(ad.cx + ad.cw - 12 - 360, d2 + sx.row2 / 2 - 17, 360, 3, ap.msk, ap.adv, ap.msk_set, "Start Menu", "Overview", "Search")
+            group {
+                show: ap.lay != 1
+                SText(ad.cx + 12, f1, ad.R, ad.cw - 24 - 240 - 12, "Super Key Opens", "", false)
+                SToggles(ad.cx + ad.cw - 12 - 240, f1 + ad.R / 2 - 17, 240, 2, max(ap.msk - 1, 0), ap.adv and ap.lay != 1, ap.msk2_set, "Overview", "Search", "")
+            }
             // Double Tap: a quick second Super goes on (the start menu to the
             // overview, the overview to the app grid), as GNOME's overview does
-            SText(ad.cx + 12, d2 + sx.row2, sx.row2, ad.cw - 24 - 46 - 12, "Double Tap", "A quick second press goes on to the overview or the app grid", true)
-            SSwitch(ad.cx + ad.cw - 12 - 46, d2 + sx.row2 + sx.row2 / 2 - 13, ap.sdbl, ap.adv, ap.sdbl_tog, "Double Tap")
+            SText(ad.cx + 12, f1 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Double Tap", "A quick second press goes on to the overview or the app grid", true)
+            SSwitch(ad.swx, f1 + ad.R + ad.R / 2 - 13, ap.sdbl, ap.adv, ap.sdbl_tog, "Double Tap")
+            // Show Overview on Login (overview.js runStartupAnimation)
+            SText(ad.cx + 12, f1 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Show Overview on Login", "The overview opens when the session starts, as in GNOME", true)
+            SSwitch(ad.swx, f1 + 2 * ad.R + ad.R / 2 - 13, ap.ovl, ap.adv, ap.ovl_tog, "Show Overview on Login")
+            // Media (the owner's, 2026-12-13): Media Player (settings.conf
+            // media_player, lay.mpl) off is no player at all; Media on the Bar
+            // moves Quick Settings' compact player left of the tray's icons
+            // (parts/topbar/barplayer.plm); with it, its own options
+            let y_bar = f2 + ad.R
+            let y_b1 = y_bar + ad.R
+            let y_two = y_b1 + 4 * ad.R
+            let y_w = y_two + if(ap.lay == 1, ad.R, 0)
+            SHead(ad.cx, g2, "Media")
+            SCard(ad.cx, f2, ad.cw, ad.mc)
+            SText(ad.cx + 12, f2, ad.R, ad.cw - 24 - 46 - 12, "Media Player", "What is playing, in Quick Settings and on the lock screen", true)
+            SSwitch(ad.swx, f2 + ad.R / 2 - 13, ap.mpl, ap.adv, ap.mpl_tog, "Media Player")
             group {
-                opacity: if(ap.uT, 1, 0.5)
-                SText(ad.cx + 12, d2 + 2 * sx.row2 + 4, 36, ad.cw - 24 - 80, "Menu Height", "Taskbar", true)
-                text number(ap.mh, 0, " px") { at: ad.cx + ad.cw - 12, d2 + 2 * sx.row2 + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-                SScale(ad.cx + 22, d2 + 2 * sx.row2 + 38, ad.cw - 44, (ap.mh - 400) / 400, ap.adv and ap.uT, ap.mh_set, "Menu Height")
+                show: ad.bmp_on
+                SSep(ad.cx, y_bar - 1, ad.cw)
+                SText(ad.cx + 12, y_bar, ad.R, ad.cw - 24 - 46 - 12, "Media on the Bar", "Left of the app indicators, instead of in Quick Settings", true)
+                SSwitch(ad.swx, y_bar + ad.R / 2 - 13, ap.bmp, ap.adv and ad.bmp_on, ap.bmp_tog, "Media on the Bar")
             }
-            // what the dialog's options are for, when the layout has no start menu
-            text "The start menu is part of the Taskbar layout" { at: st.W / 2, d2 + 2 * sx.row2 + ad.sr + 24 + 10; anchor: center; width: ad.cw; lines: 1; align: center
-                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a; show: not ap.uT }
+            group {
+                show: ad.bmo
+                repeat k in 0..4 { SSep(ad.cx, y_b1 + k * ad.R - 1, ad.cw) }
+                SText(ad.cx + 12, y_b1, ad.R, ad.cw - 24 - 46 - 12, "Previous Button", "Goes back a track", true)
+                SSwitch(ad.swx, y_b1 + ad.R / 2 - 13, ap.bmb_p, ap.adv and ad.bmo, ap.bmbp_tog, "Previous Button")
+                SText(ad.cx + 12, y_b1 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Play/Pause Button", "Plays or pauses what is playing", true)
+                SSwitch(ad.swx, y_b1 + ad.R + ad.R / 2 - 13, ap.bmb_t, ap.adv and ad.bmo, ap.bmbt_tog, "Play/Pause Button")
+                SText(ad.cx + 12, y_b1 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Next Button", "Goes on to the next track", true)
+                SSwitch(ad.swx, y_b1 + 2 * ad.R + ad.R / 2 - 13, ap.bmb_n, ap.adv and ad.bmo, ap.bmbn_tog, "Next Button")
+                SText(ad.cx + 12, y_b1 + 3 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Scrolling Text", "Titles too long for the room scroll by", true)
+                SSwitch(ad.swx, y_b1 + 3 * ad.R + ad.R / 2 - 13, ap.bms, ap.adv and ad.bmo, ap.bms_tog, "Scrolling Text")
+                group {
+                    show: ap.lay == 1
+                    SSep(ad.cx, y_two - 1, ad.cw)
+                    SText(ad.cx + 12, y_two, ad.R, ad.cw - 24 - 46 - 12, "Two Lines", "The title over the artist", true)
+                    SSwitch(ad.swx, y_two + ad.R / 2 - 13, ap.bm2, ap.adv and ad.bmo and ap.lay == 1, ap.bm2_tog, "Two Lines")
+                }
+                SSep(ad.cx, y_w - 1, ad.cw)
+                SText(ad.cx + 12, y_w + 4, 36, ad.cw - 24 - 80, "Width", "How wide the title and artist may be", true)
+                text number(ap.bmw, 0, " px") { at: ad.cx + ad.cw - 12, y_w + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                SScale(ad.cx + 22, y_w + 38, ad.cw - 44, (ap.bmw - 120) / 280, ap.adv and ad.bmo, ap.bmw_set, "Width", 80 / 280)
+            }
         }
         }
         // what scrolled out of the pages takes no presses: the header bar's
         // and the outside's catchers go over it, then the header bar's own
         zone box adhd { from: ad.x0, ad.y0; size: ad.w, 47; active: ap.adv; label: "Header bar"; role: region }
         zone box adot { from: 0, ad.y0 + ad.h; size: st.W, max(st.H - ad.y0 - ad.h, 0); active: ap.adv; label: "Dialog"; role: region }
-        SToggles(st.W / 2 - 130, ad.y0 + 6, 260, 2, ap.advp, ap.adv, ap.advp_set, "Panel & Dock", "Start Menu", "")
+        // the view switcher: the pages this layout has (none with the Top
+        // Bar: its title instead)
+        group {
+            show: ap.lay == 1
+            SToggles4(st.W / 2 - 230, ad.y0 + 6, 400, ad.pg, ap.adv and ap.lay == 1, ap.advp_set, "Panel", "Items", "Start Menu", "General")
+        }
+        group {
+            show: ap.lay == 2 or ap.lay == 3
+            SToggles(st.W / 2 - 120, ad.y0 + 6, 240, 2, if(ad.pg == 3, 1, 0), ap.adv and (ap.lay == 2 or ap.lay == 3), ap.advd_set, "Dock", "General", "")
+        }
+        text "Advanced Layout Settings" { at: st.W / 2, ad.y0 + 23; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: ap.lay == 0 }
         SButton(ad.x0 + ad.w - 6 - 80, ad.y0 + 6, 80, "Done", false, true, ap.adv, ap.adv_done, 0)
     }
-    on scroll adsz { ap.adsc = clamp(ap.adsc - wheel * 48, 0, max(ad.full - ad.h, 0)) }
+    on scroll adsz { ap.adsc = clamp(ap.adsc - wheel * 48, 0, max(ad.fullp - ad.h, 0)) }
     on change ap.adv { ap.adsc = 0 }
     on change ap.advp { ap.adsc = 0 }
     on ap.mat_ok { ap.need_mat = false; st.modal = false }

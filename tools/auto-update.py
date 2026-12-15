@@ -9,6 +9,12 @@
   check   counts what can be updated (the system's packages, Flatpak apps,
           Flamingo's git) and, if anything, says so in a notification whose
           button opens System Update
+  kwinfx  Flamingo Plasma: KWin refuses an effect built for another KWin,
+          so after an upgrade of KWin Flamingo Glass (and Rounded Corners)
+          stop loading and Firefox and Zen turn see-through. Says so once
+          per KWin version, with a button that opens System Update, whose
+          `flamingo update` builds them again (`tick` runs it first, whatever
+          the two switches)
   auto    runs tools/system-update.sh unattended (no terminal; its output in
           $XDG_STATE_HOME/flamingo/auto-update.log) and says how it went.
           The system's packages need root: pkexec asks through the shell's
@@ -18,7 +24,7 @@
 The times of the last runs are kept in $XDG_STATE_HOME/flamingo/
 auto-update.json; a run in progress in auto-update.pid.
 """
-import json, os, shutil, subprocess, sys, time
+import glob, json, os, re, shutil, subprocess, sys, time
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -69,9 +75,58 @@ def detach(cmd):
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+# KWin's effects Flamingo builds (installer/kwinfx.go kwinFxs)
+KWIN_FX = ("flamingo_glass", "kwin4_effect_shapecorners")
+KWIN_FX_DIRS = ("/usr/lib*/qt6/plugins/kwin/effects/plugins/", "/usr/lib/*/qt6/plugins/kwin/effects/plugins/")
+EFFECT_IID = re.compile(rb"org\.kde\.kwin\.EffectPluginFactory([0-9]+(?:\.[0-9]+)+)")
+
+
+def kwin_version():
+    try:
+        out = subprocess.run(["kwin_wayland", "--version"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return ""
+    m = re.search(r"\b([0-9]+(?:\.[0-9]+)+)", out)
+    return m.group(1) if m else ""
+
+
+def built_for(path):
+    # (KWin's plugin interface id carries the version it was built for,
+    # installer/kwinfx.go parseEffectIID)
+    try:
+        with open(path, "rb") as f:
+            m = EFFECT_IID.search(f.read())
+    except OSError:
+        return ""
+    return m.group(1).decode() if m else ""
+
+
+def kwinfx_stale():
+    """The KWin installed when an effect Flamingo built was built for another,
+    else ""."""
+    if not shutil.which("kwin_wayland"):
+        return ""
+    v = kwin_version()
+    if not v:
+        return ""
+    for fx in KWIN_FX:
+        for d in KWIN_FX_DIRS:
+            for path in glob.glob(d + fx + ".so"):
+                b = built_for(path)
+                if b and b != v:
+                    return v
+    return ""
+
+
 def tick():
     c, st, now = conf(), stamps(), time.time()
     if busy():
+        return
+    v = kwinfx_stale()
+    if v and st.get("kwinfx") != v:
+        st["kwinfx"] = v
+        save(st)
+        detach("kwinfx")
         return
     if c.get("update_auto") == "1" and now - st.get("auto", 0) >= WEEK:
         st["auto"] = st["check"] = now
@@ -118,27 +173,25 @@ def count():
 
 
 def open_page():
-    # Settings on System › System Update (settings.luau, systempanel.luau)
-    told = subprocess.run([sys.executable, os.path.join(HERE, "say-settings.py"), "fact st.page 9", "emit sy.open_update"],
-                          capture_output=True, timeout=10).returncode == 0
-    if not told:
-        env = dict(os.environ, FLAMINGO_SETTINGS_PANEL="9", FLAMINGO_SETTINGS_SUB="update")
-        subprocess.Popen(["pleamar", "--scene", os.path.join(HOME, ".config/pleamar/wm/settings.plm"), "--no-hud",
-                          "--answer-as", "flamingo-settings"], env=env, start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Settings on System › System Update, raised if it is open (on Plasma
+    # too: tools/open-settings.py, as the app menu's Update Flamingo)
+    subprocess.Popen([sys.executable, os.path.join(HERE, "open-settings.py"), "update"], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def notify(title, body, button=None):
     if not shutil.which("notify-send"):
         return
     cmd = ["notify-send", "--app-name=System Update", "--icon=software-update-available-symbolic", title, body]
+    # (the notification itself pressed, its default action, opens System
+    # Update too, as its button does)
     if button:
-        cmd[1:1] = ["--wait", "--action=open=" + button]
+        cmd[1:1] = ["--wait", "--action=default=" + button, "--action=open=" + button]
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=24 * 3600).stdout.strip()
     except Exception:
         return
-    if out == "open":
+    if out in ("open", "default"):
         open_page()
 
 
@@ -157,6 +210,15 @@ def check():
                "Open System Update")
 
 
+def kwinfx():
+    mark()
+    v = kwinfx_stale()
+    if v:
+        notify("Window Effects Need Updating",
+               "KWin was updated to " + v + ": the blur and rounded corners stay off until System Update builds them again",
+               "Open System Update")
+
+
 def auto():
     mark()
     with open(LOG, "w") as log:
@@ -171,7 +233,7 @@ def auto():
 def main(a):
     cmd = a[0] if a else "tick"
     try:
-        {"tick": tick, "check": check, "auto": auto}[cmd]()
+        {"tick": tick, "check": check, "kwinfx": kwinfx, "auto": auto}[cmd]()
     finally:
         if cmd != "tick":
             try:

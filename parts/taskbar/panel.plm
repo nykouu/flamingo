@@ -1,0 +1,119 @@
+// The taskbar's elements on its edge (Dash to Panel's Position tab: the
+// order, each shown or not, stacked to the left or right, centred in the
+// panel or on the monitor; the panel's length and where a shorter one
+// sits), its Show Desktop button, and its autohide's edge (Intellihide).
+//
+// Each part draws its own element (the start button and the apps
+// parts/taskbar/taskbar.plm, Activities parts/topbar/activities.plm, the
+// media player parts/topbar/barplayer.plm, the tray and the indicators
+// parts/topbar/appindicators.plm and indicators.plm, the clock and the
+// system menu parts/topbar/topbar.plm) at the place worked out here, after
+// every one has said its width: pn.x (props of parts/layout.plm, which those
+// parts, read before this one, can name). Ids: parts/layout.plm pe.*.
+//
+// Needs before it: TopBar, Indicators, AppIndicators, BarPlayer, Taskbar,
+// and the bar's hiding (tb.hid, tb.revealed: session.plm, lite.plm).
+
+part Panel {
+    event pn.desk ->                     // Show Desktop: the window manager's (parts/taskbar/wmacts.plm) or KWin's (logic/litewin.luau)
+    let pn.dbw = 10                      // the Show Desktop button's width (Dash to Panel's showdesktop-button-width is 8)
+    // each element's width, and as much of it as is shown
+
+    let pn.w0 = tk.bw + 4
+    let pn.w1 = tb.act_w
+    let pn.w2 = 0
+    let pn.w3 = tk.n * tk.bw
+    let pn.w4 = bp.w
+    let pn.w5 = tr.w + rc.w + ax.w + kb.w
+    let pn.w6 = tb.clock_w
+    let pn.w7 = tb.qs_w
+    let pn.w8 = pn.dbw
+    let pn.u0 = if(pe.v.0, pn.w0, 0)
+    let pn.u1 = if(pe.v.1, pn.w1, 0)
+    let pn.u2 = if(pe.v.2, pn.w2, 0)
+    let pn.u3 = if(pe.v.3, pn.w3, 0)
+    let pn.u4 = if(pe.v.4, pn.w4, 0)
+    let pn.u5 = if(pe.v.5, pn.w5, 0)
+    let pn.u6 = if(pe.v.6, pn.w6, 0)
+    let pn.u7 = if(pe.v.7, pn.w7, 0)
+    let pn.u8 = if(pe.v.8, pn.w8, 0)
+    let pn.all = pn.u0 + pn.u1 + pn.u2 + pn.u3 + pn.u4 + pn.u5 + pn.u6 + pn.u7 + pn.u8
+    // the panel: the whole edge, a share of it, or as long as what it holds
+    let pn.len = min(tb.W, if(lay.tdyn, pn.all, round(tb.W * clamp(lay.tlen, 10, 100) / 100)))
+    let pn.x0 = pick(clamp(lay.tanc, 0, 2), 0, round((tb.W - pn.len) / 2), tb.W - pn.len)
+    // the centred ones together, in the panel and on the monitor
+    let pn.cw = (if(pe.p.0 == 2, pn.u0, 0) + if(pe.p.1 == 2, pn.u1, 0) + if(pe.p.2 == 2, pn.u2, 0) + if(pe.p.3 == 2, pn.u3, 0) + if(pe.p.4 == 2, pn.u4, 0) + if(pe.p.5 == 2, pn.u5, 0) + if(pe.p.6 == 2, pn.u6, 0) + if(pe.p.7 == 2, pn.u7, 0) + if(pe.p.8 == 2, pn.u8, 0))
+    let pn.mw = (if(pe.p.0 == 3, pn.u0, 0) + if(pe.p.1 == 3, pn.u1, 0) + if(pe.p.2 == 3, pn.u2, 0) + if(pe.p.3 == 3, pn.u3, 0) + if(pe.p.4 == 3, pn.u4, 0) + if(pe.p.5 == 3, pn.u5, 0) + if(pe.p.6 == 3, pn.u6, 0) + if(pe.p.7 == 3, pn.u7, 0) + if(pe.p.8 == 3, pn.u8, 0))
+    let pn.l0 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.0, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.0, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.0, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.0, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.0, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.0, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.0, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.0, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.0, pn.u8, 0))
+    let pn.r0 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.0, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.0, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.0, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.0, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.0, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.0, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.0, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.0, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.0, pn.u8, 0))
+    let pn.c0 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.0, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.0, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.0, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.0, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.0, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.0, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.0, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.0, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.0, pn.u8, 0))
+    let pn.m0 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.0, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.0, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.0, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.0, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.0, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.0, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.0, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.0, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.0, pn.u8, 0))
+    follow pn.x.0 = pick(clamp(pe.p.0, 0, 3), pn.x0 + pn.l0, pn.x0 + pn.len - pn.r0, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c0, round(tb.W / 2 - pn.mw / 2) + pn.m0)
+    let pn.l1 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.1, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.1, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.1, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.1, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.1, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.1, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.1, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.1, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.1, pn.u8, 0))
+    let pn.r1 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.1, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.1, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.1, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.1, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.1, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.1, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.1, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.1, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.1, pn.u8, 0))
+    let pn.c1 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.1, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.1, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.1, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.1, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.1, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.1, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.1, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.1, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.1, pn.u8, 0))
+    let pn.m1 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.1, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.1, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.1, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.1, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.1, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.1, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.1, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.1, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.1, pn.u8, 0))
+    follow pn.x.1 = pick(clamp(pe.p.1, 0, 3), pn.x0 + pn.l1, pn.x0 + pn.len - pn.r1, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c1, round(tb.W / 2 - pn.mw / 2) + pn.m1)
+    let pn.l2 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.2, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.2, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.2, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.2, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.2, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.2, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.2, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.2, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.2, pn.u8, 0))
+    let pn.r2 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.2, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.2, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.2, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.2, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.2, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.2, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.2, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.2, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.2, pn.u8, 0))
+    let pn.c2 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.2, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.2, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.2, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.2, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.2, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.2, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.2, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.2, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.2, pn.u8, 0))
+    let pn.m2 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.2, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.2, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.2, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.2, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.2, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.2, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.2, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.2, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.2, pn.u8, 0))
+    follow pn.x.2 = pick(clamp(pe.p.2, 0, 3), pn.x0 + pn.l2, pn.x0 + pn.len - pn.r2, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c2, round(tb.W / 2 - pn.mw / 2) + pn.m2)
+    let pn.l3 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.3, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.3, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.3, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.3, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.3, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.3, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.3, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.3, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.3, pn.u8, 0))
+    let pn.r3 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.3, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.3, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.3, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.3, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.3, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.3, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.3, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.3, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.3, pn.u8, 0))
+    let pn.c3 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.3, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.3, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.3, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.3, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.3, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.3, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.3, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.3, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.3, pn.u8, 0))
+    let pn.m3 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.3, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.3, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.3, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.3, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.3, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.3, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.3, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.3, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.3, pn.u8, 0))
+    follow pn.x.3 = pick(clamp(pe.p.3, 0, 3), pn.x0 + pn.l3, pn.x0 + pn.len - pn.r3, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c3, round(tb.W / 2 - pn.mw / 2) + pn.m3)
+    let pn.l4 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.4, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.4, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.4, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.4, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.4, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.4, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.4, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.4, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.4, pn.u8, 0))
+    let pn.r4 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.4, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.4, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.4, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.4, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.4, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.4, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.4, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.4, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.4, pn.u8, 0))
+    let pn.c4 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.4, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.4, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.4, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.4, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.4, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.4, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.4, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.4, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.4, pn.u8, 0))
+    let pn.m4 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.4, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.4, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.4, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.4, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.4, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.4, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.4, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.4, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.4, pn.u8, 0))
+    follow pn.x.4 = pick(clamp(pe.p.4, 0, 3), pn.x0 + pn.l4, pn.x0 + pn.len - pn.r4, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c4, round(tb.W / 2 - pn.mw / 2) + pn.m4)
+    let pn.l5 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.5, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.5, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.5, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.5, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.5, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.5, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.5, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.5, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.5, pn.u8, 0))
+    let pn.r5 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.5, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.5, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.5, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.5, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.5, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.5, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.5, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.5, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.5, pn.u8, 0))
+    let pn.c5 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.5, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.5, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.5, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.5, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.5, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.5, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.5, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.5, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.5, pn.u8, 0))
+    let pn.m5 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.5, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.5, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.5, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.5, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.5, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.5, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.5, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.5, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.5, pn.u8, 0))
+    follow pn.x.5 = pick(clamp(pe.p.5, 0, 3), pn.x0 + pn.l5, pn.x0 + pn.len - pn.r5, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c5, round(tb.W / 2 - pn.mw / 2) + pn.m5)
+    let pn.l6 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.6, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.6, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.6, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.6, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.6, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.6, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.6, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.6, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.6, pn.u8, 0))
+    let pn.r6 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.6, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.6, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.6, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.6, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.6, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.6, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.6, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.6, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.6, pn.u8, 0))
+    let pn.c6 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.6, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.6, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.6, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.6, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.6, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.6, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.6, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.6, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.6, pn.u8, 0))
+    let pn.m6 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.6, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.6, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.6, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.6, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.6, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.6, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.6, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.6, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.6, pn.u8, 0))
+    follow pn.x.6 = pick(clamp(pe.p.6, 0, 3), pn.x0 + pn.l6, pn.x0 + pn.len - pn.r6, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c6, round(tb.W / 2 - pn.mw / 2) + pn.m6)
+    let pn.l7 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.7, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.7, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.7, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.7, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.7, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.7, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.7, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.7, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.7, pn.u8, 0))
+    let pn.r7 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.7, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.7, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.7, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.7, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.7, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.7, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.7, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.7, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.7, pn.u8, 0))
+    let pn.c7 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.7, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.7, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.7, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.7, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.7, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.7, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.7, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.7, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.7, pn.u8, 0))
+    let pn.m7 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.7, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.7, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.7, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.7, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.7, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.7, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.7, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.7, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.7, pn.u8, 0))
+    follow pn.x.7 = pick(clamp(pe.p.7, 0, 3), pn.x0 + pn.l7, pn.x0 + pn.len - pn.r7, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c7, round(tb.W / 2 - pn.mw / 2) + pn.m7)
+    let pn.l8 = (if(pe.p.0 == 0 and pe.r.0 < pe.r.8, pn.u0, 0) + if(pe.p.1 == 0 and pe.r.1 < pe.r.8, pn.u1, 0) + if(pe.p.2 == 0 and pe.r.2 < pe.r.8, pn.u2, 0) + if(pe.p.3 == 0 and pe.r.3 < pe.r.8, pn.u3, 0) + if(pe.p.4 == 0 and pe.r.4 < pe.r.8, pn.u4, 0) + if(pe.p.5 == 0 and pe.r.5 < pe.r.8, pn.u5, 0) + if(pe.p.6 == 0 and pe.r.6 < pe.r.8, pn.u6, 0) + if(pe.p.7 == 0 and pe.r.7 < pe.r.8, pn.u7, 0) + if(pe.p.8 == 0 and pe.r.8 < pe.r.8, pn.u8, 0))
+    let pn.r8 = (if(pe.p.0 == 1 and pe.r.0 >= pe.r.8, pn.u0, 0) + if(pe.p.1 == 1 and pe.r.1 >= pe.r.8, pn.u1, 0) + if(pe.p.2 == 1 and pe.r.2 >= pe.r.8, pn.u2, 0) + if(pe.p.3 == 1 and pe.r.3 >= pe.r.8, pn.u3, 0) + if(pe.p.4 == 1 and pe.r.4 >= pe.r.8, pn.u4, 0) + if(pe.p.5 == 1 and pe.r.5 >= pe.r.8, pn.u5, 0) + if(pe.p.6 == 1 and pe.r.6 >= pe.r.8, pn.u6, 0) + if(pe.p.7 == 1 and pe.r.7 >= pe.r.8, pn.u7, 0) + if(pe.p.8 == 1 and pe.r.8 >= pe.r.8, pn.u8, 0))
+    let pn.c8 = (if(pe.p.0 == 2 and pe.r.0 < pe.r.8, pn.u0, 0) + if(pe.p.1 == 2 and pe.r.1 < pe.r.8, pn.u1, 0) + if(pe.p.2 == 2 and pe.r.2 < pe.r.8, pn.u2, 0) + if(pe.p.3 == 2 and pe.r.3 < pe.r.8, pn.u3, 0) + if(pe.p.4 == 2 and pe.r.4 < pe.r.8, pn.u4, 0) + if(pe.p.5 == 2 and pe.r.5 < pe.r.8, pn.u5, 0) + if(pe.p.6 == 2 and pe.r.6 < pe.r.8, pn.u6, 0) + if(pe.p.7 == 2 and pe.r.7 < pe.r.8, pn.u7, 0) + if(pe.p.8 == 2 and pe.r.8 < pe.r.8, pn.u8, 0))
+    let pn.m8 = (if(pe.p.0 == 3 and pe.r.0 < pe.r.8, pn.u0, 0) + if(pe.p.1 == 3 and pe.r.1 < pe.r.8, pn.u1, 0) + if(pe.p.2 == 3 and pe.r.2 < pe.r.8, pn.u2, 0) + if(pe.p.3 == 3 and pe.r.3 < pe.r.8, pn.u3, 0) + if(pe.p.4 == 3 and pe.r.4 < pe.r.8, pn.u4, 0) + if(pe.p.5 == 3 and pe.r.5 < pe.r.8, pn.u5, 0) + if(pe.p.6 == 3 and pe.r.6 < pe.r.8, pn.u6, 0) + if(pe.p.7 == 3 and pe.r.7 < pe.r.8, pn.u7, 0) + if(pe.p.8 == 3 and pe.r.8 < pe.r.8, pn.u8, 0))
+    follow pn.x.8 = pick(clamp(pe.p.8, 0, 3), pn.x0 + pn.l8, pn.x0 + pn.len - pn.r8, pn.x0 + round(pn.len / 2 - pn.cw / 2) + pn.c8, round(tb.W / 2 - pn.mw / 2) + pn.m8)
+    follow pn.px0 = pn.x0
+    follow pn.plen = pn.len
+    follow pn.trw = tr.w
+
+    // ---- Show Desktop (Dash to Panel's showdesktop button): a thin button,
+    // a line at its start; a click puts every window here away, the next
+    // brings them back
+    group {
+        z: tb.z
+        show: tb.show and tb.tk and pe.v.8
+        move: 0, tb.dy
+        opacity: tb.fade
+        box { from: pn.x.8, 0; size: pn.dbw, tb.h; color: tb.fg; opacity: 0.10 * pn.dz.hover + 0.08 * pn.dz.pressed }
+        box { from: pn.x.8, tb.h / 2 - (tb.h - 16) / 2; size: 1, tb.h - 16; color: tb.fg; opacity: 0.25 }
+        zone box pn.dz { from: pn.x.8, 0; size: pn.dbw, tb.h; cursor: pointer; active: tb.tk and pe.v.8; label: "Show Desktop"; role: button }
+    }
+    on press pn.dz while screen.index == 0 { emit pn.desk; menu.open = none }
+
+    // ---- Autohide: the pointer at the panel's edge brings it back (it goes
+    // again once the pointer has left it: tb.inside, session.plm, lite.plm)
+    group {
+        z: 1000002
+        show: screen.index == 0
+        zone box pn.edge { from: pn.px0, if(lay.ttop, 0, screen.height - 2); size: pn.plen, 2; active: tb.tk and tb.hid and not tb.revealed and ov.t < 0.01 and menu.open == none
+                           label: "Show the taskbar"; role: region; agent: hidden }
+    }
+    on enter pn.edge { tb.revealed = true }
+}

@@ -52,7 +52,9 @@ func hasPlasma() bool { return have("kwin_wayland") && have("startplasma-wayland
 // (how Plasma 6 starts them) and their autostart files (how it starts them
 // without systemd's boot). The KWin window manager, KDE's services and
 // every KDE program stay.
-var plasmaUnits = []string{"plasma-plasmashell.service", "plasma-polkit-agent.service"}
+// (and KScreen's OSD, the display switcher on Super+P and the hot-plug
+// popup: Flamingo has its own)
+var plasmaUnits = []string{"plasma-plasmashell.service", "plasma-polkit-agent.service", "plasma-kscreen-osd.service"}
 var plasmaAutostart = []string{"org.kde.plasmashell.desktop", "polkit-kde-authentication-agent-1.desktop"}
 
 // Flamingo's KWin packages (kwin/ in Flamingo's folder), linked where KWin
@@ -75,6 +77,11 @@ var kwinKeys = [][3]string{
 	{"Plugins", "scaleEnabled", "false"},
 	{"Plugins", "squashEnabled", "false"},
 	{"Plugins", "magiclampEnabled", "false"},
+	// (no glow where the pointer meets a screen edge: the hot corner and
+	// hot edge are KWin's screen edges, and GNOME shows nothing there)
+	{"Plugins", "screenedgeEnabled", "false"},
+	// (nor the pointer growing when it is shaken: KWin's Shake Cursor)
+	{"Plugins", "shakecursorEnabled", "false"},
 	{"Effect-overview", "BorderActivate", "9"},
 	// Alt+Tab: GNOME's app switcher (kwin/tabbox/flamingo-switcher), one
 	// window per program, no window brought forward while choosing
@@ -188,6 +195,10 @@ func plasmaInstalled(x *Install) bool {
 func (x *Install) wants(edition string) bool {
 	if x.Mode == "update" {
 		switch edition {
+		case "desktop":
+			// (Flamingo Desktop is where pleamar-wm is: Plasma and Lite
+			// alone go without it)
+			return have("pleamar-wm") || fileExec(filepath.Join(x.Bin, "pleamar-wm"))
 		case "plasma":
 			return plasmaInstalled(x)
 		case "lite":
@@ -333,18 +344,6 @@ func (x *Install) restorePlasmaKeys() bool {
 func in4(l [][]string, id []string) bool {
 	for _, e := range l {
 		if len(e) >= 2 && e[0] == id[0] && e[1] == id[1] {
-			return true
-		}
-	}
-	return false
-}
-
-// auroraeInstalled: KWin's Aurorae decoration plugin (v2, the SVG one) is
-// where Qt looks for KDecoration plugins
-func auroraeInstalled() bool {
-	for _, d := range []string{"/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins",
-		"/usr/lib/aarch64-linux-gnu/qt6/plugins"} {
-		if exists(filepath.Join(d, "org.kde.kdecoration3", "org.kde.kwin.aurorae.v2.so")) {
 			return true
 		}
 	}

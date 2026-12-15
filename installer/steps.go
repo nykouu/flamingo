@@ -89,14 +89,18 @@ func (x *Install) Steps() []Step {
 		return st
 	}
 
+	pleamarTitle := "pleamar"
+	if x.wants("desktop") {
+		pleamarTitle = "pleamar and pleamar-wm"
+	}
 	if !update && x.C.Yes("pleamar") {
-		add("pleamar and pleamar-wm", stepPleamar)
+		add(pleamarTitle, stepPleamar)
 	}
 	// An update brings scenes that may need a newer pleamar than the one
 	// installed: it is updated first, so the new Flamingo never meets an
 	// old pleamar (one that is new enough is left to pleamar's own updates).
 	if update && have("pleamar") && !versionGE(pleamarVersion(), minPleamar) {
-		add("pleamar and pleamar-wm "+minPleamar, stepPleamar)
+		add(pleamarTitle+" "+minPleamar, stepPleamar)
 	}
 	add("Flamingo", stepFlamingo)
 	// everything Flamingo needs to work, in one stage: the packages, the theme
@@ -140,16 +144,19 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 		{0.12, "matugen (Appearance › Adaptive)", stepMatugen, true},
 		{0.22, "lutgen (Background › Adapt to Theme Colors)", stepLutgen, true},
 		{0.05, "the brightness keys and the mouse buttons", stepHotkeys, false},
-		{0.05, "pkexec inside pleamar-wm", stepShells, false},
-		{0.12, "pleamar-wm on the login screen", stepSession, false},
 		{0.04, "the flamingo command", stepCommand, true},
 		{0.02, "the login screen's theme", stepLoginTheme, true},
 		{0.02, "VPN split tunneling's helper", stepVpnSplit, true},
 		{0.01, "icon themes: Breeze for the icons they lack", stepIconInherits, true},
-		{0.03, "Themes for Adapt Applications", stepAppThemes, true},
+		{0.03, "Themes for Style Applications", stepAppThemes, true},
 		{0.02, "Qt's style: Kvantum with Flamingo's theme", stepQtStyle, true},
-		{0.01, "DaVinci Resolve's skin for Adapt Applications", stepResolveSkin, true},
-		{0.01, "Limine's colours for Adapt Applications", stepLimineTheme, true},
+		{0.01, "DaVinci Resolve's skin for Style Applications", stepResolveSkin, true},
+		{0.01, "Limine's colours for Style Applications", stepLimineTheme, true},
+	}
+	// (pleamar-wm's: Flamingo Desktop's alone)
+	if x.wants("desktop") {
+		parts = append(parts, part{0.05, "pkexec inside pleamar-wm", stepShells, false},
+			part{0.12, "pleamar-wm on the login screen", stepSession, false})
 	}
 	if x.wants("plasma") {
 		parts = append(parts, part{0.04, "Flamingo Plasma: KWin's effects, Plasma's own shell replaced", stepPlasma, true})
@@ -159,6 +166,9 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 	if x.wants("lite") {
 		parts = append(parts, part{0.02, "Flamingo Lite: the shell started with your desktops", stepLite, true})
 	}
+	// (last: Flamingo started once, off-screen, so the first login finds its
+	// caches made; not on an update, where they are)
+	parts = append(parts, part{0.10, "a first start off-screen, for a quicker first login", stepWarmup, false})
 	total := 0.0
 	for _, p := range parts {
 		total += p.share
@@ -188,12 +198,10 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 
 func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 	pk := x.Sys.pkgsCore()
-	// Flamingo Plasma, chosen where KDE Plasma is not installed yet: KWin and
-	// Plasma's session (not its applications)
-	if x.Mode != "update" && x.wants("plasma") && !hasPlasma() {
+	// Flamingo Plasma: KDE Plasma (its desktop and session, not its
+	// applications), on an update too: what a new version needs
+	if x.wants("plasma") {
 		pk = append(pk, x.Sys.pkgsPlasma()...)
-	} else if x.wants("plasma") && hasPlasma() && !auroraeInstalled() {
-		pk = append(pk, x.Sys.pkgsAurorae()...)
 	}
 	// (and its screen recording: the portal and GStreamer, tools/screenrec.py)
 	if x.wants("plasma") {
@@ -285,7 +293,15 @@ func (s sub) Ok(t string)     { s.r.Ok(t) }
 func (s sub) Warn(t string)   { s.r.Warn(t) }
 
 func stepPleamar(ctx context.Context, x *Install, r Reporter) error {
-	if err := x.Sys.Install(ctx, sub{r, 0, 0.15}, x.Sys.pkgsPleamarBuild()); err != nil {
+	// pleamar-wm only for Flamingo Desktop (pleamar's install.sh --alone,
+	// which pleamar-update remembers; --all brings pleamar-wm to one
+	// installed alone)
+	desktop := x.wants("desktop")
+	build := x.Sys.pkgsPleamarBuild()
+	if !desktop {
+		build = x.Sys.pkgsPleamarAlone()
+	}
+	if err := x.Sys.Install(ctx, sub{r, 0, 0.15}, build); err != nil {
 		r.Warn("some of pleamar's build packages did not install")
 	}
 	rust := cargoVersion()
@@ -316,12 +332,18 @@ func stepPleamar(ctx context.Context, x *Install, r Reporter) error {
 	if have("pleamar-update") {
 		r.Detail("pleamar is installed: updating it (pleamar-update)")
 		cmd = []string{"pleamar-update"}
+		if desktop && !have("pleamar-wm") && !fileExec(filepath.Join(x.Bin, "pleamar-wm")) {
+			cmd = append(cmd, "--all")
+		}
 	} else {
 		sh := filepath.Join(x.Work, "pleamar-install.sh")
 		if err := x.Sys.Download(ctx, sub{r, 0.3, 0.31}, pleamarInstaller, sh); err != nil {
 			return fatal("could not download pleamar's installer: %v", err)
 		}
 		cmd = []string{"sh", sh}
+		if !desktop {
+			cmd = append(cmd, "--alone")
+		}
 	}
 	stop := make(chan struct{})
 	go watchCargo(x, sub{r, 0.31, 0.99}, stop)
@@ -365,6 +387,9 @@ func watchCargo(x *Install, r Reporter, stop chan struct{}) {
 		src = strings.TrimSpace(string(b))
 	}
 	repos := []string{"pleamar", "pleamar-wm"}
+	if !x.wants("desktop") {
+		repos = repos[:1]
+	}
 	fresh := true
 	for _, rp := range repos {
 		if _, err := os.Stat(filepath.Join(src, rp, "target", "release", ".fingerprint")); err == nil {
@@ -1066,7 +1091,7 @@ func (x *Install) NeedsSudo() bool {
 	if x.Mode != "update" {
 		return true
 	}
-	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x) || kwinFxOutdated(x) || len(resolveSkinsNotMine()) > 0 ||
+	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x) || kwinFxOutdated(x) || kwinHookOutdated(x) || len(resolveSkinsNotMine()) > 0 ||
 		limineThemeOutdated(x)
 }
 
@@ -1175,9 +1200,9 @@ func stepIconInherits(ctx context.Context, x *Install, r Reporter) error {
 	return nil
 }
 
-// ── The themes Adapt Applications gives programs ───────────────────
+// ── The themes Style Applications gives programs ───────────────────
 
-// Appearance › Adapt Applications gives some programs a look made by
+// Appearance › Style Applications gives some programs a look made by
 // another project (tools/adapt-apps.py copies or installs it, with the
 // style's colours over it): Firefox and Zen GNOME's, Discord Midnight,
 // Steam Adwaita for Steam, Obsidian Adwaita, Spotify Ziro, websites
@@ -1289,7 +1314,7 @@ func stepAppThemes(ctx context.Context, x *Install, r Reporter) error {
 	}
 	if changed && have("python3") {
 		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
-		r.Ok("program themes for Adapt Applications (Appearance)")
+		r.Ok("program themes for Style Applications (Appearance)")
 	}
 	r.Progress(1)
 	return nil
@@ -1297,7 +1322,7 @@ func stepAppThemes(ctx context.Context, x *Install, r Reporter) error {
 
 // ── DaVinci Resolve's skin ──────────────────────────────────────────
 
-// Appearance › Adapt Applications recolours DaVinci Resolve's skin
+// Appearance › Style Applications recolours DaVinci Resolve's skin
 // (Skins/Fusion.fuskin: tools/adapt-apps.py Resolve), a file of the
 // system's: it is given to the user, so the style can write it without root.
 // A Resolve update puts back its own (root's again): the next update gives
@@ -1355,6 +1380,84 @@ func stepResources(ctx context.Context, x *Install, r Reporter) error {
 		return nil
 	}
 	r.Ok("Resources installed from Flathub (Ctrl+Shift+Esc)")
+	return nil
+}
+
+// stepWarmup: each installed shell started once with nothing on screen
+// (pleamar-wm headless, as tools/devloop.sh looks at it), for 45 seconds,
+// so the first login does not wait for what a first start makes and keeps:
+// the graphics driver's compiled shaders (Mesa's shader cache), pleamar's
+// font cache, the recoloured wallpaper (and its video copy), the icons'
+// look-ups and Settings' thumbnails. The scene itself is compiled at every
+// start (pleamar keeps no compiled scene: about 4 s for Flamingo Desktop).
+// In a folder of its own under the install's work folder: the user's
+// session.conf and keys.conf copied, its own empty autostart (no program of
+// the user's started), Flamingo Desktop as its window manager; Flamingo
+// Plasma's and Lite's shell (lite.plm) as a scene under pleamar-wm's own.
+// A run that fails is a warning: the first login is only slower.
+func stepWarmup(ctx context.Context, x *Install, r Reporter) error {
+	defer r.Progress(1)
+	if !have("pleamar-wm") {
+		// (Flamingo Plasma and Lite alone: no pleamar-wm to run it off-screen)
+		if x.wants("desktop") {
+			r.Warn("pleamar-wm is not installed: no warm-up run")
+		} else {
+			r.Ok("no warm-up run without pleamar-wm (Flamingo Desktop's)")
+		}
+		return nil
+	}
+	cfg := filepath.Join(x.Work, "warmup")
+	_ = os.RemoveAll(cfg)
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		r.Warn("no folder for the warm-up run: " + err.Error())
+		return nil
+	}
+	for _, f := range []string{"session.conf", "keys.conf"} {
+		if b, err := os.ReadFile(filepath.Join(x.Conf, f)); err == nil {
+			_ = os.WriteFile(filepath.Join(cfg, f), b, 0o644)
+		}
+	}
+	type run struct {
+		name  string
+		wm    bool   // Flamingo is the window manager
+		scene string // else: a scene of Flamingo's under pleamar-wm's own
+	}
+	var runs []run
+	if x.wants("desktop") {
+		runs = append(runs, run{"Flamingo Desktop", true, ""})
+	}
+	if x.wants("plasma") || x.wants("lite") {
+		runs = append(runs, run{"Flamingo Plasma and Lite's shell", false, "lite.plm"})
+	}
+	auto := filepath.Join(cfg, "autostart")
+	link := filepath.Join(cfg, "wm")
+	for i, rn := range runs {
+		_ = os.Remove(link)
+		line := ""
+		if rn.wm {
+			if err := os.Symlink(x.Dest, link); err != nil {
+				r.Warn(rn.name + ": no warm-up run (" + err.Error() + ")")
+				continue
+			}
+		} else {
+			line = "pleamar --scene " + filepath.Join(x.Dest, rn.scene) + " --no-hud\n"
+		}
+		_ = os.WriteFile(auto, []byte(line), 0o644)
+		env := []string{"PLEAMAR_CONFIG=" + cfg, "PLEAMAR_WM_AUTOSTART=" + auto}
+		if _, err := os.Stat(filepath.Join(cfg, "session.conf")); err == nil {
+			env = append(env, "PLEAMAR_WM_CONFIG="+filepath.Join(cfg, "session.conf"))
+		}
+		n := float64(len(runs))
+		c, cancel := context.WithTimeout(ctx, 100*time.Second)
+		err := x.Sys.RunIn(c, sub{r, float64(i) / n, float64(i+1) / n}, nil, "", env, "pleamar-wm", "headless", "--seconds", "45")
+		cancel()
+		if err != nil {
+			r.Warn(rn.name + ": the warm-up run ended early (see the log); the first login may take longer")
+		} else {
+			r.Ok(rn.name + " started once off-screen: its caches are made")
+		}
+	}
+	_ = os.Remove(link)
 	return nil
 }
 
@@ -1444,13 +1547,13 @@ func stepLimineTheme(ctx context.Context, x *Install, r Reporter) error {
 		filepath.Join(x.Src, "tools", "limine-theme.py"), limineHelper) != nil ||
 		x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "644",
 			filepath.Join(x.Src, "tools", "org.flamingo.limine-theme.policy"), liminePolicy) != nil {
-		r.Warn("Limine's colours: the helper could not be installed (Adapt Applications › Limine stays off)")
+		r.Warn("Limine's colours: the helper could not be installed (Style Applications › Limine stays off)")
 		return nil
 	}
 	if have("python3") {
 		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
 	}
-	r.Ok("Limine's colours follow the style (Appearance › Adapt Applications)")
+	r.Ok("Limine's colours follow the style (Appearance › Style Applications)")
 	return nil
 }
 
@@ -1472,7 +1575,7 @@ func stepResolveSkin(ctx context.Context, x *Install, r Reporter) error {
 	if have("python3") {
 		_ = exec.Command("python3", filepath.Join(x.Src, "tools", "adapt-apps.py"), "apply").Run()
 	}
-	r.Ok("DaVinci Resolve's skin follows the style (Appearance › Adapt Applications)")
+	r.Ok("DaVinci Resolve's skin follows the style (Appearance › Style Applications)")
 	r.Progress(1)
 	return nil
 }

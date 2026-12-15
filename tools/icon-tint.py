@@ -236,6 +236,8 @@ def tint_grey(im, acc):
 
 
 FOLDER = re.compile(r"^(folder(-[a-z0-9_-]+)?|inode-directory|user-home|user-desktop)$")
+NETWORK = re.compile(r"^network(-[a-z0-9_-]+)?$")
+ALIAS = {}          # a name tinted from another's picture (folder_icons)
 
 
 def folder_icons(ip, themes):
@@ -244,8 +246,22 @@ def folder_icons(ip, themes):
     names = set()
     for t in themes:
         for n in ip.index(t):
-            if FOLDER.match(n) and not n.endswith("-symbolic"):
+            if n.endswith("-symbolic"):
+                continue
+            if FOLDER.match(n):
                 names.add(n)
+            elif NETWORK.match(n):
+                # (a network place drawn as a folder: Adwair's network-server
+                # and network-workgroup are links to folder-network-*, which
+                # were tinted while the names the file managers ask for were
+                # not: 2026-12-12. Its folder-network-* is what is tinted: the
+                # name alone can find another context's picture first)
+                src = ip.find(n, SIZE, themes)
+                if ip.find("folder-" + n, SIZE, themes):
+                    names.add(n)
+                    ALIAS[n] = "folder-" + n
+                elif src and FOLDER.match(os.path.splitext(os.path.basename(os.path.realpath(src)))[0]):
+                    names.add(n)
     return sorted(names)
 
 
@@ -287,7 +303,7 @@ def apply():
     folders = folder_icons(ip, themes)
     jobs += [(n, "places") for n in folders if n not in dict(jobs)]
     for name, sub in jobs:
-        src = ip.find(name, SIZE, themes)
+        src = ip.find(ALIAS.get(name, name), SIZE, themes)
         if not src:
             continue
         try:

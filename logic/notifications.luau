@@ -53,10 +53,20 @@ return function(bus)
 	local PREFIX = "/org/gnome/desktop/notifications/application/"
 	local by_name = {} -- an app's name, lower case -> its .desktop id
 	local icon_of = {} -- an app's name or id, lower case -> its icon (the header's, when the notification brings none)
+	local name_of = {} -- an app's id, window class or name, lower case -> its name as its .desktop spells it
 	sys.watch("apps", function(list)
 		by_name = {}
+		name_of = {}
 		for _, a in ipairs(list or {}) do
 			if a.name and a.id then by_name[a.name:lower()] = a.id end
+			if a.name and a.name ~= "" then
+				name_of[a.name:lower()] = name_of[a.name:lower()] or a.name
+				if a.id then
+					local key = (a.id:lower():gsub("%.desktop$", ""))
+					name_of[key] = name_of[key] or a.name
+				end
+				if a.wmclass and a.wmclass ~= "" then name_of[a.wmclass:lower()] = name_of[a.wmclass:lower()] or a.name end
+			end
 			if a.icon and a.icon ~= "" then
 				if a.name then icon_of[a.name:lower()] = a.icon end
 				if a.id then icon_of[a.id:lower():gsub("%.desktop$", "")] = a.icon end
@@ -215,7 +225,9 @@ return function(bus)
 			if k > 16 then break end
 			local a = apps[canon(n.app)]
 			rows[k] = {
-				id = n.id, app = n.app or "", title = n.title or "", body = n.body or "",
+				-- (the app's name as its menu entry spells it: Discord sends
+				-- "discord"; gnome-shell shows the app's own name too)
+				id = n.id, app = name_of[(n.app or ""):lower()] or n.app or "", title = n.title or "", body = n.body or "",
 				icon = hicon((n.icon ~= nil and n.icon ~= "") and n.icon or icon_of[(n.app or ""):lower()] or GENERIC),
 				pic = n.image or "", haspic = (n.image or "") ~= "",
 				ago = span(n.time), nobody = false, urgency = n.urgency or 1,

@@ -131,30 +131,22 @@ func (s *System) pkgsCore() []string {
 	return nil
 }
 
-// Flamingo Plasma where KDE Plasma is missing: KWin and Plasma's session
-// (they bring kglobalaccel, kwriteconfig and Kirigami with them).
+// Flamingo Plasma's KDE Plasma (2026-12-12: a dependency of it, also where
+// Plasma is partly installed): its desktop and session, KWin, KScreen (the
+// displays; its OSD is masked, Flamingo draws its own), System Settings,
+// KWin's Aurorae engine (Flamingo Plasma's title bars, tools/plasma-deco.py,
+// its own package since Plasma 6.3) and KRDP (Settings › Remote Desktop
+// opens its page on Plasma). Install skips what is installed.
 func (s *System) pkgsPlasma() []string {
 	switch s.Family {
-	case "arch", "fedora":
-		return []string{"kwin", "plasma-workspace", "aurorae"}
+	case "arch":
+		return []string{"plasma-desktop", "plasma-workspace", "kwin", "kscreen", "systemsettings", "aurorae", "krdp"}
+	case "fedora":
+		return []string{"plasma-desktop", "plasma-workspace", "kwin", "kscreen", "plasma-systemsettings", "aurorae", "krdp"}
 	case "suse":
-		return []string{"kwin6", "plasma6-workspace", "aurorae6"}
+		return []string{"plasma6-desktop", "plasma6-workspace", "kwin6", "kscreen6", "systemsettings6", "aurorae6", "krdp"}
 	case "debian":
-		return []string{"kwin-wayland", "plasma-workspace", "kwin-style-aurorae"}
-	}
-	return nil
-}
-
-// Flamingo Plasma's title bars (tools/plasma-deco.py): KWin's Aurorae engine,
-// its own package since Plasma 6.3, also where Plasma is installed already
-func (s *System) pkgsAurorae() []string {
-	switch s.Family {
-	case "arch", "fedora":
-		return []string{"aurorae"}
-	case "suse":
-		return []string{"aurorae6"}
-	case "debian":
-		return []string{"kwin-style-aurorae"}
+		return []string{"plasma-desktop", "plasma-workspace", "kwin-wayland", "kscreen", "systemsettings", "kwin-style-aurorae", "krdp"}
 	}
 	return nil
 }
@@ -177,7 +169,7 @@ func (s *System) pkgsPlasmaRecord() []string {
 }
 
 // Recommended: the Settings pages that need them hide without them. (Node.js
-// and npm: Adapt Applications › Websites compiles Catppuccin's userstyles.
+// and npm: Style Applications › Websites compiles Catppuccin's userstyles.
 // Flatpak: Resources, the system monitor on Ctrl+Shift+Esc, from Flathub:
 // stepResources.)
 func (s *System) pkgsExtra() []string {
@@ -241,6 +233,22 @@ func (s *System) pkgsPleamarBuild() []string {
 		return strings.Fields("git gcc-c++ pkgconf wayland-devel libxkbcommon-devel pam-devel libvulkan1 clang libinput-devel libseat-devel systemd-devel libgbm-devel xwayland libopenssl-devel pipewire-devel")
 	case "debian":
 		return strings.Fields("git build-essential pkg-config libwayland-dev libxkbcommon-dev libpam0g-dev libvulkan1 clang libclang-dev libinput-dev libseat-dev libudev-dev libgbm-dev xwayland libpipewire-0.3-dev libssl-dev")
+	}
+	return nil
+}
+
+// pleamar alone (install.sh --alone: Flamingo Plasma and Lite, without
+// pleamar-wm): its install.sh's first half of each list
+func (s *System) pkgsPleamarAlone() []string {
+	switch s.Family {
+	case "arch":
+		return strings.Fields("git base-devel pkgconf wayland libxkbcommon pam vulkan-icd-loader")
+	case "fedora":
+		return strings.Fields("git gcc-c++ pkgconf wayland-devel libxkbcommon-devel pam-devel vulkan-loader")
+	case "suse":
+		return strings.Fields("git gcc-c++ pkgconf wayland-devel libxkbcommon-devel pam-devel libvulkan1")
+	case "debian":
+		return strings.Fields("git build-essential pkg-config libwayland-dev libxkbcommon-dev libpam0g-dev libvulkan1")
 	}
 	return nil
 }

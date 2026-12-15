@@ -302,7 +302,7 @@ part SettingsMultitasking {
         SHead(st.px, mt.g7, "More")
         SCard(st.px, mt.c7, st.pw, sx.row2)
         SText(st.px + 12, mt.c7, sx.row2, st.pw - 24 - 46 - 12 - 34 - 6, "Immersive Workspace", "Fullscreen games get a workspace of their own, at the end (Super+0)", true)
-        // its settings (a cog) left of the switch, as Adapt Applications'
+        // its settings (a cog) left of the switch, as Style Applications'
         SIconButton(st.px + st.pw - 12 - 46 - 12 - 34, mt.c7 + sx.row2 / 2 - 17, mt.act, mt.immd_open, 0, "Immersive Workspace Settings")
         image iw_emblem_system { at: st.px + st.pw - 12 - 46 - 12 - 34 + 9, mt.c7 + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
         SSwitch(st.px + st.pw - 12 - 46, mt.c7 + sx.row2 / 2 - 13, mt.imm_on, mt.act, mt.imm, "Immersive Workspace")

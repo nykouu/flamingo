@@ -335,3 +335,15 @@ at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
   takes a title equal to the Id, or ending in `_status_icon_N`, as none, and
   names the item by its program (tools/tray-names.py). *Fix:* an empty title
   left empty.
+
+- **A fact's starting value is a plain value** (2026-12-14): `fact pe.v.$e =
+  e != 8` inside a `repeat` declared nothing and `--check` only said later
+  that `pe.v.1` did not exist. parts/layout.plm writes the taskbar items'
+  27 facts out one by one.
+- **A layer surface's `reserve:` is a fixed number, and a closed surface
+  still keeps it on KWin** (2026-12-14): eighteen strips with `open:` false
+  all kept their room there (under pleamar-wm only the open one did).
+  Flamingo Lite writes one strip of the room in use (tools/lite-entry.py,
+  from settings.conf) and starts again when it changes
+  (logic/litemain.luau). A reserve that takes an expression, or a closed
+  surface that keeps none, would drop the restart.

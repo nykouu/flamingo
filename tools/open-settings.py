@@ -79,12 +79,17 @@ def raise_kwin():
         except GLib.Error:
             pass
         sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", (path, name), "(ss)").unpack()[0]
-        for obj in ("/Scripting/Script%d" % sid, "/%d" % sid):
-            try:
-                kwin(obj, "org.kde.kwin.Script", "run")
-                break
-            except GLib.Error:
-                continue
+        # (Scripting.start runs it: /Scripting/ScriptN can be another script's,
+        # KWin numbering a new one by how many it holds; tools/lite-windows.py)
+        try:
+            kwin("/Scripting", "org.kde.kwin.Scripting", "start")
+        except GLib.Error:
+            for obj in ("/Scripting/Script%d" % sid, "/%d" % sid):
+                try:
+                    kwin(obj, "org.kde.kwin.Script", "run")
+                    break
+                except GLib.Error:
+                    continue
         kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
         return True
     except Exception:

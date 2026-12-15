@@ -1,0 +1,19 @@
+# Flamingo Plasma: KWin refuses an effect built for another KWin, so
+# Flamingo's (Flamingo Glass, Rounded Corners) are built again whenever
+# pacman changes KWin or what they are built against. Installed by
+# installer.sh (installer/kwinfx.go); the script is root's own copy of
+# tools/kwin-effects-rebuild.sh, and builds as the user who installed
+# Flamingo (/etc/flamingo/kwin-effects.conf).
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = kwin
+Target = kdecoration
+Target = qt6-base
+
+[Action]
+Description = Building Flamingo's KWin effects for the new KWin...
+When = PostTransaction
+Exec = /usr/local/libexec/flamingo/kwin-effects-rebuild

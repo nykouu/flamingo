@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Flamingo's screen transition: a picture of the screen held over a change (a style, the shell starting again) and faded into it",
+        "EnabledByDefault": true,
+        "Id": "flamingo_transition",
+        "License": "GPL",
+        "Name": "Flamingo Transition"
+    },
+    "org.kde.kwin.effect": {
+        "enabledByDefaultMethod": true
+    }
+}

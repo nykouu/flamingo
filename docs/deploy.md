@@ -66,8 +66,8 @@ something newer). Done on this machine (0.8.3).
 | optional: the login screen (installer question "sddm") | `sddm qt6-declarative qt6-svg` | `sddm qt6-qtdeclarative qt6-qtsvg` | `sddm-qt6` | `sddm` + `qml6-module-qtquick qt6-svg-plugins` (or Qt 5's `qml-module-qtquick2 libqt5svg5`) |
 | optional: GNOME's wallpapers (converted) | `libjxl librsvg` | `libjxl-utils librsvg2-tools` | `libjxl-tools rsvg-convert` | `libjxl-tools librsvg2-bin` |
 | Adaptive theme (always installed; a failure is a warning) | `matugen` | not packaged: matugen's release binary (x86_64) in `~/.local/bin`, else `cargo install matugen` | same | same |
-| Flamingo Plasma where Plasma is missing: KWin and Plasma's session | `kwin plasma-workspace` | same | `kwin6 plasma6-workspace` | `kwin-wayland plasma-workspace` |
-| Flamingo Plasma's title bars: KWin's Aurorae engine (also where Plasma is there without it) | `aurorae` | `aurorae` | `aurorae6` | `kwin-style-aurorae` |
+| Flamingo Plasma (2026-12-12: a dependency of it, on install and update): KDE Plasma's desktop and session, KWin, KScreen, System Settings, the Aurorae engine (its title bars) and KRDP (Settings › Remote Desktop opens its page there) | `plasma-desktop plasma-workspace kwin kscreen systemsettings aurorae krdp` | `plasma-desktop plasma-workspace kwin kscreen plasma-systemsettings aurorae krdp` | `plasma6-desktop plasma6-workspace kwin6 kscreen6 systemsettings6 aurorae6 krdp` | `plasma-desktop plasma-workspace kwin-wayland kscreen systemsettings kwin-style-aurorae krdp` |
+| pleamar's build: pleamar-wm's half only with Flamingo Desktop (2026-12-12: Plasma and Lite alone build pleamar with its install.sh `--alone`, which pleamar-update remembers; `--all` adds pleamar-wm when Desktop is chosen later) | `installer/system.go` pkgsPleamarBuild / pkgsPleamarAlone | same | same | same |
 | the system monitor on Ctrl+Shift+Esc: Resources (`net.nokyan.Resources`) from Flathub, for the user (`flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; flatpak install --user -y flathub net.nokyan.Resources`, `installer/steps.go` stepResources; skipped when `resources` or the Flatpak is already there) | `flatpak` | `flatpak` | `flatpak` | `flatpak` |
 | Adapt to Theme Colors (always installed; a failure is a warning) | `lutgen` built with cargo (`cargo install --locked lutgen-cli`; cargo from the distribution, else rustup) | same | same | same |
 
@@ -905,9 +905,10 @@ this machine.
 - Needs: python3-gobject (Gio, for the bridge to KWin), `gio`, `loginctl`.
 
 **Flamingo Plasma** (`docs/plasma.md`; all for the user, no root)
-- Packages, only where KDE Plasma is missing (`installer/system.go`
-  `pkgsPlasma`): pacman and dnf `kwin plasma-workspace`; zypper `kwin6
-  plasma6-workspace`; apt `kwin-wayland plasma-workspace`. Needs Plasma 6.
+- Packages: KDE Plasma (`installer/system.go` `pkgsPlasma`, the table in
+  §1), on every install and update; what is installed is skipped. Needs
+  Plasma 6. No pleamar-wm (2026-12-12): pleamar is built alone when
+  Flamingo Desktop is not chosen.
 - `~/.config/autostart/flamingo-plasma.desktop` running
   `sh …/tools/flamingo-lite.sh`, `OnlyShowIn=KDE;`.
 - Links: `~/.local/share/kwin/effects/flamingo-overview`,
@@ -916,7 +917,8 @@ this machine.
   the same names in Flamingo's `kwin/` (`ln -s`; one of the user's own
   under those names is left alone).
 - `systemctl --user mask plasma-plasmashell.service
-  plasma-polkit-agent.service` (those that exist), and `Hidden=true`
+  plasma-polkit-agent.service plasma-kscreen-osd.service` (those that
+  exist; KScreen's OSD since 2026-12-12: Flamingo has its own display OSD), and `Hidden=true`
   overrides of `org.kde.plasmashell.desktop` and
   `polkit-kde-authentication-agent-1.desktop` in `~/.config/autostart`
   (for a Plasma started without systemd's units): Flamingo draws the bar,
@@ -926,7 +928,7 @@ this machine.
   `[ModifierOnlyShortcuts] Meta=org.flamingo.Lite,/Lite,org.flamingo.Lite,Super`;
   `[Plugins] flamingo-overviewEnabled=true`, `flamingo-windowsEnabled=true`,
   `flamingo-wmEnabled=true`, `scaleEnabled=false`, `squashEnabled=false`,
-  `magiclampEnabled=false`; `[Effect-overview] BorderActivate=9` (the hot
+  `magiclampEnabled=false`, `shakecursorEnabled=false` (no pointer growing when shaken), `screenedgeEnabled=false` (no glow where the pointer meets the hot corner or hot edge: the shell also sets it at each start, logic/litewin.luau); `[Effect-overview] BorderActivate=9` (the hot
   corner is Flamingo's overview's); `[TabBox] LayoutName=flamingo-switcher`,
   `ApplicationsMode=1`, `HighlightWindows=false` (GNOME's app switcher;
   2026-12-06, **not yet done on this machine**: `flamingo update` does it).
@@ -990,9 +992,8 @@ BorderSize None, BorderSizeAuto false, ButtonsOnLeft / ButtonsOnRight;
 kdeglobals `[WM] activeFont` Adwaita Sans Bold 11. Kept in plasma.json and
 put back by Uninstall, which removes the theme's folders. Needs KWin's
 Aurorae engine, its own package since Plasma 6.3 (`installer/system.go`
-pkgsAurorae: aurorae on Arch and Fedora, aurorae6 on openSUSE,
-kwin-style-aurorae on Debian), installed with Flamingo Plasma where it is
-missing. Done on this machine (2026-12-06: it was
+pkgsPlasma: aurorae on Arch and Fedora, aurorae6 on openSUSE,
+kwin-style-aurorae on Debian), installed with Flamingo Plasma. Done on this machine (2026-12-06: it was
 Breeze).
 
 **While developing on Plasma:** `tools/plasma-reload.sh` loads a changed
@@ -1031,6 +1032,19 @@ again (asking for sudo) when KWin has changed or one is missing.
   is missing), then `sudo install -Dm755 DIR/flamingo_glass.so
   $(qtpaths6 --query QT_INSTALL_PLUGINS)/kwin/effects/plugins/flamingo_glass.so`;
   the path goes in `~/.config/flamingo/kwinfx/flamingo_glass.manifest`.
+- Flamingo Transition (2026-12-14; Flamingo's own,
+  `kwin/native/flamingo-transition`, forked from KWin's screentransform: a
+  picture of the screen held over a style's or a layout's change and faded
+  into it, the D-Bus object `/org/flamingo/Transition` on `org.kde.KWin`):
+  built and installed as Flamingo Glass (`build.sh DIR`, then
+  `flamingo_transition.so` into the same plugin folder; `[Plugins]
+  flamingo_transitionEnabled=true`). tools/kwin-effects-rebuild.sh (pacman's
+  hook) rebuilds it with Glass. **On this machine: built (into /tmp, with
+  Vulkan's headers fetched there: `vulkan-headers` is no longer installed)
+  and tried in a private KWin, not installed**: `flamingo update` installs it
+  (sudo). Until then a style's change and a layout's come without the fade.
+  Also seen: Rounded Corners here was built for KWin 6.8.3 and KWin is
+  6.8.4, so KWin does not load it (`flamingo update` rebuilds it).
 - Rounded Corners: `git clone --depth 1 REPO`; `cmake -S DIR -B DIR/build
   -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release`; `cmake --build
   DIR/build -j N`; `sudo cmake --install DIR/build`; its
@@ -1058,6 +1072,30 @@ again (asking for sudo) when KWin has changed or one is missing.
   from a copy in `.status/vk` (vulkan-headers is not installed) and installed
   by hand with pkexec into /usr/lib/qt6/plugins/kwin/effects/plugins; Better
   Blur DX was never built here.
+- pacman's hook (2026-12-13): `installer.sh` (Plasma, pacman only) installs
+  `/etc/pacman.d/hooks/90-flamingo-kwin-effects.hook` (tools/), root's own
+  copy of tools/kwin-effects-rebuild.sh as
+  `/usr/local/libexec/flamingo/kwin-effects-rebuild`, and
+  `/etc/flamingo/kwin-effects.conf` (the user, their home, Flamingo's folder,
+  the installer's work folder, the effects' manifests). After pacman
+  installs or upgrades kwin, kdecoration or qt6-base, it builds Flamingo
+  Glass (and Rounded Corners, from the installer's own build folder) as the
+  user, and root only copies the plugins made into Qt's plugin folder, when
+  they say they are for the new KWin; never fails the transaction; log in
+  `/var/log/flamingo-kwin-effects.log`. Rounded Corners from an AUR package
+  is left to the AUR helper. Kept current by `flamingo update`
+  (kwinHookOutdated), removed by Uninstall. Commands an install script runs:
+  `sudo install -D -o root -g root -m 755 tools/kwin-effects-rebuild.sh
+  /usr/local/libexec/flamingo/kwin-effects-rebuild`, the same with 644 for
+  the hook and the conf. dnf, zypper and apt have no hook yet. Not yet done
+  on this machine (installer.sh --update does it).
+- Every KWin update needs Flamingo Glass rebuilt: KWin refuses an effect
+  built for another version ("was built for a different version of KWin",
+  in the user journal) and Firefox and Zen are left fully see-through. Seen
+  2026-12-13 (KWin 6.8.3 → 6.8.4); rebuilt into
+  `~/.cache/flamingo/glass-build` and installed by hand. `flamingo update`
+  should rebuild it whenever `pacman -Q kwin` differs from the version it was
+  built for.
 
 ## Icon themes inherit Breeze (2026-12-07)
 
@@ -1073,7 +1111,7 @@ hand the same way (Adwair already had it).
 
 ## GNOME's look for Firefox and Zen (2026-12-07)
 
-Appearance › Adapt Applications gives Firefox rafaelmardojai/firefox-gnome-theme
+Appearance › Style Applications gives Firefox rafaelmardojai/firefox-gnome-theme
 and Zen Browser ClixTW/zen-gnome-theme, with the style's colours over them
 (tools/adapt-apps.py Firefox, Zen):
 - The themes are kept in `~/.local/share/flamingo/app-themes/` (until
@@ -1098,38 +1136,31 @@ and Zen Browser ClixTW/zen-gnome-theme, with the style's colours over them
   user.js gets `zen.widget.linux.transparency`. tools/gtk-extras.py runs
   `adapt-apps.py browsers` whenever the Effect changes; the browsers read it
   when they start.
-- Firefox's and Zen's transparency flags are always on (2026-12-08): every
-  profile's user.js gets `browser.tabs.allow_transparent_browser` (and Zen's
-  `zen.widget.linux.transparency`), marked "(blur websites)", whatever
-  Adapt Applications says (adapt-apps.py blur_websites, run with `browsers`
-  and Websites). On Plasma their frame and the website userstyles'
-  backgrounds (Websites: base, mantle, crust) are drawn clear, and KWin lays
-  the window colour behind them at Window Opacity (kwinrc WebAlpha, written
-  by the shell as the slider moves: live, one shade for the whole window;
-  elsewhere the browsers' CSS carries Window Opacity, read at their start),
-  and decides what is behind that, at once: Settings ›
-  Appearance › Effect › Blur Websites (settings.conf `fx_websites`, off;
-  the shell writes kwinrc `[Effect-flamingo_glass] Websites`) gives them the
-  glass, or else Flamingo Glass lays a solid backdrop of the window colour
-  behind them (also with no Effect at all). Its `WebApps` list names them
-  (firefox, org.mozilla.firefox, zen, zen-browser, app.zen_browser.zen and
-  Zen's channels). Seen in a private KWin (kwin/tests/glass.sh 5-solid,
-  6-webblur, 7-solid-none). Needs the effect built again and installed (§
-  Flamingo Glass).
-  Done on this machine (both Firefox profiles, both Zen profiles); not yet
-  seen in a running browser.
-  The bars a style keeps solid over the scrolling page (YouTube's header,
-  chips and sidebar, Google's header…) take the window colour KWin lays
-  behind the clear page (kwinrc TintColor), written with the styles
-  (`adapt-apps.py browsers`, which Settings' Effect changes run). Zen lays
-  its own layer behind a see-through window (rgba(0, 0, 0, 0.4) in dark
-  mode, its ZenGradientGenerator), which darkened the clear page and not
-  those bars: its userChrome.css sets Zen's background variables to the
-  theme's sidebar colour (clear on Plasma) instead (2026-12-08).
+- Firefox's and Zen's transparency flags (2026-12-13): Settings ›
+  Appearance › Effect › Transparent Browsers (settings.conf `fx_websites`,
+  off by default; only with the Effect on and Blur Windows). On: every
+  profile's user.js gets `browser.tabs.allow_transparent_browser` true (and
+  Zen's `zen.widget.linux.transparency` true and
+  `zen.view.grey-out-inactive-windows` false); their frame and the website
+  userstyles' backgrounds (Websites: base, mantle, crust) take Window
+  Opacity, and the Window Effect is behind them as behind any see-through
+  window. Off: both flags false, their colours opaque. Marked
+  "(transparent browsers)"; written by `adapt-apps.py browsers`, which the
+  toggle and every Effect change run; the browsers read it when they start.
+  Replaces (2026-12-08 to 2026-12-13) flags always on with Flamingo Glass
+  telling the browsers apart by window class (kwinrc `WebApps`, `Websites`,
+  `WebAlpha`; the overview's `WebGlass`, `WebAlpha`) and laying the window
+  colour or a solid backdrop behind them: taken out of the effect, the
+  overview and the shell. Those kwinrc keys may stay in a user's kwinrc and
+  are read by nothing. Needs Flamingo Glass built again and installed (§
+  Flamingo Glass, `installer.sh --update` does it).
+  Zen lays its own layer behind a see-through window (rgba(0, 0, 0, 0.4) in
+  dark mode, its ZenGradientGenerator): its userChrome.css sets Zen's
+  background variables to the theme's sidebar colour instead (2026-12-08).
 - Turning the program (or the option) off removes the imports, the copy,
   the colours and the lines. The browsers read all of it when they start.
 
-## More programs in Adapt Applications (2026-12-07)
+## More programs in Style Applications (2026-12-07)
 
 tools/adapt-apps.py also adapts these (each only when installed; turning it
 off puts back what it changed, from the state file):
@@ -1226,9 +1257,9 @@ next to the browser themes for the programs installed, and pulls them on
 each update. On this machine: Discord (no mod), Steam, Heroic (never run:
 no config yet), OBS, Obsidian, Spotify (Flatpak, no Spicetify) installed.
 
-## Websites in Adapt Applications (2026-12-07)
+## Websites in Style Applications (2026-12-07)
 
-Appearance › Adapt Applications › Websites gives sites Catppuccin's
+Appearance › Style Applications › Websites gives sites Catppuccin's
 userstyles (github.com/catppuccin/userstyles, 136 sites) in the style's
 colours, in Firefox and Zen without an extension:
 - The repository is kept in `~/.local/share/flamingo/app-themes/catppuccin-userstyles`
@@ -1348,12 +1379,12 @@ menu_button_icon=custom, menu_button_icon_path).
 
 ## cool-retro-term, Limine, Unity's UI Toolkit windows (2026-12-07)
 
-- **cool-retro-term** (Adapt Applications): its current profile's
+- **cool-retro-term** (Style Applications): its current profile's
   background, phosphor (the accent) and frame colours, in its Qt
   LocalStorage database (`~/.local/share/cool-retro-term/…/QML/OfflineStorage/Databases/*.sqlite`,
   settings `_CURRENT_PROFILE`). It writes its settings back as it quits, so
   a style change reaches it when it is closed. Not tested: not installed here.
-- **Limine** (Adapt Applications): the boot menu's colours (`term_palette`,
+- **Limine** (Style Applications): the boot menu's colours (`term_palette`,
   `term_palette_bright`, `term_background`/`_bright`, `term_foreground`/`_bright`,
   `interface_branding_colour`, `interface_help_colour`, `backdrop`) as one
   block of global options in every limine.conf (ESP or /boot). Root's file:
@@ -1389,7 +1420,7 @@ menu_button_icon=custom, menu_button_icon_path).
   palette `acc.*` facts (logic/prefs.luau acc_facts: the colour as text by
   OKLab, as libadwaita). With a palette theme: its accent. It stays through
   a change of style or theme until a named accent is chosen. The login
-  screen, Plasma's lock screen, Tint Icons and Adapt Applications read it
+  screen, Plasma's lock screen, Tint Icons and Style Applications read it
   from theme.json. Nothing outside Flamingo's folder.
 - **Focused Window Border on Plasma** (Settings › Multitasking › Tiling):
   KDE Rounded Corners' outline (kwinrc [Round-Corners] OutlineThickness,
@@ -1411,7 +1442,7 @@ menu_button_icon=custom, menu_button_icon_path).
   `wall_random`): tools/random-wall.py, run by logic/prefs.luau before the
   wallpaper is read, once a login (a mark in `$XDG_RUNTIME_DIR`): another of
   the wallpapers Settings lists becomes picture-uri and picture-uri-dark.
-- **Steam's Big Picture mode** (Adapt Applications › Steam), where Decky
+- **Steam's Big Picture mode** (Style Applications › Steam), where Decky
   Loader is installed (`~/homebrew`): `~/homebrew/themes/Flamingo/`
   (theme.json, shared.css: the gamepad UI's `--gpSystem*`/`--gpColor-*`
   variables in the style's colours) for CSS Loader, which lists it; it is
@@ -1489,7 +1520,7 @@ picked there.
   (KvLibadwaita from `themes/kvlibadwaita/`, recoloured from the style;
   translucent windows at Window Opacity when Blur Windows is on, the
   panes and lists half as opaque) and `~/.config/Kvantum/kvantum.kvconfig`
-  [General] theme=Flamingo. Not an Adapt Applications entry: written on
+  [General] theme=Flamingo. Not an Style Applications entry: written on
   every style and Effect change by `tools/gtk-extras.py`.
 - The installer's Dependencies › "Qt's style" (`stepQtStyle`, also on
   updates): writes the theme, sets kdeglobals [KDE] widgetStyle=kvantum
@@ -1512,7 +1543,7 @@ picked there.
   panes and lists show it; a QTextEdit (qdbusviewer's log) stayed opaque.
 - This machine: Kvantum installed, widgetStyle=kvantum, the theme written.
 
-## Spotify: Spicetify set up by Adapt Applications (2026-12-08)
+## Spotify: Spicetify set up by Style Applications (2026-12-08)
 
 - Missing Spicetify: its latest GitHub release (linux-amd64/arm64) is
   unpacked into `~/.spicetify`, as its install.sh does.
@@ -1522,7 +1553,7 @@ picked there.
   package's (`/opt/spotify`, `/usr/share/spotify`…).
 - Write access (Spicetify's docs: `chmod -R a+wr` on Spotify's folder):
   asked with pkexec only when Spotify is turned on in Settings › Appearance
-  › Adapt Applications; a style change never asks. A Flatpak update makes a
+  › Style Applications; a style change never asks. A Flatpak update makes a
   new deployment without it: turning the option on again asks again, and
   Spicetify is applied again when Spotify's files changed.
 - While the option is on, Spotify's updates are held back: a system
@@ -1539,7 +1570,7 @@ picked there.
 
 ## Terminals' backgrounds follow Window Opacity (2026-12-08)
 
-- Adapt Applications writes each terminal's own background opacity in what
+- Style Applications writes each terminal's own background opacity in what
   it already writes: opaque, or Window Opacity when Settings' Effect makes
   windows see-through (Blur or Liquid Glass with Blur Windows on); the
   compositor's glass shows behind. Alacritty `[window] opacity` (the main
@@ -1566,3 +1597,35 @@ org.gnome.Weather`. On this machine both are Flatpaks already (done).
 GNOME Online Accounts (§1) is not installed here yet: `sudo pacman -S
 gnome-online-accounts` (the user's to run).
 
+
+## The first start, off-screen (2026-12-11)
+
+At the end of a fresh install (not on `flamingo update`), `stepWarmup` starts
+each installed shell once with nothing on screen, for 45 seconds, so the first
+login does not wait for what a first start makes and keeps: the graphics
+driver's compiled shaders (Mesa's shader cache), pleamar's font cache, the
+recoloured wallpaper and its video copy, icon look-ups and Settings'
+thumbnails. In a folder of its own (`~/.cache/flamingo-install/warmup`: the
+user's session.conf and keys.conf copied, an empty autostart):
+
+    PLEAMAR_CONFIG=$W PLEAMAR_WM_CONFIG=$W/session.conf PLEAMAR_WM_AUTOSTART=$W/autostart \
+      pleamar-wm headless --seconds 45          # $W/wm -> the Flamingo folder (Desktop)
+    # Plasma and Lite: the autostart line `pleamar --scene …/lite.plm --no-hud`
+
+pleamar keeps no compiled scene, so the scene's own compile (about 4 s for
+Flamingo Desktop with two monitor copies, pleamar 0.8.11) is still at every
+login. A failed run is a warning. Not yet run by an install on this machine.
+
+
+## Super+M hides every window (2026-12-12)
+
+keys.conf (Flamingo Desktop): `bind Super+m minimize_all`, in
+tools/keys-flamingo.conf for a new install and added once by
+`tools/keys-conf.py sync` (the installer's keys step, again on each update)
+under a `# flamingo-minimize-all` marker; a Super+m of the user's own stays.
+
+    python3 tools/keys-conf.py sync
+
+Flamingo Plasma: kwin/scripts/flamingo-wm's `FlamingoMinimizeAll` (Meta+M),
+given its key by `tools/plasma-shortcuts.py apply` (the installer's Plasma
+step). Done on this machine (Plasma; keys.conf synced too).

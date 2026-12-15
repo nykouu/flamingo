@@ -49,12 +49,17 @@ part HotCorner {
     // Hot Edge (Flamingo's own; Settings › Multitasking, settings.conf
     // hot_edge): the whole bottom edge of each monitor, held a moment
     // (GNOME's barrier would want a push; pleamar has none), opens the
-    // overview. It never closes it: the dash is at the bottom there. Not
-    // with the taskbar, which sits on that edge.
+    // overview. It never closes it: the dash is at the bottom there. With
+    // the taskbar on that edge (2026-12-12, the owner's): no zone over it,
+    // which would take the presses of its buttons' last row, but the
+    // pointer itself held on the monitor's last row (the first monitor's
+    // copy: cursor is the whole desktop's)
     fact he.on = false
+    let he.tb = he.on and lay.tb and not lay.ttop and screen.index == 0 and cursor.y >= screen.height - 1 and not ov.open and not wm.fs_cover and not lk.open and menu.open == none
+    on still he.tb for 120ms while he.tb { ov.open = true }
     group {
         z: 2000001
-        zone box he.z { from: 0, screen.height - 2; size: screen.width, 4; active: he.on and not lay.tb and not ov.open and not wm.fs_cover and not lk.open
+        zone box he.z { from: 0, screen.height - 2; size: screen.width, 4; active: he.on and not (lay.tb and not lay.ttop) and not ov.open and not wm.fs_cover and not lk.open
                         label: "Hot edge"; role: region; agent: hidden }
     }
     on hover he.z for 120ms while not ov.open { ov.open = true }

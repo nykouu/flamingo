@@ -52,7 +52,7 @@ part SettingsListPage {
     event lp.apply ->
     text lp.desc = ""
     text lp.test = ""
-    model lprows max 40 { kind: number; tall: bool; title: text; sub: text; label: text; on: bool; val: number; lo: text; hi: text; icon: number; sens: bool
+    model lprows max 40 { kind: number; tall: bool; title: text; sub: text; label: text; on: bool; val: number; dflt: number; lo: text; hi: text; icon: number; sens: bool
                           red: bool; link: bool; has_pic: bool; round: bool; pic: image 32, 32
                           ns: number; s2: text; s3: text; s4: text
                           hh: number; ta: text; tb: text; tc: text; td: text
@@ -167,8 +167,12 @@ part SettingsListPage {
                     show: r.kind == 2
                     text r.title { at: st.px + 12, ry + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                     let sx0 = st.px + st.pw * 0.38
-                    let sw = st.pw * 0.62 - 24
+                    // (a default given: the reset button after it, as Settings' SScale)
+                    let rs = r.dflt >= 0
+                    let sw = st.pw * 0.62 - 24 - if(rs, 40, 0)
                     let sv = if(lp.drag == i, lp.dv, r.val)
+                    let off = rs and abs(sv - r.dflt) > 0.004
+                    let rbx = st.px + st.pw - 12 - 30
                     box { from: sx0, ry + 20; size: sw, 4; corner: 2; color: st.fg; opacity: 0.15 }
                     box { from: sx0, ry + 20; size: max(sw * sv, 4), 4; corner: 2; color: accent_bg_color }
                     body {
@@ -184,6 +188,14 @@ part SettingsListPage {
                     on press lps { lp.drag = i; lp.dv = clamp((pointer.x - sx0) / sw, 0, 1) }
                     on drag lps { lp.drag = i; lp.dv = clamp((pointer.x - sx0) / sw, 0, 1) }
                     on release lps { emit lp.scale(i * 1000 + round(lp.dv * 999)) }
+                    group {
+                        show: rs
+                        opacity: if(r.sens and off, 1, 0.5)
+                        zone box lpr { from: rbx, ry + 7; size: 30, 30; corner: 15; cursor: pointer; active: lp.act and r.kind == 2 and r.sens and off; label: "Reset {r.title}"; role: button }
+                        box { from: rbx, ry + 7; size: 30, 30; corner: 15; color: st.fg; opacity: adw.hover_a * lpr.hover + 0.09 * lpr.pressed }
+                        image iw_edit_undo { at: rbx + 7, ry + 14; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                    }
+                    on press lpr { lp.drag = i; lp.dv = r.dflt; emit lp.scale(i * 1000 + round(r.dflt * 999)) }
                 }
                 // the toggle group (Adw.ToggleGroup: a 34 px trough, the fg at 10 %; the
                 // active toggle raised in the card colour with a shadow): 2 to 5

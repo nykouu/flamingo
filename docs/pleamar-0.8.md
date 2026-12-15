@@ -161,7 +161,7 @@ Older scenes still load: each version only adds. New:
    programs also get their restore button and square corners. A double
    click on its header bars was already the window manager's.
 6. **Done for the shell (2026-12-04).** **`on("shown")`:** start the costly work (the app scan, thumbnails, the
-   weather, Adapt Applications) once the shell is on screen, and in Settings
+   weather, Style Applications) once the shell is on screen, and in Settings
    once its window is; the start-up time `pleamar --docs measuring` reports
    should drop. It may also end the headless rule of waiting about 7 s
    before starting Settings.

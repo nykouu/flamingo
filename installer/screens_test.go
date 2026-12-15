@@ -71,15 +71,15 @@ func TestScreens(t *testing.T) {
 	}
 	// the first question: which Flamingo, several at once
 	if !qs[0].Multi || qs[0].Key != "editions" || len(qs[0].Opts) != 3 ||
-		qs[0].Opts[0].Label != "Flamingo Desktop" || qs[0].Opts[1].Label != "Flamingo Plasma" || qs[0].Opts[2].Label != "Flamingo Lite" {
+		qs[0].Opts[0].Label != "Flamingo Plasma (Recommended)" || qs[0].Opts[1].Label != "Flamingo Desktop" || qs[0].Opts[2].Label != "Flamingo Lite" {
 		t.Fatalf("the first question is not the three editions: %+v", qs[0])
 	}
 	show(t, "editions (check boxes)", m)
-	if got := m.choices()["editions"]; got != "desktop" {
-		t.Fatalf("editions to begin with: %q, want desktop", got)
+	if got := m.choices()["editions"]; got != "plasma" {
+		t.Fatalf("editions to begin with: %q, want plasma", got)
 	}
-	press(m, "down", " ", "down", " ") // Plasma and Lite too
-	if got := m.choices()["editions"]; got != "desktop,plasma,lite" {
+	press(m, "down", " ", "down", " ") // Desktop and Lite too
+	if got := m.choices()["editions"]; got != "plasma,desktop,lite" {
 		t.Fatalf("all three ticked: %q", got)
 	}
 	out0 := show(t, "editions (all three)", m)
@@ -91,7 +91,7 @@ func TestScreens(t *testing.T) {
 	if m.q != 0 || !m.none {
 		t.Fatalf("enter with none chosen went on")
 	}
-	press(m, "1", "3") // Desktop and Lite
+	press(m, "2", "3") // Desktop and Lite
 	if c := m.choices(); !c.Has("editions", "desktop") || c.Has("editions", "plasma") || !c.Has("editions", "lite") {
 		t.Fatalf("Desktop and Lite: %q", c["editions"])
 	}

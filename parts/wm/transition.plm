@@ -16,6 +16,10 @@
 // Quick Settings' Dark Style does it here (sty.pend); Flamingo Settings'
 // Style and theme tiles say sty.cap / sty.release through `say wm`.
 // One monitor only: with several, the change happens without it.
+// Flamingo Plasma: KWin takes and fades the picture (kwin/native/
+// flamingo-transition, every monitor): logic/litewin.luau freezes the screen
+// on sty.cap and answers sty.ready with sty.ok false (nothing drawn here),
+// and lets it fade on sty.release, held and faded as here.
 //
 // Needs before it: style, dk, qs.off_light (Quick Settings).
 
@@ -29,7 +33,7 @@ part StyleTransition {
     fact sty.pre = false                 // the new picture is loading (drawn all but invisible)
     event sty.cap ->
     event sty.ready
-    event sty.release
+    event sty.release ->                 // (Flamingo Plasma: logic/litewin.luau fades KWin's picture)
     event sty.done ->                    // (logic/transition.luau lets the picture go)
     event sty.go ->                      // (to logic/prefs.luau: the picture is up, toggle the theme)
     pose sty.o = 0

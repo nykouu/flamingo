@@ -58,4 +58,24 @@ scene FlamingoSettings {
     include "settings/chooser.plm"
     include "settings/mainmenu.plm"
     include "settings/hdrshield.plm"
+
+    // Its edges and corners stretch it (xdg-shell's resize, as GTK's own
+    // edges do for a libadwaita window) where the window manager draws no
+    // frame of its own: Flamingo Plasma (KWin, which leaves a window with
+    // its own decorations to stretch itself). Inside its edge, 6 px, and
+    // its corners 16 px along each side; none while maximized. Last and
+    // over everything (z), so that a row or a button at the edge does not
+    // take the press. Flamingo Desktop's window manager stretches it itself.
+    let st.rs = st.round and not self.maximized
+    group {
+        z: 100
+        zone box strs.t { from: 16, 0; size: st.W - 32, 6; cursor: ns_resize; active: st.rs; handle: self, top; label: "Resize"; role: region; agent: hidden }
+        zone box strs.b { from: 16, st.H - 6; size: st.W - 32, 6; cursor: ns_resize; active: st.rs; handle: self, bottom; label: "Resize"; role: region; agent: hidden }
+        zone box strs.l { from: 0, 16; size: 6, st.H - 32; cursor: ew_resize; active: st.rs; handle: self, left; label: "Resize"; role: region; agent: hidden }
+        zone box strs.r { from: st.W - 6, 16; size: 6, st.H - 32; cursor: ew_resize; active: st.rs; handle: self, right; label: "Resize"; role: region; agent: hidden }
+        zone box strs.tl { from: 0, 0; size: 16, 16; cursor: nwse_resize; active: st.rs; handle: self, top_left; label: "Resize"; role: region; agent: hidden }
+        zone box strs.tr { from: st.W - 16, 0; size: 16, 16; cursor: nesw_resize; active: st.rs; handle: self, top_right; label: "Resize"; role: region; agent: hidden }
+        zone box strs.bl { from: 0, st.H - 16; size: 16, 16; cursor: nesw_resize; active: st.rs; handle: self, bottom_left; label: "Resize"; role: region; agent: hidden }
+        zone box strs.br { from: st.W - 16, st.H - 16; size: 16, 16; cursor: nwse_resize; active: st.rs; handle: self, bottom_right; label: "Resize"; role: region; agent: hidden }
+    }
 }

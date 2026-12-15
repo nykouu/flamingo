@@ -37,7 +37,7 @@ STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/
 META, SHIFT, ALT, CTRL = 0x10000000, 0x02000000, 0x08000000, 0x04000000
 KEY = {"Left": 0x01000012, "Up": 0x01000013, "Right": 0x01000014, "Down": 0x01000015,
        "PgUp": 0x01000016, "PgDown": 0x01000017, "A": 0x41, "H": 0x48, "F": 0x46, "Tab": 0x01000001,
-       "Q": 0x51, "F4": 0x01000033, "Return": 0x01000004, "L": 0x4c, "Esc": 0x01000000}
+       "Q": 0x51, "F4": 0x01000033, "Return": 0x01000004, "L": 0x4c, "M": 0x4d, "Esc": 0x01000000}
 # Shift and a digit: KDE keeps both forms (Meta+Shift+1, and the symbol a US
 # layout gives, Meta+!) so either matches
 SHIFTED = {1: 0x21, 2: 0x40, 3: 0x23, 4: 0x24, 5: 0x25, 6: 0x5e, 7: 0x26, 8: 0x2a, 9: 0x28}
@@ -71,6 +71,8 @@ def binds():
     kwin("FlamingoWider", [META | CTRL | KEY["Right"]], "Meta+Ctrl+Right", "Flamingo: Main Area Wider")
     kwin("FlamingoTilingFloat", [META | SHIFT | KEY["F"], META | ALT | KEY["F"]], "Meta+Shift+F, Meta+Alt+F", "Flamingo: Float or Tile Window")
     kwin("Window Minimize", [META | KEY["H"]], "Meta+H")
+    # minimize_all (keys-flamingo.conf Super+M): kwin/scripts/flamingo-wm's own
+    kwin("FlamingoMinimizeAll", [META | KEY["M"]], "Meta+M", "Flamingo: Hide All Windows")
     # fullscreen (pleamar-wm's Super+F)
     kwin("Window Fullscreen", [META | KEY["F"]], "Meta+F")
     # close (keys-flamingo.conf Super+Q): kwin/scripts/flamingo-wm's own,

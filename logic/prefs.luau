@@ -161,7 +161,37 @@ return function(b)
 		if c["desktop_layout"] and LAYOUTS[c["desktop_layout"]] then fact["lay.mode"] = LAYOUTS[c["desktop_layout"]] end
 		-- its Advanced Layout Settings (parts/layout.plm)
 		local function num(k, f, lo, hi) local v = tonumber(c[k]); if v then fact[f] = math.max(lo, math.min(hi, v)) end end
-		num("panel_size", "lay.tbh", 32, 64)
+		num("panel_size", "lay.tbh", 32, 96)
+		-- (the room it keeps: rounded up to 8 px, parts/layout.plm lay.tbr)
+		fact["lay.tbr"] = math.ceil((tonumber(fact["lay.tbh"]) or 48) / 8) * 8
+		-- the taskbar's Position tab (Dash to Panel's): its edge, length,
+		-- anchor, autohide, and its elements' order, shown and places
+		-- (settings.conf panel_elements: "showapps:1:left,taskbar:1:left,…")
+		if c["panel_position"] then fact["lay.tpos"] = (c["panel_position"] == "top") and 1 or 0 end
+		num("panel_length", "lay.tlen", 10, 100)
+		if c["panel_length_dynamic"] then fact["lay.tdyn"] = c["panel_length_dynamic"] == "1" end
+		if c["panel_anchor"] then fact["lay.tanc"] = ({ start = 0, middle = 1, ["end"] = 2 })[c["panel_anchor"]] or 1 end
+		if c["panel_autohide"] then fact["lay.ah"] = ({ off = 0, always = 1, dodge = 2 })[c["panel_autohide"]] or 0 end
+		if c["panel_elements"] and c["panel_elements"] ~= "" then
+			local EL = { showapps = 0, activities = 1, leftbox = 2, taskbar = 3, centerbox = 4, rightbox = 5, datemenu = 6, systemmenu = 7, desktop = 8 }
+			local POS = { left = 0, right = 1, center = 2, monitor = 3 }
+			local seen, rank = {}, 0
+			for item in c["panel_elements"]:gmatch("[^,]+") do
+				local name, vis, pos = item:match("^%s*([%w]+):(%d):(%w+)%s*$")
+				local id = name and EL[name]
+				if id and not seen[id] then
+					seen[id] = true
+					fact["pe.r." .. id] = rank
+					fact["pe.v." .. id] = vis == "1"
+					fact["pe.p." .. id] = POS[pos] or 0
+					rank = rank + 1
+				end
+			end
+			-- (any it does not name: after the rest, as they were)
+			for _, id in pairs(EL) do
+				if not seen[id] then fact["pe.r." .. id] = rank + id end
+			end
+		end
 		num("dock_icon_size", "lay.di", 32, 64)
 		num("panel_opacity", "lay.op", 0, 1)
 		num("menu_height", "sm.hh", 400, 800)
@@ -169,7 +199,15 @@ return function(b)
 		if c["show_apps_button"] then fact["lay.sab"] = c["show_apps_button"] ~= "0" end
 		fact["lay.prev"] = c["window_previews"] == "1"
 		fact["lay.bmp"] = c["bar_media"] == "1"
-		fact["lay.bmb"] = c["bar_media_buttons"] ~= "0"
+		local all = c["bar_media_buttons"] ~= "0"
+		local function btn(k) if c[k] == nil then return all end return c[k] ~= "0" end
+		fact["lay.bmb_p"] = btn("bar_media_prev")
+		fact["lay.bmb_t"] = btn("bar_media_play")
+		fact["lay.bmb_n"] = btn("bar_media_next")
+		fact["lay.bms"] = c["bar_media_scroll"] == "1"
+		fact["lay.bm2"] = c["bar_media_two_lines"] ~= "0"
+		if tonumber(c["bar_media_width"]) then fact["lay.bmw"] = tonumber(c["bar_media_width"]) end
+		fact["lay.mpl"] = c["media_player"] ~= "0"
 		local IND = { default = 0, dots = 1, line = 2 }
 		if IND[c["running_indicator"] or ""] then fact["lay.ind"] = IND[c["running_indicator"]] end
 		if c["menu_button_icon"] then fact["sm.icon"] = ({ ["show-apps"] = 1, custom = 2 })[c["menu_button_icon"]] or 0 end
@@ -203,7 +241,6 @@ return function(b)
 		fact["ui.fx_behind"] = c["fx_behind"] == "1"
 		fact["ui.bshell"] = c["fx_shell"] ~= "0"
 		fact["ui.bwin"] = c["fx_windows"] ~= "0"
-		fact["ui.bweb"] = c["fx_websites"] == "1"
 		fact["imm.mute"] = c["imm_mute"] == "1"
 		fact["imm.glow"] = c["imm_glow"] ~= "0"
 		fact["ui.tbs"] = ({ opaque = 0, blurred = 1, transparent = 2 })[c["topbar_style"] or ""] or ((c["fx_shell"] == "1") and 1 or 0)

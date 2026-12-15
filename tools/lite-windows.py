@@ -37,6 +37,7 @@ in the overview that is the shell's to do.
   lite-windows.py launch ID   starts that .desktop file's program (gio launch)
 """
 import configparser
+import glob
 import json
 import os
 import re
@@ -49,6 +50,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 RUN = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 BUS, PATH, IFACE = "org.flamingo.Lite", "/Lite", "org.flamingo.Lite"
 SCRIPT = "flamingo-lite-windows"
+PREVIEWS = "flamingo-previews"
+OWNER = os.path.join(RUN, "flamingo-lite-windows.owner")     # the helper whose scripts are loaded
 
 # The keyboard's own keys on Flamingo Plasma, as mainline's keys.conf binds
 # them (vol_up…: parts/osd/osd.plm's events, done by logic/osd.luau and shown
@@ -79,10 +82,13 @@ KEYS = [
     # PowerOff, given back with the rest when Flamingo Plasma is removed)
     ("power_key", "Power button", "Power Off", 0x010000b7),
 ]
-# more keys for an event than its first (Qt's codes), given to Flamingo once:
-# Meta+Shift+S, Plasma's Spectacle key (and Windows' Snipping Tool's), opens
-# Flamingo's screenshot tool too (2026-12-08). Once given, a key the user takes
-# off it again stays off (plasma-keys-added.json).
+# more keys for an event than its first (Qt's codes), given to Flamingo at
+# each start: Meta+Shift+S, Plasma's Spectacle key (and Windows' Snipping
+# Tool's, which a laptop's screenshot key sends: an ASUS's), opens
+# Flamingo's screenshot tool too (2026-12-08). It was given only once
+# (plasma-keys-added.json), and KWin's own record of the action, written
+# again with Print alone, had lost it: the laptop's key did nothing
+# (2026-12-13). Now it is put back whenever it is missing.
 MORE_KEYS = {"screenshot_ui": [0x12000053]}
 KEY_NAMES = {k[0] for k in KEYS}
 # Move window one monitor to the left/right/up/down (mutter's
@@ -125,11 +131,29 @@ WATCH_JS = r"""
 // Plasma 6 names first, Plasma 5's where they differ.
 function all() { return workspace.windowList ? workspace.windowList() : workspace.clientList(); }
 function active() { return workspace.activeWindow !== undefined ? workspace.activeWindow : workspace.activeClient; }
+// the taskbar's band, for its Intellihide (the shell says where it is:
+// `band`, logic/litewin.luau): a window that overlaps it has bar true. On
+// the first monitor, the shell's first.
+var BAND = %(band)s;
+var lastBar = {};
+function barHit(w) {
+    var l = workspace.screens || [];
+    if (!BAND || !BAND.on || !l.length || w.minimized) return false;
+    var g = l[0].geometry, len = BAND.len > 0 ? g.width * BAND.len / 100 : g.width;
+    var x0 = g.x + (BAND.anc === 0 ? 0 : BAND.anc === 2 ? g.width - len : (g.width - len) / 2);
+    var y0 = BAND.top ? g.y : g.y + g.height - BAND.t;
+    var f = w.frameGeometry;
+    return f.x < x0 + len && f.x + f.width > x0 && f.y < y0 + BAND.t && f.y + f.height > y0;
+}
 function send() {
     var out = [], l = all(), a = active();
     for (var i = 0; i < l.length; i++) {
         var w = l[i];
-        if (!w.normalWindow || w.skipTaskbar) continue;
+        // (not the window previews, kwin/previews: a window of KWin's own,
+        // "normal" to it and not skipping the taskbar, which showed as an
+        // empty item. KWin's own windows skip the switcher; the previews'
+        // has its title)
+        if (!w.normalWindow || w.skipTaskbar || (w.skipSwitcher && String(w.caption) === "Flamingo Window Previews")) continue;
         // (cover: maximized or fullscreen, on the workspace shown: it hides
         // the wallpaper, whose video then pauses)
         var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(workspace.currentDesktop) !== -1;
@@ -141,6 +165,7 @@ function send() {
         out.push({ id: String(w.internalId), app: String(w.desktopFileName || w.resourceClass || ""),
                    title: String(w.caption || ""), active: w === a, minimized: !!w.minimized,
                    cover: here && !w.minimized && (!!w.fullScreen || w.maximizeMode === 3),
+                   bar: here && barHit(w),
                    pid: w.pid || 0, imm: imm });
     }
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Windows", JSON.stringify(out));
@@ -151,6 +176,11 @@ function hook(w) {
     if (w.fullScreenChanged) w.fullScreenChanged.connect(send);
     if (w.maximizedChanged) w.maximizedChanged.connect(send);
     if (w.desktopsChanged) w.desktopsChanged.connect(send);
+    // (moved or resized: told only when it comes to touch the taskbar or leaves it)
+    if (w.frameGeometryChanged) w.frameGeometryChanged.connect(function () {
+        var id = String(w.internalId), h = barHit(w);
+        if (lastBar[id] !== h) { lastBar[id] = h; send(); }
+    });
 }
 (workspace.windowAdded || workspace.clientAdded).connect(function (w) { hook(w); send(); });
 (workspace.windowRemoved || workspace.clientRemoved).connect(send);
@@ -444,27 +474,60 @@ def watch_kwin():
     except GLib.Error:
         return False
 
+    def unload(name):
+        # (KWin takes a script out later, in its own loop: one loaded again
+        # under the same name before it has gone is refused (-1), and the
+        # old one goes anyway. The band's reload three seconds after start
+        # left the taskbar with no window watcher at all, every pinned app
+        # "not running", and quick presses lost their actions: 2026-12-14.
+        # So: out, then wait until it has gone, up to a second.)
+        try:
+            kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
+        except GLib.Error:
+            return
+        for _ in range(50):
+            try:
+                if not kwin("/Scripting", "org.kde.kwin.Scripting", "isScriptLoaded", (name,), "(s)").unpack()[0]:
+                    return
+            except GLib.Error:
+                return
+            time.sleep(0.02)
+
+    def run_script(sid):
+        # KWin numbers a script by how many it holds (id = their count): with
+        # one taken out before, a new one gets the number of one still there,
+        # whose D-Bus object /Scripting/ScriptN then stands for both, and
+        # `run` there runs the other one, not this. So: Scripting.start, which
+        # runs every script not running yet (the new one), and leaves the
+        # others as they are. (The band's reload, after the previews' script,
+        # was left never running: 2026-12-14.)
+        try:
+            kwin("/Scripting", "org.kde.kwin.Scripting", "start")
+        except GLib.Error:
+            for obj in ("/Scripting/Script%d" % sid, "/%d" % sid):     # (Plasma 5)
+                try:
+                    kwin(obj, "org.kde.kwin.Script", "run")
+                    return
+                except GLib.Error:
+                    continue
+
     def load(name, text, keep):
         path = os.path.join(RUN, name + ".js")
         with open(path, "w") as f:
             f.write(text)
-        try:
-            kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
-        except GLib.Error:
-            pass
-        sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", (path, name), "(ss)").unpack()[0]
-        # Plasma 6: /Scripting/ScriptN; Plasma 5: /N
-        for obj in ("/Scripting/Script%d" % sid, "/%d" % sid):
-            try:
-                kwin(obj, "org.kde.kwin.Script", "run")
+        unload(name)
+        sid = -1
+        for _ in range(3):
+            sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript", (path, name), "(ss)").unpack()[0]
+            if sid >= 0:
                 break
-            except GLib.Error:
-                continue
+            unload(name)
+        if sid < 0:
+            print("lite-windows: KWin would not load " + name, file=sys.stderr)
+            return
+        run_script(sid)
         if not keep:
-            try:
-                kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)")
-            except GLib.Error:
-                pass
+            unload(name)
 
     node = Gio.DBusNodeInfo.new_for_xml(
         "<node><interface name='%s'>"
@@ -480,6 +543,8 @@ def watch_kwin():
         "<method name='SearchQuery'><arg type='s' direction='in'/></method>"
         "<method name='SearchResults'><arg type='s' direction='out'/></method>"
         "<method name='SearchActivate'><arg type='s' direction='in'/></method>"
+        "<method name='PreviewsWait'><arg type='s' direction='in'/><arg type='s' direction='out'/></method>"
+        "<method name='PreviewsHover'><arg type='s' direction='in'/></method>"
         "<method name='Kind'><arg type='s' direction='in'/><arg type='i' direction='out'/></method>"
         "<method name='Terminal'/>"
         "<method name='SystemMonitor'/>"
@@ -497,10 +562,38 @@ def watch_kwin():
     # found by it)
     shell = {"json": "{}", "apps": "[]", "open": "", "results": "{}", "kov": False, "kov_t": 0.0, "super_open": 0.0}
 
+    # The taskbar's and the dock's window previews (kwin/previews/main.qml, a
+    # KWin script: only KWin can show its windows' pictures): what the shell
+    # says (`previews {…}`, logic/litewin.luau), given to the script, which
+    # asks again at once (PreviewsWait, its last number: answered when there
+    # is something newer, or after 20 s with the same); what the pointer
+    # does on them back to the shell (PreviewsHover).
+    pv = {"seq": 0, "json": '{"show":false}', "waiting": []}
+
+    def pv_answer(_=None):
+        w, pv["waiting"] = pv["waiting"], []
+        for inv in w:
+            inv.return_value(GLib.Variant("(s)", ("%d %s" % (pv["seq"], pv["json"]),)))
+        return True
+
+    GLib.timeout_add_seconds(20, pv_answer)
+
     def invoke(name):
         # (asynchronous: this may be answering KWin itself)
         bus.call("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut",
                  GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None, None, None)
+
+    def super_log(what):
+        # (what Super did, the last hundred presses: $XDG_RUNTIME_DIR/
+        # flamingo-super.log, to find out why a double tap did not work)
+        try:
+            path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-super.log")
+            lines = open(path).read().splitlines()[-99:] if os.path.exists(path) else []
+            lines.append("%.3f %s" % (time.monotonic(), what))
+            with open(path, "w") as f:
+                f.write("\n".join(lines) + "\n")
+        except OSError:
+            pass
 
     def st_double():
         try:
@@ -525,7 +618,12 @@ def watch_kwin():
         # GTK's double-click time), or while it is still coming up: the grid
         now = time.monotonic()
         # (Super Key Opens › Double Tap off: a second press only closes it)
-        opening = st.get("super_double", True) and shell["kov"] and (now - shell["super_open"] < 0.4 or now - shell["kov_t"] < 0.25)
+        # (timed from the press that opened it, whether or not the effect has
+        # said it is open yet: KWin can take longer than a quick double tap
+        # to answer the first, and the second then closed it again, which
+        # the Taskbar layout with Super › Overview showed: 2026-12-12)
+        double_on = st.get("super_double", True)
+        opening = double_on and (now - shell["super_open"] < 0.4 or (shell["kov"] and now - shell["kov_t"] < 0.25))
         if opening:
             shell["super_open"] = 0.0
             invoke("Flamingo App Grid")
@@ -545,14 +643,16 @@ def watch_kwin():
                 say({"desks": json.loads(params.unpack()[0])})
             except ValueError:
                 pass
-        elif method == "Super" and time.monotonic() - shell.get("super_in", 0.0) < 0.15:
+        elif method == "Super" and time.monotonic() - shell.get("super_in", 0.0) < 0.05:
             # (one press heard twice: KWin's own modifier-only shortcut
             # (kwinrc [ModifierOnlyShortcuts] Meta, which a KWin started
-            # again reads) and Flamingo's global Meta shortcut both call here)
-            print("lite-windows: Super heard twice, once taken", file=sys.stderr)
+            # again reads) and Flamingo's global Meta shortcut both call here,
+            # a few milliseconds apart. 150 ms took a quick double tap's
+            # second press for that too, and the double tap did nothing:
+            # 2026-12-13)
+            super_log("twice, once taken")
         elif method == "Super":
             shell["super_in"] = time.monotonic()
-            print("lite-windows: Super", file=sys.stderr)
             # Super on its own: straight to KWin's overview when that is all
             # it does here (no start menu to open), without the round trip
             # through the shell; the shell hears the overview open (its
@@ -565,8 +665,12 @@ def watch_kwin():
                 # through its logic, which made it come and go: 2026-12-07)
                 now = time.monotonic()
                 double = now - shell.get("super_prev", 0.0) < 0.4 and st_double()
+                super_log("to the shell, %s (%.0f ms after the last)" % ("double" if double else "single",
+                          (now - shell.get("super_prev", 0.0)) * 1000))
                 shell["super_prev"] = 0.0 if double else now
                 say({"super": True, "double": double})
+            else:
+                super_log("to KWin's overview")
         elif method == "Search":
             say({"search": True})
         elif method == "State":
@@ -628,6 +732,14 @@ def watch_kwin():
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError) as e:
                 print("lite-windows: the terminal:", e, file=sys.stderr)
+        elif method == "PreviewsWait":
+            seen = params.unpack()[0]
+            pv["waiting"].append(inv)
+            if seen != str(pv["seq"]):
+                pv_answer()
+            return
+        elif method == "PreviewsHover":
+            say({"phover": params.unpack()[0]})
         elif method == "Kind":
             # (kwin/scripts/flamingo-wm: may this window have the Immersive Workspace)
             # 4: the shell's own capture's region chooser (never there)
@@ -653,8 +765,12 @@ def watch_kwin():
             # effect off): the shell's wallpaper surface keeps still
             say({"kslide": params.unpack()[0] == "1"})
         elif method == "Overview":
+            was_open = shell["kov"]
             shell["kov"] = params.unpack()[0] == "1"
             shell["kov_t"] = time.monotonic()
+            if shell["kov"] and shell.get("locked") and not was_open:
+                # (opened under the lock screen: closed again, see locked() below)
+                GLib.idle_add(lambda: invoke("Flamingo Overview") and False)
             # the overview opening ("1") or closing ("0"): the shell's desktop
             # icons fade with it, its wallpaper holds still under it
             say({"kov": params.unpack()[0] == "1"})
@@ -707,6 +823,7 @@ def watch_kwin():
     loop = GLib.MainLoop()
     names = {"bus": BUS, "path": PATH, "iface": IFACE}
     names["keys"] = KEYS_JS % names + MON_JS
+    names["band"] = "null"              # the taskbar's band, once the shell says it (`band`)
 
     # Super alone and the keyboard's own keys, for Flamingo Plasma (KWin has
     # its overview). KWin 6's global shortcuts (kglobalacceld, in KWin) take
@@ -757,8 +874,6 @@ def watch_kwin():
             mine = ["kwin", name, "KWin", label]
             for code in codes:
                 tag = "%s:%d" % (name, code)
-                if tag in added:
-                    continue
                 try:
                     who = list(accel("action", (code,), "(i)").unpack()[0])
                     if len(who) >= 2 and not (who[0] == "kwin" and who[1] == name):
@@ -769,7 +884,8 @@ def watch_kwin():
                     have = [k for k in accel("shortcut", (mine,), "(as)").unpack()[0] if k]
                     if code not in have:
                         accel("setForeignShortcut", (mine, have + [code]), "(asai)")
-                    added.append(tag)
+                    if tag not in added:
+                        added.append(tag)
                 except GLib.Error as e:
                     print("lite-windows: a key for", name, "could not be given to Flamingo:", e.message, file=sys.stderr)
         try:
@@ -781,16 +897,67 @@ def watch_kwin():
         except OSError:
             pass
 
+    def load_previews():
+        # (a copy in a new folder each time: KWin keeps every QML file it has
+        # read, docs/plasma.md, and Qt keeps each folder's listing as it was
+        # when it first looked: a new file in a folder it had seen was
+        # refused, "File name case mismatch", and the previews were gone after
+        # the shell's first restart: 2026-12-14)
+        src = os.path.join(os.path.dirname(HERE), "kwin", "previews", "main.qml")
+        base = os.path.join(RUN, "flamingo-previews")
+        d = os.path.join(base, "%d-%d" % (int(time.time() * 1000), os.getpid()))
+        dst = os.path.join(d, "main.qml")
+        try:
+            for old in glob.glob(os.path.join(base, "*")) + glob.glob(os.path.join(RUN, "flamingo-previews-*.qml")):
+                shutil.rmtree(old, ignore_errors=True) if os.path.isdir(old) else os.remove(old)
+            os.makedirs(d)
+            shutil.copyfile(src, dst)
+        except OSError:
+            return
+        unload(PREVIEWS)
+        try:
+            sid = kwin("/Scripting", "org.kde.kwin.Scripting", "loadDeclarativeScript", (dst, PREVIEWS), "(ss)").unpack()[0]
+            if sid >= 0:
+                run_script(sid)
+        except GLib.Error as e:
+            print("lite-windows: KWin would not load the previews:", e.message, file=sys.stderr)
+
     def acquired(*_):
+        # (this helper's scripts from now on: an old one ending later, the
+        # shell started again, must not unload them, OWNER)
+        try:
+            with open(OWNER, "w") as f:
+                f.write(str(os.getpid()))
+        except OSError:
+            pass
         try:
             load(SCRIPT, WATCH_JS % names, True)
         except GLib.Error as e:
             print("lite-windows: KWin would not load the script:", e.message, file=sys.stderr)
+        load_previews()
         if overview_loaded():
             take_keys()
 
     Gio.bus_own_name_on_connection(bus, BUS, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                                    acquired, lambda *_: loop.quit())
+
+    # The screen locking: the overview closed. It is a full-screen effect of
+    # KWin's, drawn over everything, the lock screen too, which kept the
+    # pointer and the keys: the overview was all that could be seen and
+    # nothing in it could be pressed (2026-12-13). KWin's own overview
+    # closes when the screen locks; a QML effect is not told, so the bridge
+    # tells it (its toggle, which closes it while it is open).
+    def locked(_c, _s, _p, _i, _sig, params):
+        # (said twice, on /ScreenSaver and /org/freedesktop/ScreenSaver:
+        # acted on once, as it changes, or the toggle would open it again)
+        on = bool(params.unpack()[0])
+        was = shell.get("locked", False)
+        shell["locked"] = on
+        if on and not was and shell.get("kov"):
+            invoke("Flamingo Overview")
+
+    bus.signal_subscribe(None, "org.freedesktop.ScreenSaver", "ActiveChanged", None, None,
+                         Gio.DBusSignalFlags.NONE, locked)
 
     def word(v):
         # (a colour as #rrggbb too: Rounded Corners' outline)
@@ -808,16 +975,19 @@ def watch_kwin():
 
     def reconfigure():
         pending["reconf"] = 0
-        try:
-            kwin("/KWin", "org.kde.KWin", "reconfigure")
-        except GLib.Error as e:
-            print("lite-windows:", e.message, file=sys.stderr)
+        # (the effects first: KWin's reconfigure has the tiling script lay
+        # the windows out at once, and flamingo-windows must already know
+        # that Tiling is on to ease them into place)
         for name in sorted(pending["effects"]):
             try:
                 kwin("/Effects", "org.kde.kwin.Effects", "reconfigureEffect", (name,), "(s)")
             except GLib.Error as e:
                 print("lite-windows: " + name + ":", e.message, file=sys.stderr)
         pending["effects"].clear()
+        try:
+            kwin("/KWin", "org.kde.KWin", "reconfigure")
+        except GLib.Error as e:
+            print("lite-windows:", e.message, file=sys.stderr)
         return False
 
     def handle(line):
@@ -847,6 +1017,40 @@ def watch_kwin():
                               GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None)
             except GLib.Error as e:
                 print("lite-windows: the overview's shortcut:", e.message, file=sys.stderr)
+        elif len(f) == 6 and f[0] == "band" and all(v.isdigit() for v in f[1:]):
+            # where the taskbar is (logic/litewin.luau): the window watcher
+            # loaded again with it, to say which windows touch it (its
+            # Intellihide); top, thickness, length % (0: the whole edge),
+            # anchor, on
+            top, t, ln, anc, on = (int(v) for v in f[1:])
+            band = json.dumps({"top": top == 1, "t": t, "len": ln, "anc": anc, "on": on == 1})
+            if band != names["band"]:
+                names["band"] = band
+                try:
+                    load(SCRIPT, WATCH_JS % names, True)
+                except GLib.Error as e:
+                    print("lite-windows: the window watcher:", e.message, file=sys.stderr)
+        elif f and f[0] == "previews":
+            # (the whole line after the word: the shell's JSON)
+            pv["seq"] += 1
+            pv["json"] = line.split(None, 1)[1] if len(f) > 1 else '{"show":false}'
+            pv_answer()
+        elif f == ["freeze"] or (len(f) == 3 and f[0] == "thaw" and f[1].isdigit() and f[2].isdigit()):
+            # the screen transition (Flamingo Transition, KWin's effect from
+            # kwin/native/flamingo-transition): a picture of the screen held
+            # over a change, then faded into it (logic/transition.luau,
+            # logic/litemain.luau). Without the effect, nothing.
+            try:
+                if f[0] == "freeze":
+                    kwin("/org/flamingo/Transition", "org.flamingo.Transition", "Freeze")
+                else:
+                    kwin("/org/flamingo/Transition", "org.flamingo.Transition", "Release", (int(f[1]), int(f[2])), "(ii)")
+            except GLib.Error:
+                pass
+        elif f == ["showdesktop"]:
+            # the taskbar's Show Desktop button: KWin's own (the next press
+            # brings the windows back)
+            invoke("Show Desktop")
         elif len(f) == 2 and f[0] == "desk" and f[1].isdigit():
             # the wheel over the shell's bar or dock (logic/litewin.luau): a
             # workspace, counted from 1; the overview effect slides to it
@@ -937,10 +1141,20 @@ def watch_kwin():
     try:
         loop.run()
     finally:
+        # (only if they are still this helper's: when the shell is started
+        # again the new helper loads its own under the same names, often
+        # before this one has ended, and unloading them then left the
+        # taskbar blind to every window opened after, 2026-12-14)
         try:
-            kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (SCRIPT,), "(s)")
-        except Exception:
-            pass
+            mine = open(OWNER).read().strip() == str(os.getpid())
+        except OSError:
+            mine = True
+        if mine:
+            try:
+                kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (SCRIPT,), "(s)")
+                kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (PREVIEWS,), "(s)")
+            except Exception:
+                pass
     return True
 
 

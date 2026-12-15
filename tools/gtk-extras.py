@@ -337,7 +337,7 @@ def apply(everything=True):
     # painted over a solid window by Darkly —the body darker than its title
     # bar, nothing seen through— 2026-12-07; this takes it out again)
     kde_alpha(False, alpha)
-    # (Firefox's and Zen's GNOME themes, Adapt Applications': their frame
+    # (Firefox's and Zen's GNOME themes, Style Applications': their frame
     # see-through with the same opacity, or opaque again; read when they start)
     # And Qt's: Flamingo's Kvantum theme, in the style's colours, its windows
     # see-through with the same opacity or opaque (programs read it when they

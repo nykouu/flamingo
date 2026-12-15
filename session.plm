@@ -138,22 +138,38 @@ scene Flamingo {
     fact tb.revealed = false
     prop tb.rev = 0 ~200ms
     follow tb.rev = if(tb.revealed, 1, 0)
-    let tb.edge = screen.index == 0 and wm.fs_here > 0.5 and ov.t < 0.001 and if(lay.tb, cursor.y >= screen.height - 2, cursor.y <= 1 and cursor.y >= 0)
-    let tb.inside = if(lay.tb, cursor.y > lay.bar_y - 4, cursor.y >= 0 and cursor.y < shell.panel_h + 4)
+    // A taskbar that hides (Advanced Layout Settings › Autohide: always, or
+    // while a window touches it, Dash to Panel's Intellihide) goes the same
+    // way, slid off its edge (tb.ahs: 200 ms); the pointer at that edge
+    // brings it too (parts/taskbar/panel.plm pn.edge)
+    let pn.cov = 0
+    repeat i in 0..16 {
+        pn.cov += (win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.screen == screen.index and win.$i.workspace == win.shown[screen.index]
+                  and wm.rx[i] < pn.px0 + pn.plen and wm.rx[i] + wm.rw[i] > pn.px0 and wm.ry[i] < lay.bar_y + lay.bar_h and wm.ry[i] + wm.rh[i] > lay.bar_y)
+    }
+    let pn.ahid = lay.tb and (lay.ah == 1 or (lay.ah == 2 and pn.cov > 0.5))
+    prop tb.ahs = 0 ~200ms
+    follow tb.ahs = if(pn.ahid, 1, 0)
+    let tb.hid = wm.fs_here > 0.5 or pn.ahid
+    let tb.edge = screen.index == 0 and tb.hid and ov.t < 0.001 and if(lay.tb and not lay.ttop, cursor.y >= screen.height - 2, cursor.y <= 1 and cursor.y >= 0)
+    let tb.inside = if(lay.tb, if(lay.ttop, cursor.y >= 0 and cursor.y < lay.bar_h + 4, cursor.y > lay.bar_y - 4), cursor.y >= 0 and cursor.y < shell.panel_h + 4)
     on change tb.edge while tb.edge { tb.revealed = true }
-    on still tb.inside for 400ms while tb.revealed and not tb.inside and menu.open == none { tb.revealed = false }
-    on change menu.open while menu.open == none and tb.revealed and not tb.inside { tb.revealed = false }
+    // (the pointer on the window previews keeps it too, parts/taskbar/
+    // previews.plm hp.onp; it goes 400 ms after the pointer has left both)
+    on still tb.inside for 400ms while tb.revealed and not tb.inside and not hp.onp and menu.open == none { tb.revealed = false }
+    on still hp.onp for 400ms while tb.revealed and not hp.onp and not tb.inside and menu.open == none { tb.revealed = false }
+    on change menu.open while menu.open == none and tb.revealed and not tb.inside and not hp.onp { tb.revealed = false }
     on change wm.fs_here while wm.fs_here < 0.5 { tb.revealed = false }
     // the start menu opened over a fullscreen window (Super) brings the taskbar
     // up with it, as Windows does; it goes again with the menu
-    on change menu.open while menu.open == start and wm.fs_here > 0.5 and screen.index == 0 { tb.revealed = true }
+    on change menu.open while menu.open == start and tb.hid and screen.index == 0 { tb.revealed = true }
     // (the overview always has it, as GNOME's does: it slides back in with it)
     // The taskbar layout's bar is a top bar in the overview (GNOME's, with its
     // Activities, clock and indicators): it fades out at the bottom over the
     // overview's first half and in at the top over the second (tb.tk: the
     // bar is the taskbar)
     let tb.tk = lay.tb and ov.t < 0.5
-    let tb.dy = if(wm.fs_here > 0.5, if(tb.tk, lay.bar_h, -shell.panel_h) * (1 - max(tb.rev, ov.t)), 0) + if(tb.tk, lay.bar_y, 0)
+    let tb.dy = max(if(wm.fs_here > 0.5, 1, 0), tb.ahs) * if(tb.tk, if(lay.ttop, -lay.bar_h, lay.bar_h), -shell.panel_h) * (1 - max(tb.rev, ov.t)) + if(tb.tk, lay.bar_y, 0)
     // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
     let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)
     let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
@@ -180,6 +196,7 @@ scene Flamingo {
     include "parts/taskbar/taskbar.plm"
     include "parts/taskbar/wmacts.plm"
     include "parts/taskbar/startmenu.plm"
+    include "parts/taskbar/panel.plm"
     on sm.overview { ov.open = true }
     include "parts/taskbar/previews.plm"
     let shot.focus = win.focus

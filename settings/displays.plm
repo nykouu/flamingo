@@ -108,9 +108,14 @@ part SettingsDisplays {
                 opacity: if(r.sens, 1, 0.5)
                 text r.title { at: st.px + 12, ry + 12 + 10; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                 let kx = st.px + 12 + 10
-                let kw = st.pw - 24 - 20
+                let kw = st.pw - 24 - 20 - 40
                 let ky = ry + 12 + 20 + 6 + 12
                 let kv = if(dp.tv >= 0, dp.tv, r.val)
+                // the reset button (the owner's, as Settings' SScale): GNOME's
+                // default, 2700 K (night-light-temperature), (4700 − 2700) / 3000
+                let kd = 2 / 3
+                let koff = abs(kv - kd) > 0.004
+                let kbx = st.px + st.pw - 12 - 30
                 body {
                     gradient: kx, 0 to kx + kw, 0, rgb(1, 0.882, 0.769), rgb(1, 0.478, 0)
                     box { from: kx, ky - 4; size: kw, 8; corner: 4 }
@@ -127,6 +132,13 @@ part SettingsDisplays {
                 on press dpt { dp.tv = clamp((pointer.x - kx) / kw, 0, 1) }
                 on drag dpt { dp.tv = clamp((pointer.x - kx) / kw, 0, 1) }
                 on release dpt { emit dp.temp(round(dp.tv * 999)); dp.tv = -1 }
+                group {
+                    opacity: if(koff, 1, 0.5)
+                    zone box dptr { from: kbx, ky - 15; size: 30, 30; corner: 15; cursor: pointer; active: dp.act and r.sens and r.kind == 13 and koff; label: "Reset Color Temperature"; role: button }
+                    box { from: kbx, ky - 15; size: 30, 30; corner: 15; color: st.fg; opacity: adw.hover_a * dptr.hover + 0.09 * dptr.pressed }
+                    image iw_edit_undo { at: kbx + 7, ky - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                }
+                on press dptr { emit dp.temp(round(kd * 999)) }
             }
         }
     }

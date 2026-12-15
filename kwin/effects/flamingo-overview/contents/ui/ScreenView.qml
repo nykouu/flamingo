@@ -670,12 +670,6 @@ FocusScope {
     readonly property int glassMode: Math.round(Number(view.fx.value("Glass", 0)) || 0)
     readonly property color glassTint: String(view.fx.value("GlassTint", "#222226"))
     readonly property real glassTintAmount: Number(view.fx.value("GlassTintAmount", 0.18)) || 0
-    // Firefox and Zen (Flamingo Glass's WebApps): their colour, which they
-    // draw clear, laid behind their picture as Flamingo Glass lays it behind
-    // the window: at Window Opacity over the glass (Blur Websites), else solid
-    readonly property bool webGlass: { const v = view.fx.value("WebGlass", false); return v === true || String(v) === "true"; }
-    readonly property real webAlpha: { const v = Number(view.fx.value("WebAlpha", 0.78)); return isNaN(v) ? 0.78 : v; }
-    readonly property var webApps: ["firefox", "org.mozilla.firefox", "zen", "zen-browser", "app.zen_browser.zen", "zen-alpha", "zen-beta", "zen-twilight"]
 
     // ---- the shell's wallpaper surface (lite.plm lwall: the lowest of its
     // surfaces as large as the monitor), drawn in the cards

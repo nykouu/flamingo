@@ -121,20 +121,35 @@ part SettingsWidgets {
         on drag z { emit set(clamp((pointer.y - top - len / 2) / max(tr - len, 1), 0, 1)) }
     }
 
-    // GtkScale: emits the value (0..1) while pressed and dragged
-    component SScale(x: number, y: number, w: number, value: number, on: bool, set: event, label: text) {
+    // GtkScale: emits the value (0..1) while pressed and dragged. With a
+    // default (`dflt`, 0..1; below 0 for none), a flat round reset button
+    // (edit-undo-symbolic) ends the row, insensitive while the value is the
+    // default; pressed, it emits `set(dflt)`. Not GNOME's: the owner's
+    // request (2026-12-12), drawn as a libadwaita .flat.circular button.
+    component SScale(x: number, y: number, w: number, value: number, on: bool, set: event, label: text, dflt: number) {
         size: w, 24
         let v = clamp(value, 0, 1)
-        box { from: x, y + 10; size: w, 4; corner: 2; color: st.fg; opacity: 0.15 }
-        box { from: x, y + 10; size: max(w * v, 4), 4; corner: 2; color: accent_bg_color; show: v > 0.001 }
+        let rs = dflt >= 0
+        let tw = if(rs, w - 40, w)
+        let off = rs and abs(v - dflt) > 0.004
+        box { from: x, y + 10; size: tw, 4; corner: 2; color: st.fg; opacity: 0.15 }
+        box { from: x, y + 10; size: max(tw * v, 4), 4; corner: 2; color: accent_bg_color; show: v > 0.001 }
         body {
             color: #ffffff
             shadow: 0, 1, 3, 0.3
-            ellipse { at: x + w * v, y + 12; radius: 10 }
+            ellipse { at: x + tw * v, y + 12; radius: 10 }
         }
-        zone box z { from: x - 10, y; size: w + 20, 24; cursor: pointer; active: on and (y >= st.hb or y == 6); label: label; role: slider; value: v }
-        on press z { emit set(clamp((pointer.x - x) / w, 0, 1)) }
-        on drag z { emit set(clamp((pointer.x - x) / w, 0, 1)) }
+        zone box z { from: x - 10, y; size: tw + 20, 24; cursor: pointer; active: on and (y >= st.hb or y == 6); label: label; role: slider; value: v }
+        on press z { emit set(clamp((pointer.x - x) / tw, 0, 1)) }
+        on drag z { emit set(clamp((pointer.x - x) / tw, 0, 1)) }
+        group {
+            show: rs
+            opacity: if(on and off, 1, 0.5)
+            zone box zr { from: x + w - 30, y - 3; size: 30, 30; corner: 15; cursor: pointer; active: on and off and (y >= st.hb or y == 6); label: "Reset {label}"; role: button }
+            box { from: x + w - 30, y - 3; size: 30, 30; corner: 15; color: st.fg; opacity: adw.hover_a * zr.hover + 0.09 * zr.pressed }
+            image iw_edit_undo { at: x + w - 23, y + 4; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+        }
+        on press zr { emit set(dflt) }
     }
 
     // A text button (34 px, radius 9); `flat` for .flat, `suggested` for the accent
@@ -208,6 +223,35 @@ part SettingsWidgets {
         on press z0 { emit press(0) }
         on press z1 { emit press(1) }
         on press z2 { emit press(2) }
+    }
+
+    // The same with four toggles (a view switcher of four pages)
+    component SToggles4(x: number, y: number, w: number, sel: number, on: bool, press: event, l0: text, l1: text, l2: text, l3: text) {
+        size: w, 34
+        let tw = (w - 6) / 4
+        box { from: x, y; size: w, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 }
+        body {
+            color: #ffffff
+            opacity: mix(1, 0.2, dk)
+            shadow: 0, 1, 2, mix(0.12, 0, dk)
+            box { from: x + 3 + sel * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3 }
+        }
+        repeat j in 0..4 {
+            group {
+                box { from: x + 3 + j * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; color: st.fg
+                      opacity: if(j == sel, 0, adw.hover_a * pick(j, z0.hover, z1.hover, z2.hover, z3.hover)) }
+                text pick(j, l0, l1, l2, l3) { at: x + 3 + j * tw + tw / 2, y + 17; anchor: center; width: tw - 12; lines: 1; align: center
+                                               size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            }
+        }
+        zone box z0 { from: x + 3, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l0; role: tab; selected: sel == 0 }
+        zone box z1 { from: x + 3 + tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l1; role: tab; selected: sel == 1 }
+        zone box z2 { from: x + 3 + 2 * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l2; role: tab; selected: sel == 2 }
+        zone box z3 { from: x + 3 + 3 * tw, y + 3; size: tw, 28; corner: adw.button_radius - 3; cursor: pointer; active: on and (y >= st.hb or y == 6); label: l3; role: tab; selected: sel == 3 }
+        on press z0 { emit press(0) }
+        on press z1 { emit press(1) }
+        on press z2 { emit press(2) }
+        on press z3 { emit press(3) }
     }
 
     // AdwAlertDialog / AdwDialog: the window dimmed (black at 25 %), the

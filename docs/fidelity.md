@@ -199,6 +199,7 @@ Checked against headless screenshots, 2026-11-28. Panel by panel coverage is in
 | Preferences page (600 px clamp, 24 / 12 margins, 24 between groups), group titles, cards | `_preferences.scss`, `_lists.scss` %card | ✅ · 🟡 the card's shadow is one soft shadow, not libadwaita's three |
 | Appearance: style previews, accent buttons, wallpaper flowbox with the selected check | `cc-background-panel.blp`, `style.css` | ✅ (see settings-map.md for what is left out) |
 | Content scrolls with the wheel | `GtkScrolledWindow`, libadwaita `_scrolling.scss` | ✅ the overlay scroll bar (widgets.plm SScroll): 3 px, 4 px from the edge, fg 20 %, 40 px at least, trough margins 9; hovered 8 px wide, 8 px in, trough 10 %; 200 ms; shown while scrolling (gone a second after) or hovered; dragged, it scrolls. On every scrolling page · ❌ the slider's 1 px outline, undershoot shadows · seen headless while scrolling (the hover state not) |
+| Scales (GtkScale) with a default | — (not GNOME's: the owner's request, 2026-12-12) | ➕ a flat round reset button (edit-undo-symbolic, 30 px) ends the row: Appearance's Panel Thickness, Dock Icon Size, Background Opacity, Menu Height, Blur Strength, Window Opacity, Glass Tint, Glass Curvature; Pointer Speed; Balance; Night Light's Color Temperature (2700 K); Accessibility's Text Size (1.0), Blink Speed, Repeat Speed and Delay, Double-Click Delay (GNOME's defaults); insensitive at the default. The volumes (no default) and the custom accent colour's hue, saturation and lightness (a colour being picked) have none · seen headless on Mouse & Touchpad; the others not yet |
 
 ## Workspace switcher popup (`parts/osd/wsswitch.plm`)
 
@@ -886,7 +887,7 @@ machine is not confirmed.
   lifted it and typed both.
 - **Multitasking › Hot Edge** (Flamingo's own, under Hot Corner): the whole
   bottom edge, held 120 ms, opens the overview (never closes it, as the dash
-  is there; off with the taskbar layout). settings.conf `hot_edge`. Tested
+  is there; with the taskbar layout, the pointer held on the last row: no zone over the taskbar; on Plasma, KWin's bottom screen edge). settings.conf `hot_edge`. Tested
   headless: the pointer at the bottom opened the overview.
 - **Appearance › Theme** (Flamingo's own group, under Accent Color): Icons,
   Cursor, Sounds and Boot Animation drop-downs (tools/theme-assets.py:
@@ -1088,7 +1089,7 @@ Corrections to the round above:
   it fades. Flamingo Settings' Style and theme tiles ask for it too
   (`emit sty.cap`, the change 300 ms later, `emit sty.release` once done).
   One monitor only. ➕ GNOME runs it for the Quick Settings toggle alone.
-- **Adapt Applications** (Appearance › Style, Flamingo's own;
+- **Style Applications** (Appearance › Style, Flamingo's own;
   tools/adapt-apps.py, logic/adaptapps.luau): Alacritty, Kitty, Foot,
   Konsole, btop, fish and micro get the style's colours (a palette theme's
   or libadwaita's with the accent) in a file of Flamingo's that their own
@@ -1189,7 +1190,7 @@ Corrections to the round above:
     (`sx.dlg_room`); Advanced Layout Settings, taller than a 640 px window
     allows, is as tall as fits and its pages scroll (as an
     AdwPreferencesDialog's), its header bar and the outside catching presses
-    over what scrolled away. Adapt Applications' list keeps the same room.
+    over what scrolled away. Style Applications' list keeps the same room.
   - Fixed: choosing a wallpaper in Settings while an Adaptive theme is on
     stopped with an error (the theme code was named before it existed), so
     the theme did not follow the picture; Users' deeper pages called a
@@ -1440,9 +1441,9 @@ and this does not show (there is no window picker under it).
   tools/plasma-lock.py, drawn as a plain image (the MultiEffect circle is
   kept only when there is no copy): a guess at the picture missing after the
   computer slept, not yet seen fixed.
-- Steam (Adapt Applications): its header bar, the title bar with the
+- Steam (Style Applications): its header bar, the title bar with the
   window's buttons, in the windows' title-bar colour (KWin's decoration's).
-- RetroArch (Adapt Applications): RGUI an exact theme, XMB its Custom
+- RetroArch (Style Applications): RGUI an exact theme, XMB its Custom
   Wallpaper theme over the style's background with the style's text, Ozone
   the same palette's preset or the nearest (it has no custom theme).
 - Video wallpapers in the theme's colours: the copy already made plays from
@@ -1464,6 +1465,14 @@ and this does not show (there is no window picker under it).
   Settings' media allowed (qs.mok). Checked with pleamar --check; not yet
   looked at in a picture. Its sizes (180/240 px, the 8 px gap, the 0.7 artist
   opacity, the 0.17 hover tint) are literals like PanelButton's own, not tokens.
+  2026-12-12: the cover and texts open its flyout instead (menu.open ==
+  media): Quick Settings' full media card on a popover of the bar's menus
+  (im.*'s look and 150 ms), Quick Settings' width, centred under the button
+  (above a taskbar); the cover there brings the player forward, the song's
+  bar scrubs. It is one of the bar's menus (tb.menu_any): moving the pointer
+  to it from Quick Settings or the date menu switches, and back. On Plasma a
+  press on it in KWin's overview opens it (lite.bc). Seen headless with no
+  player (placeholder cover, buttons); not yet with a song playing.
 - **Super Key Opens › Search**: Quick Search (search_open) on Super's release,
   on every layout (parts/wm/state.plm; on Plasma lite.plm through lite_super,
   with lite-windows.py handing Super to the shell).
@@ -1536,3 +1545,22 @@ and this does not show (there is no window picker under it).
 - **Windows no .desktop file names on Flamingo Plasma** (the Unity editor):
   their own icon (_NET_WM_ICON), the X window found by its class in the
   window manager's list, as on Flamingo Desktop. Not yet seen with Unity.
+
+## Taskbar position, length, items and autohide (2026-12-14)
+
+- Reference: Dash to Panel's Position tab (its prefs.js, the settings
+  `panel-positions`, `panel-lengths`, `panel-anchors`,
+  `panel-element-positions`, `intellihide`), recreated in GNOME 51's look;
+  the panel's parts are drawn by the parts they always were.
+- Matches: bottom or top edge; length as a share of the edge or dynamic;
+  anchor start/middle/end; nine items in their order, each shown or hidden,
+  stacked to start or end, centred in the panel or on the monitor; a Show
+  Desktop button (a thin button with a line, as Dash to Panel's); autohide
+  always or dodge windows, slid off the edge in 200 ms ease-out (Dash to
+  Panel's intellihide animation is 200 ms) and back when the pointer reaches
+  the edge.
+- Approximate: an item's place is a button stepping through the four places
+  (Dash to Panel: a dropdown); Left Box is empty (Flamingo has nothing there);
+  Dash to Panel's left/right edges and per-monitor settings are not offered
+  (the owner chose Bottom and Top only); dodge on Flamingo Desktop counts
+  windows on the shown workspace of that monitor, on Plasma KWin's.

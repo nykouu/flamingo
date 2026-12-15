@@ -34,7 +34,9 @@ func TestKwinFxKeys(t *testing.T) {
 		if len(kwinFxKeys[f.id]) == 0 {
 			t.Errorf("%s: never turned on", f.id)
 		}
-		if len(kwinFxKeysOnce[f.id]) == 0 {
+		// (Flamingo Transition has no settings of its own: the shell says
+		// when and how long)
+		if len(kwinFxKeysOnce[f.id]) == 0 && f.id != "flamingo_transition" {
 			t.Errorf("%s: no first settings", f.id)
 		}
 		on := false
@@ -61,8 +63,13 @@ func TestKwinFxKeys(t *testing.T) {
 		}
 	}
 	// Flamingo's own is built from Flamingo's folder
-	if _, err := os.Stat(filepath.Join("..", "kwin", "native", "flamingo-glass", "build.sh")); err != nil {
-		t.Error("kwin/native/flamingo-glass/build.sh is missing")
+	for _, f := range kwinFxs {
+		if f.repo != "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join("..", f.dir, "build.sh")); err != nil {
+			t.Error(f.dir + "/build.sh is missing")
+		}
 	}
 }
 
@@ -121,7 +128,6 @@ func TestAppThemeWanted(t *testing.T) {
 	}
 }
 
-
 func TestListWith(t *testing.T) {
 	for _, c := range [][3]string{
 		{"", "pleamar", "pleamar"},
@@ -131,6 +137,49 @@ func TestListWith(t *testing.T) {
 	} {
 		if got := listWith(c[0], c[1]); got != c[2] {
 			t.Errorf("listWith(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestParseEffectIID(t *testing.T) {
+	for in, want := range map[string]string{
+		"\x00\x01org.kde.kwin.EffectPluginFactory6.8.3\x00more":                          "6.8.3",
+		"org.kde.kwin.EffectPluginFactory\x00org.kde.kwin.EffectPluginFactory6.10.0\x00": "6.10.0",
+		"org.kde.kwin.EffectPluginFactory.\x00":                                          "",
+		"nothing here":                                                                   "",
+	} {
+		if got := parseEffectIID([]byte(in)); got != want {
+			t.Errorf("parseEffectIID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestKwinHook(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "tools", "90-flamingo-kwin-effects.hook"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := string(b)
+	for _, want := range []string{"Exec = " + kwinHookScript, "Target = kwin\n", "Target = kdecoration\n", "Target = qt6-base\n", "When = PostTransaction"} {
+		if !strings.Contains(hook, want) {
+			t.Errorf("the hook lacks %q", want)
+		}
+	}
+	x := &Install{Dest: "/home/u/.config/pleamar/shells/flamingo", Work: "/home/u/.cache/flamingo-install", XConf: "/home/u/.config"}
+	conf := x.kwinHookConfText()
+	for _, want := range []string{"\nsrc=/home/u/.config/pleamar/shells/flamingo\n", "\nwork=/home/u/.cache/flamingo-install\n", "\nmanifests=/home/u/.config/flamingo/kwinfx\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("the conf lacks %q:\n%s", want, conf)
+		}
+	}
+	// (the script reads the keys the installer writes)
+	sb, err := os.ReadFile(filepath.Join("..", "tools", "kwin-effects-rebuild.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"user", "home", "src", "work", "manifests", "extra_inc"} {
+		if !strings.Contains(string(sb), "$(get "+key+")") {
+			t.Errorf("the script does not read %s", key)
 		}
 	}
 }

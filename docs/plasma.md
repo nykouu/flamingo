@@ -126,7 +126,7 @@ would be a second one in the session), so the bar strip is not seen there.
 |---|---|
 | `kwin/effects/flamingo-overview` | a KWin effect in QML (`SceneEffect`): GNOME 51's overview, both views (the window picker and the app grid) |
 | `kwin/tests` | the effect run outside KWin (`run.sh`), with stand-ins for KWin's types |
-| `kwin/effects/flamingo-windows` | a scripted KWin effect: windows open, close and minimize with GNOME's numbers |
+| `kwin/effects/flamingo-windows` | a scripted KWin effect: windows open, close and minimize with GNOME's numbers; the layout's moves (Tiling) and quick tiles (Super+Left / Right, tiling off) ease into place, 250 ms, told by KWin's `windowTileChanged` where it has it (after 6.8), by the boxes before that (into or out of a box against the monitor's left or right edge, three fifths of its height or more; not a stream of moves, not a maximize: KWin's maximize effect's) |
 | `kwin/scripts/flamingo-wm` | a KWin script: dynamic workspaces, Quick Settings' Tiling |
 | `tools/lite-windows.py` | the shell's side: owns `org.flamingo.Lite` on the session bus, loads the script that tells the windows and workspaces, answers the effect, writes kwinrc |
 | `logic/litewin.luau` | the shell's logic: the dock's items, the colours and the wallpaper told to the effect; what is pressed there done; the settings kept in step |
@@ -158,8 +158,13 @@ key and press, so the shell's surfaces cannot be used while it is up. So:
 - **The shell does** what is pressed there that is its own: an item of the
   dash (`DockActivate`), Show Apps (`ShowApps`: the shell's app grid opens
   as the effect leaves), a letter typed (`SearchText`: the shell's search
-  panel opens with it), a press on the bar (`BarClick`: the clock's menu or
-  Quick Settings opens as the effect leaves).
+  panel opens with it), a press on the bar (`BarClick`: where it was, as a
+  share of the bar's width; the shell finds what its bar has there,
+  lite.plm `lite.bc`, and opens it as the effect leaves: Quick Settings,
+  the clock's menu, the keyboard and accessibility menus, the media
+  player; Activities, the tray and the empty bar only leave). KWin keeps
+  the pointer while the effect runs, so the bar's menus cannot open over
+  the overview as GNOME's do, and the bar shows no hover there.
 
 Opened by Super and Activities (the shell asks KDE's global shortcuts for
 the effect's "Flamingo Overview"), the hot corner, and a three-finger swipe
@@ -237,7 +242,7 @@ goes back to the window picker.
   title bar and their tiled place until tiling is turned off and on again.
 - **Workspaces**: Settings' fixed number of workspaces is not applied to
   KWin (only Dynamic Workspaces on or off).
-- **Not there**: the Immersive Workspace, window previews on the taskbar,
+- **Not there**: the Immersive Workspace,
   the app switcher's redesign (KWin's own Alt+Tab stays), quarter-tiling's
   own keys (KWin has its own).
 - **The lock screen** (2026-12-07): KWin has no ext-session-lock, so
@@ -250,8 +255,12 @@ goes back to the window picker.
   plasmashell is masked under Flamingo Plasma, so the name changes only the
   lock. LockUi.qml: lock.plm's clock, hint, crossfade, prompt and shake, the
   wallpaper blurred and darkened (made by the tool) or plain (Appearance ›
-  Lock Screen › Use Wallpaper). Not there: the indicators and Quick
-  Settings, the notifications' summary. kscreenlocker shows its built-in
+  Lock Screen › Use Wallpaper). Also (2026-12-13) what is playing:
+  MediaCard.qml, Quick Settings' media card (Plasma's own MPRIS module,
+  loaded apart so that it can only take the card away, never the lock),
+  under the clock; none with Advanced Layout › Media Player off (Style.qml
+  mediaPlayer, settings.conf media_player). Not there: the indicators and
+  Quick Settings, the notifications' summary. kscreenlocker shows its built-in
   lock screen if the QML fails to load. Tested in Qt's qml with a stand-in
   authenticator (`sh kwin/tests/run.sh lock DIR`); not yet seen locking a
   real session.
@@ -861,3 +870,67 @@ a second monitor: the wallpaper on both, the taskbar on the laptop's, nothing
 reserved on the other. Not checked yet: a video wallpaper on the second
 monitor (its copy shows the picture), the KWin overview's cards per monitor,
 and which monitor KWin calls first when the primary is changed.
+
+## The taskbar's edge, length and autohide (2026-12-14)
+
+Advanced Layout › Taskbar (Dash to Panel's Position tab) on Flamingo Plasma:
+the room the bar keeps is a fixed number in lite-taskbar.plm, so
+tools/lite-entry.py writes its one strip (`lres`: edge, thickness, none
+while the bar hides) and the shell's margins from settings.conf each time
+Lite starts, and logic/litemain.luau starts Lite again when Position,
+Thickness or Autohide change (1.5 s after the last change). A surface
+closed with `open:` still keeps its room on KWin: a first try with eighteen
+strips, one per edge and thickness, each open only when in use, squeezed the
+shell into 128 px on the owner's session for five minutes (2026-12-14). Dodge Windows
+needs to know which windows touch the bar: logic/litewin.luau sends `band TOP
+THICKNESS LENGTH ANCHOR ON` to tools/lite-windows.py, which loads the window
+watcher again with it (`BAND`, `barHit`, a window's `bar` flag, told when a
+window's frame comes to touch the bar or leaves it), and the shell reads
+`lite.tbcov`. Show Desktop is KWin's own ("Show Desktop" shortcut). **Never
+run in KWin yet**: the watcher's script was only checked with `node --check`.
+
+## Window previews and the screen transition (2026-12-14)
+
+- **Window previews** (Advanced Layout Settings › Window Previews): KWin
+  draws them, kwin/previews/main.qml, a declarative KWin script
+  tools/lite-windows.py loads (`loadDeclarativeScript`, from a copy under a
+  new name each start) and unloads. The shell says what to show
+  (logic/litewin.luau `previews {…}`: the item's windows' internalIds, where,
+  the colours); the script waits for it (`PreviewsWait`, answered when there
+  is something new) and says where the pointer is (`PreviewsHover`). The
+  taskbar's and the dock's items set hp.k as mainline's do
+  (parts/taskbar/taskbar.plm, parts/lite/dock.plm); they go 300 ms after the
+  pointer leaves the bar, the dock and them. Its window is a KWin internal
+  window (OverlayLayer, over the shell's surfaces). Tried in a private KWin
+  (kwin/tests/transition.sh 4-previews); the close button is a "×" glyph,
+  not window-close-symbolic.
+- **The screen transition** (Flamingo Transition, kwin/native/
+  flamingo-transition): Settings' Style tiles and Quick Settings' Dark Style
+  (sty.cap: logic/litewin.luau freezes the screen; sty.release: held 600 ms,
+  faded in 900, as parts/wm/transition.plm), and a layout's change
+  (tools/flamingo-lite.sh restart freezes before the shell ends; the new one
+  lets it fade 3 s after it starts, 500 ms). It lets go by itself after 8 s.
+  Tried in a private KWin (kwin/tests/transition.sh: KWin's log shows the
+  picture taken and faded; spectacle's pictures are KWin's own rendering, not
+  the effect's frame, so they don't show it). Needs installing
+  (docs/deploy.md).
+
+- **The window watcher went blind** (fixed 2026-12-14): KWin numbers a
+  new script by how many scripts it holds, so one loaded again after another
+  was taken out gets the number, and the D-Bus object /Scripting/ScriptN, of
+  a script still there; `run` on that path ran the other one and the new one
+  never started. The band's reload of the watcher, three seconds after the
+  shell starts and after the previews' script, hit it every time: no window
+  seen, every pinned app "not running". Scripts are now started with
+  Scripting.start (it runs every script not running yet): tools/
+  lite-windows.py, open-settings.py, screenshot.py. Also: an old helper ending
+  late no longer unloads the new one's scripts (its pid in
+  `$XDG_RUNTIME_DIR/flamingo-lite-windows.owner`).
+- **A press on a running item's icon toggles it** (2026-12-14): while the item
+  has the focus its windows are minimized (tk.mini, every one of them, not
+  only the focused window); otherwise they come back, the first on top.
+- **The previews were gone after the shell's first restart** (fixed
+  2026-12-14): Qt keeps a folder's listing as it first read it, so a new
+  copy of kwin/previews/main.qml in $XDG_RUNTIME_DIR was refused ("File name
+  case mismatch"). Each copy now goes in a folder of its own
+  ($XDG_RUNTIME_DIR/flamingo-previews/<time>-<pid>/main.qml).

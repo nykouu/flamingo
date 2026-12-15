@@ -47,16 +47,18 @@ part Indicators {
     measure kb.lm
     let kb.vis = if(kb.n > 1, 1, 0)
     let kb.w = kb.vis * (kb.lm.width + 2 * tb.hpad)
-    let kb.x = tb.qs_x - kb.w
     let ax.vis = if(ax.always or ax.hc or ax.large or ax.sr, 1, 0)
     let ax.w = ax.vis * (shell.icon + 2 * tb.hpad)
-    let ax.x = kb.x - ax.w
     // recording the screen (Quick Settings › Screen Record): a red pill with
     // the time, as gnome-shell's screencast indicator; a click stops it
     measure rc.tm
     let rc.vis = if(rec.on, 1, 0)
     let rc.w = rc.vis * (rc.tm.width + shell.icon + 2 * tb.hpad + shell.padding)
-    let rc.x = ax.x - rc.w
+    // left of the quick settings, leftwards: keyboard, a11y, recording. On a
+    // taskbar they are the right box's, after its tray icons (pn.x.5, pn.trw)
+    let kb.x = if(tb.tk, pn.x.5 + pn.trw + rc.w + ax.w, tb.qs_x - kb.w)
+    let ax.x = if(tb.tk, pn.x.5 + pn.trw + rc.w, kb.x - ax.w)
+    let rc.x = if(tb.tk, pn.x.5 + pn.trw, ax.x - rc.w)
     let ind.x0 = rc.x                // where the tray's icons end (appindicators.plm)
     group {
         z: tb.z
@@ -64,20 +66,20 @@ part Indicators {
         move: 0, tb.dy
         opacity: tb.fade
         group {
-            show: rc.vis > 0.5
+            show: rc.vis > 0.5 and tb.e5
             box { from: rc.x + 3, 4; size: rc.w - 6, tb.h - 8; corner: (tb.h - 8) / 2; color: adw.destructive_bg_color; opacity: 0.85 + 0.15 * rcb.hover }
             box { from: rc.x + tb.hpad, tb.h / 2 - 5; size: 10, 10; corner: 2; color: adw.light_1 }
             text rec.time { at: rc.x + tb.hpad + shell.icon, tb.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: adw.light_1; measure: rc.tm }
             zone box rcb { from: rc.x, 0; size: rc.w, tb.h; cursor: pointer; active: rec.on; label: "Stop Screen Recording"; role: button }
         }
         group {
-            show: kb.vis > 0.5
+            show: kb.vis > 0.5 and tb.e5
             PanelButton(kb.x, kb.w, tb.h, 3, menu.open == kbd, kb.press, "Keyboard", tb.fg, tb.menu_any) {
                 text kb.short { at: kb.x + kb.w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: kb.lm }
             }
         }
         group {
-            show: ax.vis > 0.5
+            show: ax.vis > 0.5 and tb.e5
             PanelButton(ax.x, ax.w, tb.h, 3, menu.open == a11y, ax.press, "Accessibility", tb.fg, tb.menu_any) {
                 image iw_accessibility { at: ax.x + ax.w / 2 - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
             }
@@ -102,13 +104,13 @@ part Indicators {
     let im.h = if(menu.open == kbd, im.kh, im.ah)
     let im.cx = if(menu.open == kbd, kb.x + kb.w / 2, ax.x + ax.w / 2)
     let im.mx = clamp(im.cx - im.w / 2, 6, screen.width - im.w - 6)
-    let im.my = if(tb.tk, lay.bar_y - 6 - im.h, shell.panel_h + 6)
+    let im.my = if(tb.up, lay.bar_y - 6 - im.h, tb.h + 6)
     prop im.t = 0 ~150ms
     follow im.t = if(im.open, 1, 0)
     group {
         z: 1000001
         show: im.t > 0.005 and screen.index == 0
-        zone box im.catch { from: 0, if(tb.tk, 0, if(lay.tb, shell.panel_h, lay.reserve_top)); size: screen.width, if(tb.tk, lay.bar_y, screen.height - shell.panel_h); active: im.open; label: "Close menu"; role: region }
+        zone box im.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: im.open; label: "Close menu"; role: region }
         group {
             pivot: im.mx + im.w / 2, im.my
             scale: mix(0.96, 1, im.t)

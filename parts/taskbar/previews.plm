@@ -15,7 +15,7 @@ part Previews {
     fact hp.k = -1                       // the item shown, -1 none
     fact hp.ax = 0
     fact hp.ay = 0
-    fact hp.side = 0                     // 0 above the item, 1 beside it (a left dock)
+    fact hp.side = 0                     // 0 above the item, 1 beside it (a left dock), 2 below it (a taskbar at the top)
     let hp.on = lay.prev and lay.mode >= 1 and not ov.open and apm.open < 0 and menu.open == none
     // the pointer on an item or on the previews (zones' hover: only the topmost one has it)
     on change hp.on while not hp.on { hp.k = -1 }
@@ -28,7 +28,7 @@ part Previews {
     let hp.w = hp.n * hp.tw + (hp.n - 1) * hp.pad + 2 * hp.pad
     let hp.h = hp.pad + hp.lh + hp.pad / 2 + hp.th + hp.pad
     let hp.x = if(hp.side == 1, hp.ax + shell.margin * 2, clamp(round(hp.ax - hp.w / 2), 4, ov.W - 4 - hp.w))
-    let hp.y = if(hp.side == 1, clamp(round(hp.ay - hp.h / 2), 4, ov.H - 4 - hp.h), hp.ay - shell.margin * 2 - hp.h)
+    let hp.y = if(hp.side == 1, clamp(round(hp.ay - hp.h / 2), 4, ov.H - 4 - hp.h), if(hp.side == 2, hp.ay + shell.margin * 2, hp.ay - shell.margin * 2 - hp.h))
     // (current workspace only: each window's turn among its item's windows
     // here, from the logic: logic/dockfilter.luau)
     repeat i in 0..16 { fact hp.turn.$i = 0 }
@@ -59,7 +59,8 @@ part Previews {
                 show: mine
                 box { from: tx - hp.pad / 2, ty - hp.pad / 2; size: hp.tw + hp.pad, hp.h - hp.pad; corner: shell.radius * 1.5; color: shell.fg_color
                       opacity: 0.08 * hpw.$i.hover + 0.06 * hpw.$i.pressed + if(win.$i.focused, 0.06, 0) }
-                text win.$i.title { at: tx, ty + hp.lh / 2; anchor: left center; width: hp.tw - 28; lines: 1
+                // (centred, clear of the close button on both sides)
+                text win.$i.title { at: tx + hp.tw / 2, ty + hp.lh / 2; anchor: center; width: hp.tw - 56; lines: 1; align: center
                                     size: font.base; weight: if(win.$i.focused, 700, 400); family: font.ui; color: shell.fg_color }
                 window win.$i { at: tx + hp.tw / 2 - pw / 2, ty + hp.lh + hp.pad / 2 + hp.th / 2 - ph / 2; size: pw, ph; ask: -1, -1 }
                 zone box hpw.$i { from: tx - hp.pad / 2, ty - hp.pad / 2; size: hp.tw + hp.pad, hp.h - hp.pad; corner: shell.radius * 1.5; cursor: pointer; active: mine and hp.t > 0.5
@@ -75,6 +76,8 @@ part Previews {
     }
     // the pointer on the previews (or the gap to them), or on the bar or dock they came from
     let hp.inp = cursor.x >= hp.x - 10 and cursor.x <= hp.x + hp.w + 10 and cursor.y >= hp.y - 10 and cursor.y <= hp.y + hp.h + 10
-    let hp.hot = hp.inp or if(lay.tb, cursor.y >= lay.bar_y, cursor.x >= dk.bx and cursor.x <= dk.bx + dk.bw and cursor.y >= dk.by and cursor.y <= dk.by + dk.bh)
+    // (the pointer on shown previews: the taskbar that hides stays, session.plm)
+    let hp.onp = hp.inp and hp.k >= 0 and hp.t > 0.5
+    let hp.hot = hp.inp or if(lay.tb, if(lay.ttop, cursor.y <= lay.bar_h, cursor.y >= lay.bar_y), cursor.x >= dk.bx and cursor.x <= dk.bx + dk.bw and cursor.y >= dk.by and cursor.y <= dk.by + dk.bh)
     on still hp.hot for 300ms while not hp.hot and hp.k >= 0 { hp.k = -1 }
 }

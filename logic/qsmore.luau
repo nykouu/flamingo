@@ -252,7 +252,7 @@ return function(bus)
 		if ok then mw = id end
 	end
 	on("fact:menu.open", function()
-		if fact["menu.open"] == "quick" then mw_say("pos") end
+		if fact["menu.open"] == "quick" or fact["menu.open"] == "media" then mw_say("pos") end
 	end)
 	mw_start()
 

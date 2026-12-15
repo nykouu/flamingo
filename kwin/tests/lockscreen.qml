@@ -45,6 +45,8 @@ Window {
         PauseAnimation { duration: 600 }
         ScriptAction { script: {
             check(!ld.item.prompt, "starts on the clock")
+            // (the stand-in player, kwin/tests/stubs/org/kde/plasma/private/mpris)
+            check(ld.item.mediaCard !== null && ld.item.mediaCard.visible, "the media card is shown")
             win.shot("lock-clock", function () {})
         } }
         PauseAnimation { duration: 4200 }

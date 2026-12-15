@@ -104,7 +104,7 @@ part Lock {
     prop lk.mo = 0 ~200ms
     follow lk.mo = if(lk.fail, 1, 0)
     prop lk.spin = 0
-    spin lk.spin by if(lk.busy, 360, 0)
+    spin lk.spin by if(lk.busy and screen.index == 0, 360, 0)   // (the first monitor copy steps it: each copy would)
 
     on change lk.open while lk.open {
         lk.prompt = false

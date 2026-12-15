@@ -1,6 +1,6 @@
 package main
 
-// Flamingo Plasma's blur and rounded corners: two KWin effects, built here
+// Flamingo Plasma's blur, screen transition and rounded corners: three KWin effects, built here
 // against the KWin installed (a KWin C++ effect only loads in the KWin
 // version it was built for), and built again by `flamingo update` once KWin
 // has changed.
@@ -10,6 +10,12 @@ package main
 //   KWin's own blur's place. The shell writes its settings (Mode, Strength,
 //   Tint, Curvature: logic/litewin.luau). It replaced Better Blur DX
 //   (2026-12-07), which is turned off where it was installed.
+//
+//   Flamingo Transition (kwin/native/flamingo-transition, Flamingo's own,
+//   forked from KWin's screentransform): a picture of the screen held over
+//   a change and faded into it, as Flamingo Desktop's style change does
+//   (the Style tiles, Dark Style, a layout's change: logic/litewin.luau,
+//   tools/flamingo-lite.sh restart).
 //
 //   Rounded Corners (matinlotfali/KDE-Rounded-Corners, GPL): all four
 //   corners of a window round, as Flamingo Desktop draws them (15 px,
@@ -21,6 +27,7 @@ package main
 // there.
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -39,6 +46,7 @@ type kwinFx struct {
 
 var kwinFxs = []kwinFx{
 	{"flamingo_glass", "Flamingo Glass", "", "kwin/native/flamingo-glass"},
+	{"flamingo_transition", "Flamingo Transition", "", "kwin/native/flamingo-transition"},
 	{"kwin4_effect_shapecorners", "Rounded Corners", "https://github.com/matinlotfali/KDE-Rounded-Corners", "KDE-Rounded-Corners"},
 }
 
@@ -55,6 +63,9 @@ var kwinFxKeys = map[string][][3]string{
 		{"Plugins", "blurEnabled", "false"},
 		{"Plugins", "better_blur_dxEnabled", "false"},
 		{"Plugins", "flamingo_glassEnabled", "true"},
+	},
+	"flamingo_transition": {
+		{"Plugins", "flamingo_transitionEnabled", "true"},
 	},
 	"kwin4_effect_shapecorners": {
 		{"Plugins", "kwin4_effect_shapecornersEnabled", "true"},
@@ -128,13 +139,69 @@ func parseKwinVersion(out string) string {
 }
 
 // the plugin's file where KDE's plugin folder is (lib, lib64, lib/<triplet>)
-func kwinFxPresent(id string) bool {
+func kwinFxPath(id string) string {
 	for _, g := range []string{"/usr/lib*/qt6/plugins/kwin/effects/plugins/", "/usr/lib/*/qt6/plugins/kwin/effects/plugins/"} {
 		if m, _ := filepath.Glob(g + id + ".so"); len(m) > 0 {
-			return true
+			return m[0]
 		}
 	}
-	return false
+	return ""
+}
+
+func kwinFxPresent(id string) bool {
+	return kwinFxPath(id) != ""
+}
+
+// kwinFxBuiltFor: the KWin an installed effect was built for, read from the
+// file itself ("" if it is missing or says nothing). KWin's plugin interface
+// id carries its version (org.kde.kwin.EffectPluginFactory6.8.3), and KWin
+// refuses an effect whose id is not its own: this holds for an effect
+// installed by hand too, which Flamingo's state knows nothing about.
+func kwinFxBuiltFor(id string) string {
+	p := kwinFxPath(id)
+	if p == "" {
+		return ""
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	return parseEffectIID(b)
+}
+
+const effectIID = "org.kde.kwin.EffectPluginFactory"
+
+func parseEffectIID(b []byte) string {
+	for rest := b; ; {
+		i := bytes.Index(rest, []byte(effectIID))
+		if i < 0 {
+			return ""
+		}
+		rest = rest[i+len(effectIID):]
+		n := 0
+		for n < len(rest) && (rest[n] == '.' || (rest[n] >= '0' && rest[n] <= '9')) {
+			n++
+		}
+		if v := strings.Trim(string(rest[:n]), "."); v != "" && strings.Contains(v, ".") {
+			return v
+		}
+	}
+}
+
+// kwinFxStale: this effect has to be built (again) for KWin v: missing, or
+// built for another KWin, by its own file or else by what Flamingo's state
+// recorded (recorded "": unknown, rebuilt only when sure says so)
+func kwinFxStale(id, v, recorded string, sure bool) bool {
+	if !kwinFxPresent(id) {
+		return true
+	}
+	if built := kwinFxBuiltFor(id); built != "" {
+		return v != "" && built != v
+	}
+	if recorded == "" {
+		return sure
+	}
+	return recorded != v
 }
 
 func (x *Install) kwinFxManifest(id string) string {
@@ -150,7 +217,7 @@ func kwinFxOutdated(x *Install) bool {
 	st, _ := x.readPlasmaState()
 	v := kwinVersion()
 	for _, f := range kwinFxs {
-		if !kwinFxPresent(f.id) || (st.Fx[f.id] != "" && st.Fx[f.id] != v) {
+		if kwinFxStale(f.id, v, st.Fx[f.id], false) {
 			return true
 		}
 	}
@@ -174,10 +241,10 @@ func qtPluginDir() string {
 	return "/usr/lib/qt6/plugins"
 }
 
-// Flamingo Glass: kwin/native/flamingo-glass/build.sh (no build system),
-// installed into Qt's plugin folder
+// Flamingo's own (Glass, Transition): kwin/native/<its folder>/build.sh (no
+// build system), installed into Qt's plugin folder
 func (x *Install) buildOwnKwinFx(ctx context.Context, r Reporter, f kwinFx) bool {
-	build := filepath.Join(x.Work, "flamingo-glass")
+	build := filepath.Join(x.Work, filepath.Base(f.dir))
 	os.RemoveAll(build)
 	if x.Sys.Run(ctx, sub{r, 0, 0.85}, nil, "sh", filepath.Join(x.Dest, f.dir, "build.sh"), build) != nil {
 		return false
@@ -227,13 +294,13 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 	st, _ := x.readPlasmaState()
 	var todo []kwinFx
 	for _, f := range kwinFxs {
-		if !kwinFxPresent(f.id) || st.Fx[f.id] != v {
+		if kwinFxStale(f.id, v, st.Fx[f.id], true) {
 			todo = append(todo, f)
 		}
 	}
 	if len(todo) > 0 {
 		if x.Sys.Family == "debian" && !x.Sys.pkgAvailable("kwin-dev") {
-			r.Warn("the blur and the rounded corners need KWin's development files (kwin-dev), which " + x.Sys.Distro + " does not have: skipped")
+			r.Warn("the blur, the screen transition and the rounded corners need KWin's development files (kwin-dev), which " + x.Sys.Distro + " does not have: skipped")
 			return nil
 		}
 		r.Detail("the packages to build KWin's effects")
@@ -245,7 +312,7 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 		to := 0.2 + 0.8*float64(i+1)/float64(len(todo))
 		r.Detail(f.name + ": built for KWin " + orNone(v))
 		if !x.buildKwinFx(ctx, sub{r, from, to}, f) {
-			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"flamingo_glass": "blur stays (Settings' Blur and Liquid Glass do nothing on Plasma)", "kwin4_effect_shapecorners": "square bottom corners stay"}[f.id])
+			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"flamingo_glass": "blur stays (Settings' Blur and Liquid Glass do nothing on Plasma)", "flamingo_transition": "a style's change and a layout's come without the fade (a layout's: the screen dark a moment)", "kwin4_effect_shapecorners": "square bottom corners stay"}[f.id])
 			continue
 		}
 		if st.Fx == nil {
@@ -294,6 +361,8 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 	if err := x.writePlasmaState(st); err != nil {
 		r.Warn("could not keep what was changed (" + tilde(x.plasmaStatePath()) + ")")
 	}
+	// (and built again by pacman itself whenever it changes KWin)
+	x.installKwinFxHook(ctx, r)
 	switch {
 	case built && x.Mode == "update":
 		r.Ok("the blur and the rounded corners are built for KWin " + v + ": they load at the next login")
@@ -301,6 +370,74 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 		r.Ok("the blur and Liquid Glass (Flamingo Glass) and the rounded corners (Rounded Corners) are KWin's effects")
 	}
 	return nil
+}
+
+// ---- the pacman hook: the effects built again as soon as pacman changes
+// KWin, KDecoration or Qt (KWin refuses an effect built for another KWin,
+// 2026-12-13: 6.8.3 to 6.8.4 left Firefox and Zen see-through). Root runs
+// only root's own copies: the hook, its script (tools/kwin-effects-rebuild.sh)
+// and what it builds for (kwinHookConf); the builds run as the user.
+const (
+	kwinHookFile   = "/etc/pacman.d/hooks/90-flamingo-kwin-effects.hook"
+	kwinHookScript = "/usr/local/libexec/flamingo/kwin-effects-rebuild"
+	kwinHookConf   = "/etc/flamingo/kwin-effects.conf"
+)
+
+// kwinHookConfText: who builds, and where (the effects' sources and build
+// folders, as stepKwinFx uses them)
+func (x *Install) kwinHookConfText() string {
+	user := os.Getenv("USER")
+	if user == "" {
+		out, _ := exec.Command("id", "-un").Output()
+		user = strings.TrimSpace(string(out))
+	}
+	home, _ := os.UserHomeDir()
+	lines := []string{
+		"# Flamingo's KWin effects, built again by pacman's hook (installer.sh writes this)",
+		"user=" + user,
+		"home=" + home,
+		"src=" + x.Dest,
+		"work=" + x.Work,
+		"manifests=" + filepath.Dir(x.kwinFxManifest("x")),
+	}
+	if inc := os.Getenv("EXTRA_INC"); inc != "" {
+		lines = append(lines, "extra_inc="+inc)
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func kwinHookOutdated(x *Install) bool {
+	if x.Sys.Family != "arch" || !plasmaInstalled(x) || !hasPlasma() || x.Dest == "" {
+		return false
+	}
+	for src, dst := range map[string]string{"kwin-effects-rebuild.sh": kwinHookScript, "90-flamingo-kwin-effects.hook": kwinHookFile} {
+		a, err := os.ReadFile(filepath.Join(x.Dest, "tools", src))
+		if err != nil {
+			return false
+		}
+		if b, err := os.ReadFile(dst); err != nil || !bytes.Equal(a, b) {
+			return true
+		}
+	}
+	b, err := os.ReadFile(kwinHookConf)
+	return err != nil || string(b) != x.kwinHookConfText()
+}
+
+func (x *Install) installKwinFxHook(ctx context.Context, r Reporter) {
+	if !kwinHookOutdated(x) {
+		return
+	}
+	conf := filepath.Join(x.Work, "kwin-effects.conf")
+	os.MkdirAll(x.Work, 0o755)
+	if os.WriteFile(conf, []byte(x.kwinHookConfText()), 0o644) != nil ||
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "755", filepath.Join(x.Dest, "tools", "kwin-effects-rebuild.sh"), kwinHookScript) != nil ||
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "644", conf, kwinHookConf) != nil ||
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", "644", filepath.Join(x.Dest, "tools", "90-flamingo-kwin-effects.hook"), kwinHookFile) != nil {
+		r.Warn("could not install pacman's hook for KWin's effects: after a KWin update, run flamingo update")
+		return
+	}
+	os.Remove(conf)
+	r.Ok("pacman builds KWin's effects again whenever it updates KWin")
 }
 
 // knows: a key already kept in the state (its old value is the one before Flamingo)
@@ -316,6 +453,12 @@ func (st plasmaState) knows(file, group, key string) bool {
 // uninstallKwinFx: the effects' files removed (their install manifests,
 // with sudo when it does not ask); else said how
 func (x *Install) uninstallKwinFx(r Reporter) {
+	// (pacman's hook first: it would build them again)
+	if _, err := os.Stat(kwinHookFile); err == nil {
+		if exec.Command("sudo", "-n", "rm", "-f", "--", kwinHookFile, kwinHookScript, kwinHookConf).Run() != nil {
+			r.Warn("pacman's hook for KWin's effects is still there: sudo rm " + kwinHookFile + " " + kwinHookScript + " " + kwinHookConf)
+		}
+	}
 	for _, f := range append(append([]kwinFx{}, kwinFxs...), kwinFxLegacy...) {
 		m := x.kwinFxManifest(f.id)
 		b, err := os.ReadFile(m)

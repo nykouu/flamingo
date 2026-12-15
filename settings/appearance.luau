@@ -41,6 +41,84 @@ local function tell_shell(cmd)
 	if not ok then log("appearance: the shell did not hear", cmd, err) end
 end
 
+-- ---- The Taskbar's items (Advanced Layout Settings › Taskbar › Panel
+-- Items, Dash to Panel's Position tab): their order, each shown or not and
+-- where (settings.conf panel_elements "id:1:left,…"; the shell's pe.r/v/p,
+-- parts/layout.plm; ids as there)
+local PI_ID = { "showapps", "activities", "leftbox", "taskbar", "centerbox", "rightbox", "datemenu", "systemmenu", "desktop" }
+local PI_NAME = { showapps = "Show Apps Button", activities = "Activities Button", leftbox = "Left Box", taskbar = "Taskbar",
+	centerbox = "Center Box", rightbox = "Right Box", datemenu = "Date Menu", systemmenu = "System Menu", desktop = "Desktop Button" }
+local PI_POS = { "left", "right", "center", "monitor" }
+-- (the shell's default, parts/layout.plm: rank of each id)
+local PI_DEFAULT = { { "showapps", true, 0 }, { "leftbox", true, 0 }, { "taskbar", true, 0 }, { "activities", true, 1 },
+	{ "centerbox", true, 1 }, { "rightbox", true, 1 }, { "systemmenu", true, 1 }, { "datemenu", true, 1 }, { "desktop", false, 1 } }
+local pitems = {}
+local function panel_items_show()
+	for k, it in ipairs(pitems) do
+		text["ap.pin." .. (k - 1)] = PI_NAME[it[1]]
+		fact["ap.piv." .. (k - 1)] = it[2]
+		fact["ap.pip." .. (k - 1)] = it[3]
+	end
+end
+local function panel_items_read(v)
+	pitems = {}
+	local seen = {}
+	for item in tostring(v or ""):gmatch("[^,]+") do
+		local id, vis, pos = item:match("^%s*([%w]+):(%d):(%w+)%s*$")
+		if id and PI_NAME[id] and not seen[id] then
+			seen[id] = true
+			local p = 0
+			for i, n in ipairs(PI_POS) do if n == pos then p = i - 1 end end
+			pitems[#pitems + 1] = { id, vis == "1", p }
+		end
+	end
+	for _, d in ipairs(PI_DEFAULT) do
+		if not seen[d[1]] then pitems[#pitems + 1] = { d[1], d[2], d[3] } end
+	end
+	panel_items_show()
+end
+panel_items_read("")
+local function panel_items_keep()
+	local parts = {}
+	for k, it in ipairs(pitems) do
+		parts[#parts + 1] = it[1] .. ":" .. (it[2] and "1" or "0") .. ":" .. PI_POS[it[3] + 1]
+		local id
+		for i, n in ipairs(PI_ID) do if n == it[1] then id = i - 1 end end
+		tell_shell("fact pe.r." .. id .. " " .. (k - 1))
+		tell_shell("fact pe.v." .. id .. " " .. tostring(it[2]))
+		tell_shell("fact pe.p." .. id .. " " .. it[3])
+	end
+	run("python3", { (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/flamingo-conf.py", "set", "panel_elements", table.concat(parts, ",") }, function(out, code)
+		if code ~= 0 then log("appearance: settings.conf:", out) end
+	end)
+end
+on("ap.pi_up", function(k)
+	k = (tonumber(k) or 0) + 1
+	if k < 2 or not pitems[k] then return end
+	pitems[k], pitems[k - 1] = pitems[k - 1], pitems[k]
+	panel_items_show(); panel_items_keep()
+end)
+on("ap.pi_down", function(k)
+	k = (tonumber(k) or 0) + 1
+	if not pitems[k + 1] then return end
+	pitems[k], pitems[k + 1] = pitems[k + 1], pitems[k]
+	panel_items_show(); panel_items_keep()
+end)
+on("ap.pi_pos", function(k)
+	local it = pitems[(tonumber(k) or 0) + 1]
+	if not it then return end
+	it[3] = (it[3] + 1) % 4
+	panel_items_show(); panel_items_keep()
+end)
+for k = 0, 8 do
+	on("ap.pivt." .. k, function()
+		local it = pitems[k + 1]
+		if not it then return end
+		it[2] = not it[2]
+		panel_items_show(); panel_items_keep()
+	end)
+end
+
 -- ---- Themes (tools/theme.py): Rewaita's palettes and Adaptive (matugen)
 local ROLE = { bg = "window-bg-color", fg = "window-fg-color", view = "view-bg-color", hb = "headerbar-bg-color",
 	hbfg = "headerbar-fg-color", card = "card-bg-color", pop = "popover-bg-color", side = "sidebar-bg-color",
@@ -471,7 +549,7 @@ return function()
 			covered(function(done) apply_theme(t.id, done) end)
 		end
 	end)
-	-- ---- Style › Adapt Applications (tools/adapt-apps.py): the switch and the
+	-- ---- Style › Style Applications (tools/adapt-apps.py): the switch and the
 	-- installed programs it can adapt, each in or out
 	local AA = home .. "/.config/pleamar/wm/tools/adapt-apps.py"
 	local aa_on, aa_apps = false, {}
@@ -965,7 +1043,24 @@ return function()
 		fact["ap.ovl"] = c["overview_on_login"] ~= "0"
 		fact["ap.bmp"] = c["bar_media"] == "1"
 		fact["ap.sdbl"] = c["super_double"] ~= "0"
-		fact["ap.bmb"] = c["bar_media_buttons"] ~= "0"
+		-- (each of the bar's playback buttons; bar_media_buttons, the one
+		-- switch they had before, gives the ones not set yet)
+		local all = c["bar_media_buttons"] ~= "0"
+		local function btn(k) if c[k] == nil then return all end return c[k] ~= "0" end
+		fact["ap.bmb_p"] = btn("bar_media_prev")
+		fact["ap.bmb_t"] = btn("bar_media_play")
+		fact["ap.bmb_n"] = btn("bar_media_next")
+		fact["ap.bms"] = c["bar_media_scroll"] == "1"
+		fact["ap.bm2"] = c["bar_media_two_lines"] ~= "0"
+		if tonumber(c["bar_media_width"]) then fact["ap.bmw"] = tonumber(c["bar_media_width"]) end
+		fact["ap.mpl"] = c["media_player"] ~= "0"
+		-- the Taskbar page
+		fact["ap.tpos"] = (c["panel_position"] == "top") and 1 or 0
+		if tonumber(c["panel_length"]) then fact["ap.tlen"] = tonumber(c["panel_length"]) end
+		fact["ap.tdyn"] = c["panel_length_dynamic"] == "1"
+		fact["ap.tanc"] = ({ start = 0, middle = 1, ["end"] = 2 })[c["panel_anchor"] or ""] or 1
+		fact["ap.ah"] = ({ off = 0, always = 1, dodge = 2 })[c["panel_autohide"] or ""] or 0
+		panel_items_read(c["panel_elements"])
 	end)
 	local function extras() run("python3", { EXTRAS, "apply" }, function(out, code) if code ~= 0 then log("appearance: gtk-extras:", out) end end) end
 	local function keep(key, value, then_)
@@ -1020,6 +1115,7 @@ return function()
 	local ADV = {
 		["ap.tbh"] = { "panel_size", "lay.tbh" }, ["ap.di"] = { "dock_icon_size", "lay.di" },
 		["ap.op"] = { "panel_opacity", "lay.op" }, ["ap.mh"] = { "menu_height", "sm.hh" },
+		["ap.bmw"] = { "bar_media_width", "lay.bmw" }, ["ap.tlen"] = { "panel_length", "lay.tlen" },
 	}
 	local adv_gen = {}
 	local function adv_num(f)
@@ -1028,6 +1124,8 @@ return function()
 			local key, shell = ADV[f][1], ADV[f][2]
 			local s = (f == "ap.op") and string.format("%.2f", v) or tostring(math.floor(v + 0.5))
 			tell_shell("fact " .. shell .. " " .. s)
+			-- (the room the taskbar keeps: its thickness rounded up to 8 px)
+			if f == "ap.tbh" then tell_shell("fact lay.tbr " .. tostring(math.ceil(v / 8) * 8)) end
 			adv_gen[f] = (adv_gen[f] or 0) + 1
 			local mine = adv_gen[f]
 			after(400, function() if adv_gen[f] == mine then keep(key, s) end end)
@@ -1037,6 +1135,7 @@ return function()
 	on("ap.di_set", function() adv_num("ap.di") end)
 	on("ap.op_set", function() adv_num("ap.op") end)
 	on("ap.mh_set", function() adv_num("ap.mh") end)
+	on("ap.bmw_set", function() adv_num("ap.bmw") end)
 	local function adv_pick(f, key, shell, names)
 		after(30, function()
 			local v = fact[f]
@@ -1054,9 +1153,20 @@ return function()
 	on("ap.sab_tog", function() adv_pick("ap.sab", "show_apps_button", "lay.sab") end)
 	on("ap.sdbl_tog", function() adv_pick("ap.sdbl", "super_double", "sup.dbl_on") end)
 	on("ap.bmp_tog", function() adv_pick("ap.bmp", "bar_media", "lay.bmp") end)
-	on("ap.bmb_tog", function() adv_pick("ap.bmb", "bar_media_buttons", "lay.bmb") end)
+	on("ap.bmbp_tog", function() adv_pick("ap.bmb_p", "bar_media_prev", "lay.bmb_p") end)
+	on("ap.bmbt_tog", function() adv_pick("ap.bmb_t", "bar_media_play", "lay.bmb_t") end)
+	on("ap.bmbn_tog", function() adv_pick("ap.bmb_n", "bar_media_next", "lay.bmb_n") end)
+	on("ap.bms_tog", function() adv_pick("ap.bms", "bar_media_scroll", "lay.bms") end)
+	on("ap.bm2_tog", function() adv_pick("ap.bm2", "bar_media_two_lines", "lay.bm2") end)
+	on("ap.mpl_tog", function() adv_pick("ap.mpl", "media_player", "lay.mpl") end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
+	-- the Taskbar page
+	on("ap.tpos_set", function() adv_pick("ap.tpos", "panel_position", "lay.tpos", { "bottom", "top" }) end)
+	on("ap.tanc_set", function() adv_pick("ap.tanc", "panel_anchor", "lay.tanc", { "start", "middle", "end" }) end)
+	on("ap.ah_set", function() adv_pick("ap.ah", "panel_autohide", "lay.ah", { "off", "always", "dodge" }) end)
+	on("ap.tdyn_tog", function() adv_pick("ap.tdyn", "panel_length_dynamic", "lay.tdyn") end)
+	on("ap.tlen_set", function() adv_num("ap.tlen") end)
 	-- Icon: the distribution's logo, Show Apps', or a picture of one's own
 	-- (Custom…: the portal's file chooser, tools/pick-image.sh icon; chosen
 	-- again on every press, and the choice before kept if it is cancelled)
@@ -1108,15 +1218,14 @@ return function()
 			tell_shell("fact ui.bwin " .. tostring(v))
 		end)
 	end)
-	-- Blur Websites: Firefox's and Zen's flags (tools/adapt-apps.py browsers)
+	-- Transparent Browsers: Firefox's and Zen's own transparency flags
+	-- (tools/adapt-apps.py browsers), which they read when they start
 	local AA = home .. "/.config/pleamar/wm/tools/adapt-apps.py"
 	on("ap.fxweb_tog", function()
 		after(30, function()
 			local v = fact["ap.fxweb"] == true
-			-- (KWin at once, through the shell; the browsers' flags written again)
-			tell_shell("fact ui.bweb " .. tostring(v))
 			keep("fx_websites", v and "1" or "0", function()
-				run("python3", { AA, "browsers" }, function(out, code) if code ~= 0 then log("appearance: blur websites:", out) end end)
+				run("python3", { AA, "browsers" }, function(out, code) if code ~= 0 then log("appearance: transparent browsers:", out) end end)
 			end)
 		end)
 	end)

@@ -208,11 +208,6 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
     m_curve = std::clamp(group.readEntry("Curvature", 1.6), 0.0, 2.0);
     m_radius = std::clamp(group.readEntry("Radius", 15.0), 0.0, 64.0);
     m_behind = group.readEntry("Behind", true);
-    m_websites = group.readEntry("Websites", true);
-    m_webAlpha = std::clamp(group.readEntry("WebAlpha", 0.78), 0.0, 1.0);
-    m_webApps = group.readEntry("WebApps", QStringList{QStringLiteral("firefox"), QStringLiteral("org.mozilla.firefox"),
-        QStringLiteral("zen"), QStringLiteral("zen-browser"), QStringLiteral("app.zen_browser.zen"), QStringLiteral("zen-alpha"),
-        QStringLiteral("zen-beta"), QStringLiteral("zen-twilight")});
     m_wallFit = std::clamp(group.readEntry("WallFit", 0), 0, 2);
     // (the wallpaper's picture, read again when it changed)
     if (!m_behind) {
@@ -246,29 +241,14 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
 // through (its own background made see-through: tools/gtk-extras.py), not
 // fullscreen (a game gets nothing behind it, as mainline's Immersive
 // Workspace), not the desktop, a dock or the shell's own surfaces
-// Firefox or Zen (by its window class or desktop file, kwinrc WebApps)
-bool GlassEffect::isWebApp(const EffectWindow *w) const
-{
-    QStringList names = w->windowClass().toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    if (const Window *win = w->window()) {
-        names << win->desktopFileName().toLower();
-    }
-    for (const QString &n : std::as_const(names)) {
-        if (!n.isEmpty() && m_webApps.contains(n, Qt::CaseInsensitive)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool GlassEffect::wantsForce(const EffectWindow *w) const
 {
     if (w->isDeleted()) {
         return false;
     }
-    // (Firefox and Zen whatever the Effect: their see-through frame gets the
-    // glass or a solid backdrop, updateBlurRegion's opaque)
-    if (m_mode == 0 && !isWebApp(w)) {
+    // (no program is told apart by its name: a browser made see-through by
+    // its own flag, Settings' Transparent Browsers, is any such window)
+    if (m_mode == 0) {
         return false;
     }
     if (!(w->isNormalWindow() || w->isDialog()) || w->isFullScreen() || w->isDesktop()) {
@@ -328,8 +308,6 @@ void GlassEffect::updateBlurRegion(EffectWindow *w)
         data.content = content;
         data.frame = frame;
         data.forced = forced;
-        data.web = forced && isWebApp(w);
-        data.opaque = data.web && !(m_mode > 0 && m_websites);
         if (!data.blurItem) {
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         }
@@ -721,15 +699,9 @@ void GlassEffect::blur(const RenderTarget &renderTarget, const RenderViewport &v
         // wm.fx_tint, wm.fx_refr, wm.fx_disp, wm.fx_hi). Only the windows
         // Flamingo blurs get its look; a program's own blur stays plain.
         const bool ours = blurInfo.forced;
-        const bool solid = ours && blurInfo.opaque;
-        const bool glass = ours && m_mode == 2 && !solid;
+        const bool glass = ours && m_mode == 2;
         const float scale = viewport.scale();
-        float tintAmount = solid ? 1.0f : (ours ? (glass ? m_tint * 0.66f : m_tint) : 0.0f);
-        // (Firefox and Zen: their own colour, which they leave clear, laid
-        // here too at Window Opacity, over Glass Tint's: the same colour)
-        if (ours && blurInfo.web && !solid) {
-            tintAmount = 1.0f - (1.0f - tintAmount) * (1.0f - m_webAlpha);
-        }
+        const float tintAmount = ours ? (glass ? m_tint * 0.66f : m_tint) : 0.0f;
         const float band = std::min<float>(36.0f * scale, std::min(nativeBox.width(), nativeBox.height()) * 0.5f);
 
         GLShader *s = m_glassPass.shader.get();
@@ -745,7 +717,7 @@ void GlassEffect::blur(const RenderTarget &renderTarget, const RenderViewport &v
         s->setUniform(m_glassPass.refractionLocation, glass ? float(m_curve * 14.0 * scale) : 0.0f);
         s->setUniform(m_glassPass.bandLocation, band);
         s->setUniform(m_glassPass.dispersionLocation, glass ? 0.6f : 0.0f);
-        s->setUniform(m_glassPass.highlightLocation, ours && !solid ? (glass ? 1.0f : 0.25f) : 0.0f);
+        s->setUniform(m_glassPass.highlightLocation, ours ? (glass ? 1.0f : 0.25f) : 0.0f);
         s->setUniform(m_glassPass.scaleLocation, scale);
 
         read->colorAttachment()->bind();

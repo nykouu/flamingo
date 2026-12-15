@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flamingo: Appearance › Style › Adapt Applications.
+"""Flamingo: Appearance › Style › Style Applications.
 
 Programs that keep colours of their own (terminals, editors, system
 monitors, shells and prompts, browsers, creative tools, launchers and
@@ -18,7 +18,7 @@ whole option) is turned off.
   adapt-apps.py app ID on|off  one program in or out
   adapt-apps.py browsers       Firefox and Zen alone: their frame see-through or not, as
                                Settings › Appearance › Effect says (tools/gtk-extras.py),
-                               and Blur Websites' flags in their profiles
+                               and Transparent Browsers' flags in their profiles
   adapt-apps.py update         what is fetched from the web (Catppuccin's
                                userstyles), pulled once a week; applied again
                                when it changed (the shell runs it daily)
@@ -768,8 +768,28 @@ class Firefox(App):
             for hue in ("blue", "green", "yellow", "orange", "red", "purple", "brown"):
                 for n, c in enumerate((p["hues"].get(hue) or [])[:5], 1):
                     v.append(("--gnome-palette-%s-%d" % (hue, n), c))
+        if self.OPAQUE_BARS:
+            # (its title bar, the tabs and the toolbar, in the colour of the
+            # other windows' title bars: Flamingo's, KWin's on Plasma
+            # (logic/litewin.luau deco, tools/plasma-deco.py: the sidebar
+            # colour, its backdrop colour unfocused), not libadwaita's
+            # header bar colour: the owner's, 2026-12-12)
+            if p.get("adw"):
+                dark = p["dark"]
+                tb, tb_b = ("#2e2e32", "#28282c") if dark else ("#ebebed", "#f2f2f4")
+            else:
+                r = p.get("roles") or {}
+                tb = r.get("sidebar-bg-color") or mix(p["bg"], p["fg"], 0.05)
+                tb_b = r.get("sidebar-backdrop-color") or tb
+            v = [kv for kv in v if kv[0] not in ("--gnome-headerbar-background", "--gnome-tabbar-background", "--gnome-toolbar-background")]
+            v += [("--gnome-headerbar-background", tb), ("--gnome-tabbar-background", tb), ("--gnome-toolbar-background", tb)]
+            bars_b = [("--gnome-headerbar-background", tb_b), ("--gnome-tabbar-background", tb_b), ("--gnome-toolbar-background", tb_b)]
+        else:
+            bars_b = []
         out = "/* %s: written again when the style changes; the browser reads it when it starts */\n" % MARK
         out += ":root, :root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+        if bars_b:
+            out += ":root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in bars_b) + "}\n"
         if alpha is not None:
             out += self.CLEAR_CSS
         if self.NOVA:
@@ -791,6 +811,15 @@ class Firefox(App):
 }
 #navigator-toolbox {
   background: transparent !important;
+}
+/* and the tab area behind the page, which the GNOME theme fills with the
+   view colour: clear, so a clear page shows the compositor's backdrop, as
+   Zen's does, in the colour the website styles give their bars (2026-12-11) */
+:root {
+  --tabpanel-background-color: transparent !important;
+}
+#tabbrowser-tabpanels, #tabbrowser-tabbox, .browserSidebarContainer, .browserContainer, .browserStack {
+  background-color: transparent !important;
 }
 """
 
@@ -899,9 +928,9 @@ class Zen(Firefox):
     CONTENT = False
     # its README's Usage
     PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
-             ("zen.theme.content-element-separation", "0"),
-             # (a see-through window, when Settings' Effect asks for one: CLEAR_CSS)
-             ("zen.widget.linux.transparency", "true")]
+             ("zen.theme.content-element-separation", "0")]
+    # (its window transparency is Settings' Transparent Browsers':
+    # transparent_browsers())
     zen = True
 
     # (Zen's: its main background is the theme's sidebar colour, made
@@ -925,6 +954,39 @@ class Zen(Firefox):
   --zen-main-browser-background-toolbar-old: var(--gnome-sidebar-background) !important;
 }
 """
+
+    # compact mode (its bars hidden, shown floating when the pointer comes
+    # to the edge): Zen paints those floating bars, and what shows around the
+    # page, in --zen-compact-mode-toolbar-background, black here; the
+    # style's sidebar colour instead, solid (the floating bars lie over the
+    # page): the owner's, 2026-12-12 (zen-browser/desktop
+    # src/zen/compact-mode/zen-compact-mode.css)
+    COMPACT_CSS = """
+/* compact mode: the style's sidebar colour, not black */
+:root {
+  --zen-compact-mode-toolbar-background: %(bg)s !important;
+  --zen-compact-mode-toolbar-acrylic-background: %(bg)s !important;
+}
+"""
+    COMPACT_PAGE_CSS = """
+:root[zen-compact-mode="true"] #browser,
+:root[zen-compact-mode="true"] #zen-main-app-wrapper,
+:root[zen-compact-mode="true"] #tabbrowser-tabbox {
+  background-color: %(bg)s !important;
+}
+"""
+
+    def css(self, p):
+        if p.get("adw"):
+            bg = "#2e2e32" if p["dark"] else "#ebebed"
+        else:
+            bg = (p.get("roles") or {}).get("sidebar-bg-color") or mix(p["bg"], p["fg"], 0.05)
+        out = super().css(p) + self.COMPACT_CSS % {"bg": bg}
+        # (around the page too, unless Settings' Effect makes the window
+        # see-through: the glass shows there then)
+        if browser_alpha() is None:
+            out += self.COMPACT_PAGE_CSS % {"bg": bg}
+        return out
 
     def installed(self):
         return bool(moz_profiles(self.ROOTS)) or has("zen-browser", self.flatpak) or has("zen")
@@ -3162,7 +3224,7 @@ class Obsidian(App):
         bg, fg, acc = c["bg"], c["fg"], c["accent"]
         v = [("--adwaita-accent-bg-color", acc), ("--adwaita-accent-color", acc), ("--adwaita-accent-fg-color", c["accent_fg"])]
         if not p.get("adw"):
-            v += [("--adwaita-window-bg-color", bg), ("--adwaita-window-fg-color", fg), ("--adwaita-view-bg-color", c["view"]),
+            v += [("--adwaita-window-bg-color", bg), ("--adwaita-window-fg-color", fg), ("--adwaita-view-bg-color", bg),
                   ("--adwaita-view-fg-color", fg), ("--adwaita-headerbar-bg-color", c["head"]),
                   ("--adwaita-headerbar-fg-color", fg), ("--adwaita-headerbar-backdrop-color", bg),
                   ("--adwaita-card-bg-color", c["card"]), ("--adwaita-card-fg-color", fg),
@@ -3176,13 +3238,18 @@ class Obsidian(App):
         import colorsys
         steps = [("00", 0), ("05", 0.03), ("10", 0.06), ("20", 0.1), ("25", 0.14), ("30", 0.18), ("35", 0.24),
                  ("40", 0.32), ("50", 0.42), ("60", 0.58), ("70", 0.72), ("100", 1)]
-        base0 = c["view"] if p["dark"] else mix(c["view"], "#ffffff", 0.5)
+        # (its notes on the window's own colour, as a GTK window's content,
+        # not the darker colour of a GTK list: the owner's, 2026-12-14)
+        base0 = bg if p["dark"] else mix(bg, "#ffffff", 0.5)
         for n, t in steps:
             v.append(("--color-base-%s" % n, mix(base0, fg, t)))
-        v += [("--background-primary", c["view"]), ("--background-primary-alt", mix(c["view"], fg, 0.04)),
+        v += [("--background-primary", bg), ("--background-primary-alt", mix(bg, fg, 0.04)),
               ("--background-secondary", c["side"]), ("--background-secondary-alt", mix(c["side"], fg, 0.06)),
-              ("--titlebar-background", bg), ("--titlebar-background-focused", c["head"]),
-              ("--ribbon-background", c["side"]), ("--tab-container-background", c["side"]),
+              # (the title bar one colour from end to end, the one behind its
+              # window buttons, a GTK header bar's: the tab bars took the
+              # sidebar's, lighter: 2026-12-14)
+              ("--titlebar-background", c["head"]), ("--titlebar-background-focused", c["head"]),
+              ("--ribbon-background", c["side"]), ("--tab-container-background", c["head"]),
               ("--modal-background", c["pop"]), ("--text-normal", fg), ("--text-muted", c["muted"]),
               ("--text-faint", mix(fg, bg, 0.6)), ("--text-on-accent", c["accent_fg"]),
               ("--interactive-accent", acc), ("--text-accent", acc),
@@ -3190,11 +3257,11 @@ class Obsidian(App):
               ("--color-blue", c["blue"]), ("--color-purple", c["purple"]), ("--color-orange", c["orange"])]
         # (the theme's own greys, written as numbers: hover, the active tab,
         # its window buttons, the dimmed icons and tab titles)
-        hov, act = mix(c["view"], fg, 0.08), mix(c["view"], fg, 0.14)
+        hov, act = mix(bg, fg, 0.08), mix(bg, fg, 0.14)
         v += [("--background-modifier-hover", hov), ("--background-modifier-active-hover", act),
-              ("--background-modifier-border", mix(c["view"], fg, 0.12)), ("--background-modifier-form-field", mix(c["view"], fg, 0.06)),
+              ("--background-modifier-border", mix(bg, fg, 0.12)), ("--background-modifier-form-field", mix(bg, fg, 0.06)),
               ("--tab-background-active", hov), ("--nav-item-background-hover", hov), ("--nav-item-background-active", act),
-              ("--interactive-normal", mix(c["view"], fg, 0.1)), ("--interactive-hover", act),
+              ("--interactive-normal", mix(bg, fg, 0.1)), ("--interactive-hover", act),
               ("--adwaita-mod-background", mix(c["head"], fg, 0.08)), ("--adwaita-mod-background-focus", mix(c["head"], fg, 0.14)),
               ("--adwaita-mod-background-hover", mix(c["head"], fg, 0.18)), ("--adwaita-mod-background-active", mix(c["head"], fg, 0.28)),
               ("--adwaita-mod-foreground", fg), ("--titlebar-text-color", c["muted"]), ("--titlebar-text-color-focused", fg),
@@ -3349,7 +3416,7 @@ class Spotify(App):
             if not ASK:
                 if not self.writable(d):
                     print("adapt-apps: spotify: Spicetify cannot write to %s (turn Spotify on again in Settings › "
-                          "Appearance › Adapt Applications)" % d, file=sys.stderr)
+                          "Appearance › Style Applications)" % d, file=sys.stderr)
                     return False
             else:
                 r = subprocess.run(["pkexec", "sh", "-c", " && ".join(root)], capture_output=True, text=True)
@@ -3433,6 +3500,52 @@ class Spotify(App):
         except Exception:
             return None
 
+    # Every control of the player bar in the accent, the play button filled
+    # with it, and both bars' fill and knob too (2026-12-11): Ziro's own
+    # selectors (.player-controls__buttons button, .main-genericButton-button)
+    # no longer reach most of them in Spotify 1.2.7x, which left its green
+    # and grey there. By Spotify's data-testid names and the bar's class.
+    BAR_CSS_V = "2"
+    BAR_CSS = """
+/* Flamingo: the player bar in the accent */
+.Root__now-playing-bar button:not([data-testid="control-button-playpause"]),
+.main-nowPlayingBar-nowPlayingBar button:not([data-testid="control-button-playpause"]),
+.Root__now-playing-bar button:not([data-testid="control-button-playpause"]) svg {
+  color: var(--spice-button) !important;
+  fill: var(--spice-button) !important;
+}
+/* (the play button is encore's primary button, colorSet invertedLight: its
+   circle is the inner span, painted from that set's own colours) */
+[data-testid="control-button-playpause"] > span,
+.main-playPauseButton-button > span {
+  --background-base: var(--spice-button-active) !important;
+  --background-highlight: var(--spice-button-active) !important;
+  --background-press: var(--spice-button-active) !important;
+  --text-base: var(--spice-shadow) !important;
+  background-color: var(--spice-button-active) !important;
+  color: var(--spice-shadow) !important;
+}
+[data-testid="control-button-playpause"]:hover > span,
+.main-playPauseButton-button:hover > span {
+  filter: brightness(1.08);
+}
+[data-testid="control-button-playpause"] svg,
+.main-playPauseButton-button svg {
+  fill: var(--spice-shadow) !important;
+  color: var(--spice-shadow) !important;
+}
+.Root__now-playing-bar .progress-bar,
+.main-nowPlayingBar-nowPlayingBar .progress-bar,
+.playback-bar, .volume-bar {
+  --fg-color: var(--spice-button) !important;
+  --bar: var(--spice-button) !important;
+}
+.Root__now-playing-bar .progress-bar__slider,
+.main-nowPlayingBar-nowPlayingBar .progress-bar__slider {
+  border-color: var(--spice-button) !important;
+}
+"""
+
     def scheme(self, p):
         c = adw_roles(p)
         h = lambda x: x.lstrip("#")
@@ -3451,8 +3564,9 @@ class Spotify(App):
         dst = os.path.join(self.DIR, "Themes", "Ziro")
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(os.path.join(src, "Ziro"), dst, ignore=shutil.ignore_patterns("screenshots", "*.md"))
-        scheme = self.scheme(p)
+        scheme = self.scheme(p) + "; (Flamingo's player bar: %s)\n" % self.BAR_CSS_V
         write(os.path.join(dst, "color.ini"), (read(os.path.join(dst, "color.ini")) or "") + scheme)
+        write(os.path.join(dst, "user.css"), (read(os.path.join(dst, "user.css")) or "") + self.BAR_CSS)
         kept = state.setdefault("spotify", {})
         if "theme" not in kept:
             for k in ("current_theme", "color_scheme"):
@@ -3954,7 +4068,7 @@ class Websites(App):
     FILE = "flamingo-websites.css"
     PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // %s (websites)' % MARK
     # (its see-through pages' flags, 2026-12-08 for an hour: Settings ›
-    # Appearance › Effect › Blur Websites now, blur_websites(); taken out)
+    # Appearance › Effect › Transparent Browsers now, transparent_browsers(); taken out)
     PREFS_CLEAR = ['user_pref("browser.tabs.allow_transparent_browser", true); // %s (websites)' % MARK]
     PREFS_CLEAR_ZEN = ['user_pref("zen.widget.linux.transparency", true); // %s (websites)' % MARK]
     WEEK = 7 * 24 * 3600
@@ -4155,10 +4269,10 @@ ytd-masthead,
                           # only in the style's comments, which the build drops)
                           r"|CvDJxb|v6U7rf|JiJthb", re.I)
 
-        # (those bars in the colour the page shows: on Plasma the window's own,
-        # which KWin lays behind the clear page, not the style's base; the
-        # header and the page read as one, 2026-12-08)
-        page = (kwin_tint() or p.get("bg")) if alpha == 0.0 else None
+        # (those bars in the style's own base colour, solid: until 2026-12-13
+        # on Plasma the window colour KWin laid behind the clear page, now
+        # gone with that backdrop)
+        page = None
 
         def solid(m):
             if not page:
@@ -4201,6 +4315,25 @@ ytd-masthead,
                      "ytd-app ytd-guide-renderer, ytd-app ytd-mini-guide-renderer "
                      "{ background-color: %s !important; }\n" % base)
             out = re.sub(r"(@-moz-document[^{]*\{)", lambda m: m.group(1) + guard, out)
+        # Google's AI Overview (2026-12-11): Google draws it in dark mode with
+        # its own bluish greys on classes Catppuccin's style does not name
+        # (the response box WsAdTd/epzRm, its inner bar N4Jf1d, its border
+        # eFSEae, the "show more" fade bPlg5e into Google's page colour, the
+        # highlight band b6AQX), which read as another palette's: here in
+        # the style's neutrals (the box a half step above the page, as
+        # Google's), the band in its blue. Google's class names change: seen
+        # with Google's dark mode in Flamingo's browser pane.
+        if p["dark"]:
+            box = mix(c["base"], c["surface0"], 0.5)
+            gfix = ("\n.WsAdTd, .WsAdTd.epzRm, .epzRm { background-color: %s !important; }\n"
+                    ".Mr0eg { background-color: transparent !important; }\n"
+                    ".N4Jf1d { background-color: %s !important; }\n"
+                    ".eFSEae { border-color: %s !important; }\n"
+                    ".bPlg5e { background-image: linear-gradient(transparent, %s 14px) !important; }\n"
+                    "mark.b6AQX { background-image: linear-gradient(90deg, %s 50%%, transparent 50%%) !important; }\n"
+                    % (box, c["surface0"], c["surface1"], box, rgba(c["blue"], 0.3)))
+            out = re.sub(r"(@-moz-document[^{]*\{)",
+                         lambda m: m.group(1) + gfix if "?google\\\\." in m.group(1) else m.group(1), out)
         return out
 
     def apply(self, p, state):
@@ -4227,7 +4360,7 @@ ytd-masthead,
             want = [l for l in [self.PREF] if l not in text]
             if want:
                 write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(want) + "\n")
-        blur_websites()
+        transparent_browsers()
 
     def revert(self, state):
         state.pop("websites", None)
@@ -4316,11 +4449,21 @@ class RetroArch(App):
         return "# %s\n" % MARK + "".join('%s = "%s"\n' % (k, c(v)) for k, v in rows)
 
     def wallpaper(self, p, path):
-        # (XMB's background: the style's, the accent coming in towards the
-        # bottom as XMB's own gradients do)
+        # (XMB's background: the style's neutral background colours only,
+        # 2026-12-11: the window's at the top into the deeper of the view's,
+        # the header bar's and the sidebar's at the bottom, as XMB's own
+        # gradients darken downwards; no accent)
         from PIL import Image
         w, h = 1920, 1080
-        top, bottom = rgb(p["bg"]), rgb(mix(p["bg"], p["accent"], 0.22 if p["dark"] else 0.12))
+        c = adw_roles(p)
+        shades = [c["view"], c["head"], c["side"]]
+        if p["dark"]:
+            deep = min(shades, key=lum)
+        else:
+            deep = max((x for x in shades if lum(x) < lum(p["bg"]) - 0.001), key=lum, default=mix(p["bg"], p["fg"], 0.06))
+        if abs(lum(deep) - lum(p["bg"])) < 0.001:
+            deep = mix(p["bg"], "#000000" if p["dark"] else p["fg"], 0.25 if p["dark"] else 0.06)
+        top, bottom = rgb(p["bg"]), rgb(deep)
         col = Image.new("RGB", (1, h))
         for y in range(h):
             t = (y / (h - 1)) ** 1.6
@@ -4658,79 +4801,70 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         CoolRetroTerm(), Limine()]
 
 
-# ---- Firefox's and Zen's transparency flags, always on (2026-12-08):
-# browser.tabs.allow_transparent_browser (a page whose background is
-# see-through, as the website userstyles make
-# it, shows what is behind the window) and Zen's window transparency, in
-# every profile's user.js, whatever Adapt Applications says. Whether that
-# shows the glass or a solid backdrop is KWin's, at once: Settings ›
-# Appearance › Effect › Blur Websites (kwinrc [Effect-flamingo_glass]
-# Websites, written by the shell, logic/litewin.luau). Read when they start;
-# written again whenever the Effect changes (adapt-apps.py browsers).
-BLUR_WEB = 'user_pref("browser.tabs.allow_transparent_browser", true); // %s (blur websites)' % MARK
-BLUR_WEB_ZEN = 'user_pref("zen.widget.linux.transparency", true); // %s (blur websites)' % MARK
-# (Zen greys an unfocused window out, over the glass too: not here, 2026-12-08)
-ZEN_NO_GREY = 'user_pref("zen.view.grey-out-inactive-windows", false); // %s (blur websites)' % MARK
-# (taken out: the flag said false for an hour, and Firefox's theme's own line)
-BLUR_WEB_OFF = 'user_pref("browser.tabs.allow_transparent_browser", false); // %s (blur websites)' % MARK
-OLD_CLEAR = 'user_pref("browser.tabs.allow_transparent_browser", true); // %s' % MARK
+# ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
+# › Transparent Browsers (settings.conf fx_websites, 2026-12-13; before, the
+# flags were always on and KWin's Flamingo Glass told the browsers apart and
+# laid a backdrop behind them). On, with the Effect making windows
+# see-through (Blur or Liquid Glass, Blur Windows): Firefox lets a page
+# whose background is see-through (as the website userstyles make it) show
+# what is behind the window (browser.tabs.allow_transparent_browser), and
+# Zen's window is see-through (zen.widget.linux.transparency); its frame
+# and the userstyles at Window Opacity (browser_alpha). Off: both false,
+# their own colours opaque. In every profile's user.js; read when they
+# start; written again whenever the Effect changes (adapt-apps.py browsers).
+WEB_TAG = "%s (transparent browsers)" % MARK
+WEB_ON = 'user_pref("browser.tabs.allow_transparent_browser", true); // ' + WEB_TAG
+WEB_OFF = 'user_pref("browser.tabs.allow_transparent_browser", false); // ' + WEB_TAG
+WEB_ZEN_ON = 'user_pref("zen.widget.linux.transparency", true); // ' + WEB_TAG
+WEB_ZEN_OFF = 'user_pref("zen.widget.linux.transparency", false); // ' + WEB_TAG
+# (Zen greys an unfocused window out, over what is behind it too: not then)
+WEB_ZEN_NO_GREY = 'user_pref("zen.view.grey-out-inactive-windows", false); // ' + WEB_TAG
+# (what earlier versions wrote, taken out)
+WEB_OLD = ['user_pref("browser.tabs.allow_transparent_browser", true); // %s (blur websites)' % MARK,
+           'user_pref("zen.widget.linux.transparency", true); // %s (blur websites)' % MARK,
+           'user_pref("zen.view.grey-out-inactive-windows", false); // %s (blur websites)' % MARK,
+           'user_pref("browser.tabs.allow_transparent_browser", false); // %s (blur websites)' % MARK,
+           'user_pref("browser.tabs.allow_transparent_browser", true); // %s' % MARK,
+           'user_pref("zen.widget.linux.transparency", true); // %s' % MARK]
 
 
-def blur_websites():
+def transparent_browsers():
+    on = browser_alpha() is not None
     zen_roots = tuple(os.path.join(r, "") for r in Zen.ROOTS)
     for prof in moz_profiles(Firefox.ROOTS) + moz_profiles(Zen.ROOTS):
         uj = os.path.join(prof, "user.js")
-        Firefox.drop_lines(uj, [OLD_CLEAR, BLUR_WEB_OFF])
-        lines = [BLUR_WEB] + ([BLUR_WEB_ZEN, ZEN_NO_GREY] if os.path.join(prof, "").startswith(zen_roots) else [])
+        zen = os.path.join(prof, "").startswith(zen_roots)
+        Firefox.drop_lines(uj, WEB_OLD + [WEB_ON, WEB_OFF, WEB_ZEN_ON, WEB_ZEN_OFF, WEB_ZEN_NO_GREY])
+        if on:
+            lines = [WEB_ON] + ([WEB_ZEN_ON, WEB_ZEN_NO_GREY] if zen else [])
+        else:
+            lines = [WEB_OFF] + ([WEB_ZEN_OFF] if zen else [])
         text = read(uj) or ""
-        want = [l for l in lines if l not in text]
-        if want:
-            write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(want) + "\n")
+        write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(lines) + "\n")
 
 
 # ---- settings
-def kde_here():
-    return "KDE" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper().split(":") or bool(os.environ.get("KDE_FULL_SESSION"))
-
-
-def kwin_tint():
-    """The colour Flamingo Glass lays behind Firefox and Zen (kwinrc
-    [Effect-flamingo_glass] TintColor, the shell's: logic/litewin.luau)."""
-    for tool in ("kreadconfig6", "kreadconfig5"):
-        if shutil.which(tool):
-            try:
-                v = subprocess.run([tool, "--file", "kwinrc", "--group", "Effect-flamingo_glass", "--key", "TintColor"],
-                                   capture_output=True, text=True, timeout=5).stdout.strip()
-            except Exception:
-                v = ""
-            return v if re.fullmatch(r"#[0-9a-fA-F]{6}", v) else None
-    return None
-
-
 def browser_alpha():
-    """Firefox's and Zen's own colours' alpha: on Plasma none, their bars and
-    the website userstyles' backgrounds clear, KWin's Flamingo Glass laying
-    the window colour at Window Opacity behind them (live, kwinrc WebAlpha);
-    elsewhere Window Opacity itself, read when they start."""
-    if kde_here():
-        return 0.0
-    return fx_alpha()
+    """Firefox's and Zen's own colours' alpha: Window Opacity when
+    Transparent Browsers is on and the Effect makes windows see-through;
+    None (opaque) else. Read when they start."""
+    return fx_alpha(browser=True)
 
 
 def fx_alpha(browser=False):
     """Window Opacity, when Settings › Appearance › Effect makes windows
     see-through (Blur or Liquid Glass, Blur Windows on): as tools/gtk-extras.py
-    reads it; None when they are opaque. browser: Firefox's and Zen's (their
-    frame and the website userstyles), on Plasma always see-through, KWin's
-    Flamingo Glass giving them the glass or a solid backdrop at once
-    (Blur Websites)."""
+    reads it; None when they are opaque. browser: Firefox's and Zen's, which
+    Transparent Browsers (fx_websites) makes see-through too."""
     try:
         out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
                              capture_output=True, text=True, timeout=10).stdout
     except Exception:
         return None
     c = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
-    if not (browser and kde_here()) and (c.get("window_effect", "none") not in ("blur", "glass") or c.get("fx_windows") == "0"):
+    if c.get("window_effect", "none") not in ("blur", "glass") or c.get("fx_windows") == "0":
+        return None
+    if browser and c.get("fx_websites") != "1":
         return None
     try:
         return min(max(float(c.get("fx_alpha", "0.78")), 0.3), 1.0)
@@ -4812,10 +4946,9 @@ def main(a):
         return 0
     if cmd == "browsers":
         # (Settings › Appearance › Effect changed: Firefox's and Zen's frame
-        # made see-through or not, tools/gtk-extras.py; and Blur Websites)
-        # (and the websites' styles: their solid bars take the window colour
-        # KWin lays behind the clear page, which these settings change)
-        blur_websites()
+        # made see-through or not, tools/gtk-extras.py; and Transparent Browsers)
+        # (and the websites' styles: see-through with the browsers or not)
+        transparent_browsers()
         # (and the terminals: their background opaque or at Window Opacity)
         return apply_all({"firefox", "zen", "websites"} | TERMINALS)
     if cmd == "update":

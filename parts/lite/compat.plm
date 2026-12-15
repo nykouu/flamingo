@@ -9,7 +9,7 @@
 // (KWin: logic/litewin.luau). Keep the names as mainline has them: the
 // parts are the same files.
 part LiteCompat {
-    fact menu.open: none | quick | date | tray | start | kbd | a11y = none
+    fact menu.open: none | quick | date | tray | start | kbd | a11y | media = none
     fact dnd = false                    // Do Not Disturb (logic/notifications.luau)
     // (Quick Settings' Tiling toggle is pleamar-wm's: off here)
     fact tl.on = false

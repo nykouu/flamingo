@@ -10,6 +10,25 @@ part TaskbarActs {
     }
     on change keys.super while not keys.super and tl.pend and screen.index == 0 { tl.pend = false; emit tl.changed }
     on tk.minf while screen.index == 0 and win.focus >= 0 { minimize win(win.focus) }
+    // a press on the focused item's icon: its windows put away (those on
+    // the workspace shown, with the current workspace only)
+    repeat i in 0..16 {
+        on tk.mini(v) while screen.index == 0 and win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.dockat == v and (not ui.sw_here or win.$i.workspace == win.shown.0) { minimize win.$i }
+    }
+    // Show Desktop (parts/taskbar/panel.plm): the windows on the first
+    // monitor's workspace put away, those it put away brought back by the
+    // next press (GNOME's show-desktop; Dash to Panel's button does the same)
+    let pn.dvis = 0
+    repeat i in 0..16 {
+        pn.dvis += win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.screen == 0 and win.$i.workspace == win.shown.0
+    }
+    repeat i in 0..16 {
+        fact pn.dmin.$i = false
+        let here = win.$i.open and not win.$i.aside and win.$i.screen == 0 and win.$i.workspace == win.shown.0
+        on pn.desk while screen.index == 0 and pn.dvis > 0.5 and here and not win.$i.minimized { minimize win.$i; pn.dmin.$i = true }
+        on pn.desk while screen.index == 0 and pn.dvis > 0.5 and not (here and not win.$i.minimized) { pn.dmin.$i = false }
+        on pn.desk while screen.index == 0 and pn.dvis < 0.5 and pn.dmin.$i and win.$i.open and win.$i.minimized { restore win.$i; pn.dmin.$i = false }
+    }
     repeat k in 0..12 {
         on tk.go(v) while v == k and screen.index == 0 { dock k on 0 }
         on tk.new(v) while v == k and screen.index == 0 { dock k on 0 new }

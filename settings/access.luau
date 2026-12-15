@@ -119,7 +119,7 @@ return function()
 			add({ kind = 0, group = true, head = "Text Cursor", title = "Cursor Blinking", sub = "Change if the cursor blinks in text fields",
 				on = b(v.blink), act = function() gset(IF, "cursor-blink", tostring(not b(v.blink))) end })
 			-- blink time: 100 (fast) to 2500 (slow) ms
-			add({ kind = 2, title = "Blink Speed", lo = "Fast", hi = "Slow", val = frac(num(v.blink_time), 100, 2500), sens = b(v.blink),
+			add({ kind = 2, title = "Blink Speed", lo = "Fast", hi = "Slow", val = frac(num(v.blink_time), 100, 2500), dflt = frac(1200, 100, 2500), sens = b(v.blink),
 				set = function(f) gset(IF, "cursor-blink-time", tostring(math.floor(100 + f * 2400 + 0.5))) end })
 			add({ kind = 4, title = "Test Entry" })
 			-- Repeat Keys: pleamar-wm's `keyboard repeat KEYS_A_SECOND delay MS`
@@ -135,13 +135,13 @@ return function()
 			if on then
 				-- the speed is GNOME's repeat-interval, 0.5 (fast) to 110 ms (slow)
 				local interval = 1000 / rate
-				add({ kind = 2, title = "Speed", lo = "Fast", hi = "Slow", val = frac(interval, 0.5, 110), set = function(f)
+				add({ kind = 2, title = "Speed", lo = "Fast", hi = "Slow", val = frac(interval, 0.5, 110), dflt = frac(30, 0.5, 110), set = function(f)
 					local ms = 0.5 + f * 109.5
 					local r = math.max(1, math.floor(1000 / ms + 0.5))
 					run("python3", { TOOLS .. "session-conf.py", "set", "keyboard", "repeat", tostring(r) }, function() fact["st.relogin"] = true end)
 					gset("org.gnome.desktop.peripherals.keyboard", "repeat-interval", tostring(math.floor(ms + 0.5)))
 				end })
-				add({ kind = 2, title = "Delay", lo = "Short", hi = "Long", val = frac(num(v.delay), 100, 2000), set = function(f)
+				add({ kind = 2, title = "Delay", lo = "Short", hi = "Long", val = frac(num(v.delay), 100, 2000), dflt = frac(500, 100, 2000), set = function(f)
 					local ms = math.floor(100 + f * 1900 + 0.5)
 					run("python3", { TOOLS .. "session-conf.py", "set", "keyboard", "delay", tostring(ms) }, function() fact["st.relogin"] = true end)
 					gset("org.gnome.desktop.peripherals.keyboard", "delay", tostring(ms))
@@ -149,7 +149,7 @@ return function()
 			end
 		elseif page == 4 then
 			-- the double click: 100 to 1000 ms
-			add({ kind = 2, group = true, title = "Double-Click Delay", lo = "Short", hi = "Long", val = frac(num(v.dclick), 100, 1000), set = function(f)
+			add({ kind = 2, group = true, title = "Double-Click Delay", lo = "Short", hi = "Long", val = frac(num(v.dclick), 100, 1000), dflt = frac(400, 100, 1000), set = function(f)
 				gset(MOUSE, "double-click", tostring(math.floor(100 + f * 900 + 0.5)))
 			end })
 		end

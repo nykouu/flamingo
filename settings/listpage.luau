@@ -30,7 +30,7 @@ local function layout(list)
 		local s = snap()
 		local tall = (r.sub or "") ~= "" or r.kind == 4 or r.kind == 9
 		local o = { kind = r.kind, tall = tall, title = r.title or "", sub = r.sub or "", label = r.label or "", on = r.on == true,
-			val = r.val or 0, lo = r.lo or "", hi = r.hi or "", icon = r.icon or -1, sens = r.sens ~= false,
+			val = r.val or 0, dflt = r.dflt or -1, lo = r.lo or "", hi = r.hi or "", icon = r.icon or -1, sens = r.sens ~= false,
 			red = r.red == true, link = r.link == true, has_pic = (r.pic or "") ~= "", round = r.round == true, pic = r.pic or "",
 			ns = r.segs and #r.segs or 2, s2 = r.segs and r.segs[3] or "", s3 = r.segs and r.segs[4] or "", s4 = r.segs and r.segs[5] or "",
 			hh = r.height or 0, ta = r.ta or "", tb = r.tb or "", tc = r.tc or "", td = r.td or "",

@@ -13,7 +13,8 @@
 //   spinner, and under it the message; a shake when the password is wrong.
 //   Escape, or two minutes untouched, goes back to the clock.
 // Not here (lock.plm has them): the system indicators and Quick Settings,
-// the notifications' summary.
+// the notifications' summary. Here and not there: what is playing, Quick
+// Settings' media card (MediaCard.qml).
 //
 // `auth` is kscreenlocker's authenticator (PamAuthenticators): it is passed
 // in, so kwin/tests/lockscreen.qml can stand in for it.
@@ -151,6 +152,28 @@ Item {
         }
     }
     Timer { id: hintTimer; interval: 4000; running: true; onTriggered: ui.hint = true }
+
+    // ---- what is playing: Quick Settings' media card (MediaCard.qml), under
+    // the clock, going with it when the prompt comes up; none with
+    // Appearance › Advanced Layout › Media Player off (Style.qml's
+    // mediaPlayer). Loaded apart, so that a Plasma without its MPRIS module
+    // still has this lock screen, only without the card
+    readonly property var mediaCard: media.item    // (kwin/tests/lockscreen.qml)
+    Loader {
+        id: media
+        active: ui.style.mediaPlayer !== false
+        source: "MediaCard.qml"
+        x: Math.round(ui.width / 2 - width / 2)
+        y: Math.round(clock.y + ui.clkH + 2 * ui.em)
+        visible: ui.p < 0.999 && status === Loader.Ready
+        opacity: 1 - ui.p
+        onLoaded: {
+            item.fg = Qt.binding(() => ui.fg)
+            item.accent = Qt.binding(() => ui.style.accent)
+            item.family = Qt.binding(() => ui.family)
+            item.em = ui.em
+        }
+    }
 
     // ---- the prompt
     readonly property real av: 160

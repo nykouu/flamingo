@@ -39,7 +39,7 @@ part Banner {
     let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines)) + if(bn.exp and nt.0.na > 0, nc.actrow, 0)
     // (the Taskbar layout: from the bottom right, over the taskbar, as Windows does)
     let bn.x = if(lay.tb, screen.width - bn.w - shell.margin * 3, round(screen.width / 2 - bn.w / 2))
-    let bn.y = if(lay.tb, lay.bar_y - shell.margin * 3 - bn.h, lay.reserve_top + shell.margin)
+    let bn.y = if(lay.tb and not lay.ttop, lay.bar_y - shell.margin * 3 - bn.h, if(lay.ttop, lay.bar_h, lay.reserve_top) + shell.margin)
 
     // a new notification arrives (the newest is notes.0)
     on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }

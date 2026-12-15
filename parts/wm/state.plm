@@ -162,7 +162,7 @@ part State {
     on change ov.open while not ov.open { apm.open = -1 }
 
     // The top bar's menus: only one open at a time, as in GNOME.
-    fact menu.open: none | quick | date | tray | start | kbd | a11y = none
+    fact menu.open: none | quick | date | tray | start | kbd | a11y | media = none
 
     // Do Not Disturb (the quick toggle; notifications read it)
     fact dnd = false

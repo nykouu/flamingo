@@ -271,6 +271,16 @@ registerShortcut("FlamingoTerminal", "Flamingo: Open Terminal", "Meta+Return", (
 registerShortcut("FlamingoSystemMonitor", "Flamingo: System Monitor", "Ctrl+Shift+Esc", () => {
     callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "SystemMonitor");
 });
+// Super+M: every program's window on this workspace minimized (keys.conf
+// minimize_all, GNOME's show-desktop "Hide all normal windows")
+registerShortcut("FlamingoMinimizeAll", "Flamingo: Hide All Windows", "Meta+M", () => {
+    const desk = workspace.currentDesktop;
+    for (const w of workspace.stackingOrder) {
+        if (ours(w) && w.minimizable && !shellSurface(w) && onDesktop(w, desk)) {
+            w.minimized = true;
+        }
+    }
+});
 registerShortcut("FlamingoImmersive", "Flamingo: Go to the Immersive Workspace", "Meta+0", () => {
     const d = immDesk();
     if (d) {

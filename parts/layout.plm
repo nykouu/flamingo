@@ -45,9 +45,6 @@ part Layout {
     // Effect › Blur Windows: the windows take it (off: only the shell's
     // glass, settings.conf fx_windows; both on unless turned off)
     fact ui.bwin = true
-    // Effect › Blur Websites: Firefox and Zen get the glass (KWin's Flamingo
-    // Glass: else a solid backdrop; logic/litewin.luau), settings.conf fx_websites
-    fact ui.bweb = false
     // Effect › Top Bar: the top bar's (or taskbar's) background: 0 Opaque,
     // 1 Blurred (the shell's glass), 2 Transparent (settings.conf topbar_style)
     fact ui.tbs = 0
@@ -121,17 +118,79 @@ part Layout {
     fact sup.dbl_on = true              // Super Key Opens › Double Tap (settings.conf super_double): a quick second press goes on (start menu → overview, overview → app grid)
     fact sm.super = 0                   // Super on its own: 0 the start menu, 1 the overview (ArcMenu menu-hotkey), 2 Quick Search (every layout)
     fact sm.hh = 540                    // the start menu's height (ArcMenu menu-height)
+    // Dash to Panel's Position tab, for the taskbar (settings.conf
+    // panel_position, panel_length, panel_length_dynamic, panel_anchor,
+    // panel_autohide, panel_elements; logic/prefs.luau; drawn by
+    // parts/taskbar/panel.plm): the edge it is on (0 bottom, 1 top; Left and
+    // Right not yet), how much of the edge it takes (%, or as long as what
+    // it holds), where along the edge a shorter one sits (0 start, 1 middle,
+    // 2 end), and whether it hides (0 never, 1 always: the pointer at the
+    // edge brings it, 2 only while a window touches it: Dash to Panel's
+    // Intellihide). lay.tbr: the room it keeps, its thickness rounded up to
+    // 8 px (Flamingo Lite keeps room by strips of those sizes: lite-entry.py)
+    fact lay.tpos = 0
+    fact lay.tlen = 100
+    fact lay.tdyn = false
+    fact lay.tanc = 1
+    fact lay.ah = 0
+    fact lay.tbr = 48
+    // its elements (Dash to Panel's panel-element-positions), by a fixed id:
+    // 0 Show Applications (the start button), 1 Activities (the workspace
+    // dots), 2 Left box (holds nothing yet), 3 Taskbar (the apps), 4 Center
+    // box (the media player), 5 Right box (the tray's icons, screen
+    // recording, accessibility, keyboard), 6 Date menu, 7 System menu, 8
+    // Desktop button. pe.r its place in the order, pe.v shown, pe.p where:
+    // 0 stacked to the left, 1 stacked to the right, 2 centred in the panel,
+    // 3 centred on the monitor. Their places on the bar are worked out by
+    // parts/taskbar/panel.plm, after every part has said its width (pn.x)
+    // (written out: a fact's start is a plain value)
+    fact pe.r.0 = 0
+    fact pe.v.0 = true
+    fact pe.p.0 = 0
+    fact pe.r.1 = 3
+    fact pe.v.1 = true
+    fact pe.p.1 = 1
+    fact pe.r.2 = 1
+    fact pe.v.2 = true
+    fact pe.p.2 = 0
+    fact pe.r.3 = 2
+    fact pe.v.3 = true
+    fact pe.p.3 = 0
+    fact pe.r.4 = 4
+    fact pe.v.4 = true
+    fact pe.p.4 = 1
+    fact pe.r.5 = 5
+    fact pe.v.5 = true
+    fact pe.p.5 = 1
+    fact pe.r.6 = 7
+    fact pe.v.6 = true
+    fact pe.p.6 = 1
+    fact pe.r.7 = 6
+    fact pe.v.7 = true
+    fact pe.p.7 = 1
+    fact pe.r.8 = 8
+    fact pe.v.8 = false
+    fact pe.p.8 = 1
+    repeat e in 0..9 {
+        prop pn.x.$e = 0 ~0ms
+    }
+    prop pn.px0 = 0 ~0ms                // the panel's start along its edge
+    prop pn.plen = 0 ~0ms               // and its length (both: panel.plm)
+    prop pn.trw = 0 ~0ms                // the tray's width (the right box: the tray, then the indicators)
     let lay.tb = lay.mode == 1
+    let lay.ttop = lay.tb and lay.tpos == 1
     let lay.dock = lay.mode == 2 or lay.mode == 3
     let lay.left = lay.mode == 3
     // the bar: 48 px along the bottom as a taskbar, GNOME's along the top
     let lay.bar_h = if(lay.tb, lay.tbh, shell.panel_h)
-    let lay.bar_y = if(lay.tb, screen.height - lay.bar_h, 0)
+    let lay.bar_y = if(lay.tb and not lay.ttop, screen.height - lay.bar_h, 0)
     // a dock's icons, and how much room it keeps (Dash to Dock's default
     // dash-max-icon-size 48; Ubuntu Dock's the same, its panel 8 px around)
     let lay.dpad = 8
     let lay.dthick = lay.di + 2 * lay.dpad + 2 * shell.padding
-    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, lay.bar_h, if(lay.mode == 2, if(lay.ext, lay.di + 6 * shell.padding, lay.dthick + shell.margin * 3), 0)))
+    // (a taskbar that hides keeps no room: windows go under it)
+    let lay.tkeep = lay.tb and lay.ah == 0
+    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, if(lay.tkeep and not lay.ttop, lay.bar_h, 0), if(lay.mode == 2, if(lay.ext, lay.di + 6 * shell.padding, lay.dthick + shell.margin * 3), 0)))
     let lay.reserve_left = if(screen.index == 0 and lay.left, lay.dthick, 0)
-    let lay.reserve_top = if(screen.index == 0 and not lay.tb, shell.panel_h, 0)
+    let lay.reserve_top = if(screen.index != 0, 0, if(lay.tb, if(lay.tkeep and lay.ttop, lay.bar_h, 0), shell.panel_h))
 }

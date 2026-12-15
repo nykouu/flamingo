@@ -49,9 +49,11 @@ part StartMenu {
     on key Escape while sm.open { menu.open = none }
 
     let sm.w = 580
-    let sm.h = min(sm.hh, lay.bar_y - 20)
-    let sm.x = 8
-    let sm.y = lay.bar_y - 8 - sm.h
+    // above a taskbar on the bottom edge, below one at the top; by the
+    // start button, wherever its elements put it (parts/taskbar/panel.plm)
+    let sm.h = min(sm.hh, if(lay.ttop, screen.height - lay.bar_h, lay.bar_y) - 20)
+    let sm.x = clamp(pn.x.0 + 8 - 4, 8, screen.width - 8 - sm.w)
+    let sm.y = if(lay.ttop, lay.bar_h + 8, lay.bar_y - 8 - sm.h)
     let sm.pad = 12
     let sm.lw = 320
     let sm.lx = sm.x + sm.pad
@@ -83,11 +85,11 @@ part StartMenu {
     group {
         z: 1000001
         show: sm.t > 0.005 and screen.index == 0
-        zone box sm.catch { from: 0, 0; size: screen.width, lay.bar_y; active: sm.open; label: "Close menu"; role: region }
+        zone box sm.catch { from: 0, if(lay.ttop, lay.bar_h, 0); size: screen.width, if(lay.ttop, screen.height - lay.bar_h, lay.bar_y); active: sm.open; label: "Close menu"; role: region }
         group {
-            pivot: sm.x, sm.y + sm.h
+            pivot: sm.x, sm.y + if(lay.ttop, 0, sm.h)
             scale: mix(0.96, 1, sm.t)
-            move: 0, 6 * (1 - sm.t)
+            move: 0, if(lay.ttop, -6, 6) * (1 - sm.t)
             opacity: sm.t
             body {
                 color: shell.bg_color

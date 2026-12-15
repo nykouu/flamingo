@@ -23,7 +23,7 @@ part AppMenu {
     follow apm.t = if(apm.open >= 0, 1, 0)
     fact apm.at = 0                                // the item it was opened on, kept while it closes
     // where it hangs: the middle of its item's edge (apm.ax, apm.ay), above it
-    // (0) or beside it to the right (1, a left dock)
+    // (0) or beside it to the right (1, a left dock), or below it (2, a taskbar at the top)
     fact apm.ax = 0
     fact apm.ay = 0
     fact apm.side = 0
@@ -56,10 +56,10 @@ part AppMenu {
         let apm.ix = apm.ax
         let apm.x = if(apm.side == 1, apm.ax + dk.tile / 2 + shell.padding * 2, clamp(round(apm.ix - apm.w0 / 2), 12, ov.W - 12 - apm.w0))
         let apm.y = if(apm.side == 1, clamp(round(apm.ay - apm.h0 / 2), lay.reserve_top + 6, ov.H - 6 - apm.h0),
-                       apm.ay - shell.padding - apm.h0)      // -arrow-rise: 6 px from the dash
+                       if(apm.side == 2, apm.ay + shell.padding, apm.ay - shell.padding - apm.h0))      // -arrow-rise: 6 px from the dash
         group {
-            pivot: apm.ix, apm.y + apm.h0
-            move: 0, 6 * (1 - apm.t)
+            pivot: apm.ix, apm.y + if(apm.side == 2, 0, apm.h0)
+            move: 0, if(apm.side == 2, -6, 6) * (1 - apm.t)
             opacity: apm.t
             body {
                 color: shell.bg_color

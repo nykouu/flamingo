@@ -83,6 +83,8 @@ CAT = [
     ("unmaximize", "Windows", "Restore window", "unmaximize", ["Super+Down"], "", None),
     ("close", "Windows", "Close window", "close", ["Alt+F4"], "", None),
     ("minimize", "Windows", "Hide window", "minimize", ["Super+h"], "", None),
+    # GNOME's show-desktop (no key there); Flamingo's Super+M (2026-12-12)
+    ("show-desktop", "Navigation", "Hide all normal windows", "minimize_all", ["Super+m"], "", None),
     ("toggle-tiled-left", "Windows", "View split on left", "tile_left", ["Super+Left"], "", None),
     ("toggle-tiled-right", "Windows", "View split on right", "tile_right", ["Super+Right"], "", None),
     # Flamingo's: Quick Settings › Tiling on and off (live in both sets)
@@ -122,6 +124,7 @@ TTOG = "# flamingo-tiling-toggle "
 QSRCH = "# flamingo-quick-search "
 SYSMON = "# flamingo-system-monitor "
 MONKEYS = "# flamingo-monitor-keys "
+MINALL = "# flamingo-minimize-all "
 
 
 def is_tl(action):
@@ -291,6 +294,15 @@ def normalize(lines):
                 for x in c[4]:
                     if not any(split_line(l) and split_line(l)[0] == parse_combo(x) and not is_tl(split_line(l)[2]) for l in out):
                         add.append(" ".join(["bind", fmt_file(parse_combo(x)).ljust(20), c[3]]))
+        out = out[:at] + add + out[at:]
+    # Super+M hides every window (2026-12-12), once; a key of the user's own
+    # there stays theirs
+    if not any(l.startswith(MINALL) for l in out):
+        own = [l for l in out if split_line(l) and split_line(l)[0] == parse_combo("Super+m")]
+        at = insert_at(out)
+        add = [MINALL + "(Settings › Keyboard › Keyboard Shortcuts › Navigation)"]
+        if not own:
+            add.append(" ".join(["bind", fmt_file(parse_combo("Super+m")).ljust(20), "minimize_all"]))
         out = out[:at] + add + out[at:]
     return out
 

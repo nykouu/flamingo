@@ -152,12 +152,12 @@ part SettingsMouse {
         text "Pointer Speed" { at: x + 12, y + 33; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
         let sx0 = x + 12 + 130
         let sw0 = w - 24 - 130
-        SScale(sx0, y + 33 - 18, sw0, v, on, ms.speed, "Pointer Speed")
+        SScale(sx0, y + 33 - 18, sw0, v, on, ms.speed, "Pointer Speed", 0.5)
         repeat m in 0..3 {
-            box { from: sx0 + m * sw0 / 2 - 0.5, y + 33 + 6; size: 1, 6; color: st.fg; opacity: 0.4 }
+            box { from: sx0 + m * (sw0 - 40) / 2 - 0.5, y + 33 + 6; size: 1, 6; color: st.fg; opacity: 0.4 }
         }
         text "Slow" { at: sx0, y + 33 + 20; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-        text "Fast" { at: sx0 + sw0, y + 33 + 20; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+        text "Fast" { at: sx0 + sw0 - 40, y + 33 + 20; anchor: center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
     }
 
     // ---- the pages

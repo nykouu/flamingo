@@ -1,11 +1,16 @@
 // The bar's media player (Flamingo's own; Settings › Appearance › Advanced
-// Layout › Media on the Bar): Quick Settings' compact media card (its cover,
-// title and artist, its buttons) made small, left of the tray's icons
-// (parts/topbar/appindicators.plm tr.x0). On a taskbar the title over the
-// artist, as the compact card has them; on the top bar of every other
-// layout, one line. Its cover and texts bring the player forward; its
-// previous, play/pause and next (Playback Buttons) are Quick Settings' own
-// (qs.mp_btn, logic/qsmore.luau). As wide as its texts, up to a limit.
+// Layout › Media on the Bar, which takes it out of Quick Settings): Quick
+// Settings' compact media card (its cover, title and artist, its buttons)
+// made small, left of the tray's icons (parts/topbar/appindicators.plm
+// tr.x0). On a taskbar the title over the artist, as the compact card has
+// them (Two Lines on the Taskbar; off, one line); on the top bar of every
+// other layout, one line. Its cover and texts open its flyout (menu.open ==
+// media): a music player of its own under the bar (over a taskbar), one of
+// the bar's menus (a pointer moved onto it from Quick Settings or the date
+// menu opens it, and the other way round), whose cover brings the player
+// forward; its previous, play/pause and next (each its own switch) are
+// Quick Settings' own (qs.mp_btn, logic/qsmore.luau). As wide as its texts,
+// up to Width; with Scrolling Text, a text that does not fit scrolls by.
 //
 // Needs before it: TopBar (tb.*), QuickSettings (mp, mplayers, qsmart,
 // qs.mok, qs.mart_ok, qs.mp_btn), AppIndicators (tr.x0).
@@ -13,46 +18,76 @@
 // indicator sits left of).
 
 part BarPlayer {
-    fact lay.bmp = false                // Media on the Bar
-    fact lay.bmb = true                 // its Playback Buttons
+    fact lay.bmp = false                // Media on the Bar (Quick Settings' card leaves then)
+    fact lay.bmb_p = true               // its Previous, Play/Pause and Next buttons, each
+    fact lay.bmb_t = true
+    fact lay.bmb_n = true
+    fact lay.bms = false                // Scrolling Text: what does not fit scrolls by
+    fact lay.bm2 = true                 // Two Lines on the Taskbar
+    fact lay.bmw = 200                  // Width: the texts' widest, px
     event bp.raise
     on bp.raise { menu.open = none; emit qs.mp_btn(3) }
+    event bp.menu
+    on bp.menu { menu.open = if(menu.open == media, none, media) }
+    // (the player gone: its flyout too)
+    on change bp.has while bp.has < 0.5 and menu.open == media { menu.open = none }
 
-    let bp.has = if(lay.bmp and mplayers.count > 0 and qs.mok, 1, 0)
-    let bp.two = tb.tk                  // a taskbar: two lines; the top bar: one
+    let bp.has = if(lay.mpl and lay.bmp and mplayers.count > 0 and qs.mok, 1, 0)
+    let bp.two = tb.tk and lay.bm2      // a taskbar: two lines (unless one is asked for); the top bar: one
     let bp.ip = shell.padding           // the space inside, between its pieces
     let bp.a = round(if(bp.two, min(tb.h - 14, 36), tb.h - 12))
     let bp.ib = shell.icon + 2 * shell.padding   // a button's circle
-    let bp.max = if(bp.two, 180, 240)   // the texts' widest
+    let bp.max = clamp(lay.bmw, 60, 600)         // the texts' widest
     let bp.tsz = if(bp.two, font.base, shell.font)
 
     // the texts' own widths, from copies never seen (opacity 0.003: one at 0
     // is not laid out and measures nothing)
     measure bp.tm
     measure bp.am
+    measure bp.am1
     text "{mp.title}" { at: -4000, -4000; size: bp.tsz; weight: 700; family: font.ui; color: tb.fg; opacity: 0.003; measure: bp.tm }
     text "{mp.artist}" { at: -4000, -4000; size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.003; measure: bp.am }
+    text "{mp.artist}" { at: -4000, -4000; size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.003; measure: bp.am1 }
     let bp.has_a = bp.am.width > 0.5
     // one line: the title, then the artist after a gap (the title keeps at
     // most three fifths when both do not fit)
-    let bp.t1 = if(bp.has_a, min(bp.tm.width, max(bp.max * 0.6, bp.max - bp.am.width - 8)), min(bp.tm.width, bp.max))
-    let bp.a1 = if(bp.has_a, min(bp.am.width, bp.max - bp.t1 - 8), 0)
+    let bp.t1 = if(bp.has_a, min(bp.tm.width, max(bp.max * 0.6, bp.max - bp.am1.width - 8)), min(bp.tm.width, bp.max))
+    let bp.a1 = if(bp.has_a, min(bp.am1.width, bp.max - bp.t1 - 8), 0)
     let bp.tw = if(bp.two, min(max(bp.tm.width, bp.am.width), bp.max), bp.t1 + if(bp.has_a, 8 + bp.a1, 0))
 
+    // Scrolling Text: a text wider than its room goes by, 30 px a second,
+    // and comes round again after a gap of 40 (on a clock that runs only
+    // while one does: not `time`, or the shell would never rest; the first
+    // monitor copy steps it, as qs.mclk)
+    let bp.ov_t2 = lay.bms and bp.two and bp.tm.width > bp.tw + 0.5
+    let bp.ov_a2 = lay.bms and bp.two and bp.has_a and bp.am.width > bp.tw + 0.5
+    let bp.ov_t1 = lay.bms and not bp.two and bp.tm.width > bp.t1 + 0.5
+    let bp.ov_a1 = lay.bms and not bp.two and bp.has_a and bp.am1.width > bp.a1 + 0.5
+    let bp.ov = bp.ov_t2 or bp.ov_a2 or bp.ov_t1 or bp.ov_a1
+    prop bp.scl = 0
+    spin bp.scl by if(bp.ov and bp.has > 0.5 and tb.show and screen.index == 0, 1, 0)
+    let bp.sp = bp.scl * 30
+
+    // the buttons asked for, side by side: previous, play/pause, next
+    let bp.nb = if(lay.bmb_p, 1, 0) + if(lay.bmb_t, 1, 0) + if(lay.bmb_n, 1, 0)
     let bp.mw = bp.ip + bp.a + bp.ip + bp.tw + bp.ip          // the cover and the texts: one button
-    let bp.bw = if(lay.bmb, 3 * bp.ib + bp.ip, 0)               // the three buttons
+    let bp.bw = if(bp.nb > 0, bp.nb * bp.ib + bp.ip, 0)
     let bp.w = bp.has * (bp.mw + bp.bw + bp.ip)
-    let bp.x0 = tr.x0 - bp.w
+    // (a taskbar's: the center box's place, parts/taskbar/panel.plm)
+    let bp.x0 = if(tb.tk, pn.x.4, tr.x0 - bp.w)
     let bp.cy = tb.h / 2
     let bp.tx = bp.x0 + bp.ip + bp.a + bp.ip
     let bp.bx = bp.x0 + bp.mw
+    let bp.px = bp.bx + bp.ib / 2                                       // previous's middle
+    let bp.tcx = bp.bx + bp.ib * (if(lay.bmb_p, 1, 0) + 0.5)            // play/pause's
+    let bp.ncx = bp.bx + bp.ib * (if(lay.bmb_p, 1, 0) + if(lay.bmb_t, 1, 0) + 0.5)   // next's
 
     group {
         z: tb.z
-        show: tb.show and bp.has > 0.5
+        show: tb.show and bp.has > 0.5 and tb.e4
         move: 0, tb.dy
         opacity: tb.fade
-        PanelButton(bp.x0, bp.mw, tb.h, 3, false, bp.raise, "Show Player", tb.fg, false) {
+        PanelButton(bp.x0, bp.mw, tb.h, 3, menu.open == media, bp.menu, "Media Player", tb.fg, tb.menu_any) {
             // the cover: the placeholder, then the player's picture rounded
             box { from: bp.x0 + bp.ip, bp.cy - bp.a / 2; size: bp.a, bp.a; corner: shell.radius; color: tb.fg; opacity: 0.1 }
             image iw_audio_x_generic { at: bp.x0 + bp.ip + bp.a / 2 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; opacity: 0.5 }
@@ -63,37 +98,169 @@ part BarPlayer {
             }
             // two lines (a taskbar)
             group {
-                show: bp.two
+                show: bp.two and not bp.ov_t2
                 text "{mp.title}" { at: bp.tx, bp.cy - if(bp.has_a, 8, 0); anchor: left center; width: bp.tw; lines: 1
                                     size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
-                text "{mp.artist}" { at: bp.tx, bp.cy + 9; anchor: left center; width: bp.tw; lines: 1
-                                     size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7; show: bp.has_a }
             }
-            // one line (the top bar)
             group {
-                show: not bp.two
+                show: bp.ov_t2
+                clip box { from: bp.tx, bp.cy - if(bp.has_a, 8, 0) - 10; size: bp.tw, 20 }
+                repeat r in 0..2 {
+                    text "{mp.title}" { at: bp.tx - mod(bp.sp, bp.tm.width + 40) + r * (bp.tm.width + 40), bp.cy - if(bp.has_a, 8, 0); anchor: left center
+                                        size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+                }
+            }
+            group {
+                show: bp.two and bp.has_a and not bp.ov_a2
+                text "{mp.artist}" { at: bp.tx, bp.cy + 9; anchor: left center; width: bp.tw; lines: 1
+                                     size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
+            }
+            group {
+                show: bp.ov_a2
+                clip box { from: bp.tx, bp.cy + 9 - 9; size: bp.tw, 18 }
+                repeat r in 0..2 {
+                    text "{mp.artist}" { at: bp.tx - mod(bp.sp, bp.am.width + 40) + r * (bp.am.width + 40), bp.cy + 9; anchor: left center
+                                         size: 12; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
+                }
+            }
+            // one line (the top bar, or a taskbar asked for one)
+            group {
+                show: not bp.two and not bp.ov_t1
                 text "{mp.title}" { at: bp.tx, bp.cy; anchor: left center; width: max(bp.t1, 1); lines: 1
                                     size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+            }
+            group {
+                show: bp.ov_t1
+                clip box { from: bp.tx, bp.cy - 10; size: max(bp.t1, 1), 20 }
+                repeat r in 0..2 {
+                    text "{mp.title}" { at: bp.tx - mod(bp.sp, bp.tm.width + 40) + r * (bp.tm.width + 40), bp.cy; anchor: left center
+                                        size: bp.tsz; weight: 700; family: font.ui; color: tb.fg }
+                }
+            }
+            group {
+                show: not bp.two and bp.has_a and not bp.ov_a1
                 text "{mp.artist}" { at: bp.tx + bp.t1 + 8, bp.cy; anchor: left center; width: max(bp.a1, 1); lines: 1
-                                     size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7; show: bp.has_a }
+                                     size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
+            }
+            group {
+                show: bp.ov_a1
+                clip box { from: bp.tx + bp.t1 + 8, bp.cy - 10; size: max(bp.a1, 1), 20 }
+                repeat r in 0..2 {
+                    text "{mp.artist}" { at: bp.tx + bp.t1 + 8 - mod(bp.sp, bp.am1.width + 40) + r * (bp.am1.width + 40), bp.cy; anchor: left center
+                                         size: bp.tsz; weight: 400; family: font.ui; color: tb.fg; opacity: 0.7 }
+                }
             }
         }
-        // previous, play/pause, next (Playback Buttons)
+        // previous, play/pause, next: each its own switch
         group {
-            show: lay.bmb
-            ellipse { at: bp.bx + bp.ib / 2, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.prev.hover + 0.11 * bp.prev.pressed }
-            image iw_media_skip_backward { at: bp.bx + bp.ib / 2 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
-            zone ellipse bp.prev { at: bp.bx + bp.ib / 2, bp.cy; radius: bp.ib / 2; cursor: default; label: "Previous Track"; role: button }
+            show: lay.bmb_p
+            ellipse { at: bp.px, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.prev.hover + 0.11 * bp.prev.pressed }
+            image iw_media_skip_backward { at: bp.px - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
+            zone ellipse bp.prev { at: bp.px, bp.cy; radius: bp.ib / 2; cursor: default; label: "Previous Track"; role: button }
             on press bp.prev { emit qs.mp_btn(0) }
-            ellipse { at: bp.bx + bp.ib * 1.5, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.play.hover + 0.11 * bp.play.pressed }
-            image iw_media_playback_pause { at: bp.bx + bp.ib * 1.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: mp.playing }
-            image iw_media_playback_start { at: bp.bx + bp.ib * 1.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not mp.playing }
-            zone ellipse bp.play { at: bp.bx + bp.ib * 1.5, bp.cy; radius: bp.ib / 2; cursor: default; label: "Play or Pause"; role: button }
+        }
+        group {
+            show: lay.bmb_t
+            ellipse { at: bp.tcx, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.play.hover + 0.11 * bp.play.pressed }
+            image iw_media_playback_pause { at: bp.tcx - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: mp.playing }
+            image iw_media_playback_start { at: bp.tcx - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not mp.playing }
+            zone ellipse bp.play { at: bp.tcx, bp.cy; radius: bp.ib / 2; cursor: default; label: "Play or Pause"; role: button }
             on press bp.play { emit qs.mp_btn(1) }
-            ellipse { at: bp.bx + bp.ib * 2.5, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.next.hover + 0.11 * bp.next.pressed }
-            image iw_media_skip_forward { at: bp.bx + bp.ib * 2.5 - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
-            zone ellipse bp.next { at: bp.bx + bp.ib * 2.5, bp.cy; radius: bp.ib / 2; cursor: default; label: "Next Track"; role: button }
+        }
+        group {
+            show: lay.bmb_n
+            ellipse { at: bp.ncx, bp.cy; radius: bp.ib / 2; color: tb.fg; opacity: 0.17 * bp.next.hover + 0.11 * bp.next.pressed }
+            image iw_media_skip_forward { at: bp.ncx - shell.icon / 2, bp.cy - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg }
+            zone ellipse bp.next { at: bp.ncx, bp.cy; radius: bp.ib / 2; cursor: default; label: "Next Track"; role: button }
             on press bp.next { emit qs.mp_btn(2) }
         }
     }
+
+    // ---- its flyout: a music player of its own (the owner's, 2026-12-13):
+    // the cover large across the top (pressed, the player's window), the
+    // title and artist centred under it, how far into the song (pressed or
+    // dragged to go there), then previous / play-pause (wider) / next,
+    // centred; on a popover as the bar's other menus (.popup-menu's radius,
+    // colours, border and shadow; 150 ms, as im.*), Quick Settings' width,
+    // centred under the button (over a taskbar)
+    let bm.open = menu.open == media
+    let bm.p = qs.pad
+    let bm.w = qs.w
+    let bm.cw = bm.w - 2 * bm.p
+    let bm.a = bm.cw                    // the cover: the card's whole width
+    let bm.th = 20                      // a line of text
+    let bm.h = bm.p + bm.a + bm.p + 2 * bm.th + bm.p + 4 + bm.p + qs.ib + bm.p
+    let bm.mx = clamp(bp.x0 + bp.mw / 2 - bm.w / 2, 6, screen.width - bm.w - 6)
+    let bm.my = if(tb.up, lay.bar_y - 6 - bm.h, tb.h + 6)
+    let bm.x0 = bm.mx + bm.p
+    let bm.y0 = bm.my + bm.p
+    let bm.cx = bm.mx + bm.w / 2
+    let bm.ty = bm.y0 + bm.a + bm.p + bm.th / 2   // the title's middle
+    let bm.sy = bm.ty + bm.th * 1.5 + bm.p         // the song's bar
+    let bm.by = bm.sy + 4 + bm.p + qs.ib / 2       // the buttons' middle
+    let bm.bw = round(qs.ib * 1.6)
+    let bm.px = bm.cx - bm.bw / 2                  // play/pause, centred
+    let bm.pvx = bm.px - shell.padding - qs.ib     // previous, left of it
+    let bm.nx = bm.px + bm.bw + shell.padding      // next, right of it
+    prop bm.t = 0 ~150ms
+    follow bm.t = if(bm.open, 1, 0)
+    group {
+        z: 1000001
+        show: bm.t > 0.005 and screen.index == 0
+        zone box bm.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: bm.open; label: "Close menu"; role: region }
+        group {
+            pivot: bm.mx + bm.w / 2, if(tb.up, bm.my + bm.h, bm.my)
+            scale: mix(0.96, 1, bm.t)
+            move: 0, if(tb.up, 6, -6) * (1 - bm.t)
+            opacity: bm.t
+            body {
+                color: shell.bg_color
+                shadow: 0, 2, 4, shell.shadow_a
+                box { from: bm.mx, bm.my; size: bm.w, bm.h; corner: shell.modal_radius * 1.5 }
+            }
+            box { from: bm.mx + 0.5, bm.my + 0.5; size: bm.w - 1, bm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            zone box bm.body { from: bm.mx, bm.my; size: bm.w, bm.h; corner: shell.modal_radius * 1.5; active: bm.open; label: "Media player"; role: region }
+            // the cover (its placeholder, then the picture rounded): pressed, the player's window
+            box { from: bm.x0, bm.y0; size: bm.a, bm.a; corner: shell.radius * 1.5; color: shell.fg_color; opacity: 0.1 }
+            image iw_audio_x_generic { at: bm.x0 + bm.a / 2 - shell.icon, bm.y0 + bm.a / 2 - shell.icon; size: shell.icon * 2, shell.icon * 2; tint: shell.fg_color; opacity: 0.5 }
+            group {
+                clip box { from: bm.x0, bm.y0; size: bm.a, bm.a; corner: shell.radius * 1.5 }
+                image mp.art { at: bm.x0, bm.y0; size: bm.a, bm.a }
+                image qsmart { at: bm.x0, bm.y0; size: bm.a, bm.a; fit: cover; show: qs.mart_ok }
+            }
+            zone box bm.art { from: bm.x0, bm.y0; size: bm.a, bm.a; corner: shell.radius * 1.5; cursor: pointer; active: bm.open; label: "Show Player"; role: button }
+            text mp.title { at: bm.cx, bm.ty; anchor: center; width: bm.cw; lines: 1; align: center
+                            size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+            text mp.artist { at: bm.cx, bm.ty + bm.th; anchor: center; width: bm.cw; lines: 1; align: center
+                             size: 12; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7 }
+            // previous, play/pause (wider), next
+            ellipse { at: bm.pvx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * bm.prev.hover + 0.08 * bm.prev.pressed }
+            image iw_media_skip_backward { at: bm.pvx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+            zone ellipse bm.prev { at: bm.pvx + qs.ib / 2, bm.by; radius: qs.ib / 2; cursor: pointer; active: bm.open; label: "Previous Track"; role: button }
+            box { from: bm.px, bm.by - qs.ib / 2; size: bm.bw, qs.ib; corner: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * bm.play.hover + 0.08 * bm.play.pressed }
+            image iw_media_playback_pause { at: bm.px + bm.bw / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: mp.playing }
+            image iw_media_playback_start { at: bm.px + bm.bw / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not mp.playing }
+            zone box bm.play { from: bm.px, bm.by - qs.ib / 2; size: bm.bw, qs.ib; corner: qs.ib / 2; cursor: pointer; active: bm.open; label: "Play or Pause"; role: button }
+            ellipse { at: bm.nx + qs.ib / 2, bm.by; radius: qs.ib / 2; color: shell.fg_color; opacity: 0.1 + 0.06 * bm.next.hover + 0.08 * bm.next.pressed }
+            image iw_media_skip_forward { at: bm.nx + qs.ib / 2 - shell.icon / 2, bm.by - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+            zone ellipse bm.next { at: bm.nx + qs.ib / 2, bm.by; radius: qs.ib / 2; cursor: pointer; active: bm.open; label: "Next Track"; role: button }
+            // how far into the song (none for a stream with no length)
+            group {
+                show: qs.mlen_ > 0
+                box { from: bm.x0, bm.sy; size: bm.cw, 4; corner: 2; color: shell.fg_color; opacity: 0.15 }
+                box { from: bm.x0, bm.sy; size: bm.cw * clamp(qs.mdone, 0, 1), 4; corner: 2; color: accent_bg_color }
+                ellipse { at: bm.x0 + bm.cw * clamp(qs.mdone, 0, 1), bm.sy + 2; radius: 6; color: shell.fg_color; opacity: max(bm.sk.hover, if(qs.scrub, 1, 0)) }
+                zone box bm.sk { from: bm.x0 - 6, bm.sy - 8; size: bm.cw + 12, 20; cursor: pointer; active: bm.open; label: "Song position"; role: slider }
+            }
+        }
+    }
+    on press bm.catch { menu.open = none }
+    on key Escape while bm.open { menu.open = none }
+    on press bm.art { menu.open = none; emit qs.mp_btn(3) }
+    on press bm.prev { emit qs.mp_btn(0) }
+    on press bm.play { emit qs.mp_btn(1) }
+    on press bm.next { emit qs.mp_btn(2) }
+    on press bm.sk { qs.scrub = true; qs.sfrac = clamp((pointer.x - bm.x0) / max(bm.cw, 1), 0, 1) }
+    on drag bm.sk { qs.sfrac = clamp((pointer.x - bm.x0) / max(bm.cw, 1), 0, 1) }
+    on release bm.sk { emit qs.mp_seek(round(qs.sfrac * 1000)); qs.scrub = false }
 }
