@@ -113,6 +113,11 @@ func (x *Install) Steps() []Step {
 	if update {
 		return st
 	}
+	for _, a := range flamingoApps {
+		if x.C.Has("apps", a.Key) {
+			add(a.Name, stepFlamingoApp(a.Key))
+		}
+	}
 	if x.C["icons"] != "keep" {
 		add("Icons: "+map[string]string{"adwaita": "Adwaita", "adwair": "Adwair"}[x.C["icons"]], stepIcons)
 	}

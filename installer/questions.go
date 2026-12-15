@@ -94,8 +94,19 @@ func questions(s *System) []Question {
 			{"desktop", "Flamingo Desktop", "the whole desktop, on pleamar-wm"},
 			{"lite", "Flamingo Lite", "the shell alone, on another desktop"},
 		}}
+	// Flamingo's own apps, both to begin with (apps.go): the package for
+	// this system from their GitHub release, else their Flatpak
+	apps := Question{Key: "apps", Title: "Install Flamingo's apps?",
+		Body: "Flamingo Files, the file manager, and Flamingo Store, the app store, made to match Flamingo. Each is installed from its latest release: the package for this system where there is one, otherwise its Flatpak. " +
+			"Each one installed becomes the default: Flamingo Files for folders, ZIP files and other apps' file dialogs, Flamingo Store for app links and Flatpak files.",
+		Multi: true, DefSet: []int{0, 1},
+		Opts: []Option{
+			{"files", "Flamingo Files", "the file manager"},
+			{"store", "Flamingo Store", "the app store"},
+		}}
 	return []Question{
 		editions,
+		apps,
 		{Key: "pleamar", Title: "Build pleamar?", Body: pleamarBody, Opts: yesNo, Def: 0},
 		{Key: "extras", Title: "Install the optional system services?",
 			Body: "power-profiles-daemon, BlueZ and fwupd (without them, Settings hides Power Mode, Bluetooth and Device Security), and your graphics card's video-decoding driver, so video wallpapers play on the card instead of the processor.",

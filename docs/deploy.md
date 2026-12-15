@@ -1674,3 +1674,27 @@ it (§1):
 password prompt shows an asterisk for each key. Skipped when sudo's settings
 already say `pwfeedback` or `!pwfeedback`. Deleting the file undoes it. Not
 done on this machine yet.
+
+## Flamingo's apps: Files and Store (2026-12-15)
+
+The installer's second screen asks for Flamingo Files and Flamingo Store
+(both chosen to begin with; `installer/apps.go`). Each comes from its latest
+GitHub release (github.com/nykouu/flamingo-files, …/flamingo-store; a
+private repository is read with `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth
+token`), checked against the release's SHA256SUMS:
+
+- **root**: the native package where the release has one for the system:
+  `sudo pacman -U` (Arch), `sudo apt-get install ./….deb` (after `apt-get
+  install -s` says this system can take it), `sudo dnf install ./….fc*.rpm`
+  (Fedora at least the one it was built on), `sudo zypper install
+  --allow-unsigned-rpm ./….suse.rpm` (openSUSE Tumbleweed / Slowroll).
+- otherwise, or when that fails: its Flatpak, for the user (`flatpak
+  remote-add --user --if-not-exists flathub …`, `flatpak install --user
+  ./….flatpak`).
+- then made the default, as Settings › Apps › Default Apps does
+  (`tools/apps-panel.py set-default files|store`: folders and the file
+  picker; app links), and ZIP files with `xdg-mime default
+  io.github.nykouu.FlamingoFiles.desktop application/zip
+  application/x-zip-compressed`.
+
+Not run on this machine (Flamingo Files and the Store are dev builds here).

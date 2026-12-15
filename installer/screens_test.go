@@ -96,6 +96,19 @@ func TestScreens(t *testing.T) {
 		t.Fatalf("Desktop and Lite: %q", c["editions"])
 	}
 	press(m, "enter")
+	// the second: Flamingo's apps, both to begin with
+	if qs[m.q].Key != "apps" || !qs[m.q].Multi {
+		t.Fatalf("expected the apps question, got %s", qs[m.q].Key)
+	}
+	show(t, "apps (check boxes)", m)
+	if got := m.choices()["apps"]; got != "files,store" {
+		t.Fatalf("apps to begin with: %q, want files,store", got)
+	}
+	press(m, "2") // not the store
+	if got := m.choices()["apps"]; got != "files" {
+		t.Fatalf("the store unticked: %q", got)
+	}
+	press(m, "enter")
 	if qs[m.q].Key != "pleamar" {
 		t.Fatalf("expected the pleamar question, got %s", qs[m.q].Key)
 	}
@@ -105,7 +118,7 @@ func TestScreens(t *testing.T) {
 		t.Fatalf("n did not answer no")
 	}
 	press(m, "esc") // back to it
-	if m.q != 1 {
+	if m.q != 2 {
 		t.Fatalf("esc did not go back")
 	}
 	press(m, "y", "enter") // to the icons
@@ -126,9 +139,9 @@ func TestScreens(t *testing.T) {
 	}
 	out := show(t, "summary", m)
 	c := m.choices()
-	want := Choices{"editions": "desktop,lite", "pleamar": "yes", "extras": "yes",
+	want := Choices{"editions": "desktop,lite", "apps": "files", "pleamar": "yes", "extras": "yes",
 		"icons": "adwair", "cursor": "bibata", "walls": "yes",
-		"sddm": qs[5].Opts[qs[5].Def].Key}
+		"sddm": qs[6].Opts[qs[6].Def].Key}
 	for k, v := range want {
 		if c[k] != v {
 			t.Errorf("%s: %s, want %s", k, c[k], v)

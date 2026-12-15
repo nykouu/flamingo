@@ -26,6 +26,7 @@ type System struct {
 	Family     string // arch, fedora, suse, debian, or "" when unknown
 	Distro     string // PRETTY_NAME
 	ID         string
+	VersionID  string // VERSION_ID (Fedora's release number, for its .rpm)
 	HasSystemd bool
 	Arch       string // uname -m
 
@@ -43,6 +44,7 @@ func detectSystem(log *Log) *System {
 			}
 		}
 		s.ID = kv["ID"]
+		s.VersionID = kv["VERSION_ID"]
 		if v := kv["PRETTY_NAME"]; v != "" {
 			s.Distro = v
 		} else if v := kv["NAME"]; v != "" {
