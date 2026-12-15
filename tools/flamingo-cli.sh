@@ -3,9 +3,10 @@
 # ~/.local/bin/flamingo). It lives in the repository, so updating Flamingo
 # updates the command too.
 #
-#   flamingo update        the latest Flamingo from git, then pleamar's
-#                          (pleamar-update), then what the new version needs
-#                          (installer.sh --update: new packages, config lines)
+#   flamingo update        the latest Flamingo from git, then pleamar, only
+#                          to the version that Flamingo supports (pleamar.pin),
+#                          then what the new version needs (installer.sh
+#                          --update: new packages, config lines)
 #   flamingo update --flamingo-only   without updating pleamar
 #   flamingo settings      opens Flamingo Settings
 #   flamingo version       the version in use
@@ -41,13 +42,11 @@ update)
     git -C "$src" pull --ff-only || fail "git could not bring your copy up to date (see above)"
     after=$(version)
     if [ "$before" = "$after" ]; then say "Flamingo is up to date ($after)"; else say "Flamingo: $before → $after"; fi
+    # pleamar: only to the one this Flamingo (the one just pulled) is made
+    # for (pleamar.pin), never pleamar's newest; left alone when it already
+    # is that one, or newer
     if $pleamar; then
-        if command -v pleamar-update > /dev/null 2>&1; then
-            say "pleamar: updating (pleamar-update)…"
-            pleamar-update || say "pleamar-update did not finish (see above); Flamingo itself is updated"
-        else
-            say "pleamar-update is not installed: pleamar was not updated"
-        fi
+        sh "$src/tools/pleamar-pinned.sh" || say "pleamar was not updated (see above); Flamingo itself is updated"
     fi
     say "applying what the new version needs…"
     bash "$src/installer.sh" --update || fail "installer.sh --update did not finish (see above)"
@@ -61,7 +60,7 @@ version|--version)
     command -v pleamar > /dev/null 2>&1 && pleamar --version
     ;;
 help|--help|-h)
-    sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '6,14p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 *)
     fail "I don't know «$1» (update, settings, version, help)"

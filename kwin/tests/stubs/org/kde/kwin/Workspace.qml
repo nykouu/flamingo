@@ -12,6 +12,7 @@ QtObject {
     property var desktops: [d0, d1, d2]
     property var currentDesktop: d0
     property var screenOrder: [screen0]
+    property var screens: [screen0]
     property string currentActivity: ""
     property var activeWindow: null
     property var stackingOrder: []

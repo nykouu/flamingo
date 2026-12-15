@@ -545,6 +545,7 @@ def watch_kwin():
         "<method name='SearchActivate'><arg type='s' direction='in'/></method>"
         "<method name='PreviewsWait'><arg type='s' direction='in'/><arg type='s' direction='out'/></method>"
         "<method name='PreviewsHover'><arg type='s' direction='in'/></method>"
+        "<method name='PreviewsPeek'><arg type='s' direction='in'/></method>"
         "<method name='Kind'><arg type='s' direction='in'/><arg type='i' direction='out'/></method>"
         "<method name='Terminal'/>"
         "<method name='SystemMonitor'/>"
@@ -740,6 +741,15 @@ def watch_kwin():
             return
         elif method == "PreviewsHover":
             say({"phover": params.unpack()[0]})
+        elif method == "PreviewsPeek":
+            # kwin/previews: reveal the window under the pointer with KWin's
+            # Highlight Window effect (what Plasma's taskbar uses); "" ends it.
+            # Called from here: the effect takes `as`, which a DBusCall in
+            # QML cannot send.
+            ids = [w for w in params.unpack()[0].split() if w]
+            bus.call("org.kde.KWin", "/org/kde/KWin/HighlightWindow", "org.kde.KWin.HighlightWindow",
+                     "highlightWindows", GLib.Variant("(as)", (ids,)), None, Gio.DBusCallFlags.NONE,
+                     2000, None, None, None)
         elif method == "Kind":
             # (kwin/scripts/flamingo-wm: may this window have the Immersive Workspace)
             # 4: the shell's own capture's region chooser (never there)

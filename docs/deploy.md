@@ -29,16 +29,27 @@ packages are layered.
 
 `installer.sh` installs these (names per family in `installer/system.go`'s `pkgs*` functions);
 those a distribution lacks are skipped with a warning. pleamar and
-pleamar-wm are built by pleamar's own installer
-(`https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh`) into
-`~/.local`, with Rust ≥ 1.88 (rustup's when the distribution's is older).
-Flamingo needs **pleamar 0.8.3 or newer** (its scenes say `language 0.15`;
-the video service and the logic's `on("shown")`): an older one refuses
-session.plm and the login stays black. The installer stops with that
-message if what it installed is older, and `flamingo update` updates pleamar
-first (`pleamar-update`) when the installed one is older
-(`installer/steps.go` `minPleamar`; raise it when Flamingo starts using
-something newer). Done on this machine (0.8.3).
+pleamar-wm are built into `~/.local`, with Rust ≥ 1.88 (rustup's when the
+distribution's is older), **at the commits `pleamar.pin` names** (since
+2026-12-15): the pleamar this Flamingo is made for and tried on, never
+pleamar's newest. `tools/pleamar-pinned.sh` fetches them into Flamingo's own
+copy of the source (`~/.local/share/flamingo/pleamar`) and builds it with
+pleamar's own installer (`PLEAMAR_SRC`: built as it is, never pulled); the
+installer and `flamingo update` (after pulling Flamingo, so with the new
+release's pin) both run it. It builds nothing when the installed pleamar is
+the pinned one or newer (a newer one is the user's: never put back), and
+builds when it is older, missing, or the same version with other pleamar-wm
+or Marea commits pinned. pleamar's installer then remembers that copy, so
+`pleamar-update` by hand rebuilds the pinned pleamar too; to follow
+pleamar's newest instead: `PLEAMAR_SRC=~/.local/share/pleamar/src
+PLEAMAR_PULL=1 pleamar-update`. To move the pin once Flamingo has been
+tried on a newer pleamar: `tools/pleamar-pin.sh` (it writes the commits of
+the pleamar in use). Flamingo still needs **pleamar 0.8.3 or newer**
+(`language 0.15`; the video service and the logic's `on("shown")`): an older
+one refuses session.plm and the login stays black, and the installer stops
+with that message (`installer/steps.go` `minPleamar`). Pinned: 0.8.11
+(pleamar-wm 0.6.42 and a commit, Marea of 2026-11-22), what this machine
+runs.
 
 | Needed for | Arch | Fedora | openSUSE | Debian / Ubuntu |
 | --- | --- | --- | --- | --- |
@@ -564,7 +575,7 @@ once. Video wallpapers are paused under maximized and fullscreen windows
   screen (`FLAMINGO_SHOW=1 go test -v -run Screens` prints them) and checks
   the progress parsers; `FLAMINGO_DEBUG=1` logs every key and message.
 - `~/.local/bin/flamingo` runs `tools/flamingo-cli.sh`: `flamingo update`
-  (git pull, then `pleamar-update`, then `installer.sh --update` for new
+  (git pull, then the pinned pleamar (`tools/pleamar-pinned.sh`), then `installer.sh --update` for new
   packages and config lines), `flamingo settings`, `flamingo version`.
 - The terminal for Super+Return / Super+T is `$TERMINAL`, else
   `xdg-terminal-exec`, else the first of kgx, ptyxis, gnome-terminal, kitty,

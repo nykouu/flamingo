@@ -15,6 +15,13 @@
     keep them up while the pointer crosses to them and to let them go 300 ms
     after it leaves both (parts/lite/dock.plm).
 
+    Resting on a preview reveals its window (Dash to Panel's window peeking,
+    Plasma's taskbar tooltips): KWin's Highlight Window effect fades the
+    other programs' windows out and this one in, minimized or not, the
+    shell's own surfaces left as they are (PreviewsPeek: the
+    helper calls the effect, since a DBusCall from here can only send a
+    list as `av` and the effect takes `as`).
+
     What the shell says: show, ids (KWin's internalId of each window, in
     order), x, y (the item's middle on its edge, in the first monitor's
     logical pixels), side (0 above the item, 1 beside a left dock, 2 below
@@ -22,7 +29,8 @@
     menu_shadow, accent), font.
 
     Sizes: previews.plm's (hp.tw 200, hp.th 112, shell.padding 6, the title
-    font.base × 1.4, radius shell.radius × 1.5 + padding, shadow 0 2 8).
+    font.base × 1.4, radius shell.radius × 1.5 + padding, shadow 0 2 8); the
+    app's icon left of the title, 16 px (Dash to Panel's).
 
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -30,6 +38,7 @@
 import QtQuick
 import QtQuick.Window
 import org.kde.kwin as KWin
+import org.kde.kirigami as Kirigami
 
 Item {
     id: root
@@ -70,7 +79,12 @@ Item {
         }
         wins = out;
     }
-    onStChanged: refresh()
+    onStChanged: {
+        refresh();
+        if (st.show !== true) {
+            peek("", true);
+        }
+    }
     Connections {
         target: KWin.Workspace
         // (one of those shown closed: it leaves)
@@ -84,6 +98,57 @@ Item {
     function hover(v) {
         hoverCall.arguments = [v];
         hoverCall.call();
+    }
+
+    // Revealing the window under the pointer: its id, "" for none. Asked
+    // 150 ms after the pointer settles on a preview, so crossing the row
+    // does not flash every window; let go at once.
+    property string peekWanted: ""
+    property string peekSent: ""
+    function peek(id, now) {
+        peekWanted = id;
+        if (now || id === "") {
+            peekTimer.stop();
+            sendPeek();
+        } else {
+            peekTimer.restart();
+        }
+    }
+    function sendPeek() {
+        if (peekWanted === peekSent) {
+            return;
+        }
+        peekSent = peekWanted;
+        let ids = "";
+        if (peekWanted !== "") {
+            // The effect fades every normal window but those it is given,
+            // and to KWin the shell's own surfaces (the wallpaper, the bar,
+            // the dock: layer-shell windows of resource class "pleamar") and
+            // these previews are normal windows: given too, they stay as
+            // they are, and only the programs' windows fade. (Without them
+            // the whole desktop went black: 2026-12-14)
+            const l = KWin.Workspace.stackingOrder;
+            ids = peekWanted;
+            for (let i = 0; i < l.length; i++) {
+                if (String(l[i].resourceClass) === "pleamar" || String(l[i].caption) === pop.title) {
+                    ids += " " + String(l[i].internalId);
+                }
+            }
+        }
+        peekCall.arguments = [ids];
+        peekCall.call();
+    }
+    Timer {
+        id: peekTimer
+        interval: 150
+        onTriggered: root.sendPeek()
+    }
+    KWin.DBusCall {
+        id: peekCall
+        service: "org.flamingo.Lite"
+        path: "/Lite"
+        dbusInterface: "org.flamingo.Lite"
+        method: "PreviewsPeek"
     }
 
     KWin.DBusCall {
@@ -161,7 +226,7 @@ Item {
         // visible was not followed)
         readonly property bool want: root.st.show === true && root.wins.length > 0
         onWantChanged: want ? show() : hide()
-        onVisibleChanged: if (!visible) root.hover("0")
+        onVisibleChanged: if (!visible) { root.hover("0"); root.peek("", true); }
 
         // fading in and out, 150 ms (hp.t ~150ms)
         Item {
@@ -202,6 +267,15 @@ Item {
                         required property var modelData
                         readonly property var w: modelData
                         width: root.tw; height: pop.bh - 2 * root.pad
+                        // the pointer on it (or on its close button)
+                        readonly property bool hot: cellMouse.containsMouse || closeMouse.containsMouse
+                        onHotChanged: {
+                            if (hot) {
+                                root.peek(String(cell.w.internalId), false);
+                            } else if (root.peekWanted === String(cell.w.internalId)) {
+                                root.peek("", true);
+                            }
+                        }
                         Rectangle {
                             x: -root.pad / 2; y: -root.pad / 2
                             width: root.tw + root.pad; height: pop.bh - root.pad
@@ -216,6 +290,7 @@ Item {
                             width: root.tw + root.pad; height: pop.bh - root.pad
                             hoverEnabled: true
                             onClicked: {
+                                root.peek("", true);
                                 const w = cell.w;
                                 if (!w.onAllDesktops && w.desktops && w.desktops.length > 0
                                     && w.desktops.indexOf(KWin.Workspace.currentDesktop) === -1) {
@@ -227,18 +302,29 @@ Item {
                                 root.hover("done");
                             }
                         }
-                        // (centred, clear of the close button on both sides)
-                        Text {
-                            x: 28; width: root.tw - 56
+                        // the app's icon and the title, centred together, clear
+                        // of the close button on both sides
+                        Row {
+                            id: head
+                            readonly property real room: root.tw - 56
+                            x: 28 + Math.round((room - width) / 2)
                             height: root.lh
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                            text: cell.w.caption
-                            color: root.pal.menu_fg || "#ffffff"
-                            font.family: root.st.font || "Adwaita Sans"
-                            font.pixelSize: root.fontBase
-                            font.weight: KWin.Workspace.activeWindow === cell.w ? Font.Bold : Font.Normal
+                            spacing: 6
+                            Kirigami.Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16
+                                source: cell.w.icon
+                            }
+                            Text {
+                                width: Math.min(implicitWidth, head.room - 16 - head.spacing)
+                                height: root.lh
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                text: cell.w.caption
+                                color: root.pal.menu_fg || "#ffffff"
+                                font.family: root.st.font || "Adwaita Sans"
+                                font.pixelSize: root.fontBase
+                            }
                         }
                         // the window, live, fitted into its room
                         Item {

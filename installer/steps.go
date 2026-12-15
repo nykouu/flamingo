@@ -234,6 +234,22 @@ func stepPackages(ctx context.Context, x *Install, r Reporter) error {
 
 // ── 2. pleamar ──────────────────────────────────────────────────────
 
+// pinnedPleamar: tools/pleamar-pinned.sh of the Flamingo being installed
+// (the bootstrap's checkout, or the one already in place), which builds the
+// pleamar its pleamar.pin names; "" for a Flamingo older than the pin.
+func pinnedPleamar(x *Install) string {
+	for _, d := range []string{x.Source, x.Dest} {
+		if d == "" {
+			continue
+		}
+		p := filepath.Join(d, "tools", "pleamar-pinned.sh")
+		if _, err := os.Stat(filepath.Join(d, "pleamar.pin")); err == nil && fileExec(p) {
+			return p
+		}
+	}
+	return ""
+}
+
 // pleamarVersion: the installed pleamar's version ("0.8.3"), or "" if it
 // does not answer. `pleamar --version` says "pleamar 0.8.3 · language 0.15".
 func pleamarVersion() string {
@@ -329,7 +345,15 @@ func stepPleamar(ctx context.Context, x *Install, r Reporter) error {
 	// pleamar's installer asks only when its input is a terminal: here it has
 	// none, and what it would offer to install is already in place.
 	var cmd []string
-	if have("pleamar-update") {
+	if pin := pinnedPleamar(x); pin != "" {
+		// the pleamar this Flamingo is made for (pleamar.pin), not pleamar's
+		// newest: tools/pleamar-pinned.sh, which `flamingo update` uses too
+		r.Detail("pleamar: the version this Flamingo is made for (pleamar.pin)")
+		cmd = []string{"sh", pin, "--all"}
+		if !desktop {
+			cmd = []string{"sh", pin, "--alone"}
+		}
+	} else if have("pleamar-update") {
 		r.Detail("pleamar is installed: updating it (pleamar-update)")
 		cmd = []string{"pleamar-update"}
 		if desktop && !have("pleamar-wm") && !fileExec(filepath.Join(x.Bin, "pleamar-wm")) {
@@ -353,10 +377,10 @@ func stepPleamar(ctx context.Context, x *Install, r Reporter) error {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return ctx.Err()
 		}
-		if cmd[0] != "pleamar-update" {
+		if cmd[0] != "pleamar-update" && !have("pleamar") {
 			return fatal("pleamar's installer did not finish (see the log)")
 		}
-		r.Warn("pleamar-update did not finish (see the log)")
+		r.Warn("pleamar was not updated (see the log)")
 	}
 	// Flamingo's scenes need minPleamar: an older one left in place (an
 	// update that did not finish) would leave the login black
@@ -385,6 +409,10 @@ func watchCargo(x *Install, r Reporter, stop chan struct{}) {
 	src := filepath.Join(x.Data, "pleamar", "src")
 	if b, err := os.ReadFile(filepath.Join(x.Bin, ".pleamar-src")); err == nil {
 		src = strings.TrimSpace(string(b))
+	}
+	if pinnedPleamar(x) != "" {
+		// (tools/pleamar-pinned.sh builds in Flamingo's own copy)
+		src = filepath.Join(x.Data, "flamingo", "pleamar")
 	}
 	repos := []string{"pleamar", "pleamar-wm"}
 	if !x.wants("desktop") {

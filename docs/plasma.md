@@ -934,3 +934,19 @@ run in KWin yet**: the watcher's script was only checked with `node --check`.
   copy of kwin/previews/main.qml in $XDG_RUNTIME_DIR was refused ("File name
   case mismatch"). Each copy now goes in a folder of its own
   ($XDG_RUNTIME_DIR/flamingo-previews/<time>-<pid>/main.qml).
+- **The previews' icons and window peeking** (2026-12-14): each title has
+  its app's icon left of it (16 px, the window's own icon), and no title is
+  bold any more (mainline's previews.plm neither). Resting on a preview for
+  150 ms reveals its window: KWin's Highlight Window effect (what Plasma's
+  taskbar uses) fades the others out and this one in, minimized or on
+  another workspace too, until the pointer leaves, a click, or the previews
+  go. The script can't send the effect its list itself (a DBusCall sends a
+  JavaScript list as `av`, the effect takes `as`), so it asks the helper
+  (`PreviewsPeek`, ids separated by spaces), which calls
+  org.kde.KWin.HighlightWindow.highlightWindows. The effect fades every
+  normal window it isn't given, and to KWin the shell's own layer surfaces
+  (resource class "pleamar": the wallpaper, the bar, the dock) and the
+  previews are normal windows: they are given too, or the whole desktop
+  went black. Checked outside KWin
+  (`kwin/tests/run.sh previews`); the effect itself only in the session.
+  Flamingo Desktop's previews have neither the icon nor peeking yet.

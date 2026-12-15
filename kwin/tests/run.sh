@@ -10,6 +10,7 @@
 #   run.sh look DIR   pictures of the views into DIR (look.qml)
 #   run.sh switcher [DIR]   the app switcher (kwin/tabbox: switcher.qml), its picture in DIR
 #   run.sh lock [DIR]       Plasma's lock screen (kwin/lockscreen: lockscreen.qml), its pictures in DIR
+#   run.sh previews [DIR]   the taskbar's window previews (kwin/previews: previews.qml), a picture in DIR
 #
 # Needs Qt 6's qml and Qt Quick (Debian/Ubuntu: qml-qt6 qml6-module-qtquick
 # qml6-module-qtquick-window qml6-module-qtqml-workerscript).
@@ -36,6 +37,20 @@ if [ "$1" = switcher ]; then
     cp "$HERE/switcher.qml" "$WORK/"
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 60 "$QML" -I "$HERE/stubs" "$WORK/switcher.qml" -- \
         "$HERE/../tabbox/flamingo-switcher/contents/ui/main.qml" "$out" > "$WORK/log" 2>&1
+    grep -v "XDG_RUNTIME_DIR\|^qml: DBUS" "$WORK/log"
+    if grep -q "FAIL\|Error\|unavailable\|is not defined\|Unable to assign\|Cannot read property\|Cannot assign\|could not be\|Binding loop\|failed to load" "$WORK/log"; then
+        exit 1
+    fi
+    grep -q "ALL OK" "$WORK/log"
+    exit $?
+fi
+if [ "$1" = previews ]; then
+    # kwin/previews: the window previews' states and a picture (in DIR, or here)
+    out=${2:-$WORK}
+    mkdir -p "$out"
+    cp "$HERE/previews.qml" "$WORK/"
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 60 "$QML" -I "$HERE/stubs" "$WORK/previews.qml" -- \
+        "$HERE/../previews/main.qml" "$out" > "$WORK/log" 2>&1
     grep -v "XDG_RUNTIME_DIR\|^qml: DBUS" "$WORK/log"
     if grep -q "FAIL\|Error\|unavailable\|is not defined\|Unable to assign\|Cannot read property\|Cannot assign\|could not be\|Binding loop\|failed to load" "$WORK/log"; then
         exit 1

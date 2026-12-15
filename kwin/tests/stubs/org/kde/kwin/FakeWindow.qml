@@ -13,6 +13,7 @@ QtObject {
     property var desktops: []
     property var output
     property string caption
+    property string resourceClass
     property var icon: "firefox"
     property int stackingOrder: 0
     property int pid: 1

@@ -61,7 +61,7 @@ part Previews {
                       opacity: 0.08 * hpw.$i.hover + 0.06 * hpw.$i.pressed + if(win.$i.focused, 0.06, 0) }
                 // (centred, clear of the close button on both sides)
                 text win.$i.title { at: tx + hp.tw / 2, ty + hp.lh / 2; anchor: center; width: hp.tw - 56; lines: 1; align: center
-                                    size: font.base; weight: if(win.$i.focused, 700, 400); family: font.ui; color: shell.fg_color }
+                                    size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                 window win.$i { at: tx + hp.tw / 2 - pw / 2, ty + hp.lh + hp.pad / 2 + hp.th / 2 - ph / 2; size: pw, ph; ask: -1, -1 }
                 zone box hpw.$i { from: tx - hp.pad / 2, ty - hp.pad / 2; size: hp.tw + hp.pad, hp.h - hp.pad; corner: shell.radius * 1.5; cursor: pointer; active: mine and hp.t > 0.5
                                   label: "{win.$i.title}"; role: button }

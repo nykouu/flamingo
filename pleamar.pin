@@ -1,0 +1,8 @@
+# The pleamar this version of Flamingo is made for and tested with.
+# `flamingo update` and the installer build exactly these (tools/pleamar-pinned.sh),
+# never pleamar's newest: a pleamar is only updated when a Flamingo release
+# says so here. Moved with tools/pleamar-pin.sh, from the pleamar in use.
+version=0.8.11
+pleamar=a9e3c9971d255f62c30ef199c997238dd58bc641
+pleamar-wm=74b4edfde2db4fe9de80409b1d9bc3c53f514053
+marea-plm=63f52a7ab50b079f7cb17499168e693d9866e3c5

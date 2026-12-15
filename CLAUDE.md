@@ -319,6 +319,9 @@ in `installer/system.go`'s `pkgs*` lists for pacman, dnf, zypper and apt; a
 new config step goes in `installer/steps.go`, idempotent (`installer.sh
 --update` runs it again on every `flamingo update`), and reports its progress.
 After changing the installer: `cd installer && go vet ./... && go test ./...`.
+pleamar is pinned: `pleamar.pin` names the commits Flamingo is made for, and
+`flamingo update` and the installer build exactly those (`tools/pleamar-pinned.sh`).
+Once Flamingo works on a newer pleamar, move the pin with `tools/pleamar-pin.sh`.
 
 ## Credits and licences (CREDITS.md)
 Flamingo is GPL-3.0-or-later (`LICENSE`). Anything taken from another
