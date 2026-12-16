@@ -73,7 +73,7 @@ function deskOn(s) {
 l = workspace.stackingOrder || [];
 for (var i = 0; i < l.length; i++) {
     var w = l[i];
-    if (!(w.normalWindow || w.dialog) || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog) || !w.output) continue;
+    if (!(w.normalWindow || w.dialog) || w.popupWindow || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog) || !w.output) continue;
     if (!w.onAllDesktops && w.desktops && w.desktops.indexOf(deskOn(w.output)) === -1) continue;
     var f = w.frameGeometry, g = w.output.geometry;
     // (something over it, whatever it is: another window, one always on

@@ -47,6 +47,43 @@ scene() {
     echo "$s"
 }
 
+# Is there still a session to be the shell of? Not once logind says it is
+# closing, nor without a compositor that takes a connection (10 s are given to
+# one that crashed and is started again). The watcher outlives a logout when
+# it was started by `restart`: the shell it then started, with no session,
+# woke xdg-desktop-portal before the next login (2026-12-16).
+session() {
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        # (logind not there or not answering: only the compositor is asked)
+        if [ -n "${XDG_SESSION_ID:-}" ] && loginctl list-sessions > /dev/null 2>&1; then
+            case "$(loginctl show-session "$XDG_SESSION_ID" -p State --value 2>/dev/null)" in
+                active|online) ;;
+                *) return 1 ;;
+            esac
+        fi
+        python3 -c 'import os, socket
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/"), os.environ.get("WAYLAND_DISPLAY") or "wayland-0"))' 2>/dev/null && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# xdg-desktop-portal started before the desktop had told systemd its name (by
+# something left from the session before) reads no portals.conf and hands
+# everything to GTK's backend, for as long as it runs: GTK's file chooser in
+# place of the one chosen. Started again, it knows.
+portal() {
+    command -v systemctl > /dev/null || return 0
+    systemctl --user show-environment 2>/dev/null | grep -q '^XDG_CURRENT_DESKTOP=.' || return 0
+    pid=$(systemctl --user show xdg-desktop-portal.service -p MainPID --value 2>/dev/null)
+    [ "${pid:-0}" -gt 0 ] 2>/dev/null && [ -r "/proc/$pid/environ" ] || return 0
+    tr '\0' '\n' < "/proc/$pid/environ" | grep -q '^XDG_CURRENT_DESKTOP=.' && return 0
+    echo "flamingo-lite: the portal did not know the desktop; starting it again" >&2
+    systemctl --user reset-failed xdg-desktop-portal-gtk.service 2>/dev/null
+    systemctl --user try-restart xdg-desktop-portal.service
+}
+
 # The watcher: the shell started, and started again whenever it ends without
 # being asked to (killed, crashed: Super+Q on its surface, 2026-12-07), a
 # second later. Asked to end (stop, restart, the session's end: this script
@@ -61,6 +98,7 @@ start() {
     child=""
     trap 'rm -f "$PIDF"; [ -n "$child" ] && kill "$child" 2>/dev/null; exit 0' TERM INT HUP
     ends=""
+    portal &
     while :; do
         pleamar --scene "$R/$(scene)" --no-hud --answer-as wm &
         child=$!
@@ -76,8 +114,11 @@ start() {
             rm -f "$PIDF" "$CHILD"
             exit 1
         fi
-        echo "flamingo-lite: the shell ended ($code); starting it again" >&2
         sleep 1
+        session || { echo "flamingo-lite: the session is over; not started again" >&2; rm -f "$PIDF" "$CHILD"; exit 0; }
+        # (a newer watcher may have come meanwhile)
+        [ "$(cat "$PIDF" 2>/dev/null)" = "$$" ] || exit 0
+        echo "flamingo-lite: the shell ended ($code); starting it again" >&2
     done
 }
 

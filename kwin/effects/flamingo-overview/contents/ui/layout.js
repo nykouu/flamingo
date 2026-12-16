@@ -15,7 +15,7 @@ var SCALE_WEIGHT = 1;          // LAYOUT_SCALE_WEIGHT
 // which windows the overview shows (the shell's own surfaces and
 // everything that is not a program's window stay out)
 function wanted(w) {
-    return w && w.normalWindow && !w.skipSwitcher && !w.skipTaskbar && !w.minimized && !w.deleted && !w.transient;
+    return w && w.normalWindow && !w.popupWindow && !w.skipSwitcher && !w.skipTaskbar && !w.minimized && !w.deleted && !w.transient;
 }
 
 function on(w, desk) {

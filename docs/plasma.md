@@ -862,6 +862,12 @@ checked under pleamar-wm only, and no recording was made.
 
 An app that asks to share the screen gets Flamingo's dialog
 (parts/modals/screenshare.plm, GNOME's) instead of KDE's.
+xdg-desktop-portal reads portals.conf only if it knew the desktop's name when
+it started. Woken between two sessions it does not, and GTK's backend then
+answers for everything (its file chooser in place of Flamingo Files').
+tools/flamingo-lite.sh starts such a portal again when the shell starts, and
+no longer starts the shell once the session is over, which is what woke it.
+
 tools/share-portal.py is a portal backend of the user's own, for ScreenCast
 alone, started by D-Bus when an app asks. It only asks: KDE's portal
 (xdg-desktop-portal-kde) still makes the stream. KDE's portal shows no dialog

@@ -72,7 +72,7 @@ function loadConfig() {
 
 // a program's own window (not the shell's surfaces, docks, dialogs, menus)
 function ours(w) {
-    return w && w.normalWindow && !w.skipTaskbar && !w.skipSwitcher && !w.deleted;
+    return w && w.normalWindow && !w.popupWindow && !w.skipTaskbar && !w.skipSwitcher && !w.deleted;
 }
 
 function onDesktop(w, desk) {
