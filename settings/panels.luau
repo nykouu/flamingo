@@ -437,6 +437,42 @@ return function()
 		end)
 	end)
 	on("sn.mute", function() call("audio.mute") end)
+	-- Sounds › Volume Change Sound: kept, and the shell told at once
+	run("python3", { TOOLS .. "flamingo-conf.py", "get-all" }, function(out, code)
+		if code == 0 then fact["sn.vsound_on"] = not (("\n" .. (out or "")):find("\nvolume_sound=0", 1, true)) end
+	end)
+	on("sn.vsound", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["sn.vsound_on"] == true
+			run("python3", { TOOLS .. "flamingo-conf.py", "set", "volume_sound", v and "1" or "0" }, function(out, code)
+				if code ~= 0 then log("settings: settings.conf:", out) end
+			end)
+			run("pleamar", { "--say", "wm", "fact ui.vsound " .. tostring(v) }, function() end)
+		end)
+	end)
+	-- Input › Test Microphone: tools/mic-test.py records, a line to it ends
+	-- that and it plays the recording back
+	local mic
+	local function mic_end(id, failed)
+		if mic ~= id then return end
+		mic = nil
+		fact["sn.ml"] = 0
+		fact["sn.mt"] = failed and 3 or 0
+	end
+	on("sn.mictest", function()
+		if mic then write(mic, "next\n") return end
+		local id, failed
+		id = spawn("python3", { TOOLS .. "mic-test.py" }, function(line)
+			line = line or ""
+			local l = line:match("^l ([%d.]+)")
+			if l then fact["sn.ml"] = tonumber(l) or 0
+			elseif line == "rec" then fact["sn.mt"] = 1
+			elseif line == "play" then fact["sn.mt"] = 2
+			elseif line:match("^fail") then failed = true; log("settings: microphone:", line) end
+		end, function() mic_end(id, failed) end, { stdin = "open" })
+		mic = id
+	end)
+	on("sn.micstop", function() if mic then write(mic, "quit\n") end end)
 	on("sn.ivol", function(v)
 		v = tonumber(v) or 0
 		fact["sn.ivol_v"] = v

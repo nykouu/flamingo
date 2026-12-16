@@ -277,13 +277,20 @@ part QuickSettings {
     // ---- Rows, top to bottom (panel.js _setupIndicators)
     let qs.has_bri = sys.bri_present
     let qs.r1 = qs.cy                                     // the system row
-    let qs.r2 = qs.r1 + qs.ib + qs.gap + qs.dy_top        // volume
+    // Over a taskbar whose start menu Super opens, the system row keeps only
+    // the battery and the edit button (qs.trim, below): with no battery it is
+    // one button in an empty row, so the button goes to the right of the
+    // volume slider and the row with it (the owner's, 2026-12-16); compact,
+    // which has no sliders, to the right of Expand Settings
+    let qs.solo = tb.tk and sm.super == 0 and not sys.bat_present and not ui.legacy and not qs.edit
+    let qs.edw = if(qs.solo, qs.sb + qs.gap, 0)           // what the volume slider leaves it
+    let qs.r2 = qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.dy_top        // volume
     // the microphone, under the volume while something records (volume.js
     // InputStreamSlider: _maybeShowInput)
     let qs.has_mic = if(mic.rec, 1, 0)
     let qs.rm = qs.r2 + qs.sb + qs.gap + qs.dy_sv
     let qs.r3 = qs.rm + qs.has_mic * (qs.sb + qs.gap) + qs.dy_sm      // brightness (when there is a backlight)
-    let qs.r4 = if(qs.cmp, qs.r1 + qs.ib + qs.gap + qs.dy_top, qs.r3 + qs.has_bri * (qs.sb + qs.gap))     // the toggles (qs.r3 already carries the submenu)
+    let qs.r4 = if(qs.cmp, qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.dy_top, qs.r3 + qs.has_bri * (qs.sb + qs.gap))     // the toggles (qs.r3 already carries the submenu)
     // Toggles in GNOME's order (panel.js: network, bluetooth, power mode, night
     // light, dark style, do not disturb, keyboard, airplane mode; auto rotate:
     // no sensor here), then Tiling (Flamingo's) and, redesigned, Screenshot.
@@ -663,7 +670,9 @@ part QuickSettings {
             // edit button, at the right end; with Super on the overview or the
             // search, the whole row, as on the top bar: the owner's, 2026-12-12)
             let qs.trim = tb.tk and sm.super == 0
-            let qs.sx_shot = if(qs.trim, qs.cx + qs.cw - qs.ib, if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
+            let qs.shr = if(qs.solo, qs.sb, qs.ib) / 2
+            let qs.shy = if(qs.solo, if(qs.cmp, qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.gap + qs.xb_h / 2, qs.r2 + qs.shr), qs.r1 + qs.shr)
+            let qs.sx_shot = if(qs.trim, qs.cx + qs.cw - 2 * qs.shr, if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
             let qs.sx_set = qs.sx_shot + qs.ib + qs.gap
             let qs.sx_lock = qs.cx + qs.cw - 2 * qs.ib - qs.gap
             let qs.sx_pow = qs.cx + qs.cw - qs.ib
@@ -711,10 +720,10 @@ part QuickSettings {
             group {
                 show: not qs.ed
 
-            ellipse { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.z_shot.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.z_shot.hover, sh.ov) }
-            image iw_screenshooter { at: qs.sx_shot + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy }
-            image iw_document_edit { at: qs.sx_shot + qs.ib / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not ui.legacy }
-            zone ellipse qs.z_shot { at: qs.sx_shot + qs.ib / 2, qs.r1 + qs.ib / 2; radius: qs.ib / 2; label: if(ui.legacy, "Take Screenshot", "Edit Quick Settings"); role: button }
+            ellipse { at: qs.sx_shot + qs.shr, qs.shy; radius: qs.shr; color: mix(mix(shell.button, shell.button_hover, qs.z_shot.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.z_shot.hover, sh.ov) }
+            image iw_screenshooter { at: qs.sx_shot + qs.shr - shell.icon / 2, qs.shy - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy }
+            image iw_document_edit { at: qs.sx_shot + qs.shr - shell.icon / 2, qs.shy - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: not ui.legacy }
+            zone ellipse qs.z_shot { at: qs.sx_shot + qs.shr, qs.shy; radius: qs.shr; label: if(ui.legacy, "Take Screenshot", "Edit Quick Settings"); role: button }
 
             group {
             show: not qs.trim
@@ -747,7 +756,7 @@ part QuickSettings {
             // (redesigned: always, for the mixer, as the concept draws it)
             let qs.vmenu = qs.n_out > 1 or (not ui.legacy and qs.n_out > 0)
             let qs.mmenu = qs.n_in > 1
-            let qs.s_x1v = qs.s_x1 - if(qs.vmenu and ui.legacy, qs.sb + shell.padding, 0)
+            let qs.s_x1v = qs.s_x1 - qs.edw - if(qs.vmenu and ui.legacy, qs.sb + shell.padding, 0)
             let qs.s_x1m = qs.s_x1 - if(qs.mmenu and ui.legacy, qs.sb + shell.padding, 0)
             let qs.vol = if(qs.vol_drag >= 0, qs.vol_drag, if(sys.muted, 0, clamp(sys.vol / au.vmax, 0, 1)))
             let qs.bri = if(qs.bri_drag >= 0, qs.bri_drag, clamp(sys.bri, 0, 1))
@@ -760,6 +769,7 @@ part QuickSettings {
                 let v = if(s == 0, qs.vol, if(s == 1, qs.bri, qs.micv))
                 let x1 = if(s == 0, qs.s_x1v, if(s == 2, qs.s_x1m, qs.s_x1))
                 let hx = mix(qs.s_x0, x1, v)
+                let bw = if(s == 0, qs.cw - qs.edw, qs.cw)      // (redesigned) the bar's length
                 let hasm = (s == 0 and qs.vmenu) or (s == 2 and qs.mmenu)
                 group {
                     show: ui.legacy and (s == 0 or (s == 1 and qs.has_bri > 0.5) or (s == 2 and qs.has_mic > 0.5))
@@ -775,24 +785,24 @@ part QuickSettings {
                     // the icon's circle), the arrow over the right end
                     group {
                         show: not ui.legacy
-                        box { from: qs.cx, ry - qs.sb / 2; size: qs.cw, qs.sb; corner: qs.sb / 2; color: shell.fg_color; opacity: 0.1 + 0.04 * sbar.$s.hover }
-                        box { from: qs.cx, ry - qs.sb / 2; size: qs.sb + v * (qs.cw - qs.sb), qs.sb; corner: qs.sb / 2; color: accent_bg_color }
+                        box { from: qs.cx, ry - qs.sb / 2; size: bw, qs.sb; corner: qs.sb / 2; color: shell.fg_color; opacity: 0.1 + 0.04 * sbar.$s.hover }
+                        box { from: qs.cx, ry - qs.sb / 2; size: qs.sb + v * (bw - qs.sb), qs.sb; corner: qs.sb / 2; color: accent_bg_color }
                         group {
                             show: hasm
-                            ellipse { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.08 * smen.$s.hover + 0.1 * smen.$s.pressed }
-                            image iw_go_next { at: qs.cx + qs.cw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon
+                            ellipse { at: qs.cx + bw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.08 * smen.$s.hover + 0.1 * smen.$s.pressed }
+                            image iw_go_next { at: qs.cx + bw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon
                                                tint: if(v > 0.97, accent_fg_color, shell.fg_color) }
                         }
                     }
                     // the menu button (.icon-button, round, go-next)
                     group {
                         show: hasm and ui.legacy
-                        ellipse { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.07 + 0.07 * smen.$s.hover + 0.09 * smen.$s.pressed }
-                        image iw_go_next { at: qs.cx + qs.cw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
+                        ellipse { at: qs.cx + bw - qs.sb / 2, ry; radius: qs.sb / 2; color: shell.fg_color; opacity: 0.07 + 0.07 * smen.$s.hover + 0.09 * smen.$s.pressed }
+                        image iw_go_next { at: qs.cx + bw - qs.sb / 2 - shell.icon / 2, ry - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color }
                     }
-                    zone ellipse smen.$s { at: qs.cx + qs.cw - qs.sb / 2, ry; radius: qs.sb / 2; active: hasm; label: pick(s, "Open sound output menu", "", "Open sound input menu"); role: button }
+                    zone ellipse smen.$s { at: qs.cx + bw - qs.sb / 2, ry; radius: qs.sb / 2; active: hasm; label: pick(s, "Open sound output menu", "", "Open sound input menu"); role: button }
                     zone box sbar.$s { from: if(ui.legacy, qs.s_x0 - shell.padding - shell.icon / 2, qs.cx), ry - qs.sb / 2
-                                       size: if(ui.legacy, x1 - qs.s_x0 + 2 * shell.padding + shell.icon, qs.cw - if(hasm, qs.sb, 0)), qs.sb; corner: if(ui.legacy, 0, qs.sb / 2); cursor: pointer
+                                       size: if(ui.legacy, x1 - qs.s_x0 + 2 * shell.padding + shell.icon, bw - if(hasm, qs.sb, 0)), qs.sb; corner: if(ui.legacy, 0, qs.sb / 2); cursor: pointer
                                        label: pick(s, "Volume", "Brightness", "Microphone"); role: slider; value: v }
                 }
             }

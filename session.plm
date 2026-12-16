@@ -31,6 +31,7 @@ scene Flamingo {
     include "parts/wm/immersive.plm"
     include "parts/wm/state.plm"
     include "parts/layout.plm"
+    include "parts/taskbar/badge.plm"
     include "parts/wm/monmove.plm"
 
     // The top bar is on the primary monitor only (GNOME's default).

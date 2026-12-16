@@ -252,7 +252,7 @@ return function()
 				nm = (ok2 and b and b ~= "") and b or (ok3 and c or "")
 			end
 			if lastt["dk.xic." .. j] ~= ic then lastt["dk.xic." .. j] = ic; pcall(function() text["dk.xic." .. j] = ic end) end
-			if lastt["dk.xnm." .. j] ~= nm then lastt["dk.xnm." .. j] = nm; pcall(function() text["dk.xnm." .. j] = nm end) end
+			if lastt["dk.xnm." .. j] ~= nm then lastt["dk.xnm." .. j] = nm; pcall(function() text["dk.xnm." .. j] = nm end); require("logic/bus").changed("dk.items") end
 		end
 	end
 	-- once a burst of changes is over (a window moving changes several at once)

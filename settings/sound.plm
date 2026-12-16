@@ -37,6 +37,15 @@ part SettingsSound {
     model sn.apps max 24 { name: text; title: text; vol: number; muted: bool; icon: image 24, 24 }
     event sn.bal ->
     event sn.test ->
+    event sn.vsound ->
+    fact sn.vsound_on = true                // the sound the volume keys make (settings.conf volume_sound)
+    on sn.vsound { sn.vsound_on = not sn.vsound_on }
+    // Input › Test Microphone (tools/mic-test.py): recorded, then played back
+    event sn.mictest ->                     // its button: starts, ends the recording, stops it playing
+    event sn.micstop ->
+    fact sn.mt = 0                          // 0 not testing, 1 recording, 2 playing it back, 3 it failed
+    fact sn.ml = 0                          // how loud, 0 to 1
+    on change sn.here while not sn.here and (sn.mt == 1 or sn.mt == 2) { emit sn.micstop }
     fact sn.bal_v = 0.5                     // 0 left, 0.5 centred, 1 right
     fact sn.has_bal = false                 // the output has two channels pactl can set
     fact sn.testing = false
@@ -53,9 +62,9 @@ part SettingsSound {
     let sn.c1 = sn.y0 + sn.th                       // Output's card
     let sn.g2 = sn.c1 + sn.orows * sx.row + 24
     let sn.c2 = sn.g2 + sn.th                       // Input's card
-    let sn.g3 = sn.c2 + 2 * sx.row + 24
+    let sn.g3 = sn.c2 + 3 * sx.row + 24
     let sn.c3 = sn.g3 + sn.th                       // Sounds' card
-    let sn.max = max(24 + 3 * sn.th + (sn.orows + 3) * sx.row + 48 + 24 - (st.H - st.hb), 0)
+    let sn.max = max(24 + 3 * sn.th + (sn.orows + 5) * sx.row + 48 + 24 - (st.H - st.hb), 0)
     // the drop-downs: a button at the row's end
     let sn.dw = min(260, st.pw / 2)
     let sn.dx = st.px + st.pw - 12 - sn.dw
@@ -74,7 +83,7 @@ part SettingsSound {
                 let gy = if(g == 0, sn.y0, sn.g2)
                 let cy = if(g == 0, sn.c1, sn.c2)
                 text pick(g, "Output", "Input") { at: st.px, gy + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
-                SCard(st.px, cy, st.pw, if(g == 0, sn.orows, 2) * sx.row)
+                SCard(st.px, cy, st.pw, if(g == 0, sn.orows, 3) * sx.row)
                 SSep(st.px, cy + sx.row - 1, st.pw)
                 text pick(g, "Output Device", "Input Device") { at: st.px + 12, cy + sx.row / 2; anchor: left center; width: st.pw - sn.dw - 36; lines: 1
                      size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
@@ -124,9 +133,34 @@ part SettingsSound {
             text "Test…" { at: sn.tx + 10, sn.y0 + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; measure: sn.testm }
             zone box sn.tz { from: sn.tx, sn.y0 - 5; size: sn.tw, 34; corner: adw.button_radius; cursor: pointer; active: sn.main; label: "Test"; role: button }
 
-            // ---- Sounds › Volume Levels
+            // ---- Input › Test Microphone: how loud it is, and a button
+            // (Flamingo's: gnome-control-center has no such row)
+            let sn.my = sn.c2 + 2 * sx.row
+            let sn.mbw = 120
+            let sn.mbx = st.px + st.pw - 12 - sn.mbw
+            let sn.mlw = min(200, st.pw * 0.3)
+            let sn.mlx = sn.mbx - 12 - sn.mlw
+            SSep(st.px, sn.my - 1, st.pw)
+            text if(sn.mt == 3, "The microphone could not be heard", "Test Microphone") { at: st.px + 12, sn.my + sx.row / 2; anchor: left center; width: st.pw - sn.mbw - 36 - if(sn.mt == 1 or sn.mt == 2, sn.mlw + 12, 0); lines: 1
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            prop sn.mls = 0 ~80ms
+            follow sn.mls = sn.ml
+            group {
+                show: sn.mt == 1 or sn.mt == 2
+                box { from: sn.mlx, sn.my + sx.row / 2 - 4; size: sn.mlw, 8; corner: 4; color: st.fg; opacity: 0.15 }
+                box { from: sn.mlx, sn.my + sx.row / 2 - 4; size: max(sn.mlw * clamp(sn.mls, 0, 1), 8), 8; corner: 4; color: accent_bg_color }
+            }
+            box { from: sn.mbx, sn.my + 8; size: sn.mbw, 34; corner: adw.button_radius; color: st.fg; opacity: 0.10 + 0.05 * sn.mz.hover + 0.2 * sn.mz.pressed }
+            text pick(sn.mt, "Record", "Play Back", "Stop", "Try Again") { at: sn.mbx + sn.mbw / 2, sn.my + sx.row / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+            zone box sn.mz { from: sn.mbx, sn.my + 8; size: sn.mbw, 34; corner: adw.button_radius; cursor: pointer; active: sn.main; label: "Test Microphone"; role: button }
+            on press sn.mz { emit sn.mictest }
+
+            // ---- Sounds › Volume Levels, Volume Change Sound
             SHead(st.px, sn.g3, "Sounds")
-            SCard(st.px, sn.c3, st.pw, sx.row)
+            SCard(st.px, sn.c3, st.pw, 2 * sx.row)
+            SSep(st.px, sn.c3 + sx.row - 1, st.pw)
+            SText(st.px + 12, sn.c3 + sx.row, sx.row, st.pw - 24 - 46 - 12, "Volume Change Sound", "", false)
+            SSwitch(st.px + st.pw - 12 - 46, sn.c3 + sx.row + sx.row / 2 - 13, sn.vsound_on, sn.main, sn.vsound, "Volume Change Sound")
             SPress(st.px, sn.c3, st.pw, sx.row, true, true, sn.main, sn.levels, 0, "Volume Levels")
             SText(st.px + 12, sn.c3, sx.row, st.pw - 60, "Volume Levels", "", false)
             image iw_go_next { at: st.px + st.pw - 12 - 16, sn.c3 + sx.row / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }

@@ -36,7 +36,7 @@ return function()
 	every(30000, find_sound) -- the theme may change in Settings or elsewhere
 	local sounding = false
 	local function feedback()
-		if sound_file == "" or sounding then return end
+		if sound_file == "" or sounding or fact["ui.vsound"] == false then return end
 		for _, a in ipairs(snd.apps or {}) do
 			if a.playing then return end
 		end

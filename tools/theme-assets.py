@@ -484,6 +484,13 @@ def main(a):
         elif kind == "cursors":
             gset("org.gnome.desktop.interface", "cursor-theme", tid)
             subprocess.run([sys.executable, os.path.join(HERE, "cursor-theme.py")], capture_output=True)
+            # Plasma: KWin draws the pointer from kcminputrc, and its GTK
+            # settings sync puts GNOME's key back to what is there. Its own
+            # tool writes it and tells KWin and the programs open
+            if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") and shutil.which("plasma-apply-cursortheme"):
+                r = subprocess.run(["plasma-apply-cursortheme", tid], capture_output=True, text=True)
+                if r.returncode != 0:
+                    sys.exit("plasma-apply-cursortheme: " + (r.stderr or r.stdout).strip())
         elif kind == "sounds":
             gset("org.gnome.desktop.sound", "theme-name", tid)
         elif kind == "qtstyle":

@@ -17,7 +17,7 @@ function bus.heard(names, f)
 	for _, n in ipairs(names) do
 		hear[n] = hear[n] or {}
 		table.insert(hear[n], soon)
-		on(n, soon)
+		if n:find(":", 1, true) then on(n, soon) end     -- (a name without one is the logic's own: "badges")
 	end
 end
 function bus.changed(n)

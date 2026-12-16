@@ -33,6 +33,7 @@ part StartMenu {
     text sm.avatar = ""
     text sm.start_icon = ""
     text sm.q = ""
+    fact sm.all = false                 // Ctrl+A: the whole search marked (logic/startmenu.luau)
     image sm.start = from sm.start_icon, 32, 32
     image sm.cust = from sm.custom_icon, 64, 64
     image sm.face = from sm.avatar, 32, 32
@@ -308,6 +309,10 @@ part StartMenu {
             }
             group {
                 show: sm.view != 2 or smapps.count > 0
+                // (marked: as a field's own selection, the accent behind it)
+                measure sm.qm
+                text sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2; anchor: left center; size: font.input; family: font.ui; color: shell.fg_color; opacity: 0.003; lines: 1; measure: sm.qm }
+                box { from: sm.lx + 14 + 16 + 10 - 1, sm.fy + sm.foot / 2 - font.base * 0.75; size: min(sm.qm.width + 2, sm.lw - 58), font.base * 1.5; corner: 3; color: accent_bg_color; opacity: 0.45; show: sm.all }
                 input sm.q { at: sm.lx + 14 + 16 + 10, sm.fy + sm.foot / 2 - font.base * 0.65; width: sm.lw - 60; size: font.input; family: font.ui
                              color: shell.fg_color; placeholder: "Type to search…"; label: "Search apps"; passive: true }
             }

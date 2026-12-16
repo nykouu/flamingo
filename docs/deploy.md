@@ -1027,8 +1027,8 @@ under `$XDG_RUNTIME_DIR`), which the uninstall deletes. Nothing to install.
 Two KWin C++ effects, built by the installer (`installer/kwinfx.go`, a stage
 of Dependencies when Flamingo Plasma is chosen or installed): **Flamingo
 Glass** (Flamingo's own, `kwin/native/flamingo-glass`, forked from KWin's
-blur: Settings' Blur and Liquid Glass) and **Rounded Corners**
-(matinlotfali/KDE-Rounded-Corners). A KWin C++ effect loads only in the KWin
+blur: Settings' Blur and Liquid Glass, and since 2026-12-16 the rounded
+corners too, which were KDE-Rounded-Corners' before). A KWin C++ effect loads only in the KWin
 version it was built for, so the installer records that version
 (`~/.config/flamingo/plasma.json` "fx") and `flamingo update` builds them
 again (asking for sudo) when KWin has changed or one is missing.
@@ -1057,22 +1057,19 @@ again (asking for sudo) when KWin has changed or one is missing.
   (sudo). Until then a style's change and a layout's come without the fade.
   Also seen: Rounded Corners here was built for KWin 6.8.3 and KWin is
   6.8.4, so KWin does not load it (`flamingo update` rebuilds it).
-- Rounded Corners: `git clone --depth 1 REPO`; `cmake -S DIR -B DIR/build
-  -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release`; `cmake --build
-  DIR/build -j N`; `sudo cmake --install DIR/build`; its
-  `install_manifest.txt` is kept in `~/.config/flamingo/kwinfx/ID.manifest`.
+- KDE-Rounded-Corners, which Flamingo built before 2026-12-16: turned off
+  (`kwin4_effect_shapecornersEnabled=false`) and, once Flamingo Glass is in
+  place, its files removed (what its manifest lists, `sudo -n rm`). One
+  installed by hand or from the AUR is only turned off. Each effect's
+  files are kept in `~/.config/flamingo/kwinfx/ID.manifest`.
   Uninstall removes what the manifests list (`sudo -n rm`, else it says the
   command), Better Blur DX's from before included.
 - kwinrc, kept in plasma.json for Uninstall: `[Plugins] blurEnabled=false`,
   `better_blur_dxEnabled=false`, `flamingo_glassEnabled=true`,
-  `kwin4_effect_shapecornersEnabled=true`; once: `[Effect-flamingo_glass]`
-  Radius 15, Saturation 140; `[Round-Corners]` Size and InactiveCornerRadius
-  15, no squircle, no outlines, the decoration's own shadows, square when
-  maximized, tiled or fullscreen (Flamingo Desktop's windows,
-  parts/wm/windows.plm).
-- `[Round-Corners] Exclusions`: `pleamar` added to the list (the user's
-  entries kept; installer/kwinfx.go listWith), so Rounded Corners leaves the
-  shell's surfaces alone (2026-12-07). Done on this machine.
+  `kwin4_effect_shapecornersEnabled=false`; once: `[Effect-flamingo_glass]`
+  Radius 15, Saturation 140
+  (Radius: every window's corners, square when maximized, tiled to an edge or
+  fullscreen, as Flamingo Desktop's windows, parts/wm/windows.plm).
 - The shell writes `[Effect-flamingo_glass]` Mode (0 none, 1 Blur, 2 Liquid
   Glass), Strength (1 to 15), Tint, TintColor and Curvature from Settings ›
   Appearance › Effect and its dialog (logic/litewin.luau), and the bridge
@@ -1091,11 +1088,10 @@ again (asking for sudo) when KWin has changed or one is missing.
   `/etc/flamingo/kwin-effects.conf` (the user, their home, Flamingo's folder,
   the installer's work folder, the effects' manifests). After pacman
   installs or upgrades kwin, kdecoration or qt6-base, it builds Flamingo
-  Glass (and Rounded Corners, from the installer's own build folder) as the
+  Glass and Flamingo Transition as the
   user, and root only copies the plugins made into Qt's plugin folder, when
   they say they are for the new KWin; never fails the transaction; log in
-  `/var/log/flamingo-kwin-effects.log`. Rounded Corners from an AUR package
-  is left to the AUR helper. Kept current by `flamingo update`
+  `/var/log/flamingo-kwin-effects.log`. Kept current by `flamingo update`
   (kwinHookOutdated), removed by Uninstall. Commands an install script runs:
   `sudo install -D -o root -g root -m 755 tools/kwin-effects-rebuild.sh
   /usr/local/libexec/flamingo/kwin-effects-rebuild`, the same with 644 for
@@ -1435,11 +1431,19 @@ menu_button_icon=custom, menu_button_icon_path).
   screen, Plasma's lock screen, Tint Icons and Style Applications read it
   from theme.json. Nothing outside Flamingo's folder.
 - **Focused Window Border on Plasma** (Settings › Multitasking › Tiling):
-  KDE Rounded Corners' outline (kwinrc [Round-Corners] OutlineThickness,
-  OutlineColor, ActiveOutlineUseCustom, DisableOutlineTile,
-  InactiveOutlineThickness 0), written by the shell (logic/litewin.luau)
-  while Tiling is on, 0 otherwise; needs the Rounded Corners effect
-  (installer: Flamingo Plasma's KWin effects).
+  Flamingo Glass draws it (kwinrc [Effect-flamingo_glass] OutlineWidth,
+  OutlineColor), written by the shell (logic/litewin.luau) while Tiling is
+  on, 0 otherwise.
+- **The pointer's theme on Plasma** (Settings › Appearance › Theme › Cursor):
+  `plasma-apply-cursortheme THEME` (plasma-workspace's), which writes
+  kcminputrc [Mouse] cursorTheme and tells KWin; GNOME's key alone is put
+  back by KDE's GTK settings sync.
+- **Notification Badges** (settings.conf `dock_badges`, on): programs' own
+  counts come from com.canonical.Unity.LauncherEntry on the session bus
+  (tools/launcher-badges.py, python-gobject; it takes the name
+  com.canonical.Unity when nobody has it).
+- **Test Microphone** (Settings › Sound): `parec` and `paplay`
+  (libpulse / pulseaudio-utils, already listed).
 - **Tint Icons on Plasma**: the dock and taskbar find their icons again on
   `icons.reload`; tools/icon-tint.py tells KDE (KIconLoader iconChanged,
   KGlobalSettings IconChanged) and removes `~/.cache/icon-cache.kcache`.

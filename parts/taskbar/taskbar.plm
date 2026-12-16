@@ -69,6 +69,7 @@ part Taskbar {
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkz.$k.hover + if(foc, 0.14, 0) + 0.06 * tkz.$k.pressed + if(apm.open == k, 0.2, 0) }
                 image dki.$k { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
+                AppBadge(x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2, tk.is, dk.bd.$k) { show: dk.bd.$k > 0 }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tk.iy - 1.5; size: if(foc, 18, 8), 3; corner: 1.5
                       color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: run and not tk.dots }
                 ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
@@ -120,6 +121,7 @@ part Taskbar {
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkxz.$j.hover + if(foc, 0.14, 0) + 0.06 * tkxz.$j.pressed + if(xk >= 0 and apm.open == xk, 0.2, 0) }
                 image dkxi.$j { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
+                AppBadge(x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2, tk.is, dk.xbd.$j) { show: dk.xbd.$j > 0 }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tk.iy - 1.5; size: if(foc, 18, 8), 3; corner: 1.5
                       color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: not tk.dots }
                 ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: tk.dots }

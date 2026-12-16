@@ -139,6 +139,8 @@ Parts {
         readonly property color systemFg: pal.fg || "#fafafb"              // shell.system_fg_color
         readonly property color dashBg: pal.dash || "#38383b"              // shell.dock_bg_color
         readonly property color dashHover: pal.dash_hover || "#49494d"     // shell.dash_hover
+        readonly property color badgeBg: pal.badge || "#c01c28"            // adw.destructive_bg_color
+        readonly property color badgeFg: pal.badge_fg || "#ffffff"         // adw.destructive_fg_color
         readonly property color dashActive: pal.dash_active || "#4e4e53"   // shell.dash_active
         readonly property color entryBg: pal.entry || "#404045"            // shell.system_entry_bg
         readonly property color closeBg: pal.close || "#3f3f46"            // shell.window_close_bg

@@ -207,6 +207,7 @@ part OverviewChrome {
                     box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
                           color: if(dkz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(dkz.$k.hover * (apm.open < 0), apm.open == k) }
                     image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
+                    AppBadge(ix + shell.padding, iy + shell.padding, dk.isz, dk.bd.$k) { show: dk.bd.$k > 0 }
                     // .app-grid-running-dot: 5 px, below the icon (at its left on a left dock)
                     ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
                               color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: run and not dk.line }
@@ -277,6 +278,7 @@ part OverviewChrome {
                     box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
                           color: if(dkxz.$j.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(dkxz.$j.hover * (apm.open < 0), xk >= 0 and apm.open == xk) }
                     image dkxi.$j { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
+                    AppBadge(ix + shell.padding, iy + shell.padding, dk.isz, dk.xbd.$j) { show: dk.xbd.$j > 0 }
                     ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
                               color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: not dk.line }
                     box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5

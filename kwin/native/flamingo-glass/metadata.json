@@ -1,7 +1,7 @@
 {
     "KPlugin": {
         "Category": "Appearance",
-        "Description": "Flamingo's Window Effect: Blur and Liquid Glass behind see-through windows (Settings › Appearance › Effect)",
+        "Description": "Flamingo's windows: their rounded corners, and Blur and Liquid Glass behind see-through ones (Settings › Appearance › Effect)",
         "EnabledByDefault": false,
         "Id": "flamingo_glass",
         "License": "GPL",

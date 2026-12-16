@@ -185,6 +185,25 @@ Item {
                 source: Layout.fileUrl(it.entry.icon)
                 smooth: true
             }
+            // how many notifications it has waiting (parts/taskbar/badge.plm AppBadge)
+            Rectangle {
+                readonly property int n: it.entry.badge || 0
+                visible: n > 0
+                height: Math.max(Math.round(dash.isz * 0.38), 14)
+                width: n > 99 ? height * 1.9 : n > 9 ? height * 1.4 : height
+                radius: height / 2
+                x: dash.th.padding + dash.isz - width + Math.round(height * 0.3)
+                y: dash.th.padding - Math.round(height * 0.2)
+                color: dash.th.badgeBg
+                Text {
+                    anchors.centerIn: parent
+                    text: parent.n > 99 ? "99+" : parent.n
+                    color: dash.th.badgeFg
+                    font.family: dash.th.font
+                    font.pixelSize: Math.round(parent.height * (parent.n > 99 ? 0.6 : 0.68))
+                    font.weight: Font.Bold
+                }
+            }
             // .app-grid-running-dot: 5 px under the icon (at its left on a left dock), or a line
             Rectangle {
                 visible: (it.entry.running || 0) > 0 && !dash.line

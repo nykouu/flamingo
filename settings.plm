@@ -25,8 +25,8 @@ scene FlamingoSettings {
 
     include "theme/palette.plm"
     // Its own rounded corners on Flamingo Plasma (settings.luau: KDE's
-    // session), where KWin's Rounded Corners leaves pleamar's windows alone
-    // (the shell's are among them: installer/kwinfx.go's Exclusions); square
+    // session), where Flamingo Glass leaves pleamar's windows alone (the
+    // shell's are among them: kwin/native/flamingo-glass wantsCorners); square
     // while maximized. Flamingo Desktop's window manager rounds it itself.
     fact st.round = false
     clip box { from: 0, 0; size: screen.width, screen.height; corner: if(st.round and not self.maximized, adw.window_radius, 0) }

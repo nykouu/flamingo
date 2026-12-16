@@ -39,7 +39,7 @@ Item {
 
     // on a monitor that goes on showing its desktop while the overview is on
     // another (ScreenView here): its corners round as they are there (15 px;
-    // a picture has not got what KWin's Rounded Corners cuts)
+    // a picture has not got what Flamingo Glass's shader cuts)
     readonly property bool deskRound: !sv.here && !window.fullScreen && Number(window.maximizeMode || 0) !== 3
 
     readonly property var th: sv.th

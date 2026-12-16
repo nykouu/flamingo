@@ -63,7 +63,7 @@ return function(bus)
 			local dark = fact["th.dark"] == true
 			return { base = hex(dark and col("dk") or bg), bg = hex(mixc(bg, fg, 0.05)), fg = hex(fg),
 				dash = fact["th.yaru"] == true and "#2c001e" or hex(card),
-				dash_hover = hex(mixc(card, fg, 0.07)), dash_active = hex(mixc(card, fg, 0.1)), entry = hex(mixc(bg, fg, 0.1)),
+				badge = hex(col("red")), badge_fg = hex(col("accfg")), dash_hover = hex(mixc(card, fg, 0.07)), dash_active = hex(mixc(card, fg, 0.1)), entry = hex(mixc(bg, fg, 0.1)),
 				close = hex(mixc(card, fg, 0.12)), close_hover = hex(mixc(card, fg, 0.2)), thumb = hex(card), overlay = hex(card),
 				accent = hex(col("acc")),
 				-- a popup menu's (the app grid's): shell.bg_color, fg_color,
@@ -186,6 +186,7 @@ return function(bus)
 			local foc = false
 			for _, w in ipairs(it.wins) do if w.active then foc = true end end
 			dock[k] = { name = (i and i.name) or it.app, icon = (i and i.icon) or "", pinned = it.pinned == true, running = #it.wins, focused = foc,
+				badge = (bus and bus.badge_of) and bus.badge_of(it.key, i and i.name) or 0,
 				-- its right-click menu (logic/apps.luau's rows: Dash.qml draws them, DockMenu says the one chosen)
 				menu = (bus and bus.apps and bus.apps.menu) and bus.apps.menu(k - 1) or nil }
 		end
@@ -286,17 +287,12 @@ return function(bus)
 		conf("Script-flamingo-wm", "Immersive", tostring(fact["imm.on"] == true))
 		-- Settings › Multitasking › Tiling › Focused Window Border (mainline's
 		-- parts/wm/windows.plm: the focused tiled window outlined in the
-		-- accent): Rounded Corners' outline (kwin4_effect_shapecorners) on the
-		-- active window, its size tile_border_width, only while tiling is on;
-		-- none otherwise (the installer's OutlineThickness 0)
+		-- accent): Flamingo Glass draws it inside the active window's edge
+		-- (kwin/native/flamingo-glass updateOutline), its size
+		-- tile_border_width, only while tiling is on; none otherwise
 		local bw = (fact["tl.on"] == true and fact["tl.bon"] == true) and math.max(1, math.min(8, math.floor(tonumber(fact["tl.bw"]) or 2))) or 0
-		conf("Round-Corners", "ActiveOutlineUseCustom", "true")
-		conf("Round-Corners", "ActiveOutlineUsePalette", "false")
-		conf("Round-Corners", "ActiveOutlineAlpha", "255")
-		conf("Round-Corners", "DisableOutlineTile", "false")
-		conf("Round-Corners", "InactiveOutlineThickness", "0")
-		conf("Round-Corners", "OutlineColor", palette().accent)
-		conf("Round-Corners", "OutlineThickness", tostring(bw))
+		conf("Effect-flamingo_glass", "OutlineColor", palette().accent)
+		conf("Effect-flamingo_glass", "OutlineWidth", tostring(bw))
 		-- Settings › Multitasking › Window Resize (GNOME's Active Screen
 		-- Edges): a window dragged to the top maximizes, to a side takes its half
 		local edges = tostring(fact["wm.edge_tile"] ~= false)
@@ -416,9 +412,11 @@ return function(bus)
 			text["dk.nm." .. k] = (i and i.name) or (it and it.app) or ""
 			text["dk.id." .. k] = it and it.key or ""
 		end
+		if bus then bus.changed("dk.items") end
 		resolve()
 		push()
 	end
+	if bus then bus.badges_drawn = push end     -- (the overview's dash has them too)
 	-- Settings › Appearance › Tint Icons made its icons again (an accent or
 	-- a theme changed) or the icon theme changed: every program's icon found
 	-- again (the paths may be the same files, made anew: emptied, then set)

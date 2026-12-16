@@ -216,6 +216,7 @@ return function()
 			settext("dk.nm." .. k, d and (d.local_name or d.name) or dock_name[k] or "")
 			settext("dk.id." .. k, d and d.id or "")
 		end
+		require("logic/bus").changed("dk.items")      -- (logic/badges.luau)
 	end
 	sys.watch("apps", function(l)
 		desk = l or {}
@@ -318,6 +319,11 @@ return function()
 						nodeco = band(flags, MWM_HINTS_DECORATIONS) ~= 0
 							and band(deco, MWM_DECOR_ALL + MWM_DECOR_BORDER + MWM_DECOR_TITLE) == 0
 					end
+					-- (DaVinci Resolve asks for no title bar and draws none of
+					-- its own, so there was no way to move or close it: the
+					-- owner's exception, 2026-12-16; kwin/scripts/flamingo-wm
+					-- does the same)
+					if (cls or ""):lower() == "resolve" or (inst or ""):lower() == "resolve" then nodeco = false end
 					xs[#xs + 1] = { id = id, inst = (inst or ""):lower(), cls = (cls or ""):lower(), name = name or "", nodeco = nodeco }
 					left = left - 1
 					if left == 0 then

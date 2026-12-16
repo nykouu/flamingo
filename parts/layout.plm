@@ -56,6 +56,8 @@ part Layout {
     // wallpaper (blurred, darkened), or over the style's window colour
     // (settings.conf lock_wallpaper)
     fact ui.lockwall = true
+    fact ui.vsound = true              // Sound › Sounds › Volume Change Sound (settings.conf volume_sound): logic/osd.luau
+    fact ui.badges = true              // Advanced Layout › Notification Badges (settings.conf dock_badges): on the dock's, the taskbar's and the dash's icons
     fact ui.lockprim = false            // Appearance › Lock Screen › Primary Monitor Only (settings.conf lock_primary): the other monitors dark
     // The monitors' places, in logical pixels (logic/monitors.luau on
     // Flamingo Desktop, logic/litewin.luau from KWin on Flamingo Plasma; 0

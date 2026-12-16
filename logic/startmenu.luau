@@ -200,7 +200,15 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 			fact["sm.has_avatar"] = true
 		end
 	end)
+	-- the search is typed here (its field is passive), so Ctrl+A is too: the
+	-- whole of it marked (sm.all), and the next letter or Backspace replaces it
+	local ctrl = false
+	on("key_up", function(name)
+		if name == "Control_L" or name == "Control_R" then ctrl = false end
+	end)
 	on("sm.opened", function()
+		ctrl = false
+		fact["sm.all"] = false
 		fact["sm.view"] = 0
 		fact["sm.scroll"] = 0
 		fact["sm.kf"] = -1
@@ -251,12 +259,19 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		local passive = fact["sm.view"] ~= 2 or #list > 0
 		if not passive then return end
 		local q = text["sm.q"] or ""
-		if name == "BackSpace" then
-			q = q:sub(1, math.max(#q - 1, 0))
+		if name == "Control_L" or name == "Control_R" then ctrl = true return end
+		if ctrl then
+			if name == "a" or name == "A" then fact["sm.all"] = q ~= "" end
+			return
+		end
+		local all = fact["sm.all"] == true
+		if all and name ~= "Shift_L" and name ~= "Shift_R" then fact["sm.all"] = false end
+		if name == "BackSpace" or (name == "Delete" and all) then
+			q = all and "" or q:sub(1, math.max(#q - 1, 0))
 		else
 			local ch = (name == "space") and " " or name
 			if #ch ~= 1 or not ch:match("[%w%p ]") then return end
-			q = q .. ch
+			q = (all and "" or q) .. ch
 		end
 		text["sm.q"] = q
 		focus("sm.q")

@@ -1069,7 +1069,7 @@ def watch_kwin():
                          Gio.DBusSignalFlags.NONE, night)
 
     def word(v):
-        # (a colour as #rrggbb too: Rounded Corners' outline)
+        # (a colour as #rrggbb too: Flamingo Glass's outline)
         if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
             return True
         return v != "" and v.replace("-", "").replace("_", "").replace(".", "").isalnum()
@@ -1080,7 +1080,7 @@ def watch_kwin():
     # (an effect's own reconfigure is reconfigureEffect), so the overview's
     # hot corner and hot edge stayed as they were at login
     EFFECT_OF = {"Effect-flamingo-overview": "flamingo-overview", "Effect-flamingo-windows": "flamingo-windows",
-                 "Effect-flamingo_glass": "flamingo_glass", "Round-Corners": "kwin4_effect_shapecorners"}
+                 "Effect-flamingo_glass": "flamingo_glass"}
 
     def reconfigure():
         pending["reconf"] = 0

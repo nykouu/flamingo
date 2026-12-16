@@ -102,7 +102,6 @@ projects onto the user's machine, under their own terms.
 | --- | --- | --- |
 | pleamar, pleamar-wm, Marea | [k4ditano/pleamar](https://github.com/k4ditano/pleamar) (its install.sh) | see the project |
 | Better Blur DX (Flamingo Plasma's blur, built for the KWin installed) | [xarblu/kwin-effects-better-blur-dx](https://github.com/xarblu/kwin-effects-better-blur-dx) | GPL-2.0-or-later (KWin's blur's) / GPL-3.0 |
-| Rounded Corners (Flamingo Plasma's window corners, built for the KWin installed) | [matinlotfali/KDE-Rounded-Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) | GPL-3.0 |
 | firefox-gnome-theme (Firefox's look with Appearance › Style Applications; copied into its profiles) | [rafaelmardojai/firefox-gnome-theme](https://github.com/rafaelmardojai/firefox-gnome-theme) | Unlicense |
 | zen-gnome-theme (Zen Browser's look with Appearance › Style Applications; copied into its profiles) | [ClixTW/zen-gnome-theme](https://github.com/ClixTW/zen-gnome-theme) | MIT |
 | Midnight 2 (Discord's look with Appearance › Style Applications; its CSS written into client mods' themes folders with Flamingo's colours) | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) (credited in Settings as MoriitoDev's [midnight-discord-releases](https://github.com/MoriitoDev/midnight-discord-releases), at the owner's request) | MIT |

@@ -1,0 +1,22 @@
+// How many notifications a program has waiting, on its icon: in the dock, the
+// taskbar and the dash (Settings › Appearance › Advanced Layout Settings ›
+// Notification Badges; GNOME has none, its extensions do: Dash to Dock's
+// notification badge, in the same place). logic/badges.luau counts.
+part AppBadges {
+    repeat k in 0..12 {
+        fact dk.bd.$k = 0               // an item's own (win.dock.0.k)
+    }
+    repeat j in 0..10 {
+        fact dk.xbd.$j = 0              // a running one's without an item here (dk.xn)
+    }
+    // a pill over an icon's top right corner, a third of its height
+    // (x, y: the icon's corner; s: its size; n: how many)
+    component AppBadge(x: number, y: number, s: number, n: number) {
+        size: s, s
+        let h = max(round(s * 0.38), 14)
+        let w = if(n > 99, h * 1.9, if(n > 9, h * 1.4, h))
+        box { from: x + s - w + round(h * 0.3), y - round(h * 0.2); size: w, h; corner: h / 2; color: adw.destructive_bg_color }
+        text number(min(n, 99), 0, "") { at: x + s - w / 2 + round(h * 0.3), y - round(h * 0.2) + h / 2; anchor: center; size: round(h * 0.68); weight: 700; family: font.ui; color: adw.destructive_fg_color; show: n < 100 }
+        text "99+" { at: x + s - w / 2 + round(h * 0.3), y - round(h * 0.2) + h / 2; anchor: center; size: round(h * 0.6); weight: 700; family: font.ui; color: adw.destructive_fg_color; show: n > 99 }
+    }
+}

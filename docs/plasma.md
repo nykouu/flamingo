@@ -614,12 +614,30 @@ was not sent there.
 
 ## The blur and the rounded corners (2026-12-06, the blur 2026-12-07)
 
-Flamingo Plasma's windows have two C++ KWin effects, which the installer
-builds for the KWin installed (docs/deploy.md, installer/kwinfx.go): Flamingo
-Glass in KWin's blur's place, and Rounded Corners (by others) for all four
-corners of a window (Aurorae could only round the title bar's). Rounded
-Corners starts out as Flamingo Desktop's windows look (15 px, no outline,
-square when maximized, tiled or fullscreen).
+Flamingo Glass, a C++ KWin effect the installer builds for the KWin
+installed (docs/deploy.md, installer/kwinfx.go), stands in KWin's blur's
+place and rounds all four corners of a window (Aurorae could only round the
+title bar's). Until 2026-12-16 KDE-Rounded-Corners did the corners.
+
+**The corners** (glass.cpp updateCorners): programs' windows, dialogs and
+utility windows, 15 px (kwinrc Radius), square when maximized, tiled to an
+edge or fullscreen; not the shell's own (window class pleamar), popups or the
+desktop. Two ways: KWin's own rounding (`Window::setBorderRadius`) for a
+window whose picture is its frame, which costs no extra drawing; and for one
+that draws its own shadow around itself (GTK's, Firefox's, Zen's) an
+offscreen picture through `shaders/corners.frag`, which cuts the frame's
+corners and puts the shadow just outside into them. A title bar with a radius
+of its own keeps it. The Focused Window Border while Tiling is on is KWin's
+OutlinedBorderItem inside the active window's edge. Seen in the private KWin
+(Wayland with and without a title bar, GTK 3, X11; maximized and back; the
+effect unloaded and loaded again). Known: the title bar theme's faint shadow
+is missing from the few pixels of a cut bottom corner, as before.
+
+**DaVinci Resolve's title bar** (giveTitleBar): it asks for none and draws
+none, so its main windows get KWin's (DecorationPolicy::Server), the owner's
+exception to following the hint. Window menu › No Titlebar and the tiling
+layout still take it off. Seen with a stand-in (an X11 window of that name
+with the same hint), not with Resolve itself.
 
 **Flamingo Glass** (`kwin/native/flamingo-glass`) is Flamingo's own, forked
 from KWin 6.8.3's blur (its dual Kawase passes as they are). With Settings ›
@@ -629,7 +647,7 @@ nor what keeps out of the taskbar or the switcher: the shell's own layer
 surfaces are "normal" full-screen see-through windows to KWin, and the first
 build blurred the whole screen through them, 2026-12-07),
 and its last pass is Flamingo's (`shaders/onscreen_glass.frag`): cut to the
-window's corners (the program's own radius, else Rounded Corners' 15 px,
+window's corners (the program's own radius, else 15 px,
 square maximized or tiled), the style's window colour laid over it (Glass
 Tint) and, for Liquid Glass, less frosting (45 %), the edge bending what is
 behind (Glass Curvature), red and blue split a little there, and a rim of
@@ -897,7 +915,7 @@ the bar's. Seen in the private KWin with two monitors.
 
 Flamingo Settings rounds its own corners on Plasma (settings.plm: a clip at
 the window's radius, square while maximized; settings.luau sets st.round
-from KDE's session), since Rounded Corners excludes pleamar's windows (the
+from KDE's session), since Flamingo Glass leaves pleamar's windows alone (the
 shell's surfaces share its window class). Seen on the owner's session
 (2026-12-08).
 

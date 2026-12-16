@@ -21,6 +21,7 @@ durations, hover/press/focus states, and keyboard behaviour.
   with something (server-side decorations for programs that ask, icons for windows no .desktop
   file names, tray icons, X11 features), do what KWin does instead, in GNOME's look. Never add
   per-program special cases: read the standard hint (Motif, `_NET_WM_ICON`, xdg-decoration).
+  One exception, the owner's (2026-12-16): DaVinci Resolve gets a title bar it asks not to have.
 - **The reference is GNOME 51 specifically**, not GNOME 4x or memory of "how GNOME looks". GNOME
   changes details every release (quick settings, the calendar/notification drawer, the overview,
   accent colours, the app grid). Check the real thing before building or changing a part:

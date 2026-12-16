@@ -1656,3 +1656,12 @@ grid into it.
   Proton's own palette as named colours; `~/.config/gtk-4.0/
   flamingo-protonvpn.css` says the same names again in the style's. It reads
   them when it starts.
+- **Notification Badges** (Flamingo's own, 2026-12-16; GNOME has none): a
+  pill on an icon's corner in the dock, the taskbar and the dash, how many
+  notifications its program has had since it last had the keyboard, or what
+  the program says is unread. Advanced Layout Settings turns them off.
+- **Quick Settings over a taskbar** with no battery: the edit button is at
+  the right of the volume slider (compact: of Expand Settings) and the row it
+  had to itself goes.
+- **Ctrl+A in the start menu's search** marks it all; the next letter or
+  Backspace replaces it.

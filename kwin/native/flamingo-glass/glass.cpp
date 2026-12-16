@@ -13,7 +13,7 @@
         (Mode, Strength, Tint, TintColor, Curvature, Radius), which the shell
         writes (logic/litewin.luau) and tells the effect to read again
       - the last pass (shaders/onscreen_glass.frag) cuts the blur to the
-        window's rounded corners (Rounded Corners' size where the program
+        window's rounded corners (its Radius where the program
         gives none), lays the style's tint over it and, for Liquid Glass,
         bends what is behind near the edge, splits its colours a little and
         draws a rim of light: mainline's parts/wm/geometry.plm wm.fx_*
@@ -130,6 +130,14 @@ GlassEffect::GlassEffect()
     m_upsamplePass.offsetLocation = m_upsamplePass.shader->uniformLocation("offset");
     m_upsamplePass.halfpixelLocation = m_upsamplePass.shader->uniformLocation("halfpixel");
 
+    // the corners of the windows that draw their own shadow (KWin's base.vert)
+    m_cornerShader = ShaderManager::instance()->generateShaderFromFile(
+        ShaderTrait::MapTexture | ShaderTrait::RoundedCorners | ShaderTrait::Modulate | ShaderTrait::AdjustSaturation | ShaderTrait::TransformColorspace,
+        QString(), QStringLiteral(":/effects/flamingo_glass/shaders/corners.frag"));
+    if (!m_cornerShader) {
+        qCWarning(FLAMINGO_GLASS) << "Failed to load the corners' shader: windows with their own shadow keep their corners";
+    }
+
     initBlurStrengthValues();
     reconfigure(ReconfigureAll);
 
@@ -138,6 +146,7 @@ GlassEffect::GlassEffect()
     connect(effects, &EffectsHandler::windowAdded, this, &GlassEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &GlassEffect::slotWindowDeleted);
     connect(effects, &EffectsHandler::viewRemoved, this, &GlassEffect::slotViewRemoved);
+    connect(effects, &EffectsHandler::windowActivated, this, &GlassEffect::updateOutline);
 
     const auto stackingOrder = effects->stackingOrder();
     for (EffectWindow *window : stackingOrder) {
@@ -149,6 +158,11 @@ GlassEffect::GlassEffect()
 
 GlassEffect::~GlassEffect()
 {
+    m_outline.reset();
+    const auto stackingOrder = effects->stackingOrder();
+    for (EffectWindow *window : stackingOrder) {
+        dropCorners(window);
+    }
     waylandServer()->backgroundEffectManager()->removeBlurCapability();
 }
 
@@ -207,6 +221,8 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
     }
     m_curve = std::clamp(group.readEntry("Curvature", 1.6), 0.0, 2.0);
     m_radius = std::clamp(group.readEntry("Radius", 15.0), 0.0, 64.0);
+    m_outlineWidth = std::clamp(group.readEntry("OutlineWidth", 0.0), 0.0, 16.0);
+    m_outlineColor = QColor(group.readEntry("OutlineColor", QStringLiteral("#3584e4")));
     m_behind = group.readEntry("Behind", true);
     m_wallFit = std::clamp(group.readEntry("WallFit", 0), 0, 2);
     // (the wallpaper's picture, read again when it changed)
@@ -228,7 +244,9 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
     const auto stackingOrder = effects->stackingOrder();
     for (EffectWindow *window : stackingOrder) {
         updateBlurRegion(window);
+        updateCorners(window);
     }
+    updateOutline();
     for (auto &[window, data] : m_windows) {
         if (data.blurItem) {
             data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
@@ -349,22 +367,186 @@ void GlassEffect::slotWindowAdded(EffectWindow *w)
     connect(w, &EffectWindow::windowDecorationChanged, this, [this, w]() {
         setupDecorationConnections(w);
         updateBlurRegion(w);
+        updateCorners(w);
     });
     // (a forced window's box follows its size; fullscreen takes it out)
     connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this, w]() {
         if (auto it = m_windows.find(w); it != m_windows.end() && it->second.forced) {
             updateBlurRegion(w);
         }
+        updateCorners(w);
+        if (w == m_outlined) {
+            updateOutline();
+        }
     });
     connect(w, &EffectWindow::windowFullScreenChanged, this, [this, w]() {
         updateBlurRegion(w);
+        updateCorners(w);
+        updateOutline();
     });
+    giveTitleBar(w);
+    if (Window *win = w->window()) {
+        // (this effect's, so they end with it: the window lives on when the
+        // effect is unloaded; and its EffectWindow can go before it)
+        QPointer<EffectWindow> guard(w);
+        // (a program's shadow comes and goes: Firefox has none maximized)
+        connect(win, &Window::bufferGeometryChanged, this, [this, guard]() {
+            if (guard) {
+                updateCorners(guard);
+            }
+        });
+        const auto state = [this, guard]() {
+            if (guard) {
+                updateCorners(guard);
+                updateOutline();
+            }
+        };
+        connect(win, &Window::maximizedChanged, this, state);
+        connect(win, &Window::quickTileModeChanged, this, state);
+        // (KWin sets it again with the title bar's)
+        connect(win, &Window::borderRadiusChanged, this, [this, guard]() {
+            if (guard && !m_setting) {
+                m_rounded.remove(guard);
+                updateCorners(guard);
+            }
+        });
+    }
 
     updateBlurRegion(w);
+    updateCorners(w);
+}
+
+// DaVinci Resolve asks for no title bar (the Motif hint) and draws none of
+// its own, so there was nothing to move, minimize or close it by: its main
+// windows get KWin's (the owner's exception to following the hint,
+// 2026-12-16; logic/wm.luau does it on Flamingo Desktop). KWin's scripts
+// cannot: to them "no border" off means what the program asks. The user's own
+// "No Titlebar" and the tiling layout's stay (DecorationPolicy::None).
+void GlassEffect::giveTitleBar(EffectWindow *w)
+{
+    const Window *win = w->window();
+    if (!win || !w->isNormalWindow() || win->isTransient()
+        || (win->resourceClass().compare(QLatin1String("resolve"), Qt::CaseInsensitive) != 0
+            && win->resourceName().compare(QLatin1String("resolve"), Qt::CaseInsensitive) != 0)) {
+        return;
+    }
+    const auto give = [guard = QPointer<EffectWindow>(w)]() {
+        if (guard && guard->window() && !guard->isDeleted() && guard->window()->decorationPolicy() == DecorationPolicy::ClientPreference) {
+            guard->window()->setDecorationPolicy(DecorationPolicy::Server);
+        }
+    };
+    connect(win, &Window::decorationPolicyChanged, this, give, Qt::QueuedConnection);
+    QTimer::singleShot(0, this, give);
+}
+
+// ---- The rounded corners: every program's window and dialog, all four
+// corners, as Flamingo Desktop's (libadwaita's: square when maximized, tiled
+// to an edge or fullscreen). The shell's own windows round themselves.
+bool GlassEffect::wantsCorners(const EffectWindow *w) const
+{
+    if (m_radius <= 0 || !w->window() || w->isDeleted() || w->isFullScreen() || w->isPopupWindow() || w->isDesktop() || w->isDock()) {
+        return false;
+    }
+    if (!(w->isNormalWindow() || w->isDialog() || w->isUtility())) {
+        return false;
+    }
+    const Window *win = w->window();
+    // (a layer surface counts as a normal window to KWin)
+    if (w->windowClass().contains(QLatin1String("pleamar")) || (w->isNormalWindow() && win->skipTaskbar() && w->isSkipSwitcher())) {
+        return false;
+    }
+    return win->maximizeMode() != MaximizeFull && win->quickTileMode() == QuickTileMode(QuickTileFlag::None);
+}
+
+void GlassEffect::dropCorners(EffectWindow *w)
+{
+    if (m_rounded.remove(w) && w->window()) {
+        m_setting = true;
+        w->window()->setBorderRadius(BorderRadius());
+        m_setting = false;
+    }
+    if (m_redirected.remove(w)) {
+        unredirect(w);
+        w->addRepaintFull();
+    }
+}
+
+void GlassEffect::updateCorners(EffectWindow *w)
+{
+    Window *win = w->window();
+    if (!win || w->isDeleted()) {
+        return;     // (one being closed keeps what it had)
+    }
+    if (!wantsCorners(w)) {
+        dropCorners(w);
+        return;
+    }
+    // (a title bar that rounds its window itself: its own radius)
+    if (!m_rounded.contains(w) && !win->borderRadius().isNull()) {
+        return;
+    }
+    const bool shadow = !w->decoration() && win->bufferGeometry() != win->frameGeometry()
+        && win->bufferGeometry().contains(win->frameGeometry());
+    if (shadow) {
+        if (m_rounded.contains(w)) {
+            dropCorners(w);
+        }
+        if (m_cornerShader && !m_redirected.contains(w)) {
+            m_redirected.insert(w);
+            redirect(w);
+            setShader(w, m_cornerShader.get());
+            w->addRepaintFull();
+        }
+        return;
+    }
+    if (m_redirected.contains(w)) {
+        dropCorners(w);
+    }
+    m_rounded.insert(w);
+    m_setting = true;
+    win->setBorderRadius(BorderRadius(m_radius));
+    m_setting = false;
+}
+
+// the focused window's border while Tiling is on: inside its edge, as
+// mainline draws it (parts/wm/windows.plm)
+void GlassEffect::updateOutline()
+{
+    EffectWindow *w = m_outlineWidth > 0 && m_outlineColor.isValid() ? effects->activeWindow() : nullptr;
+    if (w && !wantsCorners(w)) {
+        w = nullptr;
+    }
+    if (w != m_outlined) {
+        m_outline.reset();
+        m_outlined = w;
+    }
+    if (!w) {
+        return;
+    }
+    const qreal t = m_outlineWidth;
+    const RectF inner(t, t, w->frameGeometry().width() - 2 * t, w->frameGeometry().height() - 2 * t);
+    const BorderOutline line(t, m_outlineColor, BorderRadius(std::max(0.0, double(m_radius - t))));
+    if (inner.width() <= 0 || inner.height() <= 0) {
+        m_outline.reset();
+        return;
+    }
+    if (!m_outline) {
+        m_outline = std::make_unique<OutlinedBorderItem>(inner, line, w->windowItem());
+        m_outline->setZ(1);
+    } else {
+        m_outline->setInnerRect(inner);
+        m_outline->setOutline(line);
+    }
 }
 
 void GlassEffect::slotWindowDeleted(EffectWindow *w)
 {
+    if (w == m_outlined) {
+        m_outline.reset();
+        m_outlined = nullptr;
+    }
+    m_rounded.remove(w);
+    m_redirected.remove(w);     // (OffscreenEffect lets go of it itself)
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         effects->makeOpenGLContextCurrent();
         m_windows.erase(it);
@@ -457,9 +639,9 @@ RegionF GlassEffect::blurRegion(EffectWindow *w) const
     return region;
 }
 
-// the corners: the program's own (borderRadius), else Rounded Corners' size
-// for a window Flamingo blurs, square when maximized or tiled to an edge (as
-// Rounded Corners draws them)
+// the corners: KWin's for this window (borderRadius: ours, updateCorners, or
+// its title bar's), else ours for a window Flamingo blurs, square when
+// maximized or tiled to an edge
 BorderRadius GlassEffect::radiusOf(const EffectWindow *w) const
 {
     const BorderRadius own = w->window()->borderRadius();
@@ -508,7 +690,17 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
         updateSoon(w);
     }
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
-    return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    if (m_redirected.contains(w)) {
+        // the frame, in device pixels from its own corner (as
+        // OffscreenEffect's vertices are)
+        const qreal scale = viewport.scale();
+        const float hw = std::round(w->width() * scale) / 2, hh = std::round(w->height() * scale) / 2;
+        const float r = m_radius * scale;
+        ShaderBinder binder(m_cornerShader.get());
+        m_cornerShader->setUniform(GLShader::Vec4Uniform::Box, QVector4D(hw, hh, hw, hh));
+        m_cornerShader->setUniform(GLShader::Vec4Uniform::CornerRadius, QVector4D(r, r, r, r));
+    }
+    return OffscreenEffect::drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
 void GlassEffect::blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data)

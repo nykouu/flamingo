@@ -10,7 +10,7 @@
           Flamingo's git, Flamingo Files and Store) and, if anything, says so in a notification whose
           button opens System Update
   kwinfx  Flamingo Plasma: KWin refuses an effect built for another KWin,
-          so after an upgrade of KWin Flamingo Glass (and Rounded Corners)
+          so after an upgrade of KWin Flamingo Glass (blur, rounded corners)
           stop loading and Firefox and Zen turn see-through. Says so once
           per KWin version, with a button that opens System Update, whose
           `flamingo update` builds them again (`tick` runs it first, whatever
@@ -78,7 +78,7 @@ def detach(cmd):
 
 
 # KWin's effects Flamingo builds (installer/kwinfx.go kwinFxs)
-KWIN_FX = ("flamingo_glass", "kwin4_effect_shapecorners")
+KWIN_FX = ("flamingo_glass", "flamingo_transition")
 KWIN_FX_DIRS = ("/usr/lib*/qt6/plugins/kwin/effects/plugins/", "/usr/lib/*/qt6/plugins/kwin/effects/plugins/")
 EFFECT_IID = re.compile(rb"org\.kde\.kwin\.EffectPluginFactory([0-9]+(?:\.[0-9]+)+)")
 

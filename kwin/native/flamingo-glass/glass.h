@@ -13,12 +13,15 @@
 #pragma once
 
 #include "effect/effect.h"
+#include "effect/offscreeneffect.h"
 #include "opengl/glutils.h"
 #include "scene/item.h"
+#include "scene/outlinedborderitem.h"
 
 #include <QColor>
 #include <QImage>
 #include <QList>
+#include <QSet>
 #include <QStringList>
 
 #include <unordered_map>
@@ -44,7 +47,7 @@ struct GlassWindowData
     std::unique_ptr<BackgroundEffectItem> blurItem;
 };
 
-class GlassEffect : public KWin::Effect
+class GlassEffect : public KWin::OffscreenEffect
 {
     Q_OBJECT
 
@@ -86,6 +89,11 @@ private:
     void updateBlurRegion(EffectWindow *w);
     void updateSoon(EffectWindow *w);
     BorderRadius radiusOf(const EffectWindow *w) const;
+    bool wantsCorners(const EffectWindow *w) const;
+    void updateCorners(EffectWindow *w);
+    void dropCorners(EffectWindow *w);
+    void updateOutline();
+    void giveTitleBar(EffectWindow *w);
     void blur(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask, const Region &deviceRegion, WindowPaintData &data);
 
 private:
@@ -138,7 +146,19 @@ private:
     QColor m_tintColor;
     float m_tint = 0.18;     // Glass Tint, 0 to 0.4
     float m_curve = 1.6;     // Glass Curvature, 0 to 2
-    float m_radius = 15;     // the windows' corners (Rounded Corners' size)
+    float m_radius = 15;     // the windows' corners (Radius; mainline's $window_radius)
+    // The rounded corners (glass.cpp updateCorners): KWin's own rounding
+    // (Window::borderRadius) for a window whose picture is its frame, the
+    // corners shader for one that draws its own shadow around it
+    std::unique_ptr<GLShader> m_cornerShader;
+    QSet<EffectWindow *> m_rounded;     // the ones KWin rounds because we said so
+    QSet<EffectWindow *> m_redirected;  // the ones the shader does
+    bool m_setting = false;             // (borderRadius is being set by us)
+    // Settings › Multitasking › Tiling › Focused Window Border
+    float m_outlineWidth = 0;
+    QColor m_outlineColor;
+    std::unique_ptr<OutlinedBorderItem> m_outline;
+    EffectWindow *m_outlined = nullptr;
     // Blur Windows Behind off: only the wallpaper behind the glass (mainline's
     // `lens` picture: tools/lens-wall.py's ~/.cache/flamingo/lens.png), laid
     // on each monitor as the wallpaper is (WallFit: 0 cover, 1 fit, 2 stretch)
@@ -173,7 +193,7 @@ inline bool GlassEffect::provides(Effect::Feature feature)
     if (feature == Blur) {
         return true;
     }
-    return KWin::Effect::provides(feature);
+    return KWin::OffscreenEffect::provides(feature);
 }
 
 } // namespace KWin

@@ -36,6 +36,7 @@ scene FlamingoLite {
     include "parts/system.plm"
     include "lib/panel-button.plm"
     include "parts/layout.plm"
+    include "parts/taskbar/badge.plm"
     include "parts/lite/compat.plm"
     include "parts/lite/windows.plm"
 

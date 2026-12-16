@@ -64,9 +64,6 @@ func TestKwinFxKeys(t *testing.T) {
 	}
 	// Flamingo's own is built from Flamingo's folder
 	for _, f := range kwinFxs {
-		if f.repo != "" {
-			continue
-		}
 		if _, err := os.Stat(filepath.Join("..", f.dir, "build.sh")); err != nil {
 			t.Error(f.dir + "/build.sh is missing")
 		}
@@ -128,19 +125,6 @@ func TestAppThemeWanted(t *testing.T) {
 	}
 }
 
-func TestListWith(t *testing.T) {
-	for _, c := range [][3]string{
-		{"", "pleamar", "pleamar"},
-		{"pleamar", "pleamar", "pleamar"},
-		{"steam,firefox", "pleamar", "steam,firefox,pleamar"},
-		{"steam, pleamar", "pleamar", "steam, pleamar"},
-	} {
-		if got := listWith(c[0], c[1]); got != c[2] {
-			t.Errorf("listWith(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
-		}
-	}
-}
-
 func TestParseEffectIID(t *testing.T) {
 	for in, want := range map[string]string{
 		"\x00\x01org.kde.kwin.EffectPluginFactory6.8.3\x00more":                          "6.8.3",
@@ -167,7 +151,7 @@ func TestKwinHook(t *testing.T) {
 	}
 	x := &Install{Dest: "/home/u/.config/pleamar/shells/flamingo", Work: "/home/u/.cache/flamingo-install", XConf: "/home/u/.config"}
 	conf := x.kwinHookConfText()
-	for _, want := range []string{"\nsrc=/home/u/.config/pleamar/shells/flamingo\n", "\nwork=/home/u/.cache/flamingo-install\n", "\nmanifests=/home/u/.config/flamingo/kwinfx\n"} {
+	for _, want := range []string{"\nsrc=/home/u/.config/pleamar/shells/flamingo\n", "\nwork=/home/u/.cache/flamingo-install\n"} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("the conf lacks %q:\n%s", want, conf)
 		}
@@ -177,7 +161,7 @@ func TestKwinHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"user", "home", "src", "work", "manifests", "extra_inc"} {
+	for _, key := range []string{"user", "home", "src", "work", "extra_inc"} {
 		if !strings.Contains(string(sb), "$(get "+key+")") {
 			t.Errorf("the script does not read %s", key)
 		}
@@ -202,9 +186,6 @@ func TestKwinFxSource(t *testing.T) {
 	os.WriteFile(p, []byte("two"), 0o644)
 	if x.kwinFxSource(own) == first {
 		t.Error("a changed file gives the same sum")
-	}
-	if got := x.kwinFxSource(kwinFx{id: "b", repo: "https://example.org/b", dir: "b"}); got != "" {
-		t.Errorf("a cloned effect has a sum: %q", got)
 	}
 }
 

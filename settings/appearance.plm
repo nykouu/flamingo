@@ -238,6 +238,9 @@ part SettingsAppearance {
     fact ap.bmp = false
     fact ap.sdbl = true                 // Super Key Opens › Double Tap (settings.conf super_double)
     event ap.sdbl_tog ->
+    fact ap.bdg = true                  // Notification Badges (settings.conf dock_badges): Dock's and Panel's Behavior
+    event ap.bdg_tog ->
+    on ap.bdg_tog { ap.bdg = not ap.bdg }
     on ap.sdbl_tog { ap.sdbl = not ap.sdbl }
     fact ap.bmb_p = true                // the bar's player: Previous, Play/Pause, Next
     fact ap.bmb_t = true
@@ -1289,13 +1292,13 @@ part SettingsAppearance {
         let ad.tlen_on = not ap.tdyn
         let ad.tanc_on = ap.tdyn or ap.tlen < 100
         let ad.tpc = ad.R + if(ad.tlen_on, ad.sr, 0) + ad.R + if(ad.tanc_on, ad.R, 0)
-        let ad.h0t = 3 * ad.H + ad.tpc + (2 * ad.sr + ad.R) + 2 * ad.R + 2 * ad.gap
+        let ad.h0t = 3 * ad.H + ad.tpc + (2 * ad.sr + ad.R) + 3 * ad.R + 2 * ad.gap
         // Dock: Size (Icon Size, Extend to Screen Edge with the Top Bar &
         // Dock), Style (Background Opacity, Running Indicator), Behavior (Show
         // Apps Button, Window Previews)
         let ad.ext_on = ap.lay == 2
         let ad.dsc = ad.sr + if(ad.ext_on, ad.R, 0)
-        let ad.h0d = 3 * ad.H + ad.dsc + (ad.sr + ad.R) + 2 * ad.R + 2 * ad.gap
+        let ad.h0d = 3 * ad.H + ad.dsc + (ad.sr + ad.R) + 3 * ad.R + 2 * ad.gap
         let ad.h1 = ad.H + 9 * sx.row
         let ad.h2 = 2 * ad.H + ad.R + ad.sr + ad.gap
         // General: Behavior (Super Key Opens, Double Tap, Show Overview on
@@ -1371,7 +1374,10 @@ part SettingsAppearance {
             SText(ad.cx + 12, e2 + 2 * ad.sr, ad.R, ad.cw - 24 - 240 - 12, "Running Indicator", "", false)
             SToggles(ad.cx + ad.cw - 12 - 240, e2 + 2 * ad.sr + ad.R / 2 - 17, 240, 3, ap.ind, ap.adv, ap.ind_set, "Default", "Dots", "Line")
             SHead(ad.cx, t3, "Behavior")
-            SCard(ad.cx, e3, ad.cw, 2 * ad.R)
+            SCard(ad.cx, e3, ad.cw, 3 * ad.R)
+            SSep(ad.cx, e3 + 2 * ad.R - 1, ad.cw)
+            SText(ad.cx + 12, e3 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
+            SSwitch(ad.swx, e3 + 2 * ad.R + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
             SSep(ad.cx, e3 + ad.R - 1, ad.cw)
             SText(ad.cx + 12, e3, ad.R, ad.cw - 24 - 420 - 12, "Autohide", "", false)
             SToggles(ad.cx + ad.cw - 12 - 420, e3 + ad.R / 2 - 17, 420, 3, ap.ah, ap.adv, ap.ah_set, "Off", "Always", "Dodge Windows")
@@ -1408,7 +1414,10 @@ part SettingsAppearance {
             SText(ad.cx + 12, v2 + ad.sr, ad.R, ad.cw - 24 - 240 - 12, "Running Indicator", "", false)
             SToggles(ad.cx + ad.cw - 12 - 240, v2 + ad.sr + ad.R / 2 - 17, 240, 3, ap.ind, ap.adv, ap.ind_set, "Default", "Dots", "Line")
             SHead(ad.cx, u3, "Behavior")
-            SCard(ad.cx, v3, ad.cw, 2 * ad.R)
+            SCard(ad.cx, v3, ad.cw, 3 * ad.R)
+            SSep(ad.cx, v3 + 2 * ad.R - 1, ad.cw)
+            SText(ad.cx + 12, v3 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
+            SSwitch(ad.swx, v3 + 2 * ad.R + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
             SSep(ad.cx, v3 + ad.R - 1, ad.cw)
             SText(ad.cx + 12, v3, ad.R, ad.cw - 24 - 46 - 12, "Show Apps Button", "At the end of the dock", true)
             SSwitch(ad.swx, v3 + ad.R / 2 - 13, ap.sab, ap.adv, ap.sab_tog, "Show Apps Button")

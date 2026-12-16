@@ -23,7 +23,6 @@ U=$(get user)
 H=$(get home)
 SRC=$(get src)
 WORK=$(get work)
-MAN=$(get manifests)
 XI=$(get extra_inc)
 id -u "$U" > /dev/null 2>&1 || { say "no user \"$U\": nothing built"; exit 0; }
 V=$(kwin_wayland --version 2> /dev/null | awk '{ print $2 }')
@@ -59,26 +58,4 @@ for e in flamingo-glass:flamingo_glass:"Flamingo Glass" flamingo-transition:flam
     fi
 done
 
-# Rounded Corners: the installer's own clone and build folder, built again
-# there; its plugins put where its install manifest says
-if [ -f "$FX/kwin4_effect_shapecorners.so" ] && [ "$(built_for "$FX/kwin4_effect_shapecorners.so")" != "$V" ]; then
-    B=$WORK/KDE-Rounded-Corners/build
-    M=$MAN/kwin4_effect_shapecorners.manifest
-    if [ -d "$B" ] && [ -r "$M" ]; then
-        if as_user cmake --build "$B" -j "$(nproc)" >> "$LOG" 2>&1; then
-            grep '^/usr/.*\.so$' "$M" | while read -r dst; do
-                case "$dst" in *..*) continue ;; esac
-                src=$(find "$B" -type f -name "$(basename "$dst")" | head -n 1)
-                [ -n "$src" ] && install -m 755 -o root -g root "$src" "$dst"
-            done
-        fi
-        if [ "$(built_for "$FX/kwin4_effect_shapecorners.so")" = "$V" ]; then
-            say "Rounded Corners built for KWin $V: it loads at the next login"
-        else
-            say "Rounded Corners did not build for KWin $V (see $LOG): run flamingo update"
-        fi
-    else
-        say "Rounded Corners was not built by Flamingo here (an AUR package?): rebuild it with your AUR helper"
-    fi
-fi
 exit 0

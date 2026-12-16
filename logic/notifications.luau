@@ -82,6 +82,7 @@ return function(bus)
 		id = id:gsub("%.desktop$", ""):lower():gsub("[^a-z0-9%-]", "-")
 		return id
 	end
+	if bus then bus.note_canon = canon end
 	local children, children_known = {}, false
 	run("gsettings", { "get", "org.gnome.desktop.notifications", "application-children" }, function(out)
 		for id in (out or ""):gmatch("'([^']*)'") do children[#children + 1] = id end
@@ -247,6 +248,19 @@ return function(bus)
 		end
 		model["nt"] = rows
 		shown_list = ordered
+		-- how many each program has: the badges on its icon (logic/badges.luau)
+		if bus then
+			local c = {}
+			for _, n in ipairs(list) do
+				local k = canon(n.app)
+				if k ~= "" and n.id then
+					c[k] = c[k] or {}
+					table.insert(c[k], n.id)
+				end
+			end
+			bus.note_ids = c
+			bus.changed("badges")
+		end
 		lock_draw()
 	end
 	every(30000, draw)

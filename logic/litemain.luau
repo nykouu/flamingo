@@ -30,6 +30,7 @@ return function(opt)
 	start("gamemode", bus)
 	start("caffeine")
 	start("litewin", bus)
+	start("badges", bus)
 	-- The monitors (tools/monitors.py): their order, which is the copies', and
 	-- the primary one. The bar's monitor is fixed in the file that runs
 	-- (tools/lite-entry.py), so when the primary one changes (System Settings
