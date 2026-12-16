@@ -23,21 +23,33 @@ FocusScope {
     readonly property var screen: KWin.SceneView.screen
     readonly property var th: fx.theme
     readonly property var shell: fx.shell
-    readonly property real t: fx.t
+    // the overview is on this monitor (Separate Workspaces per Monitor: on
+    // the one it was opened on; else on all of them)
+    readonly property bool here: !fx.perMonitor || fx.ovScreen === null || fx.ovScreen === view.screen
+    readonly property real t: here ? fx.t : 0
     readonly property real sx0: screen ? screen.geometry.x : 0
     readonly property real sy0: screen ? screen.geometry.y : 0
-    // the dash, the search and the thumbnails are on the first monitor only, as GNOME's
-    readonly property bool primary: {
+    // the monitor with the shell's bar
+    readonly property bool barHere: {
         const order = KWin.Workspace.screenOrder;
         return !order || order.length === 0 || order[0] === view.screen;
     }
+    // the dash, the search and the thumbnails are on the first monitor only,
+    // as GNOME's; with workspaces per monitor, where the overview is
+    readonly property bool primary: fx.perMonitor ? here : barHere
+    // the workspaces slide on this monitor (Core startSlide)
+    readonly property bool slides: fx.perMonitor ? fx.slideScreen === view.screen : barHere
+    // a live picture of this monitor's desktop: while workspaces slide, and
+    // while the overview is on another monitor
+    readonly property bool asDesktop: fx.sliding || !here
 
     // ---- the workspaces
     readonly property var desks: KWin.Workspace.desktops
+    readonly property var curDesk: KWin.SceneView.currentDesktop || KWin.Workspace.currentDesktop   // (this monitor's)
     readonly property int curIndex: {
         const d = view.desks;
         for (let i = 0; i < d.length; i++) {
-            if (d[i] === KWin.Workspace.currentDesktop) {
+            if (d[i] === view.curDesk) {
                 return i;
             }
         }
@@ -54,25 +66,29 @@ FocusScope {
             duration: view.th.time
             easing.type: Easing.OutCubic
             // (a slide from the desktop: over, the effect goes)
-            onRunningChanged: if (!running && view.primary && view.fx.sliding && Math.abs(view.wsPos - view.curIndex) < 0.001) view.fx.slideDone()
+            onRunningChanged: if (!running && view.slides && view.fx.sliding && Math.abs(view.wsPos - view.curIndex) < 0.001) view.fx.slideDone()
         }
     }
     // made for a slide (Core startSlide): from the workspace left to the one shown
     function beginSlide() {
-        if (!fx.sliding || fx.slideFrom < 0) {
+        if (!fx.sliding || fx.slideFrom < 0 || (fx.perMonitor && !slides)) {
             return;
         }
         jump = true;
         wsPos = fx.slideFrom;
         jump = false;
         wsPos = Qt.binding(() => view.curIndex);
-        if (Math.abs(wsPos - curIndex) < 0.001 && primary) {
+        if (Math.abs(wsPos - curIndex) < 0.001 && slides) {
             fx.slideDone();
         }
     }
     function go(i) {
         if (i >= 0 && i < view.desks.length) {
-            KWin.Workspace.currentDesktop = view.desks[i];
+            if (view.fx.perMonitor) {
+                KWin.Workspace.setCurrentDesktopForScreen(view.desks[i], view.screen);
+            } else {
+                KWin.Workspace.currentDesktop = view.desks[i];
+            }
         }
     }
 
@@ -83,7 +99,8 @@ FocusScope {
     // 2.2 em), its taskbar fading out at the bottom as it comes in at the top
     readonly property real panelH: Math.round(th.fontBase * 2.2)
     readonly property var shellBar: shell.bar || ({ h: 32, bottom: false })
-    readonly property var bar: layoutMode === 1 ? ({ h: panelH, bottom: false }) : shellBar
+    // (with workspaces per monitor, the others have no bar's room to leave)
+    readonly property var bar: fx.perMonitor && !barHere ? ({ h: 0, bottom: false }) : layoutMode === 1 ? ({ h: panelH, bottom: false }) : shellBar
     readonly property bool dockLeft: layoutMode === 3
     readonly property bool dockAlways: layoutMode === 2 || layoutMode === 3
     readonly property int dockIcon: dockAlways && shell.dock_icon ? shell.dock_icon : th.icon
@@ -162,7 +179,24 @@ FocusScope {
     onRevChanged: restack()
     Component.onCompleted: {
         restack();
+        if (here) {
+            fx.hereView = view;
+        }
         beginSlide();
+    }
+    onHereChanged: if (here) fx.hereView = view
+    Component.onDestruction: if (fx && fx.hereView === view) fx.hereView = null
+    // a fullscreen window on it: the shell's bar is under that one
+    readonly property bool covered: {
+        view.rev;
+        const all = view.stack;
+        for (let i = 0; i < all.length; i++) {
+            const w = all[i];
+            if (w.fullScreen && !w.minimized && w.output === view.screen && Layout.wanted(w) && Layout.on(w, view.curDesk)) {
+                return true;
+            }
+        }
+        return false;
     }
     KWin.WindowModel {
         id: allWindows
@@ -217,7 +251,11 @@ FocusScope {
     }
 
     // ---- keys: Escape and the workspaces; anything typed is the shell's search
+    // (with the pointer on another monitor they may come to that one's view)
     Keys.onPressed: (event) => {
+        (view.here || !fx.hereView ? view : fx.hereView).pressed(event);
+    }
+    function pressed(event) {
         const plain = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier));
         // the search: what is typed goes in its entry (search.js
         // startSearch), Backspace takes the last letter, Escape empties it
@@ -476,13 +514,13 @@ FocusScope {
             // redesigned ones lie over it, the workspace and its windows
             // see-through behind them, as mainline's: parts/layout.plm ov.srh,
             // 45 % of the way)
-            readonly property real fade: view.shell.legacy === true ? view.fx.sr : view.fx.sr * 0.45
+            readonly property real fade: !view.here ? 0 : view.shell.legacy === true ? view.fx.sr : view.fx.sr * 0.45
             visible: seen && fade < 0.999
             opacity: 1 - fade
             // (the card a preview is being carried from, over the others)
             // (the card a window carried to it by a key slides in with, over
             // the one it leaves: that window stays still, drawn over both)
-            z: view.dragCard === index || (view.fx.sliding && view.fx.carried && view.t < 0.01 && card.desk === KWin.Workspace.currentDesktop) ? 1 : 0
+            z: view.dragCard === index || (view.fx.sliding && view.fx.carried && view.t < 0.01 && card.desk === view.curDesk) ? 1 : 0
 
             Item {
                 x: card.cardX
@@ -612,7 +650,7 @@ FocusScope {
                     // slide, drawn once, with the card it goes to: it is on both
                     // for that moment, kwin/scripts/flamingo-wm carryTo)
                     deskDelta: view.fx.sliding && view.t < 0.001 && view.fx.carried === window ? 0 : card.d
-                    visible: wanted && !(view.fx.sliding && view.fx.carried === window && card.desk !== KWin.Workspace.currentDesktop)
+                    visible: wanted && !(view.fx.sliding && view.fx.carried === window && card.desk !== view.curDesk)
                     deskScale: card.k
                     slot: card.slots[String(window.internalId)]
                     current: card.index === view.curIndex
@@ -731,7 +769,8 @@ FocusScope {
     // the bar blinked out; it is only shown while the workspaces slide)
     Loader {
         active: view.shellWindow !== null
-        visible: view.fx.sliding
+        // (not over a fullscreen window, on a monitor the overview is not on)
+        visible: view.asDesktop && (view.here || !view.covered)
         // (over the cards, the one a key carries a window to included, z 1)
         z: 2
         sourceComponent: KWin.WindowThumbnail {
@@ -743,8 +782,8 @@ FocusScope {
         }
     }
     Loader {
-        active: view.osdWindow !== null && view.primary
-        visible: view.fx.sliding
+        active: view.osdWindow !== null && view.barHere
+        visible: view.asDesktop
         z: 3
         sourceComponent: KWin.WindowThumbnail {
             x: view.osdWindow.x - view.sx0
@@ -761,7 +800,7 @@ FocusScope {
         width: view.width
         height: view.shellBar.h
         clip: true
-        visible: view.shellWindow !== null && view.layoutMode === 1 && !view.fx.sliding
+        visible: view.shellWindow !== null && view.layoutMode === 1 && view.barHere && !view.asDesktop
         Loader {
             active: parent.visible
             sourceComponent: KWin.WindowThumbnail {
@@ -780,7 +819,7 @@ FocusScope {
         width: view.width
         height: view.bar.h
         clip: true
-        visible: view.shellWindow !== null && !view.fx.sliding
+        visible: view.shellWindow !== null && view.bar.h > 0 && !view.asDesktop
         Loader {
             active: view.shellWindow !== null
             sourceComponent: KWin.WindowThumbnail {
@@ -958,6 +997,7 @@ FocusScope {
         id: dashView
         visible: view.primary && !(view.fx.sliding && view.t < 0.01)
         sv: view
-        opacity: view.dockAlways ? 1 : view.t
+        // (where the layout has a dock of its own it stays put)
+        opacity: view.dockAlways && view.barHere ? 1 : view.t
     }
 }

@@ -29,6 +29,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -204,11 +208,44 @@ func kwinFxStale(id, v, recorded string, sure bool) bool {
 	return recorded != v
 }
 
+// kwinFxSource: what Flamingo's own effect is built from, as one sum (""
+// for the ones cloned from elsewhere). Kept beside the KWin version, so a
+// change to the effect reaches an install whose KWin did not change.
+func (x *Install) kwinFxSource(f kwinFx) string {
+	if f.repo != "" {
+		return ""
+	}
+	h := sha256.New()
+	err := filepath.WalkDir(filepath.Join(x.Dest, f.dir), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s %d\n", filepath.Base(p), len(b))
+		h.Write(b)
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// kwinFxChanged: it is in place, but Flamingo's source of it is another now
+func (x *Install) kwinFxChanged(f kwinFx, st plasmaState) bool {
+	s := x.kwinFxSource(f)
+	return s != "" && kwinFxPresent(f.id) && st.Fx[f.id+" source"] != s
+}
+
 func (x *Install) kwinFxManifest(id string) string {
 	return filepath.Join(x.XConf, "flamingo", "kwinfx", id+".manifest")
 }
 
-// kwinFxOutdated: one of them is missing, or was built for another KWin
+// kwinFxOutdated: one of them is missing, was built for another KWin, or
+// Flamingo changed it
 // (`flamingo update` asks for sudo then)
 func kwinFxOutdated(x *Install) bool {
 	if !plasmaInstalled(x) || !hasPlasma() {
@@ -217,7 +254,7 @@ func kwinFxOutdated(x *Install) bool {
 	st, _ := x.readPlasmaState()
 	v := kwinVersion()
 	for _, f := range kwinFxs {
-		if kwinFxStale(f.id, v, st.Fx[f.id], false) {
+		if kwinFxStale(f.id, v, st.Fx[f.id], false) || x.kwinFxChanged(f, st) {
 			return true
 		}
 	}
@@ -294,7 +331,7 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 	st, _ := x.readPlasmaState()
 	var todo []kwinFx
 	for _, f := range kwinFxs {
-		if kwinFxStale(f.id, v, st.Fx[f.id], true) {
+		if kwinFxStale(f.id, v, st.Fx[f.id], true) || x.kwinFxChanged(f, st) {
 			todo = append(todo, f)
 		}
 	}
@@ -319,6 +356,9 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 			st.Fx = map[string]string{}
 		}
 		st.Fx[f.id] = v
+		if s := x.kwinFxSource(f); s != "" {
+			st.Fx[f.id+" source"] = s
+		}
 		built = true
 	}
 	// on, KWin's blur off, and their first settings (once), for each one in place

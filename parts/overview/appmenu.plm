@@ -90,7 +90,7 @@ part AppMenu {
                                        label: "{apm.l.$j}"; role: button }
                 }
                 apm.cy += rh
-                on press apmz.$j while screen.index == 0 { emit apm.pick(j); apm.open = -1 }
+                on press apmz.$j while ov.pri { emit apm.pick(j); apm.open = -1 }
             }
         }
     }

@@ -7,7 +7,8 @@ package main
 // checked against SHA256SUMS; else, or when it does not install, its
 // Flatpak, for the user. Then it is made the default: Flamingo Files for
 // folders (and the file picker) and ZIP files, Flamingo Store for app
-// links (appstream://) and Flatpak files.
+// links (appstream://) and Flatpak files; and pinned to the dock, the first
+// time. `flamingo update` brings each to its newer release (stepAppUpdates).
 
 import (
 	"context"
@@ -23,6 +24,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -289,7 +291,7 @@ func installFlatpak(ctx context.Context, x *Install, r Reporter, file string) er
 		"https://dl.flathub.org/repo/flathub.flatpakrepo"); err != nil {
 		return err
 	}
-	return x.Sys.Run(ctx, r, nil, "flatpak", "install", "--user", "-y", "--noninteractive", file)
+	return x.Sys.Run(ctx, r, nil, "flatpak", "install", "--user", "-y", "--noninteractive", "--or-update", file)
 }
 
 // the types each app is made the default for, beyond what Settings' row does
@@ -323,51 +325,269 @@ func makeDefault(ctx context.Context, x *Install, r Reporter, a flamingoApp) {
 	}
 }
 
+// An app that was asked for and could not be installed (GitHub not reached, a
+// release not there yet) is remembered, and tried again on every update.
+func (x *Install) appPendingPath(key string) string {
+	return filepath.Join(x.XConf, "flamingo", "app-pending-"+key)
+}
+
+func (x *Install) appPending(key string) bool { return exists(x.appPendingPath(key)) }
+
+func (x *Install) setAppPending(key string, on bool) {
+	if !on {
+		os.Remove(x.appPendingPath(key))
+		return
+	}
+	os.MkdirAll(filepath.Dir(x.appPendingPath(key)), 0o755)
+	os.WriteFile(x.appPendingPath(key), nil, 0o644)
+}
+
+// noRelease: why a release could not be read, in words (GitHub says 404 both
+// for a private repository and for one with no release)
+func noRelease(a flamingoApp, err error, token string) string {
+	if strings.HasSuffix(err.Error(), "404 Not Found") {
+		if token == "" {
+			return a.Name + " was not installed: github.com/" + a.Repo + " is private or has no release yet"
+		}
+		return a.Name + " was not installed: github.com/" + a.Repo + " has no release yet, or your GitHub login cannot see it"
+	}
+	return a.Name + " was not installed: GitHub could not be read (" + err.Error() + ")"
+}
+
+// installedApp: how an app is here, "native" (the system's package) or
+// "flatpak" (the user's), and its version; "" when it is neither (built from
+// source by hand: that copy is left to whoever built it)
+func installedApp(s *System, a flamingoApp) (kind, version string) {
+	pkg := "flamingo-" + a.Key
+	out := func(cmd string, args ...string) string {
+		if !have(cmd) {
+			return ""
+		}
+		c := exec.Command(cmd, args...)
+		c.Env = append(os.Environ(), "LC_ALL=C")
+		b, err := c.Output()
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	switch s.Family {
+	case "arch":
+		version = pkgVersion(strings.TrimPrefix(strings.TrimSpace(out("pacman", "-Q", pkg)), pkg+" "))
+	case "debian":
+		if v, ok := strings.CutPrefix(out("dpkg-query", "-W", "-f", "${db:Status-Status} ${Version}", pkg), "installed "); ok {
+			version = pkgVersion(v)
+		}
+	case "fedora", "suse":
+		version = pkgVersion(out("rpm", "-q", "--qf", "%{VERSION}", pkg))
+	}
+	if version != "" {
+		return "native", version
+	}
+	info := out("flatpak", "info", "--user", a.ID)
+	if info == "" {
+		return "", ""
+	}
+	for _, l := range strings.Split(info, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Version:"); ok {
+			version = pkgVersion(v)
+		}
+	}
+	return "flatpak", version
+}
+
+// pkgVersion: a package's version without its epoch and its release
+// ("1:0.2.2-1" is 0.2.2)
+func pkgVersion(v string) string {
+	v = strings.TrimSpace(v)
+	if _, after, ok := strings.Cut(v, ":"); ok {
+		v = after
+	}
+	v, _, _ = strings.Cut(v, "-")
+	return strings.TrimPrefix(v, "v")
+}
+
+// appUpdate: one of Flamingo's apps an update has something to do for: one
+// that could not be installed before (kind ""), or one with a newer release
+type appUpdate struct {
+	app        flamingoApp
+	kind, have string
+	rel        *release
+	err        error
+}
+
+// appUpdates: looked up once, both at the same time, and GitHub given a few
+// seconds (it is asked before the password is)
+func (x *Install) appUpdates() []appUpdate {
+	x.appsOnce.Do(func() {
+		var all []appUpdate
+		for _, a := range flamingoApps {
+			kind, v := installedApp(x.Sys, a)
+			if kind != "" {
+				x.setAppPending(a.Key, false)
+			} else if !x.appPending(a.Key) {
+				continue
+			}
+			all = append(all, appUpdate{app: a, kind: kind, have: v})
+		}
+		if len(all) == 0 {
+			return
+		}
+		token := githubToken()
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		var wg sync.WaitGroup
+		for i := range all {
+			wg.Add(1)
+			go func(u *appUpdate) {
+				defer wg.Done()
+				u.rel, u.err = latestRelease(ctx, u.app.Repo, token)
+			}(&all[i])
+		}
+		wg.Wait()
+		x.apps = all
+	})
+	return x.apps
+}
+
+// due: there is something to install
+func (u appUpdate) due() bool {
+	if u.err != nil || u.rel == nil {
+		return false
+	}
+	// (a version that cannot be told is brought to the newest)
+	return u.kind == "" || u.have == "" || !versionGE(u.have, strings.TrimPrefix(u.rel.Tag, "v"))
+}
+
+func (x *Install) appsDue() bool {
+	for _, u := range x.appUpdates() {
+		if u.due() {
+			return true
+		}
+	}
+	return false
+}
+
+// stepAppUpdates: `flamingo update`: each app installed brought to its latest
+// release the way it was installed. What is the default and what is in the
+// dock stay as they are.
+func stepAppUpdates(ctx context.Context, x *Install, r Reporter) error {
+	us := x.appUpdates()
+	for i, u := range us {
+		part := sub{r, float64(i) / float64(len(us)), float64(i+1) / float64(len(us))}
+		switch {
+		case u.kind == "" && x.NoSudo:
+			// (left for an update that can ask: its package, not its Flatpak)
+			r.Warn(u.app.Name + " is not installed yet: run flamingo update in a terminal (installing it needs your password)")
+		case u.kind == "":
+			if err := stepFlamingoApp(u.app.Key)(ctx, x, part); err != nil {
+				return err
+			}
+		case u.err != nil:
+			r.Warn(u.app.Name + " was not updated: GitHub could not be read (" + u.err.Error() + ")")
+		case !u.due():
+			r.Ok(u.app.Name + " " + u.have + " is the latest")
+		case u.kind == "native" && x.NoSudo:
+			r.Warn(u.app.Name + " " + u.rel.Tag + " is out: run flamingo update in a terminal (installing it needs your password)")
+		default:
+			if err := installRelease(ctx, x, part, u.app, u.rel, githubToken(), u.kind); err != nil {
+				r.Warn(u.app.Name + " was not updated: " + err.Error())
+				continue
+			}
+			r.Ok(u.app.Name + " " + orNone(u.have) + " → " + strings.TrimPrefix(u.rel.Tag, "v"))
+		}
+	}
+	return nil
+}
+
+// installRelease: a release's native package, or its Flatpak. kind says which
+// ("native", "flatpak"); "" the first, and the second where there is none
+// for this system or it does not install
+func installRelease(ctx context.Context, x *Install, r Reporter, a flamingoApp, rel *release, token, kind string) error {
+	dir := filepath.Join(x.Work, "apps", a.Key)
+	defer os.RemoveAll(dir)
+	if kind != "flatpak" {
+		asset, why := nativeAsset(x.Sys, rel.Assets)
+		var err error
+		if why != "" {
+			err = fmt.Errorf("%s", why)
+		} else {
+			r.Detail(a.Name + " " + rel.Tag + ": " + asset.Name)
+			var file string
+			file, err = fetchAsset(ctx, x, sub{r, 0, 0.4}, rel, asset, token, dir)
+			if err == nil {
+				err = installNative(ctx, x, sub{r, 0.4, 0.9}, file)
+			}
+			if err == nil {
+				return nil
+			}
+		}
+		if kind == "native" {
+			return err
+		}
+		if why != "" {
+			r.Detail(a.Name + ": " + why + ", its Flatpak instead")
+		} else {
+			r.Warn(a.Name + "'s package did not install (" + err.Error() + "): its Flatpak instead")
+		}
+	}
+	flat, ok := pickAsset(rel.Assets, regexpFlatpak(), x.Sys.Arch)
+	if !ok {
+		return fmt.Errorf("%s has no Flatpak for %s", rel.Tag, x.Sys.Arch)
+	}
+	r.Detail(a.Name + " " + rel.Tag + ": " + flat.Name)
+	file, err := fetchAsset(ctx, x, sub{r, 0, 0.4}, rel, flat, token, dir)
+	if err != nil {
+		return err
+	}
+	return installFlatpak(ctx, x, sub{r, 0.4, 0.9}, file)
+}
+
+// pinApp: in the dock and the taskbar, after the pins already there (the list
+// every edition shares: session.conf's dock line). Only when the app is
+// installed for the first time: one unpinned since stays so. A shell that is
+// running shows it at once.
+func pinApp(ctx context.Context, x *Install, r Reporter, a flamingoApp) {
+	conf := filepath.Join(x.Dest, "tools", "session-conf.py")
+	if out, err := exec.CommandContext(ctx, "python3", conf, "add-dock", a.ID).CombinedOutput(); err != nil {
+		x.Log.Printf("add-dock %s: %v %s", a.ID, err, out)
+		r.Warn(a.Name + " was not pinned to the dock (right-click it there once it runs: Pin to Dash)")
+		return
+	}
+	if have("pleamar") {
+		c, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(c, "pleamar", "--say", "wm", "emit dk.reload").Run()
+	}
+}
+
+// stepFlamingoApp: one app, asked for: its latest release, made the default,
+// and pinned when it was not here before
 func stepFlamingoApp(key string) func(context.Context, *Install, Reporter) error {
 	return func(ctx context.Context, x *Install, r Reporter) error {
 		a := appByKey(key)
+		kind, had := installedApp(x.Sys, a)
 		token := githubToken()
 		r.Detail("the latest release")
 		rel, err := latestRelease(ctx, a.Repo, token)
 		if err != nil {
-			r.Warn(a.Name + ": no release could be read from GitHub: " + err.Error())
+			x.setAppPending(a.Key, kind == "")
+			r.Warn(noRelease(a, err, token) + "; the next flamingo update tries again")
 			return nil
 		}
-		dir := filepath.Join(x.Work, "apps", a.Key)
-		defer os.RemoveAll(dir)
-		installed := false
-		if asset, why := nativeAsset(x.Sys, rel.Assets); why == "" {
-			r.Detail(a.Name + " " + rel.Tag + ": " + asset.Name)
-			file, err := fetchAsset(ctx, x, sub{r, 0, 0.4}, rel, asset, token, dir)
-			if err == nil {
-				err = installNative(ctx, x, sub{r, 0.4, 0.9}, file)
-			}
-			if err != nil {
-				r.Warn(a.Name + "'s package did not install (" + err.Error() + "): its Flatpak instead")
-			} else {
-				installed = true
-			}
-		} else {
-			r.Detail(a.Name + ": " + why + ", its Flatpak instead")
-		}
-		if !installed {
-			flat, ok := pickAsset(rel.Assets, regexpFlatpak(), x.Sys.Arch)
-			if !ok {
-				r.Warn(a.Name + " " + rel.Tag + " has no Flatpak for " + x.Sys.Arch + ": not installed")
-				return nil
-			}
-			r.Detail(a.Name + " " + rel.Tag + ": " + flat.Name)
-			file, err := fetchAsset(ctx, x, sub{r, 0, 0.4}, rel, flat, token, dir)
-			if err == nil {
-				err = installFlatpak(ctx, x, sub{r, 0.4, 0.9}, file)
-			}
-			if err != nil {
-				r.Warn(a.Name + " was not installed: " + err.Error())
+		if (appUpdate{app: a, kind: kind, have: had, rel: rel}).due() {
+			if err := installRelease(ctx, x, r, a, rel, token, kind); err != nil {
+				x.setAppPending(a.Key, kind == "")
+				r.Warn(a.Name + " was not installed: " + err.Error() + "; the next flamingo update tries again")
 				return nil
 			}
 		}
+		x.setAppPending(a.Key, false)
 		r.Detail("made the default")
 		makeDefault(ctx, x, r, a)
+		if kind == "" {
+			pinApp(ctx, x, r, a)
+		}
 		r.Ok(a.Name + " " + rel.Tag)
 		return nil
 	}

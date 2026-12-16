@@ -91,7 +91,7 @@ part DateMenu {
     measure dm.bm
     text dm.exp_body { at: 0, -400; width: dm.list_w - shell.margin * 3 - 24 - if(dm.exp_pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: dm.bm }
     let dm.lines = clamp(round(dm.bm.height / nc.lh), 1, 6)
-    on dm.open while screen.index == 0 { menu.open = none }
+    on dm.open while screen.index == mon.main { menu.open = none }
     on change menu.open while menu.open != date and menu.open != quick { dm.exp = -1 }
     let dm.cell = 3 * 12 + 2 * 2                             // .calendar-day: 3em of 9 pt + 2 px margins
     // Settings › Date & Time: the week's first day (week-start-day, or the
@@ -188,7 +188,7 @@ part DateMenu {
 
     group {
         z: 1000001
-        show: dm.t > 0.005 and screen.index == 0
+        show: dm.t > 0.005 and screen.index == mon.main
         zone box dm.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: dm.open; label: "Close menu"; role: region }
 
         // (over a taskbar: by the clock, wherever its elements put it; above

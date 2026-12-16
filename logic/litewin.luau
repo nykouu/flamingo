@@ -23,6 +23,7 @@ return function(bus)
 	local HOME = sys.ask("env", "HOME") or ""
 	local TOOL = HOME .. "/.config/pleamar/wm/tools/lite-windows.py"
 	local CONF = HOME .. "/.config/pleamar/wm/tools/flamingo-conf.py"
+	local mon_desk = {}      -- monitor name -> the id of the workspace it shows (Separate Workspaces per Monitor)
 	local imm_here = false   -- KWin's current workspace is the Immersive one
 	local wins = {}          -- { id, app, title, active, minimized }
 	local pins = {}          -- .desktop ids
@@ -32,6 +33,7 @@ return function(bus)
 	local helper = nil       -- tools/lite-windows.py watch (KWin)
 	local service = false    -- pleamar's `window` service answers
 	local plasma = false     -- KWin has Flamingo's overview: Flamingo Plasma
+	local per_is             -- (Separate Workspaces per Monitor, as KWin has it: below)
 	local ws_known = false   -- the workspace shown has been told once (no popup for the first)
 
 	-- ---- what the overview effect is told (State)
@@ -143,8 +145,12 @@ return function(bus)
 			end
 			apps[#apps + 1] = table.concat(names, ",")
 		end
+		-- (the scene's places are on its monitor, the primary one: KWin's are
+		-- on the whole desktop)
+		local m = "mon." .. tostring(math.floor(tonumber(fact["lite.rmain"]) or 0)) .. "."
+		local off = { x = tonumber(fact[m .. "x"]) or 0, y = tonumber(fact[m .. "y"]) or 0 }
 		local nums = {}
-		for _, n in ipairs({ "x", "y", "sx", "sy", "s", "on" }) do nums[#nums + 1] = tostring(math.floor((tonumber(geo[n]) or 0) + 0.5)) end
+		for _, n in ipairs({ "x", "y", "sx", "sy", "s", "on" }) do nums[#nums + 1] = tostring(math.floor((tonumber(geo[n]) or 0) + (off[n] or 0) + 0.5)) end
 		local line = "minimize " .. table.concat(nums, ",") .. " " .. (#apps > 0 and table.concat(apps, ";") or "-")
 		if line == last_min then return end
 		last_min = line
@@ -154,24 +160,20 @@ return function(bus)
 		if type(g) == "table" then geo = g; minimize_targets() end
 	end)
 
-	-- Night Light (logic/qsmore.luau: Flamingo's schedule and temperature,
-	-- eased in and out): on Flamingo Plasma KWin's own night light shows it
-	-- (its constant mode, the eased temperature), which warms the windows;
-	-- the scene's overlay (parts/nightlight.plm) would warm only the shell
-	local last_night = -1
-	local function night(k, t)
-		if not (helper and plasma) then return end
+	-- Night Light: on Flamingo Plasma it is KWin's, with the switching times
+	-- and the temperature System Settings has for it. Quick Settings' toggle
+	-- only turns it on and off (bus.night_set), and shows what KWin says
+	-- (v.night below: changed here or in System Settings); Flamingo's own
+	-- schedule (logic/qsmore.luau) and overlay (parts/nightlight.plm, which
+	-- would warm only the shell) stay out of it
+	local function night_is(on)
 		fact["nl.ext"] = true
-		local kelvin = 0
-		if (tonumber(k) or 0) > 0 then
-			local full = math.max(1000, math.min(6500, tonumber(t) or 2700))
-			kelvin = math.floor((6500 - (6500 - full) * k) / 50 + 0.5) * 50
+		fact["nl.act"] = false
+		fact["nl.on"] = on
+		if bus then
+			bus.night_set = function(v) if helper then write(helper, "nightlight " .. (v and "on" or "off") .. "\n") end end
 		end
-		if kelvin == last_night then return end
-		last_night = kelvin
-		write(helper, "nightlight " .. tostring(kelvin) .. "\n")
 	end
-	if bus then bus.night = night end
 
 	local last_state = ""
 	local function push()
@@ -331,6 +333,27 @@ return function(bus)
 		conf("Effect-flamingo-overview", "GlassTint", tintc)
 		conf("Effect-flamingo-overview", "GlassTintAmount", r2(math.max(0, math.min(1, tonumber(fact["ui.fx_tint"]) or 0.18))))
 	end
+	-- Settings › Multitasking › Separate Workspaces per Monitor: KWin's own
+	-- option (its System Settings has it too), so KWin is asked what it is
+	-- (per_is: told with the workspaces) and told only when Flamingo
+	-- Settings changes it, as Night Light; settings.conf follows KWin, for
+	-- Settings and Flamingo Desktop
+	local per_known
+	per_is = function(on)
+		if type(on) ~= "boolean" or on == per_known then return end
+		per_known = on
+		if bus then bus.per_kwin = true end
+		fact["ws.per"] = on
+		run("python3", { CONF, "set", "workspaces_per_monitor", on and "1" or "0" }, function(out, code)
+			if code ~= 0 then log("lite: settings.conf:", out) end
+		end)
+	end
+	on("fact:ws.per", function()
+		local on = fact["ws.per"] == true
+		if not (helper and plasma) or on == per_known then return end
+		sent["Windows/PerOutputVirtualDesktops"] = nil
+		conf("Windows", "PerOutputVirtualDesktops", tostring(on))
+	end)
 	-- (Settings says it as mainline's switcher hears it: parts/lite/compat.plm sw.here)
 	on("text:sw.here", function(v)
 		fact["ui.sw_here"] = v == "1"
@@ -377,6 +400,9 @@ return function(bus)
 		end
 		fact["win.focus"] = focus
 		fact["win.docks.0"] = math.min(#items, 12)
+		local np = 0
+		for _, it in ipairs(items) do if it.pinned then np = np + 1 end end
+		fact["dk.np"] = math.min(np, 12)
 		if minimize_targets then minimize_targets() end
 		for k = 0, 11 do
 			local it = items[k + 1]
@@ -411,6 +437,7 @@ return function(bus)
 			after(150, show)
 		end)
 	end)
+	local share_list
 	local function took(list)
 		wins = {}
 		local cover, bar = false, false
@@ -436,6 +463,7 @@ return function(bus)
 		if fact["lite.wcov"] ~= cover then fact["lite.wcov"] = cover end
 		if fact["lite.tbcov"] ~= bar then fact["lite.tbcov"] = bar end
 		show()
+		if share_list then share_list() end
 	end
 
 	-- The search in KWin's overview (Flamingo Plasma: Search.qml): the same
@@ -462,6 +490,66 @@ return function(bus)
 		results()
 	end
 	if bus then bus.sp_changed = results end
+
+	-- The screen-share prompt (parts/modals/screenshare.plm, GNOME's): on
+	-- Flamingo Plasma the portal's backend asks for it (tools/share-portal.py
+	-- through the bridge, v.share below). The windows go into the names
+	-- pleamar-wm gives its own (parts/lite/shotwins.plm); the answer is what
+	-- KDE's portal knows them by: a window's app id and title, a monitor's
+	-- place on the desktop.
+	local share_wins = {}
+	local function mon_id(k)
+		return string.format("%dx%d", tonumber(fact["mon." .. k .. ".x"]) or 0, tonumber(fact["mon." .. k .. ".y"]) or 0)
+	end
+	local function share_close()
+		fact["win.picking"] = 0
+		for i = 0, 15 do fact["win." .. i .. ".open"] = false end
+	end
+	local function share_ask(q)
+		if type(q) ~= "table" then share_close() return end
+		if fact["shot.on"] == true then return end      -- (the screenshot tool has the windows' names: KDE's prompt)
+		share_wins = {}
+		for _, w in ipairs(wins) do
+			if #share_wins < 16 and w.app ~= "" then share_wins[#share_wins + 1] = w end
+		end
+		for i = 0, 15 do
+			local w = share_wins[i + 1]
+			local p = "win." .. i .. "."
+			fact[p .. "open"] = w ~= nil
+			text[p .. "title"] = w and (w.title ~= "" and w.title or (info[w.app] and info[w.app].name) or w.app) or ""
+			text["wm.ic." .. i] = w and info[w.app] and info[w.app].icon or ""
+		end
+		text["ss.heading"] = (type(q.name) == "string" and q.name ~= "" and q.name or "An app") .. " wants to share your screen. Choose what you'd like to share."
+		fact["ss.canrem"] = q.persist == true
+		fact["ss.rem"] = true
+		fact["menu.open"] = "none"
+		fact["win.picking"] = math.max(1, math.min(3, math.floor(tonumber(q.types) or 1)))
+		write(helper, "share up\n")
+	end
+	on("ss.answer", function(k)
+		k = tonumber(k) or -1
+		if (tonumber(fact["win.picking"]) or 0) == 0 then return end
+		local a = { none = true }
+		local remember = fact["ss.canrem"] ~= true or fact["ss.rem"] == true
+		if k >= 100 then a = { output = mon_id(k - 100), remember = remember }
+		elseif k >= 0 and share_wins[k + 1] then a = { window = { share_wins[k + 1].app, share_wins[k + 1].title }, remember = remember } end
+		share_close()
+		if helper then write(helper, "share " .. json.encode(a) .. "\n") end
+	end)
+	-- (what there is to share, for a choice kept from before)
+	local last_share = ""
+	share_list = function()
+		if not (helper and plasma) then return end
+		local outs, l = {}, {}
+		for k = 0, math.min(tonumber(fact["mon.n"]) or 0, 4) - 1 do outs[#outs + 1] = mon_id(k) end
+		for _, w in ipairs(wins) do l[#l + 1] = { w.app, w.title } end
+		if #outs == 0 then return end
+		-- (an empty table is JSON's {} here: the first one always is a list)
+		local js = '{"outputs":' .. json.encode(outs) .. ',"windows":' .. (#l > 0 and json.encode(l) or "[]") .. "}"
+		if js == last_share then return end
+		last_share = js
+		write(helper, "sharelist " .. js .. "\n")
+	end
 
 	-- what a press asks for
 	local function act(what, id)
@@ -544,6 +632,29 @@ return function(bus)
 		end
 	end
 
+	-- a pin dragged to another place (parts/taskbar/pindrag.plm; on KWin's
+	-- dash, Dash.qml): item k, its new place among the pinned
+	local function move_pin(k, to)
+		local list = {}
+		for _, it in ipairs(items) do if it.pinned then list[#list + 1] = it.app end end
+		local app = items[k + 1] and items[k + 1].pinned and items[k + 1].app
+		if not app or k == to or to < 0 or to >= #list then return end
+		table.remove(list, k + 1)
+		table.insert(list, to + 1, app)
+		pins = list
+		save_pins()
+		show()
+	end
+	on("dk.move", function(code)
+		code = math.floor(tonumber(code) or -1)
+		-- (once it has slid into its place)
+		after(160, function()
+			if code >= 0 then move_pin(code // 100, code % 100) end
+			fact["dk.drm"] = false
+			fact["dk.dr"] = -1
+		end)
+	end)
+
 	-- the pinned programs
 	run("python3", { CONF, "get-all" }, function(out, code)
 		if code ~= 0 then return end
@@ -553,6 +664,15 @@ return function(bus)
 		fact["imm.on"] = (out or ""):match("immersive_workspace=1") ~= nil
 		sync()
 		local old = (out or ""):match("dock_pins=([^\n]*)") or ""
+		-- (an app the installer has just pinned: the line read again)
+		on("dk.reload", function()
+			run("python3", { SCONF, "dock" }, function(dock, dcode)
+				if dcode ~= 0 then return end
+				pins = {}
+				for p in (dock or ""):gmatch("%S+") do pins[#pins + 1] = p end
+				show()
+			end)
+		end)
 		run("python3", { SCONF, "dock" }, function(dock, dcode)
 			pins = {}
 			if dcode == 0 then
@@ -591,6 +711,36 @@ return function(bus)
 		end
 	end
 	if bus then bus.login_overview = login_overview end
+	-- the monitors' places, in the copies' order (tools/monitors.py's names,
+	-- logic/litemain.luau: KWin's own list can be in another)
+	local mons_said = ""
+	local function place_mons()
+		local mons, by = {}, {}
+		for item in mons_said:gmatch("[^,]+:[^:]+:%d+x%d+@%-?%d+;%-?%d+") do
+			local name, w, h, x, y = item:match("^([^:]+):.*:(%d+)x(%d+)@(%-?%d+);(%-?%d+)$")
+			if w then
+				mons[#mons + 1] = { x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h) }
+				by[name] = mons[#mons]
+			end
+		end
+		local names = bus and bus.mon_names
+		if names and #names == #mons then
+			local sorted = {}
+			for i, n in ipairs(names) do sorted[i] = by[n] end
+			if #sorted == #mons then mons = sorted end
+		end
+		for s = 0, 3 do
+			local m = mons[s + 1] or { x = 0, y = 0, w = 0, h = 0 }
+			fact["mon." .. s .. ".x"] = m.x
+			fact["mon." .. s .. ".y"] = m.y
+			fact["mon." .. s .. ".w"] = m.w
+			fact["mon." .. s .. ".h"] = m.h
+		end
+		fact["mon.n"] = math.min(#mons, 4)
+		minimize_targets()
+		share_list()
+	end
+	if bus then bus.place_mons = place_mons end
 	local ok, id = pcall(spawn, "python3", { TOOL, "watch" }, function(line)
 		local okj, v = pcall(json.decode, line or "")
 		if not okj or type(v) ~= "table" then return end
@@ -607,18 +757,38 @@ return function(bus)
 			-- the workspaces: the bar's pill, and the switcher popup when the
 			-- one shown changes (parts/osd/wsswitch.plm)
 			local n, cur = tonumber(v.desks.n) or 1, tonumber(v.desks.cur) or 0
+			per_is(v.desks.per)
 			local was = tonumber(fact["lite.ws_cur"]) or 0
 			fact["lite.ws_n"] = math.max(n, 1)
 			fact["lite.ws_cur"] = cur
 			fact["win.shown.0"] = cur + 1
-			if cur ~= was and ws_known then
+			fact["wso.imm"] = tonumber(v.desks.immn) or 0
+			-- (another monitor than the bar's switched its own: the popup is
+			-- there, its number the place in tools/monitors.py's order; the
+			-- bar's is -1)
+			local at, where = nil, -1
+			local mons = type(v.desks.mons) == "table" and v.desks.mons or {}
+			for i, name in ipairs(bus and bus.mon_names or {}) do
+				local d = mons[name]
+				if type(d) == "table" and mon_desk[name] and d[2] ~= mon_desk[name]
+					and i - 1 ~= (tonumber(fact["lite.rmain"]) or 0) and i <= 4 then
+					at, where = (tonumber(d[1]) or 0) + 1, i - 1
+				end
+			end
+			mon_desk = {}
+			for name, d in pairs(mons) do
+				if type(d) == "table" then mon_desk[name] = d[2] end
+			end
+			if cur ~= was then at, where = cur + 1, -1 end
+			if at and ws_known then
 				-- (an open menu —the start menu, the calendar, Quick Settings,
 				-- the tray's, the keyboard's— closes: with one open KWin would
 				-- not let the overview effect slide the workspaces,
 				-- kwin/effects/flamingo-overview Core slideRetry)
 				local mo = fact["menu.open"]
 				if mo ~= nil and mo ~= "none" then fact["menu.open"] = "none" end
-				fact["wso.at"] = cur + 1
+				fact["wso.at"] = at
+				fact["wso.mon"] = where
 				fact["wso.k"] = (tonumber(fact["wso.k"]) or 0) + 1
 			end
 			ws_known = true
@@ -630,6 +800,7 @@ return function(bus)
 			end
 			-- (from now on a change slides the wallpaper: parts/lite/compat.plm)
 			if fact["lite.ws_seen"] ~= true then fact["lite.ws_seen"] = true end
+		elseif v.share ~= nil then share_ask(v.share)
 		elseif v.super and v.double then emit("lite_super2")
 		elseif v.super then emit("lite_super")
 		elseif v.search then emit("search_open")
@@ -637,6 +808,8 @@ return function(bus)
 		elseif v.dock ~= nil then go(tonumber(v.dock))
 		elseif v.kov ~= nil then
 			-- KWin's overview opening or closing (Core.qml): lite.plm
+			-- (away: on another monitor than the bar's, which stays as it is)
+			fact["lite.kaway"] = v.away == true
 			fact["lite.kov"] = v.kov == true
 			-- (its search ends with it)
 			if v.kov ~= true and search_q ~= "" then search("") end
@@ -652,19 +825,10 @@ return function(bus)
 			end)
 		elseif type(v.mons) == "string" then
 			-- the monitors' places (KWin's, "name:scale:WxH@X,Y,…": parts/layout.plm mon.*)
-			local mons = {}
-			for item in v.mons:gmatch("[^,]+:[^:]+:%d+x%d+@%-?%d+;%-?%d+") do
-				local w, h, x, y = item:match(":(%d+)x(%d+)@(%-?%d+);(%-?%d+)$")
-				if w then mons[#mons + 1] = { x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h) } end
-			end
-			for s = 0, 3 do
-				local m = mons[s + 1] or { x = 0, y = 0, w = 0, h = 0 }
-				fact["mon." .. s .. ".x"] = m.x
-				fact["mon." .. s .. ".y"] = m.y
-				fact["mon." .. s .. ".w"] = m.w
-				fact["mon." .. s .. ".h"] = m.h
-			end
-			fact["mon.n"] = math.min(#mons, 4)
+			mons_said = v.mons
+			place_mons()
+		elseif v.night ~= nil then
+			night_is(v.night == true)
 		elseif v.kslide ~= nil then
 			-- the workspaces slide in KWin's effect (Core.qml): lite.plm
 			fact["lite.kslide"] = v.kslide == true
@@ -677,6 +841,9 @@ return function(bus)
 			if k == "app" and bus.apps.launch_found then bus.apps.launch_found(i)
 			elseif k == "res" and bus.sp then bus.sp.act(i)
 			elseif k == "more" and bus.sp then bus.sp.launch(i) end
+		elseif type(v.dockmove) == "table" then
+			-- a pin dragged there (Dash.qml)
+			move_pin(math.floor(tonumber(v.dockmove.k) or -1), math.floor(tonumber(v.dockmove.to) or -1))
 		elseif type(v.dockmenu) == "table" then
 			-- a row of an item's menu there (Dash.qml)
 			if bus and bus.apps and bus.apps.menu_pick then bus.apps.menu_pick(tonumber(v.dockmenu.k), tonumber(v.dockmenu.j)) end

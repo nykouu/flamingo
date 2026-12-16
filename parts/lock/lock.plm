@@ -104,7 +104,7 @@ part Lock {
     prop lk.mo = 0 ~200ms
     follow lk.mo = if(lk.fail, 1, 0)
     prop lk.spin = 0
-    spin lk.spin by if(lk.busy and screen.index == 0, 360, 0)   // (the first monitor copy steps it: each copy would)
+    spin lk.spin by if(lk.busy and screen.index == mon.main, 360, 0)   // (the first monitor copy steps it: each copy would)
 
     on change lk.open while lk.open {
         lk.prompt = false
@@ -168,7 +168,7 @@ part Lock {
         let lk.qx.vol = lk.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis) * tb.qstep
         let lk.qx.sys = lk.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio) * tb.qstep
         group {
-            show: screen.index == 0
+            show: screen.index == mon.main
             group {
                 show: tb.mic_vis > 0.5
                 let lmc = if(sys.mic_muted, shell.system_fg_color, tb.privacy)
@@ -441,7 +441,7 @@ part Lock {
         // dark, over everything, and a press there goes nowhere (the keys still
         // reach the prompt of whichever monitor has the keyboard)
         group {
-            show: ui.lockprim and screen.index != 0
+            show: ui.lockprim and screen.index != mon.main
             box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000 }
             zone box lk.dark { from: 0, 0; size: lk.W, lk.H; label: "Locked"; role: region; agent: no }
         }

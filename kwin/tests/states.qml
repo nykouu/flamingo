@@ -167,7 +167,7 @@ Window {
                 break;
             }
             case 17:
-                KWin.Workspace.shellState = { pid: 99, layout: 0, bar: { h: 32, bottom: false }, dock: [{ name: "A", icon: "/a.png", running: 1, menu: [{ kind: 2, label: "Open Windows" }, { kind: 0, label: "One" }, { kind: 1, label: "" }, { kind: 0, label: "Unpin" }] }] };
+                KWin.Workspace.shellState = { pid: 99, layout: 0, bar: { h: 32, bottom: false }, dock: [{ name: "A", icon: "/a.png", pinned: true, running: 1, menu: [{ kind: 2, label: "Open Windows" }, { kind: 0, label: "One" }, { kind: 1, label: "" }, { kind: 0, label: "Unpin" }] }, { name: "B", icon: "/b.png", pinned: true, running: 0 }, { name: "C", icon: "/c.png", pinned: true, running: 0 }, { name: "D", icon: "/d.png", pinned: false, running: 1 }] };
                 fx.open();
                 break;
             case 18: {
@@ -215,6 +215,23 @@ Window {
             case 20: {
                 // a dash item's menu (Dash.qml): its rows are the shell's, a row chosen is told back
                 const d = dashOf();
+                // a pin dragged along it: its new place, the others' room, the shell told
+                KWin.Workspace.tells = [];
+                d.hold(0, 100);
+                d.drag(104);
+                check("dash drag: 4 px is still a click", !d.heldMoved && !d.letGo() && KWin.Workspace.tells.length === 0);
+                d.hold(0, 100);
+                d.drag(100 + d.item * 1.2);
+                check("dash drag: over the second place, the second makes room", d.heldMoved && d.heldTo === 1 && near(d.stepOf(1), -d.item) && near(d.stepOf(2), 0));
+                d.drag(100 + d.item * 9);
+                check("dash drag: not past the last pinned", d.heldTo === 2 && near(d.heldOff, 2 * d.item));
+                d.letGo();
+                const mv = KWin.Workspace.tells.filter((x) => x.method === "DockMove")[0];
+                check("dash drag: DockMove told, the new order shown", mv && JSON.parse(mv.arguments[0]).k === 0 && JSON.parse(mv.arguments[0]).to === 2 && d.items.map((x) => x.name).join("") === "BCAD");
+                d.hold(3, 0);
+                d.drag(-300);
+                check("dash drag: a running one that is not pinned stays", !d.letGo());
+                d.dragged = null;
                 d.openMenu(0);
                 check("dash menu: open on item 0, four rows", d.menuFor === 0 && d.items[0].menu.length === 4);
                 KWin.Workspace.tells = [];
@@ -291,6 +308,48 @@ Window {
                 check("the hot corner turned off while running", corner(fresh) === false);
                 check("the hot edge turned on while running", hotEdge(fresh) === true);
                 check("the first one is the one beside main.qml", shim.core.theme.time === 250);
+                // Settings › Multitasking › Separate Workspaces per Monitor: the
+                // pointer on the second monitor, the bar's on the first
+                KWin.Options.perOutputVirtualDesktops = true;
+                KWin.Workspace.currentDesktop = KWin.Workspace.d0;
+                KWin.Workspace.viewScreen = KWin.Workspace.screen1;
+                KWin.Workspace.cursorPos = Qt.point(2500, 500);
+                break;
+            case 29:
+                break;
+            case 30:
+                KWin.Workspace.tells = [];
+                fx.open();
+                break;
+            case 31:
+                check("per monitor: the overview is on the pointer's", fx.ovScreen === KWin.Workspace.screen1 && view.item.here && near(view.item.t, 1));
+                check("per monitor: the dash and the search there, no bar's room", view.item.primary && !view.item.barHere && view.item.bar.h === 0 && dashOf().visible);
+                check("per monitor: the shell is told it is on another", KWin.Workspace.tells.some((x) => x.method === "Overview" && x.arguments[0] === "2"));
+                view.item.go(2);
+                check("per monitor: its workspace alone changes", view.item.curIndex === 2 && KWin.Workspace.currentDesktop === KWin.Workspace.d0);
+                fx.close();
+                break;
+            case 32:
+                // the same view with the overview on the first monitor
+                KWin.Workspace.cursorPos = Qt.point(10, 10);
+                fx.open();
+                break;
+            case 33:
+                check("per monitor: the other one goes on showing its desktop", fx.wanted && near(fx.t, 1) && !view.item.here && view.item.t === 0 && view.item.asDesktop && !view.item.primary && !dashOf().visible);
+                KWin.Workspace.tells = [];
+                fx.close();
+                break;
+            case 34:
+                // a switch there slides there
+                KWin.Workspace.kwinSlide = false;
+                fx.checkSlide();
+                fx.startSlide(KWin.Workspace.d1, KWin.Workspace.screen1);
+                check("per monitor: a switch slides on its monitor", fx.sliding && fx.slideScreen === KWin.Workspace.screen1 && view.item.slides);
+                break;
+            case 35:
+                break;
+            case 36:
+                check("per monitor: that slide over, gone", !fx.sliding && !fx.visible);
                 console.log(win.failures.length === 0 ? "ALL OK" : "FAILED: " + win.failures.join("; "));
                 Qt.quit();
             }

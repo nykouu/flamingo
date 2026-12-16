@@ -80,6 +80,29 @@ function onDesktop(w, desk) {
 
 // ---------------------------------------------------------------- workspaces
 
+// Each monitor may show a workspace of its own (Settings › Multitasking ›
+// Separate Workspaces per Monitor: KWin's PerOutputVirtualDesktops). These
+// say and set the one a monitor shows; without it, or on a KWin that has no
+// such thing, they are all the same one.
+function shownOn(screen) {
+    return screen && workspace.currentDesktopForScreen ? workspace.currentDesktopForScreen(screen) : workspace.currentDesktop;
+}
+function showOn(desk, screen) {
+    if (screen && workspace.setCurrentDesktopForScreen) {
+        workspace.setCurrentDesktopForScreen(desk, screen);
+    } else {
+        workspace.currentDesktop = desk;
+    }
+}
+// shown on any monitor
+function isShown(desk) {
+    return workspace.currentDesktop === desk || workspace.screens.some((s) => shownOn(s) === desk);
+}
+// the monitor the pointer is on (where the keys act, as KWin's own do)
+function pointed() {
+    return workspace.screenAt ? workspace.screenAt(workspace.cursorPos) : workspace.activeScreen;
+}
+
 // the Immersive Workspace: its window and its workspace while it is there
 const IMMERSIVE = "Immersive";
 let imm = { win: null, desk: null };
@@ -130,7 +153,7 @@ function checkWorkspaces() {
         // empty one is kept before it)
         let desks = plainDesks();
         for (let i = desks.length - 2; i >= 0 && desks.length > 2; i--) {
-            if (!used(desks[i]) && desks[i] !== workspace.currentDesktop) {
+            if (!used(desks[i]) && !isShown(desks[i])) {
                 workspace.removeDesktop(desks[i]);
                 desks = plainDesks();
             }
@@ -146,7 +169,7 @@ function checkWorkspaces() {
         // more than one empty at the end (the windows of the last ones went): one
         desks = plainDesks();
         while (desks.length > 2 && !used(desks[desks.length - 1]) && !used(desks[desks.length - 2])
-               && desks[desks.length - 1] !== workspace.currentDesktop) {
+               && !isShown(desks[desks.length - 1])) {
             workspace.removeDesktop(desks[desks.length - 1]);
             desks = plainDesks();
         }
@@ -168,7 +191,7 @@ function goImmersive(w) {
         const d = workspace.desktops[workspace.desktops.length - 1];
         imm = { win: w, desk: d };
         w.desktops = [d];
-        workspace.currentDesktop = d;
+        showOn(d, w.output);
     } finally {
         busy = false;
     }
@@ -190,9 +213,11 @@ function leaveImmersive() {
                 x.desktops = [before];
             }
         });
-        if (workspace.currentDesktop === d) {
-            workspace.currentDesktop = desks[0];
-        }
+        workspace.screens.forEach((s) => {
+            if (shownOn(s) === d) {
+                showOn(desks[0], s);
+            }
+        });
         workspace.removeDesktop(d);
     } finally {
         busy = false;
@@ -274,9 +299,8 @@ registerShortcut("FlamingoSystemMonitor", "Flamingo: System Monitor", "Ctrl+Shif
 // Super+M: every program's window on this workspace minimized (keys.conf
 // minimize_all, GNOME's show-desktop "Hide all normal windows")
 registerShortcut("FlamingoMinimizeAll", "Flamingo: Hide All Windows", "Meta+M", () => {
-    const desk = workspace.currentDesktop;
     for (const w of workspace.stackingOrder) {
-        if (ours(w) && w.minimizable && !shellSurface(w) && onDesktop(w, desk)) {
+        if (ours(w) && w.minimizable && !shellSurface(w) && onDesktop(w, shownOn(w.output))) {
             w.minimized = true;
         }
     }
@@ -284,7 +308,8 @@ registerShortcut("FlamingoMinimizeAll", "Flamingo: Hide All Windows", "Meta+M", 
 registerShortcut("FlamingoImmersive", "Flamingo: Go to the Immersive Workspace", "Meta+0", () => {
     const d = immDesk();
     if (d) {
-        workspace.currentDesktop = d;
+        // (on the monitor its window is on)
+        showOn(d, imm.win && !imm.win.deleted ? imm.win.output : pointed());
     }
 });
 
@@ -371,7 +396,7 @@ let ratio = 0.5;
 // in the layout's order (Tiling: the master first, then the stack, top to
 // bottom; Scrolling: the columns, left to right)
 function layoutOf(w) {
-    return order.filter((x) => tiled(x) && homeOf(x) === homeOf(w) && onDesktop(x, workspace.currentDesktop));
+    return order.filter((x) => tiled(x) && homeOf(x) === homeOf(w) && onDesktop(x, shownOn(homeOf(w))));
 }
 // the place each key aims at from place p (-1: none)
 function aim(p, dir) {
@@ -419,7 +444,7 @@ function dropped(w) {
         return;
     }
     const p = workspace.cursorPos;
-    const onto = order.filter((x) => x !== w && tiled(x) && onDesktop(x, workspace.currentDesktop)).filter((x) => {
+    const onto = order.filter((x) => x !== w && tiled(x) && onDesktop(x, shownOn(homeOf(x)))).filter((x) => {
         const g = x.frameGeometry;
         return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height;
     })[0];
@@ -435,10 +460,10 @@ function arrange() {
     }
     // taken out by hand (Meta+Alt+F): back as it was
     Array.from(before.keys()).filter((w) => floating.has(w)).forEach(release);
-    const desk = workspace.currentDesktop;
     const screens = workspace.screens;
     for (let s = 0; s < screens.length; s++) {
         const screen = screens[s];
+        const desk = shownOn(screen);
         order.forEach((w) => { if (tiled(w) && !home.has(w)) home.set(w, w.output); });
         const list = order.filter((w) => tiled(w) && homeOf(w) === screen && onDesktop(w, desk));
         if (list.length === 0) {
@@ -624,10 +649,12 @@ function carryTo(index) {
         return;
     }
     const desks = workspace.desktops;
-    let cur = desks.indexOf(workspace.currentDesktop);
+    // (the one its monitor shows)
+    const from = shownOn(w.output);
+    const cur = desks.indexOf(from);
     // (with dynamic workspaces, no further than the empty one at the end;
     // never into or out of the Immersive Workspace)
-    if (w === imm.win || workspace.currentDesktop === immDesk()) {
+    if (w === imm.win || from === immDesk()) {
         return;
     }
     const target = Math.max(0, Math.min(index, plainDesks().length - 1));
@@ -641,9 +668,8 @@ function carryTo(index) {
     // (on both for a moment, so it is never off the screen between the two:
     // taken off the one shown first, it was missing for a frame, a flicker)
     const d = desks[target];
-    const from = workspace.currentDesktop;
     w.desktops = [from, d];
-    workspace.currentDesktop = d;
+    showOn(d, w.output);
     w.desktops = [d];
     workspace.activeWindow = w;
 }
@@ -653,10 +679,12 @@ for (let n = 1; n <= 9; n++) {
 // the next or previous one, as KWin's own, but never round from the last to
 // the first (mutter does not wrap)
 registerShortcut("FlamingoWindowToNext", "Flamingo: Move Window to Next Workspace", "", () => {
-    carryTo(workspace.desktops.indexOf(workspace.currentDesktop) + 1);
+    const w = workspace.activeWindow;
+    carryTo(workspace.desktops.indexOf(shownOn(w ? w.output : null)) + 1);
 });
 registerShortcut("FlamingoWindowToPrevious", "Flamingo: Move Window to Previous Workspace", "", () => {
-    carryTo(workspace.desktops.indexOf(workspace.currentDesktop) - 1);
+    const w = workspace.activeWindow;
+    carryTo(workspace.desktops.indexOf(shownOn(w ? w.output : null)) - 1);
 });
 
 registerShortcut("FlamingoTilingFloat", "Flamingo: Float or Tile Window", "Meta+Alt+F", () => {

@@ -7,7 +7,7 @@
           last ran: `auto` in the background; else if Check for Updates
           Weekly is on and a week has passed since the last check: `check`
   check   counts what can be updated (the system's packages, Flatpak apps,
-          Flamingo's git) and, if anything, says so in a notification whose
+          Flamingo's git, Flamingo Files and Store) and, if anything, says so in a notification whose
           button opens System Update
   kwinfx  Flamingo Plasma: KWin refuses an effect built for another KWin,
           so after an upgrade of KWin Flamingo Glass (and Rounded Corners)
@@ -150,8 +150,51 @@ def lines(cmd, ok=(0,), timeout=600):
     return [l for l in p.stdout.splitlines() if l.strip()]
 
 
-def count():
+# Flamingo's apps, which `flamingo update` brings to their GitHub releases
+# (installer/apps.go): the package, the app id, the repository
+APPS = (("flamingo-files", "io.github.nykouu.FlamingoFiles", "nykouu/flamingo-files"),
+        ("flamingo-store", "org.flamingo.Store", "nykouu/flamingo-store"))
+
+
+def app_version(pkg, aid):
+    """The version installed, as a package or the user's Flatpak; "" for neither."""
+    def out(*cmd):
+        return (lines(list(cmd)) or [""])[0].strip() if shutil.which(cmd[0]) else ""
+    v = out("pacman", "-Q", pkg).rpartition(" ")[2]
+    if not v:
+        s, _, d = out("dpkg-query", "-W", "-f", "${db:Status-Status} ${Version}", pkg).partition(" ")
+        v = d if s == "installed" else ""
+    if not v and shutil.which("rpm"):
+        v = out("rpm", "-q", "--qf", "%{VERSION}", pkg)
+    if not v and shutil.which("flatpak"):
+        for l in lines(["env", "LC_ALL=C", "flatpak", "info", "--user", aid]):
+            if l.strip().startswith("Version:"):
+                v = l.split(":", 1)[1].strip()
+    return v.rpartition(":")[2].partition("-")[0].lstrip("v")
+
+
+def app_updates():
+    import urllib.request
+    nums = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)]
     n = 0
+    for pkg, aid, repo in APPS:
+        v = app_version(pkg, aid)
+        if not v:
+            continue
+        try:
+            q = urllib.request.Request("https://api.github.com/repos/" + repo + "/releases/latest",
+                                       headers={"User-Agent": "flamingo", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(q, timeout=15) as r:
+                tag = json.load(r).get("tag_name") or ""
+        except Exception:
+            continue
+        if nums(tag) > nums(v):
+            n += 1
+    return n
+
+
+def count():
+    n = app_updates()
     if shutil.which("pacman"):
         # checkupdates (pacman-contrib) refreshes a copy of the databases;
         # without it, what the last `pacman -Sy` knew

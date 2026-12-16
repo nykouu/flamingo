@@ -518,6 +518,37 @@ What Flamingo works around and could drop once pleamar has it is kept in
   changes seem ignored, check `$XDG_RUNTIME_DIR/pleamar/wm.sock` first
   (docs/pleamar-workarounds.md).
 
+- `cursor.x` / `cursor.y` are in pleamar's own plane, where the copies of a
+  `screens: each` surface lie 10000 px apart downwards: in monitor 1's copy
+  `cursor.y` reads 10000 more than the place on that monitor. `pointer.x` /
+  `pointer.y` are said from each copy's own corner (they stay where they were
+  while the pointer is over a program): read those in anything that can be on
+  another monitor than the first. Over the next monitor with the button held,
+  KWin goes on saying the place from the surface it was pressed on;
+  pleamar-wm says it in the other monitor's copy (parts/screenshot,
+  `shot.pin`).
+- The primary monitor is `mon.main`, never `screen.index == 0`: on Flamingo
+  Lite and Plasma it is the desktop's own (tools/monitors.py, written into
+  lite-run.plm / lite-taskbar.plm by tools/lite-entry.py). `screen.index == 0`
+  stays right in parts/wm, where it is the window manager's first.
+- A `let` added up over a `repeat` (`x = max(x, …)`) is worked out once, as the
+  first copy reads it: its terms must not read `screen.index` or `pointer.x`
+  (docs/pleamar-workarounds.md).
+- A `prop` the copies `follow` is each copy's own (ov.t, ws.pos: the overview
+  and the workspaces per monitor rest on it); a `sort` is not: it is worked out
+  once with the first copy's values. Sort by what every copy reads alike, and
+  pass over the rest (docs/pleamar-workarounds.md).
+- With Separate Workspaces per Monitor (`ws.per`) a workspace is its monitor's:
+  in parts/wm/state.plm and the overview write `win.shown[ws.s]` and `on ws.s`,
+  guard a key's rule with `ws.mine`, and ask `ov.pri` for the copy with the
+  overview's controls, not `mon.main`. In kwin/: `shownOn(screen)`, never
+  `workspace.currentDesktop`.
+- An image declared in a `repeat` is not found by a named surface of the same
+  part: write them out (parts/screenshot, `shot.full.0` to `.3`).
+- A headless look started from a Plasma session has its XDG_CURRENT_DESKTOP:
+  a tool that asks whether this is KDE (tools/screenshot.py) then reaches the
+  owner's real KWin. Set it to pleamar first.
+
 ## Upstream prereleases (docs/upstream-update.md)
 When asked to check pleamar's or KDE Plasma's next version (a prerelease,
 a beta), or as a scheduled check: follow docs/upstream-update.md. It finds
@@ -533,7 +564,8 @@ logic. After changing a shared part or `session.plm`'s top-bar block, check
 by a shared part goes in `parts/lite/compat.plm`; a new compositor action
 (`dock`, `focus win`, `launch`, `workspace`) in a shared part becomes an
 event, done in `parts/taskbar/wmacts.plm`. Edit `lite.plm`, never
-`lite-taskbar.plm` (`python3 tools/lite-entry.py` writes it).
+`lite-run.plm` or `lite-taskbar.plm` (`python3 tools/lite-entry.py` writes
+them, for this machine's monitors and settings; git does not keep them).
 
 ## Flamingo Plasma (docs/plasma.md)
 The three editions are Flamingo Desktop (pleamar-wm, `session.plm`),

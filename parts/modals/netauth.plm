@@ -44,7 +44,7 @@ part NetAuth {
 
     group {
         z: 2000001
-        show: na.t > 0.005 and screen.index == 0
+        show: na.t > 0.005 and screen.index == mon.main
         box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(na.open, 1, na.t) }
         zone box na.block { from: 0, 0; size: screen.width, screen.height; active: na.open; label: "Dialog"; role: region }
         group {

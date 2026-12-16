@@ -41,6 +41,7 @@ return function()
 		fact["mt.imm_glow"] = c["imm_glow"] ~= "0"
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
+		fact["mt.per_on"] = c["workspaces_per_monitor"] == "1"
 		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
 		fact["mt.tpw_on"] = c["tiling_per_workspace"] == "1"
 		if tonumber(c["tile_border_width"]) then fact["mt.tbw_n"] = tonumber(c["tile_border_width"]) end
@@ -110,6 +111,18 @@ return function()
 		-- (the shell is told the choice itself: see logic/switcher.luau)
 		conf("app_switch_current_workspace", v and "1" or "0")
 		call("say", "wm", "text sw.here " .. (v and "1" or "0"))
+	end)
+	-- Separate Workspaces per Monitor: on Plasma KWin's own option (the shell
+	-- tells it: logic/litewin.luau)
+	on("mt.per", function()
+		later(function()
+			local v = fact["mt.per_on"] == true
+			conf("workspaces_per_monitor", v and "1" or "0")
+			-- (KWin's too when this is Flamingo Desktop's session: the same
+			-- choice at the next Plasma login)
+			run("sh", { "-c", 'command -v kwriteconfig6 > /dev/null && kwriteconfig6 --file kwinrc --group Windows --key PerOutputVirtualDesktops "$1"; true', "sh", tostring(v) }, function() end)
+			call("say", "wm", "fact ws.per " .. tostring(v))
+		end)
 	end)
 	-- Tiling and More (Flamingo's own)
 	on("mt.tb", function()

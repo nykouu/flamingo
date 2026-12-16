@@ -13,3 +13,8 @@ __pycache__/
 # temporary files the tools write next to the files they change
 *.flamingo.tmp
 *.tmp
+
+# Flamingo Lite's scenes as this machine runs them (tools/lite-entry.py writes
+# them from lite.plm each time it starts)
+lite-run.plm
+lite-taskbar.plm

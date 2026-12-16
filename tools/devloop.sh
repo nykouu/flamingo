@@ -13,7 +13,9 @@
 # Ctrl+C stops it.
 
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# (-P: the project may be a link to a checkout elsewhere, and find does not
+# go into a link it is given)
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 ST="$ROOT/.status"
 DOCS="$ROOT/docs/pleamar"
 mkdir -p "$ST" "$DOCS"

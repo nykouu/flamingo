@@ -47,6 +47,15 @@ func stepPwfeedback(ctx context.Context, x *Install, r Reporter) error {
 		r.Ok("sudo shows asterisks already")
 		return nil
 	}
+	// (the folder is root's to read on Arch, so the line above cannot tell there)
+	if exec.Command("sudo", "-n", "true").Run() != nil {
+		r.Detail("sudo's password feedback: left as it is (not authorized now)")
+		return nil
+	}
+	if exec.Command("sudo", "-n", "test", "-e", pwfeedbackFile).Run() == nil {
+		r.Ok("sudo shows asterisks already")
+		return nil
+	}
 	// what sudo already says (`sudo -n -l` lists its Defaults without asking;
 	// the files themselves are readable by root only)
 	out, _ := exec.Command("sudo", "-n", "-l").CombinedOutput()

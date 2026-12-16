@@ -105,13 +105,13 @@ part Panel {
         box { from: pn.x.8, tb.h / 2 - (tb.h - 16) / 2; size: 1, tb.h - 16; color: tb.fg; opacity: 0.25 }
         zone box pn.dz { from: pn.x.8, 0; size: pn.dbw, tb.h; cursor: pointer; active: tb.tk and pe.v.8; label: "Show Desktop"; role: button }
     }
-    on press pn.dz while screen.index == 0 { emit pn.desk; menu.open = none }
+    on press pn.dz while screen.index == mon.main { emit pn.desk; menu.open = none }
 
     // ---- Autohide: the pointer at the panel's edge brings it back (it goes
     // again once the pointer has left it: tb.inside, session.plm, lite.plm)
     group {
         z: 1000002
-        show: screen.index == 0
+        show: screen.index == mon.main
         zone box pn.edge { from: pn.px0, if(lay.ttop, 0, screen.height - 2); size: pn.plen, 2; active: tb.tk and tb.hid and not tb.revealed and ov.t < 0.01 and menu.open == none
                            label: "Show the taskbar"; role: region; agent: hidden }
     }

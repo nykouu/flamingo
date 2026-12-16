@@ -45,7 +45,7 @@ part Background {
     follow amb.a = if(amb.has and imm.glow, 1, 0)
     event amb.want ->                    // (1: the overview shows it with a window in it)
     // (Settings › Multitasking › Immersive Workspace › Ambient Glow: imm.glow)
-    on change ov.open + imm.ws + if(imm.glow, 1000, 0) while screen.index == 0 { emit amb.want(if(ov.open and imm.ws > 0 and imm.glow, 1, 0)) }
+    on change ov.open + imm.ws + if(imm.glow, 1000, 0) while screen.index == mon.main { emit amb.want(if(ov.open and imm.ws > 0 and imm.glow, 1, 0)) }
     // ---- Desktop icons: their state (parts/background/desktop-state.plm)
     include "desktop-state.plm"
     // ---- Desktop icons: parts/background/desktop.plm (shared with
@@ -68,7 +68,7 @@ part Background {
     let dsk.ovt = ov.t
     let dsk.ovopen = ov.open
     // (none on the Immersive Workspace)
-    let dsk.here = screen.index == 0 and not (imm.ws > 0 and round(wm.ws_pos) + 1 == imm.ws)
+    let dsk.here = screen.index == mon.main and not (imm.ws > 0 and round(wm.ws_pos) + 1 == imm.ws)
     let dsk.fade = clamp(abs(dsk.f - 0.5) * 10, 0, 1)
     let dsk.slide = if(dsk.f < 0.5, -dsk.f, 1 - dsk.f) * (ov.W + shell.ws_spacing)
     // (dsk.onwin, a press on a window: session.plm, after the windows)
@@ -78,7 +78,7 @@ part Background {
     // and the desktop under it heard it too, with no release to end the band)
     let dsk.held = win.0.held + win.1.held + win.2.held + win.3.held + win.4.held + win.5.held + win.6.held + win.7.held + win.8.held + win.9.held + win.10.held + win.11.held + win.12.held + win.13.held + win.14.held + win.15.held > 0.5
     let dsk.others = dsk.held or wm.drag >= 0 or wm.rsw >= 0 or wm.smode > 0
-    let dsk.rok = screen.index == 0 and not (imm.ws > 0 and win.shown.0 == imm.ws)
+    let dsk.rok = screen.index == mon.main and not (imm.ws > 0 and win.shown.0 == imm.ws)
 
     image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)
 
@@ -86,7 +86,7 @@ part Background {
     let bg.pools = win.pools[screen.index]
     // there is always one more, empty, after the last that holds windows
     // (the primary's: State's ws.n, at least two, or Settings' fixed number)
-    let bg.n = if(screen.index == 0, max(ws.n, bg.pools), max(bg.pools, win.used[screen.index] + 1))
+    let bg.n = if(ws.own, max(ws.n, bg.pools), max(bg.pools, win.used[screen.index] + 1))
 
     group {
         z: -1000000
@@ -131,7 +131,7 @@ part Background {
                 // dual Kawase chain, session.plm: smooth, no blotches) leaves
                 // only its broad colours, fading into the background round it.
                 // Until the picture comes, the windows themselves stand in.
-                let imm0 = imm.ws == k + 1 and screen.index == 0
+                let imm0 = imm.ws == k + 1 and screen.index == mon.main
                 group {
                     show: seen and imm0 and ov.t > 0.01
                     // screened over the background: its dark parts add nothing
@@ -188,7 +188,7 @@ part Background {
                 let h = mix(ov.H, ch, ov.t)
                 let r = 30 * ov.t * w / ov.W
                 let seen = k < bg.n and abs(d) < if(ov.t > 0.001, 1.6, 1)
-                let imm0 = imm.ws == k + 1 and screen.index == 0
+                let imm0 = imm.ws == k + 1 and screen.index == mon.main
                 group {
                     show: seen
                     body {
@@ -236,7 +236,7 @@ part Background {
                 let w = mix(ov.W, ov.cw * 0.94, ov.t)
                 let h = mix(ov.H, ov.ch * 0.94, ov.t)
                 let r = 30 * ov.t * w / ov.W
-                show: screen.index == 0 and wm.ws_pos < -0.001
+                show: ws.own and wm.ws_pos < -0.001
                 group {
                     clip box { from: x, y; size: w, h; corner: r }
                     image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover }

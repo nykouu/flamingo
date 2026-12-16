@@ -28,7 +28,7 @@ part LiteApps {
 
     group {
         z: 999970
-        show: ov.t > 0.01 and screen.index == 0
+        show: ov.t > 0.01 and screen.index == mon.main
         opacity: ov.t
         box { from: 0, 0; size: ov.W, ov.H; color: shell.system_base_color }
         zone box la.out { from: 0, 0; size: ov.W, ov.H; active: ov.open; label: "Close the app grid"; role: region }

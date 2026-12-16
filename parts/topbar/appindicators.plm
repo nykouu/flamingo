@@ -12,7 +12,11 @@
 // tr.mono tints them in the text colour. An item's menu is a popup menu
 // (popupMenu.js look: %menuitem rows, separators, a check on checked ones).
 //
-// Needs before it: tb.* (TopBar), qs.item_h / qs.sep_h (QuickSettings),
+// Its flyout and an item's menu have the glass the other flyouts have
+// (Blur Shell, sh.*), as Quick Settings' and the start menu's.
+//
+// Needs before it: sh.* and wm.fx_* (parts/wm/geometry.plm, parts/lite/compat.plm),
+// tb.* (TopBar), qs.item_h / qs.sep_h (QuickSettings),
 // menu.open (State).
 
 part AppIndicators {
@@ -132,7 +136,7 @@ part AppIndicators {
     follow tr.t = if(tr.open, 1, 0)
     group {
         z: 1000001
-        show: tr.t > 0.005 and screen.index == 0
+        show: tr.t > 0.005 and screen.index == mon.main
         zone box tr.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: tr.open; label: "Close menu"; role: region }
         group {
             pivot: tr.gx + tr.gw / 2, tr.gy
@@ -141,10 +145,19 @@ part AppIndicators {
             opacity: tr.t
             body {
                 color: shell.bg_color
+                glass: sh.glass
+                tint: sh.tint
+                frost: wm.fx_frost
+                refraction: wm.fx_refr
+                dispersion: wm.fx_disp
+                highlight: sh.hi
+                shine: wm.fx_shx, wm.fx_shy
+                ripple: 0%
                 shadow: 0, 2, 4, shell.shadow_a
                 box { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5 }
             }
-            box { from: tr.gx + 0.5, tr.gy + 0.5; size: tr.gw - 1, tr.gh - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            box { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5; color: shell.bg_color; opacity: sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
+            box { from: tr.gx + 0.5, tr.gy + 0.5; size: tr.gw - 1, tr.gh - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             zone box tr.gbody { from: tr.gx, tr.gy; size: tr.gw, tr.gh; corner: shell.modal_radius * 1.5; active: tr.open; label: "Hidden icons"; role: region }
             for t in trl {
                 let i = t.index
@@ -171,7 +184,7 @@ part AppIndicators {
     }
     group {
         z: 1000004
-        show: tr.dg >= 0 and tr.dmv and screen.index == 0
+        show: tr.dg >= 0 and tr.dmv and screen.index == mon.main
         for t in trl {
             group {
                 show: t.index == tr.dg
@@ -194,7 +207,7 @@ part AppIndicators {
     follow trm.t = if(trm.open, 1, 0)
     group {
         z: 1000003
-        show: trm.t > 0.005 and screen.index == 0
+        show: trm.t > 0.005 and screen.index == mon.main
         zone box trm.catch { from: 0, 0; size: screen.width, screen.height; active: trm.open; label: "Close menu"; role: region }
         group {
             pivot: trm.mx + trm.w / 2, trm.my
@@ -203,10 +216,19 @@ part AppIndicators {
             opacity: trm.t
             body {
                 color: shell.bg_color
+                glass: sh.glass
+                tint: sh.tint
+                frost: wm.fx_frost
+                refraction: wm.fx_refr
+                dispersion: wm.fx_disp
+                highlight: sh.hi
+                shine: wm.fx_shx, wm.fx_shy
+                ripple: 0%
                 shadow: 0, 2, 4, shell.shadow_a
                 box { from: trm.mx, trm.my; size: trm.w, trm.h; corner: shell.modal_radius * 1.5 }
             }
-            box { from: trm.mx + 0.5, trm.my + 0.5; size: trm.w - 1, trm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color }
+            box { from: trm.mx, trm.my; size: trm.w, trm.h; corner: shell.modal_radius * 1.5; color: shell.bg_color; opacity: sh.veil; show: sh.veil > 0 }   // (Plasma: the rest of Window Opacity, sh.veil)
+            box { from: trm.mx + 0.5, trm.my + 0.5; size: trm.w - 1, trm.h - 1; corner: shell.modal_radius * 1.5; stroke: 1; color: shell.outer_borders_color; show: not (ui.bshell and ui.fx > 0) }
             zone box trm.body { from: trm.mx, trm.my; size: trm.w, trm.h; corner: shell.modal_radius * 1.5; active: trm.open; label: "Menu"; role: region }
             for r in trmenu {
                 let j = r.index

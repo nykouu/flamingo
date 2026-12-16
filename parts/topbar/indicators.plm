@@ -109,7 +109,7 @@ part Indicators {
     follow im.t = if(im.open, 1, 0)
     group {
         z: 1000001
-        show: im.t > 0.005 and screen.index == 0
+        show: im.t > 0.005 and screen.index == mon.main
         zone box im.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: im.open; label: "Close menu"; role: region }
         group {
             pivot: im.mx + im.w / 2, im.my
@@ -176,5 +176,5 @@ part Indicators {
     on press im.catch { menu.open = none }
     on key Escape while im.open { menu.open = none }
     on press kbt { menu.open = none; emit kb.show(kb.cur) }
-    on press rcb while screen.index == 0 { emit rec.stop }
+    on press rcb while screen.index == mon.main { emit rec.stop }
 }

@@ -23,7 +23,8 @@ mkdir "$WORK/fx"
 cp "$HERE"/../effects/flamingo-overview/contents/ui/* "$WORK/fx/"
 # (a type's file starts with a capital; the attached SceneView cannot be stood in for)
 mv "$WORK/fx/main.qml" "$WORK/fx/MainEffect.qml"
-sed -i 's/readonly property var screen: KWin.SceneView.screen/readonly property var screen: KWin.Workspace.screen0/' "$WORK/fx/ScreenView.qml"
+sed -i -e 's/readonly property var screen: KWin.SceneView.screen/readonly property var screen: KWin.Workspace.viewScreen/' \
+    -e 's/KWin.SceneView.currentDesktop/KWin.Workspace.viewDesktop/' "$WORK/fx/ScreenView.qml"
 # a second copy, as tools/plasma-reload.sh makes one, told apart by a number
 mkdir "$WORK/live"
 cp "$HERE"/../effects/flamingo-overview/contents/ui/* "$WORK/live/"

@@ -5,7 +5,8 @@
 -- (Plasma asks which monitor the first time: start waits for the answer).
 -- opt.fallback (Flamingo Lite): what to do where nothing here can record.
 -- The screenshot tool's GIF and Video (logic/screenshot.luau) start one of
--- a part of the screen through bus.rec_region(gif, x, y, w, h, sw): the
+-- a part of a monitor through bus.rec_region(gif, x, y, w, h, m, k): the box
+-- in its own pixels, the monitor { name, x, y, w, h } and its number. The
 -- same recording, the same indicator and Stop; a GIF has no sound.
 return function(opt)
 	local fallback = type(opt) == "table" and opt.fallback or nil
@@ -82,6 +83,7 @@ return function(opt)
 				gen = gen + 1
 				fact["rec.on"] = true
 				if region then
+					fact["shot.rec_mon"] = region.k
 					fact["shot.rec_x"], fact["shot.rec_y"] = region.x, region.y
 					fact["shot.rec_w"], fact["shot.rec_h"] = region.w, region.h
 					fact["shot.rec"] = true
@@ -94,10 +96,10 @@ return function(opt)
 	on("qs.rec_toggle", function()
 		if fact["rec.on"] == true then stop() else start() end
 	end)
-	require("logic/bus").rec_region = function(gif, x, y, w, h, sw)
+	require("logic/bus").rec_region = function(gif, x, y, w, h, m, k)
 		if fact["rec.on"] == true then return false end
 		local r = function(v) return tostring(math.floor((tonumber(v) or 0) + 0.5)) end
-		start({ gif = gif, geom = table.concat({ r(x), r(y), r(w), r(h), r(sw) }, ","),
+		start({ gif = gif, geom = table.concat({ r(x), r(y), r(w), r(h), r(m.w), r(m.x), r(m.y), tostring(m.name) }, ","), k = k,
 			x = tonumber(x) or 0, y = tonumber(y) or 0, w = tonumber(w) or 0, h = tonumber(h) or 0 })
 		return true
 	end

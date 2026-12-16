@@ -9,8 +9,8 @@
 //   Workspaces: Dynamic Workspaces / Fixed Number of Workspaces (radios as
 //     the rows' prefix), Number of Workspaces (a spin row, 1 to 36,
 //     insensitive while dynamic).
-// Multi-Monitor shows only with two displays (one here) and App Switching
-// waits for Flamingo's Alt+Tab switcher: docs/settings-map.md.
+//   Multi-Monitor (Flamingo's own row in GNOME's group): Separate
+//     Workspaces per Monitor: docs/settings-map.md.
 // What it sets: org.gnome.desktop.interface enable-hot-corners,
 // org.gnome.desktop.wm.preferences num-workspaces, and Flamingo's own
 // edge_tiling and dynamic_workspaces (mutter's schema is not installed);
@@ -24,6 +24,9 @@ part SettingsMultitasking {
     event mt.dyn ->
     event mt.count ->
     event mt.sw ->
+    event mt.per ->
+    fact mt.per_on = false                // Separate Workspaces per Monitor (settings.conf workspaces_per_monitor)
+    on mt.per { mt.per_on = not mt.per_on }
     fact mt.hot_on = true
     // Hot Edge (Flamingo's own): the bottom edge opens the overview (settings.conf hot_edge)
     event mt.he ->
@@ -84,7 +87,9 @@ part SettingsMultitasking {
     let mt.c2 = mt.c1 + mt.hc_h + 12
     let mt.g2 = mt.c2 + mt.ill + 24
     let mt.c3 = mt.g2 + mt.th
-    let mt.g3 = mt.c3 + 2 * sx.row2 + sx.row + 24
+    let mt.gm = mt.c3 + 2 * sx.row2 + sx.row + 24
+    let mt.cm = mt.gm + mt.th
+    let mt.g3 = mt.cm + sx.row2 + 24
     let mt.c4 = mt.g3 + mt.th
     let mt.g5 = mt.c4 + 2 * sx.row + 24
     let mt.c5 = mt.g5 + mt.th
@@ -215,6 +220,15 @@ part SettingsMultitasking {
                 on press mts.$b { mt.n = clamp(mt.n + if(b == 0, -1, 1), 1, 36); emit mt.count(mt.n) }
             }
         }
+    }
+    // ---- Multi-Monitor (GNOME's group; the row is Flamingo's)
+    group {
+        show: mt.here
+        clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
+        SHead(st.px, mt.gm, "Multi-Monitor")
+        SCard(st.px, mt.cm, st.pw, sx.row2)
+        SText(st.px + 12, mt.cm, sx.row2, st.pw - 24 - 46 - 12, "Separate Workspaces per Monitor", "Shortcuts and the overview act on the monitor the pointer is on", true)
+        SSwitch(st.px + st.pw - 12 - 46, mt.cm + sx.row2 / 2 - 13, mt.per_on, mt.act, mt.per, "Separate Workspaces per Monitor")
     }
     // App Switching (GNOME: two radio rows; org.gnome.shell.app-switcher current-workspace-only)
     group {

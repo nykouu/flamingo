@@ -37,7 +37,7 @@ part Previews {
 
     group {
         z: 1000003
-        show: hp.t > 0.005 and screen.index == 0
+        show: hp.t > 0.005 and screen.index == mon.main
         opacity: hp.t
         body {
             color: shell.bg_color

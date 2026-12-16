@@ -75,7 +75,7 @@ part Polkit {
 
     group {
         z: 2000002
-        show: pk.t > 0.005 and screen.index == 0
+        show: pk.t > 0.005 and screen.index == mon.main
         box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(pk.pending, 1, pk.t) }
         zone box pk.block { from: 0, 0; size: screen.width, screen.height; active: pk.pending; label: "Dialog"; role: region }
         group {

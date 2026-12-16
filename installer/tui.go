@@ -71,12 +71,20 @@ type (
 )
 
 // tuiReporter sends what a step says to the screen.
-type tuiReporter struct{ p *tea.Program }
+type tuiReporter struct {
+	p   *tea.Program
+	log *Log
+}
 
 func (t tuiReporter) Progress(f float64) { t.p.Send(msgProgress{f}) }
 func (t tuiReporter) Detail(s string)    { t.p.Send(msgDetail{s}) }
 func (t tuiReporter) Ok(s string)        { t.p.Send(msgOk{s}) }
-func (t tuiReporter) Warn(s string)      { t.p.Send(msgWarn{s}) }
+
+// (in the log too: the screen is gone once it is done)
+func (t tuiReporter) Warn(s string) {
+	t.log.Println("warning: " + s)
+	t.p.Send(msgWarn{s})
+}
 
 // ── the model ───────────────────────────────────────────────────────
 
@@ -227,7 +235,7 @@ func (m *model) run() tea.Cmd {
 	}
 	p := m.prog
 	go func() {
-		r := tuiReporter{p}
+		r := tuiReporter{p, m.x.Log}
 		var err error
 		for i, s := range m.steps {
 			p.Send(msgStepStart{i})

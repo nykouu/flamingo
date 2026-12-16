@@ -113,6 +113,10 @@ func stepLoginScreen(ctx context.Context, x *Install, r Reporter) error {
 		r.Warn("SDDM is not installed: the login screen was not set up")
 		return nil
 	}
+	// (its PAM file is there now: the keyring unlocked by its password)
+	if x.Sys.HasSystemd {
+		keyringPam(ctx, x, r)
+	}
 	r.Detail("Flamingo's login screen")
 	if err := installTheme(ctx, x, r); err != nil {
 		r.Warn(err.Error())

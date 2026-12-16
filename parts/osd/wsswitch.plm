@@ -9,43 +9,40 @@
 // .ws-switcher-indicator: a 32 px cell; its dot is 32/6 across in the OSD's
 // foreground at 50 %, the active one 32/3 across and solid.
 // It fades in over 100 ms (ANIMATION_TIME, EASE_OUT_QUAD) when it was not
-// shown, at once when it already was, and fades out over 100 ms once 6 s
+// shown, at once when it already was, and fades out over 100 ms once 1 s
 // pass with no further switch. (The source on main says DISPLAY_TIMEOUT
-// 600 ms; a real GNOME session shows it for about 2 s; the owner asked for
-// three times that, 2026-12-07.)
+// 600 ms; a real GNOME session shows it for about 2 s; 1 s is the
+// owner's choice, 2026-12-16.)
 //
-// Needs before it: ws.n, win.shown.0, win.focus, imm.ws, ov.open and the
+// Needs before it: ws.n, ws.active, ws.mine, ws.foc, ws.imm, win.focus, ov.open and the
 // workspace events (parts/wm/state.plm), the palette.
 
 part WorkspaceSwitcherPopup {
     fact wso.on = false
     fact wso.at = 1                       // the workspace switched to (from 1)
-    fact wso.k = 0                        // counts the switches, so the 6 s start again
-    pose wso.t = 0
-    gesture wso.in asked {
-        0ms { wso.t: 0 }
-        100ms out_quad { wso.t: 1 }
-    }
-    gesture wso.now asked {
-        0ms { wso.t: 1 }
-    }
-    gesture wso.out asked {
-        100ms out_quad { wso.t: 0 }
-    }
+    fact wso.k = 0                        // counts the switches, so the 1 s starts again
+    // (ANIMATION_TIME; a property the copies follow, so that each monitor's
+    // has it: led by gestures, only the first monitor's copy showed it, and
+    // with the bar on another it went as the workspaces' slide ended)
+    prop wso.t = 0 ~100ms
+    follow wso.t = if(wso.on, 1, 0)
     // (a switch steps wso.k; the popup answers the step)
-    on change wso.k while wso.t < 0.01 { wso.on = true; play wso.in }
-    on change wso.k while wso.t >= 0.01 { wso.on = true; play wso.now }
-    on still wso.k for 6000ms while wso.on { wso.on = false; play wso.out }
+    on change wso.k { wso.on = true }
+    on still wso.k for 1000ms while wso.on { wso.on = false }
 
     // what shows it: the same keys.conf actions parts/wm/state.plm carries out,
     // with the same limits (a workspace past the last does nothing at all)
-    let wso.can = screen.index == 0 and not ov.open and ws.n > 1
-    on workspace(v) while wso.can and v >= 1 and v <= ws.n { wso.at = v; wso.k = wso.k + 1 }
-    on workspace(v) while wso.can and v == 0 and imm.ws > 0 { wso.at = imm.ws; wso.k = wso.k + 1 }
-    on workspace_next while wso.can { wso.at = min(win.shown.0 + 1, ws.n); wso.k = wso.k + 1 }
-    on workspace_previous while wso.can { wso.at = max(win.shown.0 - 1, 1); wso.k = wso.k + 1 }
-    on move_to_workspace(v) while wso.can and win.focus >= 0 and v >= 1 and v <= ws.n and v != imm.ws and win.shown.0 != imm.ws { wso.at = v; wso.k = wso.k + 1 }
-    on move_to_workspace_next while wso.can and win.focus >= 0 and win.shown.0 < ws.n and win.shown.0 != imm.ws and win.shown.0 + 1 != imm.ws { wso.at = win.shown.0 + 1; wso.k = wso.k + 1 }
-    on move_to_workspace_previous while wso.can and win.focus >= 0 and win.shown.0 > 1 and win.shown.0 != imm.ws and win.shown.0 - 1 != imm.ws { wso.at = win.shown.0 - 1; wso.k = wso.k + 1 }
+    // (with workspaces per monitor, the popup is on the one switched)
+    fact wso.mon = -1                     // (-1: the primary)
+    let wso.can = ws.mine and not ov.open and ws.n > 1
+    let wso.cam = ws.foc and not ov.open and ws.n > 1
+    let wso.to = if(ws.per, screen.index, -1)
+    on workspace(v) while wso.can and v >= 1 and v <= ws.n { wso.at = v; wso.k = wso.k + 1; wso.mon = wso.to }
+    on workspace(v) while wso.can and v == 0 and imm.ws > 0 { wso.at = imm.ws; wso.k = wso.k + 1; wso.mon = wso.to }
+    on workspace_next while wso.can { wso.at = min(ws.active + 2, ws.n); wso.k = wso.k + 1; wso.mon = wso.to }
+    on workspace_previous while wso.can { wso.at = max(ws.active, 1); wso.k = wso.k + 1; wso.mon = wso.to }
+    on move_to_workspace(v) while wso.cam and win.focus >= 0 and v >= 1 and v <= ws.n and v != ws.imm and ws.active + 1 != ws.imm { wso.at = v; wso.k = wso.k + 1; wso.mon = wso.to }
+    on move_to_workspace_next while wso.cam and win.focus >= 0 and ws.active + 1 < ws.n and ws.active + 1 != ws.imm and ws.active + 2 != ws.imm { wso.at = ws.active + 2; wso.k = wso.k + 1; wso.mon = wso.to }
+    on move_to_workspace_previous while wso.cam and win.focus >= 0 and ws.active + 1 > 1 and ws.active + 1 != ws.imm and ws.active != ws.imm { wso.at = ws.active; wso.k = wso.k + 1; wso.mon = wso.to }
     // (drawn by wsswitch-draw.plm: Flamingo Plasma draws it on a surface of its own)
 }

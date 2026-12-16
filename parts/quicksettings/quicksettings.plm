@@ -186,7 +186,7 @@ part QuickSettings {
     // the first's does (2026-12-09: with a copy per monitor again it ran two
     // or four times as fast; before, 400 for four copies, then 1600 for one)
     prop qs.wt = 0
-    spin qs.wt by if(qs.edit and menu.open == quick and not ui.legacy and screen.index == 0, 1600, 0)
+    spin qs.wt by if(qs.edit and menu.open == quick and not ui.legacy and screen.index == mon.main, 1600, 0)
     // compact (redesigned, the concept's): with three notifications or more
     // the sliders go, the toggles become a row of circles, the player a strip,
     // and "Expand Settings" brings the rest back until the menu closes
@@ -484,7 +484,7 @@ part QuickSettings {
     fact qs.mplay = false
     fact qs.mposk = 0
     fact qs.mpos_ok = false
-    spin qs.mclk by if((menu.open == quick and not ui.legacy or menu.open == media) and (mp.playing or qs.mplay) and mplayers.count > 0 and screen.index == 0, 1, 0)   // (the first monitor copy steps it: each copy would)
+    spin qs.mclk by if((menu.open == quick and not ui.legacy or menu.open == media) and (mp.playing or qs.mplay) and mplayers.count > 0 and screen.index == mon.main, 1, 0)   // (the first monitor copy steps it: each copy would)
     fact qs.mheard = 0
     on change mp.position while not qs.mpos_ok { qs.mheard = qs.mclk }
     on change qs.mposk { qs.mheard = qs.mclk }
@@ -618,7 +618,7 @@ part QuickSettings {
 
     group {
         z: 1000001
-        show: qs.t > 0.005 and screen.index == 0
+        show: qs.t > 0.005 and screen.index == mon.main
 
         // the grab: the rest of the screen, below the bar
         zone box qs.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: qs.open; label: "Close menu"; role: region }
@@ -1750,7 +1750,7 @@ part QuickSettings {
     // pleamar-wm reading keys.conf while Super is held loses its release
     event tiling_toggle
     fact tl.pend = false
-    on tiling_toggle while screen.index == 0 and not lk.open { sup.used = true; toggle tl.on; tl.pend = true }
+    on tiling_toggle while screen.index == mon.main and not lk.open { sup.used = true; toggle tl.on; tl.pend = true }
     // (… while Super goes up: parts/taskbar/wmacts.plm, the window manager's)
     on qs.tile_menu { qs.sub = if(qs.sub == tile, qs.sub.none, qs.sub.tile) }
     // Multitasking › Tiling › Per Workspace (settings.conf tiling_per_workspace):
@@ -1769,51 +1769,51 @@ part QuickSettings {
     fact tl.w9 = -1
     let tl.cur = win.shown.0
     let tl.code = if(tl.on, 1, 0) + 2 * tl.mode
-    on change tl.code while tl.perws and tl.cur == 1 and screen.index == 0 { tl.w1 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 2 and screen.index == 0 { tl.w2 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 3 and screen.index == 0 { tl.w3 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 4 and screen.index == 0 { tl.w4 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 5 and screen.index == 0 { tl.w5 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 6 and screen.index == 0 { tl.w6 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 7 and screen.index == 0 { tl.w7 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 8 and screen.index == 0 { tl.w8 = tl.code }
-    on change tl.code while tl.perws and tl.cur == 9 and screen.index == 0 { tl.w9 = tl.code }
-    on change tl.cur while tl.perws and tl.cur == 1 and screen.index == 0 and tl.w1 != tl.code and not (tl.w1 < 0 and not tl.on) { tl.on = tl.w1 >= 0 and mod(tl.w1, 2) == 1; tl.mode = if(tl.w1 >= 0, floor(tl.w1 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 2 and screen.index == 0 and tl.w2 != tl.code and not (tl.w2 < 0 and not tl.on) { tl.on = tl.w2 >= 0 and mod(tl.w2, 2) == 1; tl.mode = if(tl.w2 >= 0, floor(tl.w2 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 3 and screen.index == 0 and tl.w3 != tl.code and not (tl.w3 < 0 and not tl.on) { tl.on = tl.w3 >= 0 and mod(tl.w3, 2) == 1; tl.mode = if(tl.w3 >= 0, floor(tl.w3 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 4 and screen.index == 0 and tl.w4 != tl.code and not (tl.w4 < 0 and not tl.on) { tl.on = tl.w4 >= 0 and mod(tl.w4, 2) == 1; tl.mode = if(tl.w4 >= 0, floor(tl.w4 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 5 and screen.index == 0 and tl.w5 != tl.code and not (tl.w5 < 0 and not tl.on) { tl.on = tl.w5 >= 0 and mod(tl.w5, 2) == 1; tl.mode = if(tl.w5 >= 0, floor(tl.w5 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 6 and screen.index == 0 and tl.w6 != tl.code and not (tl.w6 < 0 and not tl.on) { tl.on = tl.w6 >= 0 and mod(tl.w6, 2) == 1; tl.mode = if(tl.w6 >= 0, floor(tl.w6 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 7 and screen.index == 0 and tl.w7 != tl.code and not (tl.w7 < 0 and not tl.on) { tl.on = tl.w7 >= 0 and mod(tl.w7, 2) == 1; tl.mode = if(tl.w7 >= 0, floor(tl.w7 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 8 and screen.index == 0 and tl.w8 != tl.code and not (tl.w8 < 0 and not tl.on) { tl.on = tl.w8 >= 0 and mod(tl.w8, 2) == 1; tl.mode = if(tl.w8 >= 0, floor(tl.w8 / 2), tl.mode); tl.pend = true }
-    on change tl.cur while tl.perws and tl.cur == 9 and screen.index == 0 and tl.w9 != tl.code and not (tl.w9 < 0 and not tl.on) { tl.on = tl.w9 >= 0 and mod(tl.w9, 2) == 1; tl.mode = if(tl.w9 >= 0, floor(tl.w9 / 2), tl.mode); tl.pend = true }
+    on change tl.code while tl.perws and tl.cur == 1 and screen.index == mon.main { tl.w1 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 2 and screen.index == mon.main { tl.w2 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 3 and screen.index == mon.main { tl.w3 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 4 and screen.index == mon.main { tl.w4 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 5 and screen.index == mon.main { tl.w5 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 6 and screen.index == mon.main { tl.w6 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 7 and screen.index == mon.main { tl.w7 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 8 and screen.index == mon.main { tl.w8 = tl.code }
+    on change tl.code while tl.perws and tl.cur == 9 and screen.index == mon.main { tl.w9 = tl.code }
+    on change tl.cur while tl.perws and tl.cur == 1 and screen.index == mon.main and tl.w1 != tl.code and not (tl.w1 < 0 and not tl.on) { tl.on = tl.w1 >= 0 and mod(tl.w1, 2) == 1; tl.mode = if(tl.w1 >= 0, floor(tl.w1 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 2 and screen.index == mon.main and tl.w2 != tl.code and not (tl.w2 < 0 and not tl.on) { tl.on = tl.w2 >= 0 and mod(tl.w2, 2) == 1; tl.mode = if(tl.w2 >= 0, floor(tl.w2 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 3 and screen.index == mon.main and tl.w3 != tl.code and not (tl.w3 < 0 and not tl.on) { tl.on = tl.w3 >= 0 and mod(tl.w3, 2) == 1; tl.mode = if(tl.w3 >= 0, floor(tl.w3 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 4 and screen.index == mon.main and tl.w4 != tl.code and not (tl.w4 < 0 and not tl.on) { tl.on = tl.w4 >= 0 and mod(tl.w4, 2) == 1; tl.mode = if(tl.w4 >= 0, floor(tl.w4 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 5 and screen.index == mon.main and tl.w5 != tl.code and not (tl.w5 < 0 and not tl.on) { tl.on = tl.w5 >= 0 and mod(tl.w5, 2) == 1; tl.mode = if(tl.w5 >= 0, floor(tl.w5 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 6 and screen.index == mon.main and tl.w6 != tl.code and not (tl.w6 < 0 and not tl.on) { tl.on = tl.w6 >= 0 and mod(tl.w6, 2) == 1; tl.mode = if(tl.w6 >= 0, floor(tl.w6 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 7 and screen.index == mon.main and tl.w7 != tl.code and not (tl.w7 < 0 and not tl.on) { tl.on = tl.w7 >= 0 and mod(tl.w7, 2) == 1; tl.mode = if(tl.w7 >= 0, floor(tl.w7 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 8 and screen.index == mon.main and tl.w8 != tl.code and not (tl.w8 < 0 and not tl.on) { tl.on = tl.w8 >= 0 and mod(tl.w8, 2) == 1; tl.mode = if(tl.w8 >= 0, floor(tl.w8 / 2), tl.mode); tl.pend = true }
+    on change tl.cur while tl.perws and tl.cur == 9 and screen.index == mon.main and tl.w9 != tl.code and not (tl.w9 < 0 and not tl.on) { tl.on = tl.w9 >= 0 and mod(tl.w9, 2) == 1; tl.mode = if(tl.w9 >= 0, floor(tl.w9 / 2), tl.mode); tl.pend = true }
     // (turned on: the workspace shown keeps what it has now)
     // (what Quick Settings shows follows the workspace at once; what is kept
     // and the window keys follow once Super is up, as Super+T's: pleamar-wm
     // reading keys.conf while Super is held loses its release, and Super+1…9
     // switch workspaces: parts/taskbar/wmacts.plm emits it then)
-    on change tl.pend while tl.pend and not keys.super and screen.index == 0 { tl.pend = false; emit tl.changed }
+    on change tl.pend while tl.pend and not keys.super and screen.index == mon.main { tl.pend = false; emit tl.changed }
     // turned on: every workspace not set yet starts as things are, so no
     // window is laid out again by turning it on
-    on change tl.perws while tl.perws and tl.w1 < 0 and screen.index == 0 { tl.w1 = tl.code }
-    on change tl.perws while tl.perws and tl.w2 < 0 and screen.index == 0 { tl.w2 = tl.code }
-    on change tl.perws while tl.perws and tl.w3 < 0 and screen.index == 0 { tl.w3 = tl.code }
-    on change tl.perws while tl.perws and tl.w4 < 0 and screen.index == 0 { tl.w4 = tl.code }
-    on change tl.perws while tl.perws and tl.w5 < 0 and screen.index == 0 { tl.w5 = tl.code }
-    on change tl.perws while tl.perws and tl.w6 < 0 and screen.index == 0 { tl.w6 = tl.code }
-    on change tl.perws while tl.perws and tl.w7 < 0 and screen.index == 0 { tl.w7 = tl.code }
-    on change tl.perws while tl.perws and tl.w8 < 0 and screen.index == 0 { tl.w8 = tl.code }
-    on change tl.perws while tl.perws and tl.w9 < 0 and screen.index == 0 { tl.w9 = tl.code }
-    on change tl.perws while tl.perws and screen.index == 0 { tl.pend = true }
-    on change tl.perws while tl.perws and tl.cur == 1 and screen.index == 0 { tl.w1 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 2 and screen.index == 0 { tl.w2 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 3 and screen.index == 0 { tl.w3 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 4 and screen.index == 0 { tl.w4 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 5 and screen.index == 0 { tl.w5 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 6 and screen.index == 0 { tl.w6 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 7 and screen.index == 0 { tl.w7 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 8 and screen.index == 0 { tl.w8 = tl.code }
-    on change tl.perws while tl.perws and tl.cur == 9 and screen.index == 0 { tl.w9 = tl.code }
+    on change tl.perws while tl.perws and tl.w1 < 0 and screen.index == mon.main { tl.w1 = tl.code }
+    on change tl.perws while tl.perws and tl.w2 < 0 and screen.index == mon.main { tl.w2 = tl.code }
+    on change tl.perws while tl.perws and tl.w3 < 0 and screen.index == mon.main { tl.w3 = tl.code }
+    on change tl.perws while tl.perws and tl.w4 < 0 and screen.index == mon.main { tl.w4 = tl.code }
+    on change tl.perws while tl.perws and tl.w5 < 0 and screen.index == mon.main { tl.w5 = tl.code }
+    on change tl.perws while tl.perws and tl.w6 < 0 and screen.index == mon.main { tl.w6 = tl.code }
+    on change tl.perws while tl.perws and tl.w7 < 0 and screen.index == mon.main { tl.w7 = tl.code }
+    on change tl.perws while tl.perws and tl.w8 < 0 and screen.index == mon.main { tl.w8 = tl.code }
+    on change tl.perws while tl.perws and tl.w9 < 0 and screen.index == mon.main { tl.w9 = tl.code }
+    on change tl.perws while tl.perws and screen.index == mon.main { tl.pend = true }
+    on change tl.perws while tl.perws and tl.cur == 1 and screen.index == mon.main { tl.w1 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 2 and screen.index == mon.main { tl.w2 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 3 and screen.index == mon.main { tl.w3 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 4 and screen.index == mon.main { tl.w4 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 5 and screen.index == mon.main { tl.w5 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 6 and screen.index == mon.main { tl.w6 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 7 and screen.index == mon.main { tl.w7 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 8 and screen.index == mon.main { tl.w8 = tl.code }
+    on change tl.perws while tl.perws and tl.cur == 9 and screen.index == mon.main { tl.w9 = tl.code }
     event qs.dnd_toggle
     on qs.dnd_toggle { toggle dnd }
     // Dark Style: GNOME switches color-scheme; Flamingo follows its own
@@ -1821,5 +1821,5 @@ part QuickSettings {
     // turned off, back to whichever of Default and Light was chosen last
     fact qs.off_light = false
     // (the change waits for the screen's picture: parts/wm/transition.plm)
-    on qs.dark while screen.index == 0 { sty.pend = true; emit sty.cap }
+    on qs.dark while screen.index == mon.main { sty.pend = true; emit sty.cap }
 }

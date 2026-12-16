@@ -292,14 +292,12 @@ class FlamingoWindows {
         if (icon && icon.width != 0 && icon.height != 0) {
             return { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, w: icon.width, h: icon.height };
         }
-        // its item on the shell's taskbar or dock (which is on the first monitor)
+        // its item on the shell's taskbar or dock (places on the whole desktop:
+        // logic/litewin.luau adds where the bar's monitor is)
         const k = this.icons ? this.item(window) : -1;
         if (k >= 0) {
-            // (effects.screens: a list, not a function, in KWin 6)
-            const screens = typeof effects.screens === "function" ? effects.screens() : effects.screens;
-            const origin = screens && screens.length ? screens[0].geometry : { x: 0, y: 0 };
             const i = this.icons;
-            return { x: origin.x + i.x + k * i.sx + i.size / 2, y: origin.y + i.y + k * i.sy + i.size / 2, w: i.size, h: i.size };
+            return { x: i.x + k * i.sx + i.size / 2, y: i.y + k * i.sy + i.size / 2, w: i.size, h: i.size };
         }
         const screen = window.screen ? window.screen.geometry : window.geometry;
         if (this.target === "bottom") {

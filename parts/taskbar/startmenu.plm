@@ -196,7 +196,7 @@ part StartMenu {
 
     group {
         z: 1000001
-        show: sm.t > 0.005 and screen.index == 0
+        show: sm.t > 0.005 and screen.index == mon.main
         zone box sm.catch { from: 0, if(lay.ttop, lay.bar_h, 0); size: screen.width, if(lay.ttop, screen.height - lay.bar_h, lay.bar_y); active: sm.open; label: "Close menu"; role: region }
         group {
             pivot: sm.x, sm.y + if(lay.ttop, 0, sm.h)

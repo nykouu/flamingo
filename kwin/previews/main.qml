@@ -202,7 +202,12 @@ Item {
 
     Window {
         id: pop
-        readonly property var screen0: KWin.Workspace.screens.length > 0 ? KWin.Workspace.screens[0].geometry : Qt.rect(0, 0, 1920, 1080)
+        // (the primary monitor: the shell's bar is on it)
+        readonly property var screen0: {
+            const order = KWin.Workspace.screenOrder || [];
+            const first = order.length > 0 ? order[0] : KWin.Workspace.screens[0];
+            return first ? first.geometry : Qt.rect(0, 0, 1920, 1080);
+        }
         readonly property int n: Math.max(root.wins.length, 1)
         // (room for the shadow all round: 0 2 8)
         readonly property real sh: 12
@@ -292,9 +297,11 @@ Item {
                             onClicked: {
                                 root.peek("", true);
                                 const w = cell.w;
+                                // (the workspace its own monitor shows: they
+                                // may differ, KWin's PerOutputVirtualDesktops)
                                 if (!w.onAllDesktops && w.desktops && w.desktops.length > 0
-                                    && w.desktops.indexOf(KWin.Workspace.currentDesktop) === -1) {
-                                    KWin.Workspace.currentDesktop = w.desktops[0];
+                                    && w.desktops.indexOf(KWin.Workspace.currentDesktopForScreen(w.output)) === -1) {
+                                    KWin.Workspace.setCurrentDesktopForScreen(w.desktops[0], w.output);
                                 }
                                 w.minimized = false;
                                 KWin.Workspace.activeWindow = w;

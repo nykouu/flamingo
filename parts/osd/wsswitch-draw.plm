@@ -2,7 +2,8 @@
 // state and says where each size is from). Apart so that Flamingo Plasma can
 // draw it on a surface of its own, over a fullscreen window (lite.plm losd).
 //
-// Needs before it: parts/osd/wsswitch.plm, ws.n, ov.open, the palette.
+// Needs before it: parts/osd/wsswitch.plm, ws.n, wso.imm, ov.open, the
+// palette, the icons.
 
 part WorkspaceSwitcherPopupDraw {
     let wso.cell = 32                              // $ws_indicator_height
@@ -19,7 +20,7 @@ part WorkspaceSwitcherPopupDraw {
 
     group {
         z: 1000001
-        show: wso.t > 0.005 and screen.index == 0 and not ov.open
+        show: wso.t > 0.005 and if(wso.mon < 0, screen.index == mon.main, screen.index == wso.mon) and not ov.open
         opacity: wso.t
         body {
             color: shell.osd_bg_color
@@ -31,7 +32,14 @@ part WorkspaceSwitcherPopupDraw {
             let cur = k + 1 == wso.at
             let d = if(cur, wso.cell / 3, wso.cell / 6)
             let cx = wso.x + wso.bd + wso.px + k * (wso.cell + wso.gap) + wso.cell / 2
-            ellipse { at: cx, wso.cy; radius: d / 2; color: shell.osd_fg_color; opacity: if(cur, 1, 0.5); show: k < wso.n }
+            ellipse { at: cx, wso.cy; radius: d / 2; color: shell.osd_fg_color; opacity: if(cur, 1, 0.5); show: k < wso.n and k + 1 != wso.imm }
+        }
+        // the Immersive Workspace: a game controller in its dot's place (the
+        // owner's, 2026-12-16), solid when switched to, as the dots
+        image iw_input_gaming {
+            at: round(wso.x + wso.bd + wso.px + (wso.imm - 1) * (wso.cell + wso.gap) + (wso.cell - shell.icon) / 2), round(wso.cy - shell.icon / 2)
+            size: shell.icon, shell.icon; tint: shell.osd_fg_color
+            opacity: if(wso.imm == wso.at, 1, 0.5); show: wso.imm > 0 and wso.imm <= wso.n
         }
     }
 }

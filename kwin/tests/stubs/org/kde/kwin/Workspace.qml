@@ -6,6 +6,15 @@ QtObject {
     signal windowRemoved(var w)
     signal changed()
     property QtObject screen0: QtObject { property rect geometry: Qt.rect(0, 0, 1920, 1080); property string name: "S0" }
+    property QtObject screen1: QtObject { property rect geometry: Qt.rect(1920, 0, 1920, 1080); property string name: "S1" }
+    property var viewScreen: screen0         // (the monitor the test's view is on: run.sh)
+    property var cursorPos: Qt.point(10, 10)
+    function screenAt(p) { return p.x >= 1920 ? screen1 : screen0; }
+    property var desk1: d0                   // what screen1 shows with PerOutputVirtualDesktops
+    function currentDesktopForScreen(s) { return s === screen1 && Options.perOutputVirtualDesktops ? desk1 : currentDesktop; }
+    function setCurrentDesktopForScreen(d, s) { if (s === screen1 && Options.perOutputVirtualDesktops) { const was = desk1; desk1 = d; otherDesktopChanged(was, d, s); } else { currentDesktop = d; } }
+    signal otherDesktopChanged(var previous, var current, var output)
+    readonly property var viewDesktop: viewScreen === screen1 && Options.perOutputVirtualDesktops ? desk1 : currentDesktop
     property QtObject d0: QtObject { property string name: "1" }
     property QtObject d1: QtObject { property string name: "2" }
     property QtObject d2: QtObject { property string name: "3" }

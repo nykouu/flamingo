@@ -110,8 +110,8 @@ part AppGrid {
     on key Up while ag.knav and ag.kf >= 0 { ag.kf = if(ag.krow > 0, ag.kf - ag.cols, -1) }
     on key Tab while ag.knav and ag.kf >= 0 { ag.kf = if(ag.kf + 1 < ag.n, ag.kf + 1, -1) }
     // (an app closes the overview, a folder opens its dialog: the logic)
-    on key Return while ag.knav and ag.kf >= 0 and screen.index == 0 and not fd.open { emit ag.launch(ag.kf) }
-    on key KP_Enter while ag.knav and ag.kf >= 0 and screen.index == 0 and not fd.open { emit ag.launch(ag.kf) }
+    on key Return while ag.knav and ag.kf >= 0 and ov.pri and not fd.open { emit ag.launch(ag.kf) }
+    on key KP_Enter while ag.knav and ag.kf >= 0 and ov.pri and not fd.open { emit ag.launch(ag.kf) }
     // the page follows the focus; anything else gives the focus back
     // (the search entry lets go of the caret meanwhile, or it would keep Left
     // and Right; a letter typed brings the search back: logic/apps.luau)
@@ -127,12 +127,12 @@ part AppGrid {
     fact ag.dmv = false
     fact ag.dx0 = 0
     fact ag.dy0 = 0
-    let ag.hc = floor((cursor.x - ag.x0 + ag.csp / 2) / (ag.item + ag.csp))
-    let ag.hr = floor((cursor.y - ag.y0 + ag.rsp / 2) / (ag.item + ag.rsp))
+    let ag.hc = floor((pointer.x - ag.x0 + ag.csp / 2) / (ag.item + ag.csp))
+    let ag.hr = floor((pointer.y - ag.y0 + ag.rsp / 2) / (ag.item + ag.rsp))
     let ag.hk = ag.pg * ag.per + ag.hr * ag.cols + ag.hc
     let ag.tgt = if(ag.hc >= 0 and ag.hc < ag.cols and ag.hr >= 0 and ag.hr < ag.rows and ag.hk < ag.n, ag.hk, -1)
     // resting at a side turns the page
-    let ag.edge = if(ag.dmv and cursor.x < 48, -1, if(ag.dmv and cursor.x > ag.pw - 48, 1, 0))
+    let ag.edge = if(ag.dmv and pointer.x < 48, -1, if(ag.dmv and pointer.x > ag.pw - 48, 1, 0))
     on still ag.edge for 500ms while ag.dmv and ag.edge != 0 { ag.pg = clamp(ag.pg + ag.edge, 0, ag.pages - 1) }
     on change ov.open { ag.dsrc = -1; ag.dmv = false }
 
@@ -142,7 +142,7 @@ part AppGrid {
 
     group {
         z: 999980
-        show: ag.vis > 0.01 and screen.index == 0
+        show: ag.vis > 0.01 and ov.pri
         opacity: ag.vis
         move: 0, ag.dy
         zone box ag.scroll { from: 0, ag.y; size: ag.pw, ag.ph; active: ov.app; label: "App grid"; role: list }
@@ -196,7 +196,7 @@ part AppGrid {
                 // a click opens it (on release, as St's buttons); a drag carries it
                 on press agz { ag.dsrc = i; ag.dmv = false; ag.dx0 = pointer.x; ag.dy0 = pointer.y }
                 // a right click: the grid's menu for it (Flamingo's: folders made from a menu)
-                on press right agz while screen.index == 0 { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(i) }
+                on press right agz while ov.pri { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(i) }
                 on drag agz while ag.dsrc == i and not ag.dmv and a.kind == 0 and abs(pointer.x - ag.dx0) + abs(pointer.y - ag.dy0) > 8 { ag.dmv = true }
                 on release agz while ag.dsrc == i and not ag.dmv { ag.dsrc = -1; emit ag.launch(i) }
                 on release agz while ag.dsrc == i and ag.dmv { ag.dsrc = -1; ag.dmv = false; emit ag.drop(i * 1024 + if(ag.tgt >= 0 and ag.tgt != i, ag.tgt, 1023)) }
@@ -206,7 +206,7 @@ part AppGrid {
         group {
             show: ag.dmv
             for a in applist {
-                image a.icon { at: cursor.x - ag.icon / 2, cursor.y - ag.icon / 2; size: ag.icon, ag.icon; show: ag.dsrc == a.index; opacity: 0.9 }
+                image a.icon { at: pointer.x - ag.icon / 2, pointer.y - ag.icon / 2; size: ag.icon, ag.icon; show: ag.dsrc == a.index; opacity: 0.9 }
             }
         }
         // page dots
@@ -227,8 +227,8 @@ part AppGrid {
     // (an event reaches each monitor's copy of the surface: one copy steps)
     // the pages when the swipe is over the apps; over the workspaces above
     // them it moves the workspaces (State)
-    on swipe_left while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = min(ag.pg + 1, ag.pages - 1) }
-    on swipe_right while ov.open and ov.app and ag.scroll.hover > 0.5 and screen.index == 0 { ag.pg = max(ag.pg - 1, 0) }
+    on swipe_left while ov.open and ov.app and ag.scroll.hover > 0.5 and ov.pri { ag.pg = min(ag.pg + 1, ag.pages - 1) }
+    on swipe_right while ov.open and ov.app and ag.scroll.hover > 0.5 and ov.pri { ag.pg = max(ag.pg - 1, 0) }
     // (off the grid, a swipe changes workspace: the window manager's, parts/taskbar/wmacts.plm)
     on key Page_Down while ov.app { ag.pg = min(ag.pg + 1, ag.pages - 1) }
     on key Page_Up while ov.app { ag.pg = max(ag.pg - 1, 0) }
@@ -282,8 +282,8 @@ part AppGrid {
     on key Down while fd.knav and fd.kf >= 0 { fd.kf = if(fd.krow < fd.rows - 1 and fd.kpg * fd.per + (fd.krow + 1) * fd.cols < fd.n, min(fd.kf + fd.cols, fd.n - 1), fd.kf) }
     on key Up while fd.knav and fd.kf >= 0 { fd.kf = if(fd.krow > 0, fd.kf - fd.cols, fd.kf) }
     on key Tab while fd.knav and fd.kf >= 0 { fd.kf = if(fd.kf + 1 < fd.n, fd.kf + 1, 0) }
-    on key Return while fd.knav and fd.kf >= 0 and screen.index == 0 { emit fd.launch(fd.kf) }
-    on key KP_Enter while fd.knav and fd.kf >= 0 and screen.index == 0 { emit fd.launch(fd.kf) }
+    on key Return while fd.knav and fd.kf >= 0 and ov.pri { emit fd.launch(fd.kf) }
+    on key KP_Enter while fd.knav and fd.kf >= 0 and ov.pri { emit fd.launch(fd.kf) }
     on change fd.kf while fd.kf >= 0 { fd.pg = floor(fd.kf / fd.per); blur }
     on change fd.open { fd.kf = -1 }
     // dragging one of its apps: out of the card takes it out of the folder
@@ -291,12 +291,12 @@ part AppGrid {
     fact fd.dmv = false
     fact fd.dx0 = 0
     fact fd.dy0 = 0
-    let fd.inside = cursor.x >= fd.x and cursor.x < fd.x + fd.w and cursor.y >= fd.y and cursor.y < fd.y + fd.h
+    let fd.inside = pointer.x >= fd.x and pointer.x < fd.x + fd.w and pointer.y >= fd.y and pointer.y < fd.y + fd.h
     let fd.bx = fd.x + fd.w - fd.pad - 40
     let fd.by = fd.y + fd.pad + fd.head / 2 - 8
     group {
         z: 999990
-        show: fd.t > 0.01 and screen.index == 0
+        show: fd.t > 0.01 and ov.pri
         box { from: 0, 0; size: ov.W, ov.H; color: #000000; opacity: 0.45 * fd.t }
         zone box fd.catch { from: 0, 0; size: ov.W, ov.H; active: fd.open and not fd.dmv; label: "Close folder"; role: region }
         group {
@@ -375,7 +375,7 @@ part AppGrid {
         group {
             show: fd.dmv
             for a in folderapps {
-                image a.icon { at: cursor.x - ag.icon / 2, cursor.y - ag.icon / 2; size: ag.icon, ag.icon; show: fd.dsrc == a.index; opacity: 0.9 }
+                image a.icon { at: pointer.x - ag.icon / 2, pointer.y - ag.icon / 2; size: ag.icon, ag.icon; show: fd.dsrc == a.index; opacity: 0.9 }
             }
         }
     }
@@ -399,7 +399,7 @@ part AppGrid {
     text agm.l.5 = ""
     text agm.l.6 = ""
     text agm.l.7 = ""
-    on press right ag.scroll while screen.index == 0 and not fd.open { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(-2) }
+    on press right ag.scroll while ov.pri and not fd.open { agm.x = pointer.x; agm.y = pointer.y; emit agm.build(-2) }
     on change ov.app { agm.open = -3 }
     on change ov.open { agm.open = -3 }
     on key Escape while agm.open > -3 { agm.open = -3 }
@@ -414,7 +414,7 @@ part AppGrid {
     let agm.py = clamp(agm.y, lay.reserve_top + 6, ov.H - 6 - agm.h)
     group {
         z: 999989
-        show: agm.t > 0.01 and screen.index == 0
+        show: agm.t > 0.01 and ov.pri
         zone box agm.catch { from: 0, 0; size: ov.W, ov.H; active: agm.open > -3; label: "Close menu"; role: region }
         group {
             opacity: agm.t
@@ -466,14 +466,14 @@ part AppGrid {
     // move among them at once, the first being already the default (Right
     // from the entry goes to the second), and the logic types the letters
     on key Right while sr.knav and sr.kf < 0 { sr.kf = min(1, sr.n - 1) }
-    on key Return while sr.knav and sr.kf < 0 and screen.index == 0 { emit sr.launch(0); ov.open = false }
-    on key KP_Enter while sr.knav and sr.kf < 0 and screen.index == 0 { emit sr.launch(0); ov.open = false }
+    on key Return while sr.knav and sr.kf < 0 and ov.pri { emit sr.launch(0); ov.open = false }
+    on key KP_Enter while sr.knav and sr.kf < 0 and ov.pri { emit sr.launch(0); ov.open = false }
     on key Right while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = min(sr.kf + 1, sr.n - 1) }
     on key Left while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = max(sr.kf - 1, 0) }
     on key Tab while sr.knav and sr.kf >= 0 { sr.kf = if(sr.kf + 1 < sr.n, sr.kf + 1, -1) }
     on key Up while sr.knav and sr.kf >= 0 and sp.kf < 0 { sr.kf = -1 }
-    on key Return while sr.knav and sr.kf >= 0 and sp.kf < 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
-    on key KP_Enter while sr.knav and sr.kf >= 0 and screen.index == 0 { emit sr.launch(sr.kf); ov.open = false }
+    on key Return while sr.knav and sr.kf >= 0 and sp.kf < 0 and ov.pri { emit sr.launch(sr.kf); ov.open = false }
+    on key KP_Enter while sr.knav and sr.kf >= 0 and ov.pri { emit sr.launch(sr.kf); ov.open = false }
     on change sr.kf while sr.kf >= 0 { blur }
     on change sr.kf while sr.kf < 0 and (ov.open or sq.on) { focus ov.query }
     on change ov.searching while not ov.searching { sr.kf = -1 }
@@ -494,7 +494,7 @@ part AppGrid {
     let sr.ah = if(sr.n > 0, sr.th + 2 * sr.pad + shell.padding * 3, 0)   // the apps' section and the space after it
     group {
         z: 999985
-        show: ov.sr > 0.01 and screen.index == 0 and ui.legacy
+        show: ov.sr > 0.01 and ov.pri and ui.legacy
         opacity: ov.sr
         // .search-statustext (title_1, the system fg at 80 %)
         text "No results." { at: ov.W / 2, sr.y + 60; anchor: center; size: 20; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.8; show: sr.n < 0.5 and sp.n < 0.5 and sp.done }
@@ -575,7 +575,7 @@ part AppGrid {
     let sn.ix = sn.x + sn.pad
     group {
         z: 999985
-        show: ov.sr > 0.01 and screen.index == 0 and not ui.legacy
+        show: ov.sr > 0.01 and ov.pri and not ui.legacy
         opacity: ov.sr
         text "No results." { at: ov.W / 2, sr.y + 60; anchor: center; size: 20; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.8; show: sr.n < 0.5 and sp.n < 0.5 and sp.done }
         body {
@@ -654,7 +654,7 @@ part AppGrid {
     on key Down while ov.searching and sp.kf >= 0 { sp.kf = min(sp.kf + 1, sp.nr - 1) }
     on key Up while ov.searching and sp.kf > 0 { sp.kf = sp.kf - 1 }
     on key Up while ov.searching and sp.kf == 0 { sp.kf = -1 }
-    on key Return while ov.searching and sp.kf >= 0 and screen.index == 0 { emit sp.act(sp.kf); ov.open = false }
+    on key Return while ov.searching and sp.kf >= 0 and ov.pri { emit sp.act(sp.kf); ov.open = false }
     on change ov.searching while not ov.searching { sp.kf = -1 }
     on change ov.open { sp.kf = -1 }
 }

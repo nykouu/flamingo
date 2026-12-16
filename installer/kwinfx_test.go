@@ -183,3 +183,40 @@ func TestKwinHook(t *testing.T) {
 		}
 	}
 }
+
+// an effect of Flamingo's own is told apart when its source changes; one
+// cloned from elsewhere has none to compare
+func TestKwinFxSource(t *testing.T) {
+	x := &Install{Dest: t.TempDir()}
+	own := kwinFx{id: "a", dir: "kwin/native/a"}
+	d := filepath.Join(x.Dest, own.dir, "shaders")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(d, "a.frag")
+	os.WriteFile(p, []byte("one"), 0o644)
+	first := x.kwinFxSource(own)
+	if first == "" || first != x.kwinFxSource(own) {
+		t.Fatalf("the sum is not steady: %q", first)
+	}
+	os.WriteFile(p, []byte("two"), 0o644)
+	if x.kwinFxSource(own) == first {
+		t.Error("a changed file gives the same sum")
+	}
+	if got := x.kwinFxSource(kwinFx{id: "b", repo: "https://example.org/b", dir: "b"}); got != "" {
+		t.Errorf("a cloned effect has a sum: %q", got)
+	}
+}
+
+// the pointer is not held at the edge between monitors (put back by Uninstall)
+func TestEdgeBarrierOff(t *testing.T) {
+	for _, e := range kwinKeysOnce {
+		if e[0] == "kwinrc" && e[1] == "EdgeBarrier" && e[2] == "EdgeBarrier" {
+			if e[3] != "0" {
+				t.Errorf("EdgeBarrier = %q", e[3])
+			}
+			return
+		}
+	}
+	t.Error("the edge barrier is not set")
+}

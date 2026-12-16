@@ -125,7 +125,7 @@ Checked against a headless screenshot with three windows, 2026-11-27.
 | App grid: modes 8x3 / 6x4 / 4x6 / 3x8, icons 96 / 64 / 48, spacing 12 to 36, pages sliding 300 ms, page dots, small workspace above (0.15) | `iconGrid.js`, `appDisplay.js`, `pageIndicators.js` | ✅ checked on screen (8x3, 96 px) · ❌ folders, rearranging by drag, page arrows, the default GNOME folders |
 | Super+A opens it; Escape: search, then grid, then overview | GNOME keys | ✅ |
 | Workspace thumbnails (more than two workspaces): 5 %, live windows, 3 px accent frame sliding | `workspaceThumbnail.js` | ✅ · a window dragged in the overview can be dropped on a thumbnail (chrome.plm `od.*`) |
-| Dash: favourites (pleamar-wm's pinned programs), separator, running, Show Apps; 64 px, running dots, name tooltips, hover tiles | `dash.js`, `_dash.scss` | ✅ · ❌ drag and drop: pleamar-wm has no action to reorder its pinned programs or pin one by app id (docs/pleamar-workarounds.md) |
+| Dash: favourites (pleamar-wm's pinned programs), separator, running, Show Apps; 64 px, running dots, name tooltips, hover tiles | `dash.js`, `_dash.scss` | ✅ · ✅ a favourite dragged to another place (2026-12-16, below) · ❌ dragged out to unpin, or in from the app grid |
 | Overview on Super: on release, only if no shortcut was used while it was held | mutter overlay-key | ✅ from pleamar-wm's `keys.super`; a shortcut counts when it is bound to one of the scene's actions (programs launched straight from keys.conf would not cancel it: Flamingo launches the terminal itself for that reason) |
 | GNOME's window keys: Super+Left/Right tile, Super+Up/Down, Super+H, Super+Page Up/Down, Alt+F4, Super+A | GNOME keybindings | ✅ in keys.conf |
 | Speed | | 🟡 26 ms a frame in the headless test (drawing, not reading the scene): measure on real hardware |
@@ -211,13 +211,15 @@ Reference: gnome-shell main (51) `js/ui/workspaceSwitcherPopup.js`,
   middle (margin-bottom 4em), padding 12 × 18, spacing 12, 32 px cells, dots
   32/6 (50 % of the OSD foreground) and 32/3 for the active one, a 1 px border
   of the OSD foreground at 2 %; fades in 100 ms ease-out-quad (at once when
-  already shown), out 100 ms after 6 s; not in the overview; shown by the
+  already shown), out 100 ms after 1 s; not in the overview; shown by the
   keys' switches and moves only.
 - Super+N past the last workspace does nothing (no workspace made, no popup),
   as `_showWorkspaceSwitcher` returns there.
-- Differs on purpose: it stays 6 s, three times what a real GNOME session
-  was seen to keep it (about 2 s; the source on main says 600 ms,
-  `DISPLAY_TIMEOUT`): the owner's request, 2026-12-07.
+- Differs on purpose: it stays 1 s, half of what a real GNOME session was
+  seen to keep it (about 2 s; the source on main says 600 ms,
+  `DISPLAY_TIMEOUT`): the owner's request, 2026-12-16.
+- Flamingo's own: the Immersive Workspace's dot is a game controller
+  (Adwaita's input-gaming, 16 px; 50 % or solid as the dots), 2026-12-16.
 - Not measured with `--record`; not compared with a GNOME 51 screenshot.
   The shadow is the OSD's (as `osd.plm`), not from the sass.
 
@@ -266,7 +268,7 @@ Reference: gnome-shell main (51) `js/ui/workspaceSwitcherPopup.js`,
 | Dash: an app's menu (right click) | appMenu.js AppMenu (favoritesSection, showSingleWindows), appDisplay.js AppIcon.popupMenu, _popovers.scss .app-menu | ✅ above the item, centred on it, 6 px from the dash; 15em to 27.25em wide, padding 6, radius 20, 1 px border, shadow; "Open Windows" heading and the item's windows (choosing one shows its workspace and leaves the overview), New Window (running, without a new-window action), the .desktop actions, Pin to Dash / Unpin, App Details (with GNOME Software), Quit (running); separators hidden where nothing is on one side; the item stays highlighted and its tooltip hidden while it is open; a click elsewhere or Escape closes it (Escape no longer also leaves the overview); fades and rises 6 px in 150 ms · ❌ long press, the GPU launch item, keyboard navigation · the windows listed are those pleamar-wm's dock counts for the item (the workspace shown) |
 | Programs' names and icons (dash, switcher, app grid) | shell-window-tracker.c get_app_for_window, shell-app-system.c lookup_desktop_wmclass | ✅ a window's program matched to its .desktop file as GNOME does (app id, StartupWMClass, WM_CLASS with spaces as dashes) and further (Steam's rungameid shortcuts, the Name without spaces, the Exec): the dash's label and the switcher's are that file's Name ("Mina the Hollower", not MinaTheHollower) · every icon name found as a file (tools/icon-path.py, one walk per theme), so one only in an odd size still shows; one installed nowhere is application-x-executable, as GNOME draws it (the app grid is filled by logic/apps.luau now) · the overview's close button and title are drawn just above their own window, fullscreen ones too |
 | App grid: keyboard | iconGrid.js, appDisplay.js (_keyFocusIn), St focus navigation, _drawing.scss focus_ring | ✅ Down or Tab from the search entry focuses the first app of the page; arrows move, across pages at the side columns (the page follows); Up from the top row returns to the entry; Tab walks forward; Enter opens; typing goes on to the search (logic/apps.luau puts the letter in the entry); the focused tile has the 2 px accent ring at 80 % over a 5 % accent tint · ❌ Shift+Tab, Home/End, the page dots and dash by keyboard |
-| Screen share chooser | xdg-desktop-portal-gnome screencastdialog.ui, screencastwidget.ui/.c/.css | ✅ "Share Screen" window 660 wide: Cancel / Share (suggested, insensitive until chosen) in the header bar; the heading; Window / Display inline switcher when both may be shared; the windows as a boxed list (icon 32, title, check and 25 % accent tint on the chosen one); the displays as their shapes in a bordered box, the chosen one with a 3 px accent border, the primary with its black top; a single display chosen at once; Escape cancels; answers pleamar-wm with `pick` · ❌ the requesting app's name in the heading (pleamar-wm does not say it), "Remember this selection", several displays at once, the monitors' real names and arrangement |
+| Screen share chooser | xdg-desktop-portal-gnome screencastdialog.ui, screencastwidget.ui/.c/.css | ✅ "Share Screen" window 660 wide: Cancel / Share (suggested, insensitive until chosen) in the header bar; the heading; Window / Display inline switcher when both may be shared; the windows as a boxed list (icon 32, title, check and 25 % accent tint on the chosen one); the displays as their shapes in a bordered box, the chosen one with a 3 px accent border, the primary with its black top; a single display chosen at once; Escape cancels; answers pleamar-wm with `pick`, and on Flamingo Plasma KDE's portal (tools/share-portal.py), where the heading names the app and "Remember this selection" is shown when the app asks for it (checked in a private KWin, 2026-12-16) · ❌ on pleamar-wm the requesting app's name and "Remember this selection" (it says neither), several displays at once, the monitors' real names and arrangement |
 | New windows on screen | mutter constraints.c (onscreen, title bar visible) | ✅ a window bigger than the work area is given its size; one that will not shrink starts at its top left, title bar in |
 | Top bar over fullscreen | (not GNOME: mutter keeps it hidden) | ➕ the pointer at the top edge slides the bar down over a fullscreen window; it leaves 400 ms after the pointer does, or when its menu closes |
 | App grid from another workspace | overviewControls.js (thumbnails in the window picker only) | ✅ fixed: the workspace thumbnails no longer show over the small workspaces under the app grid; a neighbour's kept window slots are stored in card widths, so they fit the small and large cards alike |
@@ -1244,7 +1246,8 @@ All the owner's design (GNOME 51 has none of these), in GNOME's look:
   (the screenshot tool's grab, parts/screenshot/screenshot.plm in pick mode):
   a round loupe at the pointer, eight times as big, the pixel framed; a press
   copies its `#rrggbb` (wl-copy), says so in a notification, and the tile's
-  subtitle shows it. Escape cancels. One monitor, as the screenshot tool. The
+  subtitle shows it. Escape cancels. On every monitor, as the screenshot tool
+  (2026-12-16; not tried on two yet). The
   loupe's pixels are smoothed (pleamar scales images linearly), not square.
 - Both take part in edit mode (hide, reorder) like the other toggles; the
   compact circles have them too.
@@ -1506,8 +1509,8 @@ and this does not show (there is no window picker under it).
   video wallpaper spans as a picture does. Seen on the owner's two monitors
   (Plasma), the video across both.
 - **Menus on several monitors:** Quick Settings, its notifications and the
-  date menu draw on the first monitor only (they were drawn in every copy),
-  and on Plasma only the first monitor's copy asks for the keyboard. Known gap: the monitors' places are taken to be in the
+  date menu draw on the primary monitor only (they were drawn in every copy),
+  and on Plasma only that monitor's copy asks for the keyboard. Known gap: the monitors' places are taken to be in the
   order of the shell's copies (swapped for two when their sizes say so);
   pleamar gives a copy its size and name, not its place.
 - **Lock Screen › Primary Monitor Only** (Flamingo's): the clock and the
@@ -1601,3 +1604,31 @@ and this does not show (there is no window picker under it).
   media-playlist-shuffle / -repeat / -repeat-song (icons/w).
 - **Settings › Advanced Layout › Media**: the three button switches are one
   row of the bar's own buttons, each pressed to show or hide it.
+
+## Separate Workspaces per Monitor (2026-12-16)
+
+Not GNOME's (its Multi-Monitor choice is the primary display only, or all of
+them switching together): the owner's, off by default, settings.conf
+`workspaces_per_monitor`. On Flamingo Desktop pleamar-wm already keeps a stack
+of workspaces for each monitor; off, Flamingo's keys act on the first one's.
+On, each monitor's copy of the scene follows its own (parts/wm/state.plm
+`ws.s`, `ws.mine`), the keys act where the pointer is, and the overview is
+there alone, with the search, the thumbnails, the dash and the app grid
+(`ov.mon`, `ov.pri`). The dash's items are still the first monitor's dock.
+The Immersive Workspace and Tiling › Per Workspace stay the first monitor's.
+On Flamingo Plasma: docs/plasma.md.
+
+Fixed with it: the second monitor's overview put its windows a slot too far to
+the right for each window on the first (pleamar's `sort`:
+docs/pleamar-workarounds.md).
+
+Checked off-screen on two monitors: switching, carrying a window, the empty
+ones going, the overview on either. Not on real monitors.
+
+## Dash: dragging a favourite (2026-12-16)
+
+js/ui/dash.js moves a favourite dragged to another place in the dash, with a
+placeholder where it would land. Here the icon follows the pointer along the
+bar and the others make room (150 ms ease-out), in the dash, the docks and
+the taskbar. 🟡 Not there: dragging out of the dash to unpin, or from the app
+grid into it.

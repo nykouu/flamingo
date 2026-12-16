@@ -25,7 +25,7 @@ part LiteDock {
     let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
     group {
         z: 999989
-        show: (lay.dock or ov.t > 0.01) and screen.index == 0
+        show: (lay.dock or ov.t > 0.01) and screen.index == mon.main
         opacity: if(lay.dock, 1, ov.t)
         box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color; opacity: if(lay.dock, lay.op, 1) }
         // the wheel over the dock: the next or the previous workspace, as over
@@ -34,7 +34,9 @@ part LiteDock {
         on scroll ldk.wz while tb.wheel_ok and wheel <= -0.5 { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         on scroll ldk.wz while tb.wheel_ok and wheel >= 0.5 { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         repeat k in 0..12 {
-            let along = k * dk.item + shell.margin * 0.5
+            let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
+            let along = k * dk.item + off + shell.margin * 0.5
+            let dpt = if(dk.vert, pointer.y, pointer.x)
             let ix = if(dk.vert, dk.vx, dk.x0 + along)
             let iy = if(dk.vert, dk.y0 + along, dk.ty)
             let wn = win.dock.0.$k.windows
@@ -50,7 +52,7 @@ part LiteDock {
                 zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and k < dk.n
                                   label: "{dk.nm.$k}"; role: button }
                 group {
-                    opacity: ldz.$k.hover * (apm.open < 0) * (hp.k != k)
+                    opacity: ldz.$k.hover * (apm.open < 0) * (hp.k != k) * (not dk.drm)
                     measure ldl.$k
                     let lw = ldl.$k.width + 2 * shell.padding * 2
                     let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
@@ -59,18 +61,28 @@ part LiteDock {
                     text dk.nm.$k { at: lx + lw / 2, ly + 15; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: ldl.$k }
                 }
             }
-            on press ldz.$k { emit tk.go(k); ov.open = false; hp.k = -1 }
+            // held: dragged along the bar it changes its turn among the pinned ones
+            // (parts/taskbar/pindrag.plm); let go where it was, it is a click
+            on press ldz.$k { dk.dr = k; dk.drm = false; dk.drs = dk.item; dk.dr0 = dpt; dk.dp0 = k; dk.dp1 = k; hp.k = -1; dk.dro: 0 ~0ms }
+            on drag ldz.$k while dk.dr == k and k < dk.np and dk.np > 1 {
+                dk.drm = dk.drm or abs(dpt - dk.dr0) > 8
+                dk.dp1 = clamp(round(k + (dpt - dk.dr0) / dk.item), 0, dk.np - 1)
+                dk.dro: clamp(dpt - dk.dr0, -k * dk.item, (dk.np - 1 - k) * dk.item) ~0ms
+            }
+            on release ldz.$k while dk.dr == k and dk.drm { emit dk.move(k * 100 + dk.dp1); dk.dro: (dk.dp1 - dk.dp0) * dk.item ~150ms }
+            on release ldz.$k while dk.dr == k and not dk.drm { dk.dr = -1 }
+            on release ldz.$k while dk.dr == k and not dk.drm { emit tk.go(k); ov.open = false; hp.k = -1 }
             // window previews (KWin's, parts/lite/windows.plm): resting on an
             // item with windows, as mainline's dash (parts/overview/chrome.plm)
-            on hover ldz.$k for 500ms while hp.on and lay.dock and wn > 0 {
+            on hover ldz.$k for 500ms while dk.dr < 0 and hp.on and lay.dock and wn > 0 {
                 hp.k = k; hp.ax = ix + dk.tile / 2; hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
             }
-            on enter ldz.$k while hp.on and lay.dock and hp.k >= 0 and wn == 0 { hp.k = -1 }
-            on enter ldz.$k while hp.on and lay.dock and hp.k >= 0 and wn > 0 {
+            on enter ldz.$k while dk.dr < 0 and hp.on and lay.dock and hp.k >= 0 and wn == 0 { hp.k = -1 }
+            on enter ldz.$k while dk.dr < 0 and hp.on and lay.dock and hp.k >= 0 and wn > 0 {
                 hp.k = k; hp.ax = ix + dk.tile / 2; hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
             }
             // its menu (parts/overview/appmenu.plm): above it, or beside a left dock
-            on press right ldz.$k while screen.index == 0 {
+            on press right ldz.$k while screen.index == mon.main {
                 apm.ax = ix + dk.tile / 2
                 apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                 apm.side = if(dk.vert, 1, 0)
@@ -109,6 +121,6 @@ part LiteDock {
     let lm.s = if(lay.tb, tk.bw, dk.tile)
     let lm.on = if(lay.tb or lay.dock, 1, 0)
     let lm.sig = lm.x + 3 * lm.y + 7 * lm.sx + 11 * lm.sy + 13 * lm.s + 17 * lm.on
-    on lm.ask while screen.index == 0 { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
-    on change lm.sig while screen.index == 0 { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
+    on lm.ask while screen.index == mon.main { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
+    on change lm.sig while screen.index == mon.main { emit lm.geo(x: lm.x, y: lm.y, sx: lm.sx, sy: lm.sy, s: lm.s, on: lm.on) }
 }

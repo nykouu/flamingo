@@ -190,7 +190,7 @@ part Layout {
     let lay.dthick = lay.di + 2 * lay.dpad + 2 * shell.padding
     // (a taskbar that hides keeps no room: windows go under it)
     let lay.tkeep = lay.tb and lay.ah == 0
-    let lay.reserve_bottom = if(screen.index != 0, 0, if(lay.tb, if(lay.tkeep and not lay.ttop, lay.bar_h, 0), if(lay.mode == 2, if(lay.ext, lay.di + 6 * shell.padding, lay.dthick + shell.margin * 3), 0)))
-    let lay.reserve_left = if(screen.index == 0 and lay.left, lay.dthick, 0)
-    let lay.reserve_top = if(screen.index != 0, 0, if(lay.tb, if(lay.tkeep and lay.ttop, lay.bar_h, 0), shell.panel_h))
+    let lay.reserve_bottom = if(screen.index != mon.main, 0, if(lay.tb, if(lay.tkeep and not lay.ttop, lay.bar_h, 0), if(lay.mode == 2, if(lay.ext, lay.di + 6 * shell.padding, lay.dthick + shell.margin * 3), 0)))
+    let lay.reserve_left = if(screen.index == mon.main and lay.left, lay.dthick, 0)
+    let lay.reserve_top = if(screen.index != mon.main, 0, if(lay.tb, if(lay.tkeep and lay.ttop, lay.bar_h, 0), shell.panel_h))
 }

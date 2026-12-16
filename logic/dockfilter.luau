@@ -15,7 +15,8 @@
 --     (pinned ones stay). Counted here, not in the scene: 16 windows by 12
 --     items of lets made the shell's compile far longer.
 --   dk.hn.K    item K's windows here        dk.hv.K   it is shown (pinned, or windows here)
---   dk.hp.K    its place among those shown  dk.best.K the window here that had the keyboard last
+--   dk.hp.K    its place among those shown, the pinned first (in the order dragged to)
+--   dk.best.K the window here that had the keyboard last
 --   dk.hnn     how many are shown           hp.turn.I window I's turn among its item's windows here
 return function()
 	local function get(n)
@@ -33,6 +34,101 @@ return function()
 	local function set(n, v)
 		if last[n] ~= v then last[n] = v; pcall(function() fact[n] = v end) end
 	end
+	-- The pins' own order: the dock line of session.conf (tools/session-conf.py),
+	-- which a pin dragged to another place changes (parts/taskbar/pindrag.plm).
+	-- pleamar-wm reads that line as it starts and keeps its own order until
+	-- then, writing it back when something is pinned or unpinned: the order
+	-- shown is this one (dk.hp), and it is written again after that.
+	local SCONF = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/session-conf.py"
+	local words = {}                     -- the line's words
+	local waiting = {}                   -- pinned outside the shell: in the dock once pleamar-wm starts again
+	local dragged = false                -- this order is not pleamar-wm's
+	local function names_of(k)
+		local out = {}
+		for _, n in ipairs({ "dk.id.", "win.dock.0.", "dk.nm." }) do
+			local ok, v = pcall(function() return text[n .. k .. (n == "win.dock.0." and ".name" or "")] end)
+			v = (ok and v or ""):gsub("%.desktop$", "")
+			if v ~= "" then out[#out + 1] = v end
+		end
+		return out
+	end
+	-- a word's program, as pleamar-wm finds it: its .desktop id, its window
+	-- class, the program it runs or its name. An item says only its name
+	-- until it has a window
+	local desk = {}
+	local prog = {}                      -- a word -> its .desktop file (false: none)
+	local function entry_of(w)
+		w = w:lower():gsub("%.desktop$", "")
+		if prog[w] == nil then
+			prog[w] = false
+			for _, f in ipairs({
+				function(d) return (d.id or ""):lower():gsub("%.desktop$", "") end,
+				function(d) return (d.wmclass or ""):lower() end,
+				function(d) return ((d.exec or ""):match("^%S+") or ""):lower():match("([^/]+)$") or "" end,
+				function(d) return (d.name or ""):lower() end,
+			}) do
+				for _, d in ipairs(desk) do
+					if (f(d)) == w then prog[w] = d break end
+				end
+				if prog[w] then break end
+			end
+		end
+		return prog[w]
+	end
+	-- item k's word in the line, and its turn there (nil: not in it)
+	local function word_of(k)
+		local names = names_of(k)
+		for _, n in ipairs(names) do
+			for i, w in ipairs(words) do
+				if (w:lower():gsub("%.desktop$", "")) == n:lower() then return i end
+			end
+		end
+		for i, w in ipairs(words) do
+			local d = entry_of(w)
+			if d then
+				for _, n in ipairs(names) do
+					n = n:lower()
+					if n == (d.name or ""):lower() or n == (d.local_name or ""):lower() or n == (d.id or ""):lower():gsub("%.desktop$", "") then return i end
+				end
+			end
+		end
+	end
+	-- the pinned items, in the order shown
+	local function pinned_order(items)
+		local list, at, found = {}, {}, 0
+		for k = 0, items - 1 do
+			if yes("win.dock.0." .. k .. ".pinned") then
+				list[#list + 1] = k
+				at[k] = word_of(k)
+				if at[k] then found = found + 1 end
+			end
+		end
+		-- (one just pinned comes last; but with none known, or before the
+		-- programs are, the order is pleamar-wm's)
+		if found < math.min(#words, #list) then return list end
+		for _, k in ipairs(list) do at[k] = at[k] or 1000 + k end
+		table.sort(list, function(a, b) if at[a] ~= at[b] then return at[a] < at[b] end return a < b end)
+		return list
+	end
+	local function save(list)
+		local new, args = {}, { SCONF, "set-dock" }
+		for _, k in ipairs(list) do
+			local i = word_of(k)
+			local w = i and words[i] or names_of(k)[1]
+			if not w or not w:match("^[%w_.,:+()-]+$") then return log("dock: no name to keep for item", k) end
+			new[#new + 1] = w
+			args[#args + 1] = w
+		end
+		-- (the ones pleamar-wm does not know yet stay in the line)
+		for _, w in ipairs(waiting) do
+			local there = false
+			for _, n in ipairs(new) do there = there or n:lower() == w:lower() end
+			if not there then new[#new + 1] = w; args[#args + 1] = w end
+		end
+		words = new
+		run("python3", args, function(out, code) if code ~= 0 then log("dock: the order not saved:", out) end end)
+	end
+	local pins_seen
 	local function count()
 		local here = num("win.shown.0")
 		local items = math.min(num("win.docks.0"), 12)
@@ -50,16 +146,27 @@ return function()
 				if s > bst[k] then bst[k] = s; best[k] = i end
 			end
 		end
-		local pos = 0
+		local place, pos = {}, 0
+		local pl = pinned_order(items)
+		for i, k in ipairs(pl) do
+			place[k] = i - 1
+			if k ~= i - 1 then dragged = true end
+		end
+		pos = #pl
 		for k = 0, 11 do
 			local vis = k < items and (yes("win.dock.0." .. k .. ".pinned") or hn[k] > 0)
 			set("dk.hn." .. k, hn[k])
 			set("dk.best." .. k, best[k])
-			set("dk.hp." .. k, pos)
+			set("dk.hp." .. k, place[k] or pos)
 			set("dk.hv." .. k, vis)
-			if vis then pos = pos + 1 end
+			if vis and not place[k] then pos = pos + 1 end
 		end
 		set("dk.hnn", pos)
+		-- pinned or unpinned: pleamar-wm wrote the line in its own order
+		if pins_seen and pins_seen ~= #pl and (dragged or #waiting > 0) then
+			after(700, function() save(pinned_order(math.min(num("win.docks.0"), 12))) end)
+		end
+		pins_seen = #pl
 		for i = 0, 15 do set("hp.turn." .. i, turn[i]) end
 		-- all workspaces: a window elsewhere of a program in pleamar-wm's dock
 		-- (a pinned one) goes with that item (dk.oc.K its windows elsewhere,
@@ -172,4 +279,52 @@ return function()
 	for i = 0, 15 do names[#names + 1] = "text:win." .. i .. ".app" end
 	for _, n in ipairs(names) do pcall(on, n, soon) end
 	count()
+	pcall(sys.watch, "apps", function(l)
+		desk, prog = l or {}, {}
+		soon()
+	end)
+	run("python3", { SCONF, "dock" }, function(out, code)
+		if code ~= 0 then return end
+		for w in (out or ""):gmatch("%S+") do words[#words + 1] = w end
+		count()
+	end)
+	-- the installer pinned an app it has just installed (session-conf.py
+	-- add-dock): pleamar-wm shows it from the next login, and the line must
+	-- still have it then
+	on("dk.reload", function()
+		run("python3", { SCONF, "dock" }, function(out, code)
+			if code ~= 0 then return end
+			local had = {}
+			for _, w in ipairs(words) do had[w:lower()] = true end
+			words = {}
+			for w in (out or ""):gmatch("%S+") do
+				words[#words + 1] = w
+				if not had[w:lower()] then waiting[#waiting + 1] = w end
+			end
+			count()
+		end)
+	end)
+	-- a pin dragged: item k, its new place among them
+	on("dk.move", function(code)
+		code = math.floor(tonumber(code) or -1)
+		-- (once it has slid into its place)
+		after(160, function()
+			if code >= 0 then
+				local k, to = code // 100, code % 100
+				local pl = pinned_order(math.min(num("win.docks.0"), 12))
+				for i, x in ipairs(pl) do
+					if x == k and to < #pl and to ~= i - 1 then
+						table.remove(pl, i)
+						table.insert(pl, to + 1, k)
+						dragged = true
+						save(pl)
+						count()
+						break
+					end
+				end
+			end
+			fact["dk.drm"] = false
+			fact["dk.dr"] = -1
+		end)
+	end)
 end

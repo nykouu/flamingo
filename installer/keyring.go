@@ -47,13 +47,27 @@ var pamFiles = []string{"sddm", "gdm-password", "lightdm", "greetd", "login"}
 const pamMark = "# flamingo (oo7 is the keyring): "
 
 // pamForOo7 returns a PAM file with oo7's lines (after the last auth,
-// session and password line) and gnome-keyring's and KWallet's turned into
-// comments (their session line starts their daemon, which would take the
-// Secret Service's name first). Each line is "-type optional": a module that
-// is missing or fails never stops a login. Unchanged when oo7 is there.
+// session and password line) and gnome-keyring's turned into comments (its
+// session line starts its daemon, which would take the Secret Service's name
+// first). KWallet's lines stay: they unlock the wallet KDE's own programs
+// keep, and with apiEnabled=false (below) its daemon leaves the Secret
+// Service alone; a file this turned them off in (until 2026-12-16) gets them
+// back. Each line is "-type optional": a module that is missing or fails
+// never stops a login. Unchanged when all of it is there.
 func pamForOo7(text string) (string, bool) {
+	was := text
+	if strings.Contains(text, pamMark) {
+		var l []string
+		for _, s := range strings.Split(text, "\n") {
+			if strings.HasPrefix(s, pamMark) && strings.Contains(s, "pam_kwallet") {
+				s = strings.TrimPrefix(s, pamMark)
+			}
+			l = append(l, s)
+		}
+		text = strings.Join(l, "\n")
+	}
 	if strings.Contains(text, "pam_oo7.so") {
-		return text, false
+		return text, text != was
 	}
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	kind := func(l string) string {
@@ -66,8 +80,7 @@ func pamForOo7(text string) (string, bool) {
 	last := map[string]int{}
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
-		if !strings.HasPrefix(t, "#") && (strings.Contains(t, "pam_gnome_keyring.so") ||
-			strings.Contains(t, "pam_kwallet5.so") || strings.Contains(t, "pam_kwallet.so")) {
+		if !strings.HasPrefix(t, "#") && strings.Contains(t, "pam_gnome_keyring.so") {
 			lines[i] = pamMark + l
 			continue
 		}
@@ -98,6 +111,63 @@ func pamForOo7(text string) (string, bool) {
 	return strings.Join(out, "\n") + "\n", true
 }
 
+// pamOo7Module: the folder oo7's PAM module is in, or "".
+func pamOo7Module() string {
+	for _, d := range pamDirs {
+		if _, err := os.Stat(filepath.Join(d, "pam_oo7.so")); err == nil {
+			return d
+		}
+	}
+	return ""
+}
+
+// keyringPamOutdated: a login screen's PAM file without oo7's lines (the
+// keyring stays locked after a login through it): an update asks for sudo.
+func keyringPamOutdated() bool {
+	if pamOo7Module() == "" {
+		return false
+	}
+	for _, name := range pamFiles {
+		if b, err := os.ReadFile(filepath.Join("/etc/pam.d", name)); err == nil {
+			if _, changed := pamForOo7(string(b)); changed {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keyringPam puts oo7's PAM module in the login screens' files (a copy of
+// each is kept beside it, .flamingo-bak, the first time). Run again after the
+// Login Screen stage, which may have installed SDDM: on a first install its
+// file was not there yet, and the keyring stayed locked (2026-12-16).
+func keyringPam(ctx context.Context, x *Install, r Reporter) {
+	if pamOo7Module() == "" {
+		return
+	}
+	for _, name := range pamFiles {
+		f := filepath.Join("/etc/pam.d", name)
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		text, changed := pamForOo7(string(b))
+		if !changed {
+			continue
+		}
+		tmp := filepath.Join(x.Work, "pam-"+name)
+		os.MkdirAll(x.Work, 0o755)
+		if os.WriteFile(tmp, []byte(text), 0o644) != nil {
+			continue
+		}
+		x.Sys.Run(ctx, r, nil, "sudo", "-n", "cp", "-n", f, f+".flamingo-bak")
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-m", "644", tmp, f) != nil {
+			r.Warn("could not add oo7 to " + f + ": the keyring stays locked after a login through it")
+		}
+		os.Remove(tmp)
+	}
+}
+
 func userUnitExists(u string) bool {
 	return exec.Command("systemctl", "--user", "cat", u).Run() == nil
 }
@@ -122,39 +192,10 @@ func stepKeyring(ctx context.Context, x *Install, r Reporter) error {
 		return nil
 	}
 
-	// its PAM module, in the login screens' PAM files (a copy of each is
-	// kept beside it, .flamingo-bak, the first time)
-	pam := ""
-	for _, d := range pamDirs {
-		if _, err := os.Stat(filepath.Join(d, "pam_oo7.so")); err == nil {
-			pam = d
-			break
-		}
-	}
-	if pam == "" {
+	if pamOo7Module() == "" {
 		r.Warn("oo7's PAM module is not installed: the keyring will ask for its password once after each login")
 	} else {
-		for _, name := range pamFiles {
-			f := filepath.Join("/etc/pam.d", name)
-			b, err := os.ReadFile(f)
-			if err != nil {
-				continue
-			}
-			text, changed := pamForOo7(string(b))
-			if !changed {
-				continue
-			}
-			tmp := filepath.Join(x.Work, "pam-"+name)
-			os.MkdirAll(x.Work, 0o755)
-			if os.WriteFile(tmp, []byte(text), 0o644) != nil {
-				continue
-			}
-			x.Sys.Run(ctx, r, nil, "sudo", "-n", "cp", "-n", f, f+".flamingo-bak")
-			if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-m", "644", tmp, f) != nil {
-				r.Warn("could not add oo7 to " + f)
-			}
-			os.Remove(tmp)
-		}
+		keyringPam(ctx, x, r)
 	}
 
 	// gnome-keyring's own units no longer start (masked: `systemctl --user

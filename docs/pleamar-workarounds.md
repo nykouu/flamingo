@@ -156,12 +156,12 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   (parts/notifications/banner.plm): a test hands logic/notifications.luau a
   JSON list, which goes through the same path as the service's. *Fix:* a
   headless pleamar-wm with its own notifications (or its own session bus).
-- **The dock's pinned programs can't be reordered, and only an item already
-  in the dock can be pinned.** The actions are `dock k pin|unpin`; there is
+- **pleamar-wm's dock can't reorder its pinned programs, and only an item
+  already in the dock can be pinned.** (Dragging a pin: the shell's own
+  order since 2026-12-16, at the end of this file.) The actions are `dock k pin|unpin`; there is
   no "pin this app id" nor "move item k to j", and session.conf's `dock` line
   is read only at login (checked headless: rewriting it changes nothing).
-  So GNOME's dash drag and drop (reorder favourites, drag from the app grid
-  to pin, drag off to unpin) and "Pin to Dash" for an app that isn't running
+  So GNOME's dragging from the app grid to pin or off the dash to unpin, and "Pin to Dash" for an app that isn't running
   are missing. *Fix:* `dock pin "app.id" at N`, `dock k to N`, or reading the
   `dock` line again when it changes.
 - **The shell compiles too slowly with more than one monitor copy on
@@ -192,8 +192,10 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
   0.8.11: a plain number, not an expression), so a per-monitor shell surface
   would keep the bar's room on every monitor. *Workaround (lite.plm):* the
   copies keep none; a strip of its own (`surface lres`, `screens: each max 1`,
-  nothing drawn) keeps it on the first monitor, and the surfaces there take
-  it back with `margin: if(screen.index == 0, -32, 0), …`. *Fix:* `reserve:`
+  nothing drawn) keeps it on the first monitor, and all the others
+  are `reserve: -1` (over others' room: layer-shell's exclusive zone −1,
+  since 2026-12-16). Not a `margin:` that reads `screen.index`: it is worked
+  out once, with the first copy's values, for all of them. *Fix:* `reserve:`
   read per copy.
 - **A live reload that adds a surface or changes `screens:`** left the
   wallpaper black on every monitor (Flamingo Lite, 0.8.11) until the shell
@@ -210,13 +212,20 @@ in CLAUDE.md are the language's rules; this file lists what could go away.
 
 ## Session and GPUs
 
-- **pleamar-wm draws with the first Vulkan device** even when the screen is
-  on another card (an ASUS MUX in discrete mode: eDP-1 on the NVIDIA card,
-  drawing on Intel's), so the screen refuses the buffer ("the monitor does
-  not take the buffer: Invalid argument"). *Workaround:* install the NVIDIA
-  driver; if needed, point Vulkan at the card that drives the screen in
-  `~/.config/uwsm/env-pleamar`. *Fix:* pleamar-wm choosing the render device
-  of the card it scans out on.
+- **pleamar-wm draws with the integrated card** even when the screen is on
+  another one (an ASUS MUX in discrete mode: eDP-1 on the NVIDIA card,
+  drawing on Intel's; a desktop with its monitors on a GeForce and a Ryzen's
+  own graphics beside it, 0.8.11): the monitors are those of the `boot_vga`
+  card (src/session.rs, smithay's `primary_gpu`), the drawing is on wgpu's
+  LowPower one (pleamar's src/gpu.rs, `asked_card`). The screen refuses the
+  buffer ("the card did not make a buffer of 2560×1440: Invalid argument",
+  earlier "the monitor does not take the buffer") and stays blank.
+  *Workaround:* `PLEAMAR_GPU=high`, set at each login when it is needed by
+  tools/render-card.sh (docs/deploy.md, "Two graphics cards"). *Fix:*
+  pleamar-wm choosing the render device of the card it scans out on.
+- **Monitors on two cards:** only those of the `boot_vga` card are driven;
+  with none there the session ends ("no monitor is connected"). *No
+  workaround* but the firmware's primary display setting or the cable.
 - **The pointer theme is read only from XCURSOR_* or
   ~/.icons/default/index.theme, once, at login.** *Workaround:*
   tools/cursor-theme.py writes index.theme; the change shows after logging
@@ -385,3 +394,37 @@ there (parts/wm/windows.plm). The first resize below the minimum still shows
 the mismatch until the pointer rests; tiled sizes are not clamped.
 Drop it once pleamar-wm publishes the client's min size (and X11's
 `WM_NORMAL_HINTS`): then read those facts directly.
+
+## `sort` is worked out once for every monitor's copy (2026-12-16, pleamar 0.8.11)
+
+`let ord[16] = sort(i in 0..16 by …)` makes one array for the scene, with the
+keys as the first copy reads them, also when they read `screen.index` (through
+another `let` too); the check says nothing. The overview's layout on the
+second monitor got the first one's order. So Flamingo sorts by what is the same
+in every copy and passes over what is another monitor's
+(parts/overview/layout.plm `ov.ord`, `ov.ord2`, `ov.xq`; parts/wm/state.plm
+`ws.wo`). With a sort for each copy those go back to sorting by `1 - ov.c[i]`.
+
+## A `pose` led by gestures is the first copy's (2026-12-16, pleamar 0.8.11)
+
+The workspace switcher popup (a pose, played by a rule in the copies) was not
+drawn on the surface beside the second monitor's copy (Flamingo Lite with the
+bar there): seen only while KWin's overview effect slid the workspaces. A
+`prop` the copies `follow` is each one's, so it is that now
+(parts/osd/wsswitch.plm `wso.t`).
+
+## A total added up in a `repeat` is the first copy's (2026-12-16, pleamar 0.8.11)
+
+The screenshot tool found the window under the pointer by adding up over the
+sixteen windows (`shot.top = max(shot.top, …)`), each term reading
+`screen.index` and `pointer.x`: it is worked out once, as the first monitor's
+copy reads it, so on any other monitor no window was found. The terms read
+facts all copies share instead, which the copy of the pointer's monitor sets
+(parts/screenshot/screenshot.plm `shot.px`, `shot.kx.N`).
+
+## The dock's order is fixed until pleamar-wm starts again (2026-12-16)
+
+pleamar-wm reads session.conf's `dock` line as it starts; pinning adds at the
+end. A pin dragged elsewhere is written there and shown in its place by the
+shell (logic/dockfilter.luau `dk.hp`); pleamar-wm's own order catches up at
+the next login. *Fix:* a `dock K on S move N` action, or the line read again.

@@ -30,6 +30,35 @@ return function(opt)
 	start("gamemode", bus)
 	start("caffeine")
 	start("litewin", bus)
+	-- The monitors (tools/monitors.py): their order, which is the copies', and
+	-- the primary one. The bar's monitor is fixed in the file that runs
+	-- (tools/lite-entry.py), so when the primary one changes (System Settings
+	-- › Display & Monitor), or its number does (a monitor plugged in or gone),
+	-- Lite starts again on the new one, once that has held for a moment.
+	-- Never twice in a minute for the same one: a file that could not be
+	-- written would start it over and over.
+	local mon_gen = 0
+	pcall(spawn, "python3", { TOOLS .. "monitors.py", "watch" }, function(line)
+		local okj, v = pcall(json.decode, line or "")
+		if not okj or type(v) ~= "table" or type(v.names) ~= "table" then return end
+		bus.mon_names = v.names
+		if bus.place_mons then bus.place_mons() end
+		mon_gen = mon_gen + 1
+		local mine = mon_gen
+		local k = math.floor(tonumber(v.main) or 0)
+		local name = tostring(v.names[k + 1] or "")
+		after(1500, function()
+			if mine ~= mon_gen or k > 3 then return end
+			local made = text["lite.rname"] or ""
+			if k == (tonumber(fact["lite.rmain"]) or 0) and (made == name or k == 0) then return end
+			log("lite: the primary monitor is " .. name .. ": the shell starts again there")
+			run("sh", { "-c", [[
+f="${XDG_RUNTIME_DIR:-/tmp}/flamingo-lite.main"
+[ "$(cat "$f" 2>/dev/null)" = "$1" ] && [ -n "$(find "$f" -mmin -1 2>/dev/null)" ] && exit 0
+echo "$1" > "$f"
+exec sh "$HOME/.config/pleamar/wm/tools/flamingo-lite.sh" restart]], "sh", k .. " " .. name }, function() end)
+		end)
+	end)
 	-- (greeter: the login screen in your colours and wallpaper, again on
 	-- every style change, as in the window manager's shell)
 	local later = { "today", "adaptapps", "autoupdate", "greeter", "searchprov", "walladapt", "clipboard", "pomodoro", "autostyle", "lenswall" }

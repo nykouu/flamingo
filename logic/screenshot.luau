@@ -22,6 +22,7 @@ return function(bus, opt)
 	local ann, strokes = {}, {}          -- the annotations; where each stroke starts in them
 	local last = nil                     -- the pen's last point
 	local saved = ""
+	local mons = {}                      -- the monitors as they were taken, in the copies' order: { name, x, y, w, h }
 
 	local function show_ann() model["shotann"] = ann end
 	local function unpack_pt(v)
@@ -74,6 +75,7 @@ return function(bus, opt)
 			fact[p .. "open"] = w ~= nil
 			if w then
 				fact[p .. "fullscreen"] = w.fs == true
+				fact[p .. "screen"] = tonumber(w.s) or 0
 				fact["wm.stamp." .. i] = tonumber(w.z) or 0
 				fact["lsw.x." .. i] = tonumber(w.x) or 0
 				fact["lsw.y." .. i] = tonumber(w.y) or 0
@@ -83,6 +85,22 @@ return function(bus, opt)
 			end
 		end
 		fact["lsw.focus"] = focus
+	end
+	-- the monitors' pictures and places (grab's "mons" line)
+	local function monitors(out, mine)
+		local ok, v = pcall(json.decode, (out or ""):match("\nmons ([^\n]*)") or "")
+		if not ok or type(v) ~= "table" or type(v.mons) ~= "table" then return false end
+		mons = v.mons
+		for s = 0, 3 do
+			local m = mons[s + 1]
+			fact["shot.m." .. s .. ".x"] = m and tonumber(m.x) or 0
+			fact["shot.m." .. s .. ".y"] = m and tonumber(m.y) or 0
+			text["shot.img." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.file .. "?" .. mine) or ""
+			text["shot.imgc." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.filec .. "?" .. mine) or ""
+		end
+		-- (the pointer's monitor, where that is known)
+		fact["shot.mon"] = tonumber(v.cur) or math.floor(tonumber(fact["lite.rmain"]) or 0)
+		return true
 	end
 	-- (Lite, the screen not to be taken here: the desktop's own tools)
 	local CAP = home .. "/.config/pleamar/wm/tools/lite-capture.py"
@@ -123,9 +141,8 @@ return function(bus, opt)
 					after(4000, function() fact["shot.has_err"] = false end)
 					return
 				end
+				if not monitors(out, mine) then log("screenshot: no monitors in:", tostring(out)) return end
 				kwin_windows(out)
-				text["shot.img"] = home .. "/.cache/flamingo/screenshot/full.png?" .. mine
-				text["shot.imgc"] = home .. "/.cache/flamingo/screenshot/full-c.png?" .. mine
 				fact["shot.ed"] = false
 				fact["shot.pk"] = pick
 				fact["shot.on"] = true
@@ -140,7 +157,7 @@ return function(bus, opt)
 		if fact["shot.pk"] ~= true or fact["shot.busy"] == true then return end
 		fact["shot.busy"] = true
 		local f = function(n) return tostring((tonumber(fact[n]) or 0)) end
-		run("python3", { TOOL, "pick", f("shot.rx"), f("shot.ry"), f("shot.scw"), f("shot.sch") }, function(out, code)
+		run("python3", { TOOL, "pick", f("shot.rx"), f("shot.ry") }, function(out, code)
 			local c = (out or ""):match("#%x%x%x%x%x%x")
 			if code == 0 and c then
 				text["pick.sub"] = c
@@ -155,7 +172,7 @@ return function(bus, opt)
 
 	-- a choice: cut it, copy (and save) it, and open the editor on it
 	on("shot.take", function(kind)
-		local K = ({ [0] = "region", "window", "screen" })[tonumber(kind) or -1]
+		local K = ({ [0] = "region", "window", "screen", "all" })[tonumber(kind) or -1]
 		if not K or fact["shot.busy"] == true then return end
 		-- GIF and Video: that part of the screen recorded (logic/screenrec.luau),
 		-- stopped from the top bar's indicator or Quick Settings
@@ -163,17 +180,31 @@ return function(bus, opt)
 		if mode > 0 then
 			local rr = require("logic/bus").rec_region
 			local n = function(v) return tonumber(fact[v]) or 0 end
-			local x, y, w, h = n("shot.rx"), n("shot.ry"), n("shot.rw"), n("shot.rh")
-			if K == "screen" then x, y, w, h = 0, 0, n("shot.scw"), n("shot.sch") end
+			-- (a recording is of one monitor: the one with the most of the box,
+			-- in its own pixels)
+			local k, most = n("shot.mon"), 0
+			if K == "region" then
+				for i, o in ipairs(mons) do
+					local ow = math.min(n("shot.rx") + n("shot.rw"), o.x + o.w) - math.max(n("shot.rx"), o.x)
+					local oh = math.min(n("shot.ry") + n("shot.rh"), o.y + o.h) - math.max(n("shot.ry"), o.y)
+					if ow > 0 and oh > 0 and ow * oh > most then k, most = i - 1, ow * oh end
+				end
+			end
+			local m = mons[k + 1]
+			if not m then close() return end
+			local x0, y0 = math.max(n("shot.rx") - m.x, 0), math.max(n("shot.ry") - m.y, 0)
+			local x1, y1 = math.min(n("shot.rx") + n("shot.rw") - m.x, m.w), math.min(n("shot.ry") + n("shot.rh") - m.y, m.h)
+			if K == "screen" or K == "all" then x0, y0, x1, y1 = 0, 0, m.w, m.h end
 			close()
 			if not rr then log("screenshot: no screen recording here") return end
-			if not rr(mode == 1, x, y, w, h, n("shot.scw")) then log("screenshot: already recording") end
+			if x1 - x0 < 2 or y1 - y0 < 2 then return end
+			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k) then log("screenshot: already recording") end
 			return
 		end
 		fact["shot.busy"] = true
 		local f = function(n) return tostring(math.floor((tonumber(fact[n]) or 0) + 0.5)) end
 		local function take(live)
-		run("python3", { TOOL, "take", K, f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"), f("shot.scw"), f("shot.sch"),
+		run("python3", { TOOL, "take", K, f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"), f("shot.mon"),
 			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr"), live and "live" or "" }, function(out, code)
 			fact["shot.busy"] = false
 			if code ~= 0 then log("screenshot: " .. tostring(out)); close(); return end
@@ -256,7 +287,12 @@ return function(bus, opt)
 		start, last = nil, nil
 		show_ann()
 	end)
+	-- (said by every copy that hears the key: once)
+	local undone = false
 	on("shot.undo", function()
+		if undone then return end
+		undone = true
+		after(40, function() undone = false end)
 		local s = strokes[#strokes]
 		if not s then return end
 		strokes[#strokes] = nil
@@ -265,6 +301,7 @@ return function(bus, opt)
 	end)
 	-- done: the annotations drawn on it, copied (and saved) again
 	on("shot.done", function()
+		if fact["shot.busy"] == true or fact["shot.ed"] ~= true then return end
 		if #ann == 0 then notify(); close(); return end
 		fact["shot.busy"] = true
 		run("python3", { TOOL, "finish", fact["shot.save"] == true and "1" or "0", "-", saved }, function(p)
@@ -274,5 +311,9 @@ return function(bus, opt)
 			close()
 		end, { input = json.encode(ann) })
 	end)
-	on("shot.close", function() notify(); close() end)
+	on("shot.close", function()
+		if fact["shot.ed"] ~= true then return end
+		notify()
+		close()
+	end)
 end

@@ -48,7 +48,7 @@ part Banner {
     fact bn.hc = 0
     fact bn.touched = false
     event bn.hov
-    on bn.hov(d) while screen.index == 0 { bn.hc = max(bn.hc + d, 0); bn.touched = bn.touched or d > 0 }
+    on bn.hov(d) while screen.index == mon.main { bn.hc = max(bn.hc + d, 0); bn.touched = bn.touched or d > 0 }
     on change bn.show while bn.show { bn.hc = 0; bn.touched = false }
     on still notes.0.id for 4s while bn.show and bn.hc < 1 and not bn.urgent { bn.show = false }
     on still bn.hc for 600ms while bn.show and bn.hc < 1 and bn.touched and not bn.urgent { bn.show = false }
@@ -56,7 +56,7 @@ part Banner {
 
     group {
         z: 1000000
-        show: bn.t > 0.005 and screen.index == 0
+        show: bn.t > 0.005 and screen.index == mon.main
         group {
             pivot: bn.x + bn.w / 2, bn.y + bn.h / 2
             scale: mix(0.9, 1, bn.t)
@@ -68,6 +68,6 @@ part Banner {
     }
     event bn.open
     event bn.close_ev
-    on bn.open while screen.index == 0 { bn.show = false; emit bn.invoke(notes.0.id) }
-    on bn.close_ev while screen.index == 0 { bn.show = false; emit bn.dismiss(notes.0.id) }
+    on bn.open while screen.index == mon.main { bn.show = false; emit bn.invoke(notes.0.id) }
+    on bn.close_ev while screen.index == mon.main { bn.show = false; emit bn.dismiss(notes.0.id) }
 }

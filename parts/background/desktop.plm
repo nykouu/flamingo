@@ -26,7 +26,7 @@ part DesktopIcons {
     let dsk.pad = 12
     let dsk.rows = max(floor((dsk.ah - 2 * dsk.pad) / dsk.ch), 1)
     let dsk.cols = max(floor((dsk.aw - 2 * dsk.pad) / dsk.cw), 1)
-    on change dsk.rows + desk.count while screen.index == 0 { emit dsk.grid(dsk.rows) }
+    on change dsk.rows + desk.count while screen.index == mon.main { emit dsk.grid(dsk.rows) }
     // the pointer carrying it (what Windows goes by), and the place the bar
     // shows: its column, and the row boundary it is nearest (0, above the
     // column's first, to rows, under its last)
@@ -60,7 +60,7 @@ part DesktopIcons {
             let inr = (dsk.band or dsk.bs) and bx + 4 < dsk.br and bx + dsk.cw - 4 > dsk.bl and by + 2 < dsk.bb and by + dsk.ch - 2 > dsk.bt
             // in the selection: the band being drawn, then what it took
             let ins = (dsk.band and inr) or (dsk.bs and ((dsk.pkd and dsk.pk[i]) or (not dsk.pkd and inr)))
-            on change dsk.bs while dsk.bs and inr and screen.index == 0 { emit dsk.pick(i) }
+            on change dsk.bs while dsk.bs and inr and screen.index == mon.main { emit dsk.pick(i) }
             // (the band's icons move together when one of them is carried)
             let carried = dsk.dg == i or (dsk.gdrag and ins and dsk.dg >= 0)
             let x = bx + if(carried, dsk.ddx, 0)
@@ -83,7 +83,7 @@ part DesktopIcons {
             on press dsz while not ins { dsk.gdrag = false; dsk.bs = false }
             // Copy on one of the band's icons copies the whole band
             // (logic/desktop.luau steps dsk.cpn; each says itself)
-            on change dsk.cpn while ins and dsk.bs and screen.index == 0 { emit dsk.cp(i) }
+            on change dsk.cpn while ins and dsk.bs and screen.index == mon.main { emit dsk.cp(i) }
             on drop dsz { dsk.dropto = i; dsk.dropx = pointer.x; dsk.dropy = pointer.y }
             on press right dsz { dsk.inband = ins and dsk.bs; dsk.sel = i; dsk.mx = pointer.x; dsk.my = pointer.y; dsk.menu = i }
             // carried by the left button: kept where it is let go (Free
@@ -115,26 +115,26 @@ part DesktopIcons {
             }
             on release dsz while dsk.dg == i { dsk.dg = -1; dsk.ddx = 0; dsk.ddy = 0 }
             // the band's other icons, put down where the carried one took them
-            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin >= 0 and dsk.lin != i and screen.index == 0 {
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin >= 0 and dsk.lin != i and screen.index == mon.main {
                 emit dsk.move(i * 1000 + dsk.lin)
             }
-            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and dsk.free and screen.index == 0 {
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and dsk.free and screen.index == mon.main {
                 emit dsk.place(i * 100000000 + clamp(round(bx + dsk.lddx), 0, dsk.W - dsk.cw) * 10000 + clamp(round(by + dsk.lddy), dsk.y0, dsk.H - dsk.ch))
             }
-            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and not dsk.free and screen.index == 0 {
+            on change dsk.dropn while dsk.gdrag and ins and dsk.ldg != i and dsk.lin < 0 and not dsk.free and screen.index == mon.main {
                 emit dsk.gm(i)
             }
         }
     }
     // Auto Arrange's bar: where the carried icon goes in (not over a folder)
     group {
-        show: dsk.moving and not dsk.free and dsk.into < 0 and screen.index == 0 and not dsk.ovopen and dsk.show
+        show: dsk.moving and not dsk.free and dsk.into < 0 and screen.index == mon.main and not dsk.ovopen and dsk.show
         box { from: dsk.x0 + dsk.pad + dsk.bc * dsk.cw + 8, dsk.y0 + dsk.pad + dsk.barr * dsk.ch - 1.5; size: dsk.cw - 16, 3; corner: 1.5; color: accent_bg_color }
     }
     // the rubber band, dragged out from the empty desktop (Desktop Icons NG's,
     // in the accent): the icons it touches are selected
     group {
-        show: dsk.band and screen.index == 0 and not dsk.ovopen
+        show: dsk.band and screen.index == mon.main and not dsk.ovopen
         box { from: dsk.bl, dsk.bt; size: dsk.br - dsk.bl, dsk.bb - dsk.bt; corner: shell.radius / 2; color: accent_bg_color; opacity: 0.2 }
         box { from: dsk.bl + 0.5, dsk.bt + 0.5; size: max(dsk.br - dsk.bl - 1, 0), max(dsk.bb - dsk.bt - 1, 0); corner: shell.radius / 2; stroke: 1; color: accent_bg_color }
     }
@@ -147,7 +147,7 @@ part DesktopIcons {
     // (only a drag whose press was the desktop's: a drag that began on a
     // window, whose press the desktop never heard, is the window's; and a
     // band starts only off the windows)
-    on drag bg.desk while screen.index == 0 and not dsk.ovopen and dsk.show and not dsk.busy and dsk.pdesk and (dsk.band or not dsk.onwin) { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
+    on drag bg.desk while screen.index == mon.main and not dsk.ovopen and dsk.show and not dsk.busy and dsk.pdesk and (dsk.band or not dsk.onwin) { dsk.band = true; dsk.bx1 = dsk.bx0 + drag.dx; dsk.by1 = dsk.by0 + drag.dy }
     on change dsk.busy while dsk.busy { dsk.band = false }
     on release bg.desk while dsk.band { dsk.band = false; dsk.bs = abs(dsk.bx1 - dsk.bx0) + abs(dsk.by1 - dsk.by0) > 4 }
     on release bg.desk { dsk.pdesk = false }

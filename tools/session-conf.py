@@ -14,6 +14,9 @@
   python3 session-conf.py set-dock [ID...]     the dock line written (no ID: taken out):
                                                Flamingo Plasma and Lite pin and unpin
                                                in it too, so all editions share one list
+  python3 session-conf.py add-dock ID          ID after the pins there (nothing if it is
+                                               one of them): the installer, for an app
+                                               of Flamingo's it has just installed
 
 Only that section's line is touched (the last one, if there are several);
 every other line, comments included, stays as it was. A section with nothing
@@ -96,6 +99,20 @@ def main(argv):
                 else:
                     ls[n] = new
             elif new is not None:
+                ls.append(new)
+            write(ls)
+        return 0
+    if len(argv) == 3 and argv[1] == "add-dock" and argv[2] and VALUE.match(argv[2]):
+        with locked():
+            ls = lines()
+            n = find(ls, "dock")
+            pins = ls[n].split()[1:] if n is not None else []
+            if argv[2].lower() in (p.lower().removesuffix(".desktop") for p in pins):
+                return 0
+            new = "dock " + " ".join(pins + [argv[2]])
+            if n is not None:
+                ls[n] = new
+            else:
                 ls.append(new)
             write(ls)
         return 0

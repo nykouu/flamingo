@@ -27,7 +27,7 @@ part DesktopMenu {
     let dsk.py = clamp(dsk.my, 6, dsk.mH - 6 - dsk.h)
     group {
         z: 1000001
-        show: dsk.menu > -3 and screen.index == 0
+        show: dsk.menu > -3 and screen.index == mon.main
         zone box dsk.catch { from: 0, 0; size: dsk.mW, dsk.mH; label: "Close menu"; role: region }
         body {
             color: shell.bg_color

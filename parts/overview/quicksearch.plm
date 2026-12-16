@@ -12,8 +12,8 @@
 
 part QuickSearch {
     event search_open
-    on search_open while screen.index == 0 and not ov.open { sup.used = true; menu.open = none; toggle sq.on }
-    on search_open while screen.index == 0 and ov.open { sup.used = true; focus ov.query }
+    on search_open while screen.index == mon.main and not ov.open { sup.used = true; menu.open = none; toggle sq.on }
+    on search_open while screen.index == mon.main and ov.open { sup.used = true; focus ov.query }
     on change sq.on while sq.on { focus ov.query }
     on change sq.on while not sq.on and not ov.open { ov.query = ""; ov.searching = false; blur }
     on change ov.open while ov.open { sq.on = false }
@@ -29,7 +29,7 @@ part QuickSearch {
     let qk.y = ov.top + shell.padding * 2
     group {
         z: 999980
-        show: sq.t > 0.01 and screen.index == 0
+        show: sq.t > 0.01 and screen.index == mon.main
         opacity: sq.t
         box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 }
         zone box qk.out { from: 0, 0; size: screen.width, screen.height; active: sq.on; label: "Close search"; role: region }

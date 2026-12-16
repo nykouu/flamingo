@@ -79,7 +79,7 @@ part BarPlayer {
     let bp.p1 = max(bp.u1 + 40, bp.tw)
     let bp.ov = bp.ov_t2 or bp.ov_a2 or bp.ov1
     prop bp.scl = 0
-    spin bp.scl by if(bp.ov and bp.has > 0.5 and mp.playing and tb.show and screen.index == 0, 1, 0)
+    spin bp.scl by if(bp.ov and bp.has > 0.5 and mp.playing and tb.show and screen.index == mon.main, 1, 0)
     let bp.sp = bp.scl * 15
 
     // the buttons asked for, side by side: previous, play/pause, next
@@ -234,7 +234,7 @@ part BarPlayer {
     follow bm.t = if(bm.open, 1, 0)
     group {
         z: 1000001
-        show: bm.t > 0.005 and screen.index == 0
+        show: bm.t > 0.005 and screen.index == mon.main
         zone box bm.catch { from: 0, tb.cy0; size: screen.width, tb.ch; active: bm.open; label: "Close menu"; role: region }
         group {
             pivot: bm.mx + bm.w / 2, if(tb.up, bm.my + bm.h, bm.my)

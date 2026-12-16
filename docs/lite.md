@@ -20,7 +20,7 @@ modules. Only these are its own:
 | File | What it is |
 |---|---|
 | `lite.plm` | the entry: which shared parts, on what surface |
-| `lite-taskbar.plm` | the same for the Taskbar layout (bottom edge, 48 px), written from `lite.plm` by `tools/lite-entry.py`: never edited |
+| `lite-run.plm`, `lite-taskbar.plm` | what runs (the second for the Taskbar layout), written from `lite.plm` by `tools/lite-entry.py` for this machine's monitors and settings each time Lite starts: never edited, not in git |
 | `parts/lite/compat.plm` | the names the shared parts read from the window manager, as they are without one |
 | `parts/lite/windows.plm` | the dock's and taskbar's items, under pleamar-wm's own names |
 | `parts/lite/dock.plm` | the dock (mainline's is drawn inside the overview's part) |

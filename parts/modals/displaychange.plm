@@ -43,7 +43,7 @@ part DisplayChange {
 
     group {
         z: 2000002
-        show: dc.t > 0.005 and screen.index == 0
+        show: dc.t > 0.005 and screen.index == mon.main
         box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(dc.open, 1, dc.t) }
         zone box dc.block { from: 0, 0; size: screen.width, screen.height; active: dc.open; label: "Dialog"; role: region }
         group {

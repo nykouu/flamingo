@@ -110,6 +110,9 @@ var kwinKeysOnce = [][4]string{
 	{"kwinrc", "org.kde.kdecoration2", "BorderSizeAuto", "false"},
 	{"kwinrc", "org.kde.kdecoration2", "ButtonsOnLeft", ""},
 	{"kwinrc", "org.kde.kdecoration2", "ButtonsOnRight", "IAX"},
+	// no edge barrier (System Settings › Screen Edges: 0 px): the pointer goes
+	// from one monitor to the next without being held at the edge
+	{"kwinrc", "EdgeBarrier", "EdgeBarrier", "0"},
 	{"kdeglobals", "WM", "activeFont", "Adwaita Sans,11,-1,5,700,0,0,0,0,0,0,0,0,0,0,1"},
 	// KDE's own fonts GNOME's (Adwaita Sans 11, Adwaita Mono 11 for fixed
 	// width; small text 9: GNOME's text-scaling of .caption), so Plasma's
@@ -127,11 +130,34 @@ var kwinKeysOnce = [][4]string{
 	// Feedback › Cursor: None): GNOME shows none
 	{"klaunchrc", "FeedbackStyle", "BusyCursor", "false"},
 	{"klaunchrc", "BusyCursorSettings", "Bouncing", "false"},
-	// Night Light: KWin's, driven by the shell (Flamingo's schedule and
-	// temperature, logic/litewin.luau); kept here so Uninstall puts KWin's own back
-	{"kwinrc", "NightColor", "Active", "false"},
-	{"kwinrc", "NightColor", "Mode", "Constant"},
-	{"kwinrc", "NightColor", "NightTemperature", "2700"},
+}
+
+// Night Light on Plasma is KWin's, with the times and temperatures System
+// Settings has for it (logic/litewin.luau). Until 0.1.2 Flamingo ran it
+// itself: it set [NightColor] to a constant temperature and wrote that as its
+// own schedule went. What it replaced is put back, once; whether it is on
+// stays as it is now.
+func giveNightLightBack(st *plasmaState) {
+	mode, _ := kread("NightColor", "Mode")
+	temp, _ := kread("NightColor", "NightTemperature")
+	var keep []kwinKey
+	for _, e := range st.Keys {
+		if e.file() != "kwinrc" || e.Group != "NightColor" {
+			keep = append(keep, e)
+			continue
+		}
+		// (one changed since in System Settings is the user's: left)
+		ours := e.Key == "Mode" && mode == "Constant" || e.Key == "NightTemperature" && (mode == "Constant" || temp == "2700")
+		if !ours {
+			continue
+		}
+		if e.Had {
+			kwrite(e.Group, e.Key, e.Old)
+		} else {
+			kdelete(e.Group, e.Key)
+		}
+	}
+	st.Keys = keep
 }
 
 // a key of kwinrc as it was before Flamingo Plasma wrote it
@@ -384,6 +410,13 @@ func shellEntry(x *Install, r Reporter, path, name, show string) bool {
 	if !fileExec(script) {
 		_ = os.Chmod(script, 0o755)
 	}
+	// (by the place it is installed at, ~/.config/pleamar/shells/flamingo, when
+	// that is this Flamingo: the entry then follows a checkout that is moved)
+	if here, err := filepath.EvalSymlinks(filepath.Join(x.Dest, "tools", "flamingo-lite.sh")); err == nil {
+		if there, err := filepath.EvalSymlinks(script); err == nil && here == there {
+			script = filepath.Join(x.Dest, "tools", "flamingo-lite.sh")
+		}
+	}
 	if !exists(filepath.Join(x.Src, "lite.plm")) {
 		r.Warn("this Flamingo has no lite.plm: update it first (flamingo update)")
 		return false
@@ -532,6 +565,7 @@ func stepPlasma(ctx context.Context, x *Install, r Reporter) error {
 			}
 			return false
 		}
+		giveNightLightBack(&st)
 		for _, e := range kwinKeysOnce {
 			if knownIn(e[0], e[1], e[2]) {
 				continue
@@ -573,6 +607,13 @@ func stepPlasma(ctx context.Context, x *Install, r Reporter) error {
 	if have("python3") {
 		if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-shortcuts.py"), "apply").CombinedOutput(); err != nil {
 			r.Warn("Flamingo's keys were not given to KWin: " + strings.TrimSpace(string(out)))
+		}
+	}
+	// Flamingo's screen-share prompt (tools/share-portal.py: a portal backend
+	// of the user's own, in kde-portals.conf before KDE's)
+	if have("python3") {
+		if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "share-portal.py"), "install").CombinedOutput(); err != nil {
+			r.Warn("Flamingo's screen-share prompt was not set up (Plasma's own stays): " + strings.TrimSpace(string(out)))
 		}
 	}
 	// Flamingo's lock screen in Plasma's screen locker (tools/plasma-lock.py:
@@ -674,6 +715,11 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 		// above, their files removed
 		x.uninstallKwinFx(r)
 		// Plasma's own lock screen back (tools/plasma-lock.py)
+		if have("python3") && exists(filepath.Join(x.Src, "tools", "share-portal.py")) {
+			if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "share-portal.py"), "remove").CombinedOutput(); err != nil {
+				r.Warn("Flamingo's screen-share prompt was not taken out: " + strings.TrimSpace(string(out)))
+			}
+		}
 		if have("python3") {
 			if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-lock.py"), "remove").CombinedOutput(); err != nil {
 				r.Warn("Plasma's lock screen was not put back (plasmashellrc [Shell] ShellPackage): " + strings.TrimSpace(string(out)))

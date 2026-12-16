@@ -154,6 +154,8 @@ return function(b)
 		local c = {}
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["edge_tiling"] then fact["wm.edge_tile"] = c["edge_tiling"] == "1" end
+		-- (on Flamingo Plasma KWin says it: logic/litewin.luau)
+		if c["workspaces_per_monitor"] and not bus.per_kwin then fact["ws.per"] = c["workspaces_per_monitor"] == "1" end
 		if c["dynamic_workspaces"] then fact["ws.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["overlay_key"] then fact["ov.super_key"] = c["overlay_key"] == "1" end
 		-- Settings › Appearance › Layout (parts/layout.plm)

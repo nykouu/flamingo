@@ -9,6 +9,10 @@
                                 their frames)
       Release(holdMs, fadeMs)   after holdMs, it fades into what is there now
                                 in fadeMs, ease-out-quad
+    The pointer is not in the picture: KWin paints it into the frame while an
+    effect runs, so it stayed in the picture, still, until the fade. It is
+    hidden meanwhile (EffectsHandler::hideCursor) and drawn over it all where
+    it is now.
     A freeze nobody releases is let go by itself after 8 s (fading 400 ms).
     Used by the Style tiles and Dark Style (logic/transition.luau, through
     tools/lite-windows.py) and by tools/flamingo-lite.sh restart (a layout
@@ -28,11 +32,16 @@
 #include "effect/effect.h"
 #include "effect/timeline.h"
 
+#include <QHash>
+#include <QImage>
 #include <QTimer>
+
+#include <memory>
 
 namespace KWin
 {
 
+class EglContext;
 class GLFramebuffer;
 class GLShader;
 class GLTexture;
@@ -86,12 +95,28 @@ private:
 
     void removeScreen(LogicalOutput *screen);
     void startFade(int fadeMs);
+    void holdPointer();
+    void letPointerGo();
+    void readPointer();
+    void drawPointer(const RenderTarget &renderTarget, const RenderViewport &viewport);
     bool ensure(Snapshot &snapshot, const QSize &size, unsigned int format);
 
     QHash<LogicalOutput *, ScreenState> m_states;
     QTimer m_hold;
     QTimer m_safety;
     int m_fadeMs = 400;
+    // the pointer, drawn here while KWin's own is hidden: its picture, and
+    // that as a texture in each graphics context that paints
+    struct PointerTexture
+    {
+        int serial = 0;
+        std::shared_ptr<GLTexture> texture;
+    };
+    bool m_pointerHeld = false;
+    QImage m_pointer;
+    QPointF m_pointerHotspot;
+    int m_pointerSerial = 0;
+    QHash<EglContext *, PointerTexture> m_pointerTextures;
 
     std::unique_ptr<GLShader> m_shader;
     int m_previousTextureLocation = -1;

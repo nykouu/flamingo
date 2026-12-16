@@ -9,4 +9,5 @@ ScreenEdgeHandler 1.0 ScreenEdgeHandler.qml
 SwipeGestureHandler 1.0 SwipeGestureHandler.qml
 FakeWindow 1.0 FakeWindow.qml
 singleton Workspace 1.0 Workspace.qml
+singleton Options 1.0 Options.qml
 TabBoxSwitcher 1.0 TabBoxSwitcher.qml

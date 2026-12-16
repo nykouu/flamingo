@@ -1657,8 +1657,13 @@ it (§1):
 - **root**: in `/etc/pam.d/{sddm,gdm-password,lightdm,greetd,login}` (those
   that exist), when `pam_oo7.so` is installed: `-auth optional pam_oo7.so`,
   `-session optional pam_oo7.so auto_start` and `-password optional
-  pam_oo7.so` after the last line of each kind, and gnome-keyring's and
-  KWallet's lines turned into comments (`# flamingo (oo7 is the keyring): …`).
+  pam_oo7.so` after the last line of each kind, and gnome-keyring's lines
+  turned into comments (`# flamingo (oo7 is the keyring): …`). KWallet's stay
+  (since 2026-12-16): they unlock the wallet KDE's own programs keep. Done
+  again after the Login Screen stage, which may be what installs SDDM: on a
+  first install its file was not there yet, and the keyring stayed locked
+  after every login (oo7 running, its Login keyring locked: apps find no
+  keyring). An update that finds a file without these lines asks for sudo.
   The first time, each file is copied to `….flamingo-bak`. The leading `-`
   and `optional` mean a missing or failing module never stops a login. Without
   the PAM module, the keyring asks for its password once after each login.
@@ -1697,4 +1702,52 @@ token`), checked against the release's SHA256SUMS:
   io.github.nykouu.FlamingoFiles.desktop application/zip
   application/x-zip-compressed`.
 
-Not run on this machine (Flamingo Files and the Store are dev builds here).
+An app that could not be installed (2026-12-16: the Store's repository was
+still private, which GitHub answers with 404) is remembered in
+`~/.config/flamingo/app-pending-KEY` and tried again by `flamingo update`.
+`bash installer.sh --app store` (or `files`) installs one alone, or its newer
+release.
+
+`flamingo update` (`stepAppUpdates`) brings each one that is installed to its
+latest release, the way it was installed (the system's package, or the
+user's Flatpak); a copy built from source is left alone, and so are the
+defaults. It needs the password only when there is a package to install; an
+unattended update (Install Updates Weekly) cannot ask and says so. Settings'
+weekly check counts them too (`tools/auto-update.py` `app_updates`).
+
+Installed for the first time, an app is pinned to the dock and the taskbar,
+after the pins there: `python3 tools/session-conf.py add-dock APP_ID`
+(session.conf's `dock` line), then `pleamar --say wm "emit dk.reload"` for a
+shell that is running. Plasma and Lite show it at once; Flamingo Desktop from
+the next login (pleamar-wm reads the line as it starts). One unpinned later
+stays so.
+
+Needs no step of its own, but Flamingo Files 0.2.2's file dialogs never open
+on GTK 4.20 and newer: its picker asked xdg-desktop-portal a question while
+the portal waited for it, both for 25 s. Fixed in 0.2.3.
+
+## Two graphics cards (2026-12-16)
+
+- A line in `~/.config/uwsm/env-pleamar` (read by pleamar-session at login)
+  that reads `tools/render-card.sh`: where the monitors are on the discrete
+  card and there is an integrated one too, it sets `PLEAMAR_GPU=high`, so
+  pleamar-wm draws with the monitors' card. Without it the screens stay blank
+  (docs/pleamar-workarounds.md, "Session and GPUs"). Worked out at each login,
+  as a laptop's MUX can change the card; a `PLEAMAR_GPU` set before it is kept;
+  with one card it does nothing. The installer's Dependencies write it for
+  Flamingo Desktop (`installer/rendercard.go`, also on updates).
+- What it sees on a machine: `python3 tools/render-card.py --explain`.
+- Undo: delete that line.
+
+## Flamingo Plasma: the screen-share prompt (2026-12-16)
+
+- `python3 tools/share-portal.py install` (the installer's Plasma step, every
+  run; no root). Writes `~/.local/share/xdg-desktop-portal/portals/flamingo.portal`,
+  `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flamingo.service`
+  and, in `~/.config/xdg-desktop-portal/kde-portals.conf` (a copy of the
+  system's where there was none; other lines kept), `ScreenCast=flamingo;kde;`,
+  then restarts xdg-desktop-portal. Why: without it KDE's own prompt answers.
+- A ScreenCast line of the user's own there is left alone. If D-Bus does not
+  find the service, everything is taken back and KDE's prompt stays.
+- Needs python3 with gi and xdg-desktop-portal-kde: there already.
+- Undo: `python3 tools/share-portal.py remove` (Uninstall does it).

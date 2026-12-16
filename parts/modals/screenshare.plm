@@ -1,7 +1,10 @@
 // The screen-share chooser (xdg-desktop-portal-gnome 49: src/screencastdialog.ui,
 // screencastwidget.ui / .c / .css). pleamar-wm answers the ScreenCast portal
 // itself and asks the scene what to share (win.picking: 1 a display, 2 a
-// window, 3 either); this draws GNOME's dialog and answers with `pick`.
+// window, 3 either); this draws GNOME's dialog and says what was chosen
+// (ss.answer), which session.plm hands it with `pick`. On Flamingo Plasma
+// tools/share-portal.py is the portal's backend and logic/litewin.luau asks
+// and answers, in the same names.
 //
 // An AdwWindow 660 wide, not resizable: a header bar (Cancel; "Share Screen";
 // Share, suggested, insensitive until something is chosen), then 32 px in, 17
@@ -12,13 +15,19 @@
 // 9, padding 11 11 5.5 11; one alone: 50 100), each a button (radius 12,
 // margin 3.5 7, padding 5; chosen: a 3 px accent border) holding its name on
 // monitor_button_bg (radius 7; the primary one with an 8.5 px black top). A
-// single display is chosen at once. Escape cancels. libadwaita's colours: it
+// single display is chosen at once. "Remember this selection" (a check
+// button under the heading) when the app asked for a choice that lasts. Escape cancels. libadwaita's colours: it
 // is a program's window (Style's dk, not the shell's).
 //
-// Needs before it: the palette, wm.ic.* (Windows' icons), icons.
+// Needs before it: the palette, win.picking, win.N.*, wm.ic.* (the windows'
+// icons), icons, mon.main.
 
 part ScreenShare {
     let ss.on = win.picking > 0
+    event ss.answer ->                   // -1 nothing, a window's number, 100 and a display's
+    text ss.heading = "An app wants to share your screen. Choose what you'd like to share."
+    fact ss.canrem = false               // the app asked for a choice that lasts
+    fact ss.rem = true
     fact ss.page = 0                     // 0 windows, 1 displays
     fact ss.selw = -1
     fact ss.selm = -1
@@ -62,7 +71,8 @@ part ScreenShare {
     let ss.mh = (ss.cw - 2 * ss.mpx - ss.mc * 14) / max(ss.mw_sum, 0.1)
     let ss.disp_h = ss.mpt + ss.mh + 7 + ss.mpb
     let ss.page_h = if(ss.page == 0, ss.list_h, ss.disp_h)
-    let ss.content = 32 + ss.head_h + 17 + if(ss.both, 5 + ss.sw_h + 17, 0) + ss.page_h + if(ss.both, 5, 0) + 32
+    let ss.rem_h = if(ss.canrem, 20 + 17, 0)
+    let ss.content = 32 + ss.head_h + 17 + ss.rem_h + if(ss.both, 5 + ss.sw_h + 17, 0) + ss.page_h + if(ss.both, 5, 0) + 32
     let ss.view = min(ss.content, 500)
     let ss.h = ss.hb + ss.view
     let ss.x = round(screen.width / 2 - ss.w / 2)
@@ -71,7 +81,7 @@ part ScreenShare {
 
     group {
         z: 2000001
-        show: ss.t > 0.005 and screen.index == 0
+        show: ss.t > 0.005 and screen.index == mon.main
         opacity: ss.t
         zone box ss.block { from: 0, 0; size: screen.width, screen.height; active: ss.on; label: "Share Screen"; role: region }
         body {
@@ -117,11 +127,28 @@ part ScreenShare {
             clip box { from: ss.x, ss.y + ss.hb; size: ss.w, ss.view; corner: adw.window_radius }
             let ss.ccx = ss.x + 32
             let ss.ccy = ss.y + ss.hb + 32 - ss.scroll
-            text "An app wants to share your screen. Choose what you'd like to share." {
+            text ss.heading {
                 at: ss.x + ss.w / 2, ss.ccy; anchor: center top; width: ss.cw; lines: 2; align: center
                 size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
+            // Remember this selection (libadwaita's check: 20 px with its
+            // margin, radius 6, 2 px border; chosen: the accent and the mark)
+            measure ss.rm
+            text "Remember this selection" { at: -4000, -4000; size: font.base; weight: 400; family: font.ui; color: #000000; measure: ss.rm }
+            let ss.rx0 = round(ss.x + ss.w / 2 - (20 + 6 + ss.rm.width) / 2)
+            let ss.ry0 = ss.ccy + ss.head_h + 17
+            group {
+                show: ss.canrem
+                box { from: ss.rx0, ss.ry0; size: 20, 20; corner: 6; color: accent_bg_color; show: ss.rem }
+                box { from: ss.rx0 + 1, ss.ry0 + 1; size: 18, 18; corner: 5; stroke: 2; color: adw.window_fg_color; opacity: 0.15 + 0.05 * ssrem.hover; show: not ss.rem }
+                image iw_object_select { at: ss.rx0 + 3, ss.ry0 + 3; size: 14, 14; tint: accent_fg_color; show: ss.rem }
+                text "Remember this selection" { at: ss.rx0 + 26, ss.ry0 + 10; anchor: left center; size: font.base; weight: 400; family: font.ui
+                                                 color: adw.window_fg_color; opacity: adw.window_fg_a }
+                zone box ssrem { from: ss.rx0 - 4, ss.ry0 - 4; size: ss.rm.width + 34, 28; corner: adw.button_radius; cursor: pointer; active: ss.on and ss.canrem
+                                 label: "Remember this selection"; role: toggle; checked: ss.rem }
+                on press ssrem { ss.rem = not ss.rem }
+            }
             // the inline view switcher: Window | Display, homogeneous
-            let ss.tsy = ss.ccy + ss.head_h + 17 + 5
+            let ss.tsy = ss.ccy + ss.head_h + 17 + ss.rem_h + 5
             let ss.tw = 150
             let ss.tx0 = ss.x + ss.w / 2 - ss.tw
             group {
@@ -149,7 +176,7 @@ part ScreenShare {
                     on press sstg.$p { ss.page = p }
                 }
             }
-            let ss.py = ss.ccy + ss.head_h + 17 + if(ss.both, 5 + ss.sw_h + 17, 0)
+            let ss.py = ss.ccy + ss.head_h + 17 + ss.rem_h + if(ss.both, 5 + ss.sw_h + 17, 0)
 
             // -- Window: a boxed list (.content)
             group {
@@ -209,11 +236,11 @@ part ScreenShare {
                         box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7
                               color: mix(mix(adw.window_bg_color, mix(adw.window_bg_color, adw.window_fg_color, 0.15), dk), adw.window_fg_color, 0.04 * ssm.$s.hover + 0.04 * ssm.$s.pressed) }
                         group {
-                            show: s == 0
+                            show: s == mon.main
                             clip box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7 }
                             box { from: bx + ip, by + ip; size: mwid - 2 * ip, 8.5; color: #000000 }
                         }
-                        text if(s == 0 and screens.count == 1, "Built-in Display", "Display {s + 1}") { at: bx + mwid / 2, by + ss.mh / 2 + if(s == 0, 4, 0); anchor: center
+                        text if(s == 0 and screens.count == 1, "Built-in Display", "Display {s + 1}") { at: bx + mwid / 2, by + ss.mh / 2 + if(s == mon.main, 4, 0); anchor: center
                              width: mwid - 2 * ip - 16; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
                         zone box ssm.$s { from: bx, by; size: mwid, ss.mh; corner: 12; cursor: pointer; active: ss.on and ss.page == 1 and s < ss.mc
                                           label: "Display {s + 1}"; role: toggle; checked: ss.selm == s }
@@ -226,12 +253,12 @@ part ScreenShare {
     }
     on scroll ss.cz while ss.on { ss.scroll = clamp(ss.scroll - wheel * 40, 0, max(ss.content - ss.view, 0)) }
     // the answers (the scene's one copy on the primary monitor gives them)
-    on press ssc while screen.index == 0 { pick none }
-    on key Escape while ss.on and screen.index == 0 { pick none }
+    on press ssc while screen.index == mon.main { emit ss.answer(-1) }
+    on key Escape while ss.on { emit ss.answer(-1) }
     repeat i in 0..16 {
-        on press sss while ss.page == 0 and ss.selw == i and screen.index == 0 { pick win.$i }
+        on press sss while ss.page == 0 and ss.selw == i and screen.index == mon.main { emit ss.answer(i) }
     }
     repeat s in 0..4 {
-        on press sss while ss.page == 1 and ss.selm == s and screen.index == 0 { pick screen s }
+        on press sss while ss.page == 1 and ss.selm == s and screen.index == mon.main { emit ss.answer(100 + s) }
     }
 }

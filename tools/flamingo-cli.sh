@@ -6,7 +6,8 @@
 #   flamingo update        the latest Flamingo from git, then pleamar, only
 #                          to the version that Flamingo supports (pleamar.pin),
 #                          then what the new version needs (installer.sh
-#                          --update: new packages, config lines)
+#                          --update: new packages, config lines), and Flamingo
+#                          Files and Flamingo Store to their latest releases
 #   flamingo update --flamingo-only   without updating pleamar
 #   flamingo settings      opens Flamingo Settings
 #   flamingo version       the version in use
@@ -60,7 +61,7 @@ version|--version)
     command -v pleamar > /dev/null 2>&1 && pleamar --version
     ;;
 help|--help|-h)
-    sed -n '6,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '6,15p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 *)
     fail "I don't know «$1» (update, settings, version, help)"

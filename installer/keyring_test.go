@@ -79,3 +79,18 @@ func TestSudoersSays(t *testing.T) {
 		}
 	}
 }
+
+// KWallet's lines stay (KDE's programs keep their wallet), and come back in a
+// file an earlier installer turned them off in
+func TestPamKwalletKept(t *testing.T) {
+	in := "auth include system-login\n-auth optional pam_kwallet5.so\nsession include system-login\n-session optional pam_kwallet5.so auto_start\n"
+	out, _ := pamForOo7(in)
+	if strings.Contains(out, pamMark) || strings.Count(out, "pam_kwallet5.so") != 2 || strings.Count(out, "pam_oo7.so") != 2 {
+		t.Errorf("kwallet's lines changed:\n%s", out)
+	}
+	old := strings.ReplaceAll(out, "-session optional pam_kwallet5", pamMark+"-session optional pam_kwallet5")
+	back, ch := pamForOo7(old)
+	if !ch || back != out {
+		t.Errorf("not put back (%v):\n%s", ch, back)
+	}
+}

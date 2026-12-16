@@ -14,13 +14,17 @@
 // Pen, Highlighter, Arrow, Box, Redact, six colours, Undo; Done copies (and
 // saves) it again with what was drawn on it, Close leaves it as it was.
 //
-// One monitor: the first (screen.index 0). Needs before it: the window
-// manager's window boxes (wm.rx … wm.stamp), the palette, the icons.
+// Every monitor: each copy of the shell shows its own, frozen, and what is
+// chosen is in the whole desktop's logical pixels (shot.ox, shot.oy: where
+// this copy's monitor is), so a box can go from one monitor over the next.
+// The bar, the hint and the editor are on the monitor the pointer is on
+// (shot.mon). Needs before it: shot.wm (the scene is the window manager), the window manager's window boxes (wm.rx …
+// wm.stamp), the palette, the icons, mon.main.
 
 part Screenshot {
     event shot.open ->
     event shot.cancel ->
-    event shot.take ->                  // 0 a box, 1 a window, 2 the screen (the box in shot.rx … shot.rh)
+    event shot.take ->                  // 0 a box, 1 a window, 2 the monitor (shot.mon), 3 all of them (the box in shot.rx … shot.rh)
     event shot.opt ->                   // 0 Show Pointer, 1 Save to File, 2 Transparent Window, 3 Annotate
     event shot.p0 ->                    // the editor: a press, a move, a release (x·10⁵ + y, ten-thousandths of the picture)
     event shot.pt ->
@@ -30,7 +34,7 @@ part Screenshot {
     event shot.close ->
     // Quick Settings' Color Picker: the same frozen screen, in pick mode
     // (shot.pk): a loupe at the pointer, a press picks that pixel (shot.rx,
-    // shot.ry of a shot.scw × shot.sch screen; logic/screenshot.luau)
+    // shot.ry; logic/screenshot.luau)
     event shot.pick ->
     event shot.pickat ->
     fact shot.pk = false
@@ -42,7 +46,7 @@ part Screenshot {
     on screenshot_ui { emit shot.open }
     on qs.screenshot { emit shot.open(1) }      // (1: from a menu that fades out first)
     // (the logic takes one opening at a time: every monitor's copy says it)
-    fact shot.quick = -1                // 2 the screen, 1 the focused window: taken as soon as it is shown
+    fact shot.quick = -1                // 2 every monitor, 1 the focused window: taken as soon as it is shown
     on screenshot_full { shot.quick = 2; emit shot.open }
     on screenshot_window { shot.quick = 1; emit shot.open }
 
@@ -70,25 +74,50 @@ part Screenshot {
     fact shot.wi = -1
     fact shot.capt = false
     fact shot.rec = false
+    fact shot.rec_mon = 0               // the monitor it is of; its box in that monitor's own pixels
     fact shot.rec_x = 0
     fact shot.rec_y = 0
     fact shot.rec_w = 0
     fact shot.rec_h = 0
     event shot.rec_done ->
     event shot.rec_cancel ->
-    text shot.img = ""
-    text shot.imgc = ""
     text shot.shot = ""
-    image shot.full = from shot.img, 0, 0
-    image shot.fullc = from shot.imgc, 0, 0
+    // each monitor's picture (without and with the pointer) and its place on
+    // the desktop, in the copies' order (logic/screenshot.luau, as it was
+    // when the screen was taken)
+    // (written out, not in a `repeat`: the shotfreeze surface below does not
+    // find images declared in one)
+    text shot.img.0 = ""
+    text shot.imgc.0 = ""
+    image shot.full.0 = from shot.img.0, 0, 0
+    image shot.fullc.0 = from shot.imgc.0, 0, 0
+    fact shot.m.0.x = 0
+    fact shot.m.0.y = 0
+    text shot.img.1 = ""
+    text shot.imgc.1 = ""
+    image shot.full.1 = from shot.img.1, 0, 0
+    image shot.fullc.1 = from shot.imgc.1, 0, 0
+    fact shot.m.1.x = 0
+    fact shot.m.1.y = 0
+    text shot.img.2 = ""
+    text shot.imgc.2 = ""
+    image shot.full.2 = from shot.img.2, 0, 0
+    image shot.fullc.2 = from shot.imgc.2, 0, 0
+    fact shot.m.2.x = 0
+    fact shot.m.2.y = 0
+    text shot.img.3 = ""
+    text shot.imgc.3 = ""
+    image shot.full.3 = from shot.img.3, 0, 0
+    image shot.fullc.3 = from shot.imgc.3, 0, 0
+    fact shot.m.3.x = 0
+    fact shot.m.3.y = 0
+    fact shot.mon = 0                   // the monitor the pointer is on
     image shot.pic = from shot.shot, 0, 0
-    // what is taken, for the logic: the box (logical pixels), the screen, the corners
+    // what is taken, for the logic: the box (the desktop's logical pixels), the corners
     fact shot.rx = 0
     fact shot.ry = 0
     fact shot.rw = 0
     fact shot.rh = 0
-    fact shot.scw = 1
-    fact shot.sch = 1
     fact shot.wr = 15
     fact shot.pw = 1                    // the picture taken, in pixels
     fact shot.ph = 1
@@ -106,33 +135,69 @@ part Screenshot {
 
     let shot.W = screen.width
     let shot.H = screen.height
-    let shot.here = shot.on and screen.index == 0
+    let shot.ox = pick(screen.index, shot.m.0.x, shot.m.1.x, shot.m.2.x, shot.m.3.x)
+    let shot.oy = pick(screen.index, shot.m.0.y, shot.m.1.y, shot.m.2.y, shot.m.3.y)
+    let shot.me = shot.mon == screen.index
 
-    // ---- the window under the pointer (as wm.ptop: the one on top; this
-    // workspace, this monitor), then its index
+    // (pointer.x and pointer.y, not cursor.x: that one is not said from a
+    // second monitor's corner in its copy; CLAUDE.md)
+    // ---- the window under the pointer (the one on top; this workspace, this
+    // monitor), then its index. Reckoned from facts every copy shares, which
+    // the copy of the pointer's monitor sets: a `let` added up over a repeat
+    // is worked out once, as the first copy reads it, and on any other
+    // monitor no window was ever found (docs/pleamar-workarounds.md)
+    fact shot.px = -1                   // the pointer, from shot.mon's corner
+    fact shot.py = -1
+    on change pointer.x while shot.on and shot.me { shot.px = pointer.x; shot.py = pointer.y }
+    on change pointer.y while shot.on and shot.me { shot.px = pointer.x; shot.py = pointer.y }
+    let shot.wx[16]
+    let shot.wy[16]
+    let shot.ww[16]
+    let shot.wh[16]
+    repeat i in 0..16 {
+        // its box on its monitor, as that one's copy has it when the screen is taken
+        fact shot.kx.$i = 0
+        fact shot.ky.$i = 0
+        fact shot.kw.$i = 0
+        fact shot.kh.$i = 0
+        on change shot.on while shot.on and win.$i.open and win.$i.screen == screen.index {
+            shot.kx.$i = wm.rx[i] + (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
+            shot.ky.$i = wm.ry[i]; shot.kw.$i = wm.rw[i]; shot.kh.$i = wm.rh[i]
+        }
+        shot.wx[i] = shot.kx.$i
+        shot.wy[i] = shot.ky.$i
+        shot.ww[i] = shot.kw.$i
+        shot.wh[i] = shot.kh.$i
+    }
     let shot.top = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
-        let hy = cursor.y - wm.ry[i]
-        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        let hx = shot.px - shot.kx.$i
+        let hy = shot.py - shot.ky.$i
+        let hit = win.$i.open and win.$i.screen == shot.mon and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < shot.kw.$i and hy < shot.kh.$i
         shot.top = max(shot.top, if(hit, wm.stamp.$i + if(win.$i.fullscreen, 100000, 0), -1))
     }
     let shot.hw = -1
     repeat i in 0..16 {
-        let hx = cursor.x - wm.rx[i] - (win.$i.workspace - 1 - wm.ws_pos) * (wm.W + shell.ws_spacing)
-        let hy = cursor.y - wm.ry[i]
-        let hit = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < wm.rw[i] and hy < wm.rh[i]
+        let hx = shot.px - shot.kx.$i
+        let hy = shot.py - shot.ky.$i
+        let hit = win.$i.open and win.$i.screen == shot.mon and not win.$i.minimized and not win.$i.aside and hx >= 0 and hy >= 0 and hx < shot.kw.$i and hy < shot.kh.$i
         shot.hw = max(shot.hw, if(hit and wm.stamp.$i + if(win.$i.fullscreen, 100000, 0) == shot.top and shot.top >= 0, i, -1))
     }
     // the focused window's box (Alt+Print; shot.focus: the includer's, as
     // win.focus in the window manager's scene, parts/lite/shotwins.plm in Lite)
     let shot.fw = shot.focus
-    // the box shown: the drag's, else the window's, else the screen
+    // the box shown, on the desktop: the drag's, else the window's, else the monitor
     let shot.sel = shot.drag and shot.mv
-    let shot.x0 = if(shot.sel, min(shot.ax, shot.bx), if(shot.hw >= 0, wm.rx[shot.hw], 0))
-    let shot.y0 = if(shot.sel, min(shot.ay, shot.by), if(shot.hw >= 0, wm.ry[shot.hw], 0))
-    let shot.x1 = if(shot.sel, max(shot.ax, shot.bx), if(shot.hw >= 0, wm.rx[shot.hw] + wm.rw[shot.hw], shot.W))
-    let shot.y1 = if(shot.sel, max(shot.ay, shot.by), if(shot.hw >= 0, wm.ry[shot.hw] + wm.rh[shot.hw], shot.H))
+    let shot.x0 = if(shot.sel, min(shot.ax, shot.bx), shot.ox + if(shot.hw >= 0, shot.wx[shot.hw], 0))
+    let shot.y0 = if(shot.sel, min(shot.ay, shot.by), shot.oy + if(shot.hw >= 0, shot.wy[shot.hw], 0))
+    let shot.x1 = if(shot.sel, max(shot.ax, shot.bx), shot.ox + if(shot.hw >= 0, shot.wx[shot.hw] + shot.ww[shot.hw], shot.W))
+    let shot.y1 = if(shot.sel, max(shot.ay, shot.by), shot.oy + if(shot.hw >= 0, shot.wy[shot.hw] + shot.wh[shot.hw], shot.H))
+    // and as it is here: this monitor's part of it (none: all of it dimmed)
+    let shot.lit = shot.me or shot.sel
+    let shot.l0 = if(shot.lit, clamp(shot.x0 - shot.ox, 0, shot.W), 0)
+    let shot.t0 = if(shot.lit, clamp(shot.y0 - shot.oy, 0, shot.H), 0)
+    let shot.l1 = if(shot.lit, clamp(shot.x1 - shot.ox, 0, shot.W), 0)
+    let shot.t1 = if(shot.lit, clamp(shot.y1 - shot.oy, 0, shot.H), 0)
     let shot.iswin = not shot.sel and shot.hw >= 0
     let shot.isscr = not shot.sel and shot.hw < 0
 
@@ -152,46 +217,55 @@ part Screenshot {
     // keys
     on key Escape while shot.on and not shot.ed { emit shot.cancel }
     on key Escape while shot.on and shot.ed { emit shot.close }
-    on key Return while shot.here and not shot.ed and not shot.pk and not shot.busy { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; emit shot.take(2) }
-    on key Return while shot.here and shot.ed and not shot.busy { emit shot.done }
-    on key ctrl+z while shot.here and shot.ed { emit shot.undo }
+    // (heard by the copy that has the keyboard, which need not be the
+    // pointer's monitor: the logic knows what shot.mon is)
+    on key Return while shot.on and not shot.ed and not shot.pk and not shot.busy { emit shot.take(2) }
+    on key Return while shot.on and shot.ed and not shot.busy { emit shot.done }
+    on key ctrl+z while shot.on and shot.ed { emit shot.undo }
     // Ctrl+C in the editor: done (copied, with what was drawn)
-    on key ctrl+c while shot.here and shot.ed and not shot.busy { emit shot.done }
+    on key ctrl+c while shot.on and shot.ed and not shot.busy { emit shot.done }
     // Shift+Print / Alt+Print: taken as soon as the frozen screen is there
-    on change shot.on while shot.on and shot.quick == 2 and screen.index == 0 { shot.rx = 0; shot.ry = 0; shot.rw = shot.W; shot.rh = shot.H; shot.scw = shot.W; shot.sch = shot.H; shot.quick = -1; emit shot.take(2) }
-    on change shot.on while shot.on and shot.quick == 1 and screen.index == 0 and shot.fw >= 0 {
-        shot.rx = wm.rx[shot.fw]; shot.ry = wm.ry[shot.fw]; shot.rw = wm.rw[shot.fw]; shot.rh = wm.rh[shot.fw]
-        shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius; shot.quick = -1; shot.wi = shot.fw; emit shot.take(1) }
+    on change shot.on while shot.on and shot.quick == 2 and screen.index == mon.main { shot.quick = -1; emit shot.take(3) }
+    on change shot.on while shot.on and shot.quick == 1 and shot.fw >= 0 and win[shot.fw].screen == screen.index {
+        shot.mon = screen.index; shot.rx = shot.ox + wm.rx[shot.fw]; shot.ry = shot.oy + wm.ry[shot.fw]; shot.rw = wm.rw[shot.fw]; shot.rh = wm.rh[shot.fw]
+        shot.wr = adw.window_radius; shot.quick = -1; shot.wi = shot.fw; emit shot.take(1) }
     on change shot.on while not shot.on { shot.quick = -1; shot.drag = false; shot.mode = 0 }
 
     group {
         z: 1000050
-        show: shot.here and not shot.capt
+        show: shot.on and not (shot.capt and shot.me)
         // the screen as it was (with the pointer when Show Pointer is on)
-        image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
-        image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
+        repeat s in 0..4 {
+            image shot.full.$s { at: 0, 0; size: shot.W, shot.H; show: screen.index == s and not shot.ptr }
+            image shot.fullc.$s { at: 0, 0; size: shot.W, shot.H; show: screen.index == s and shot.ptr }
+        }
 
         // ---- picking a colour (the Color Picker): the pixels under the
         // pointer, eight times as big in a round loupe, the one picked framed
         group {
             show: shot.pk and not shot.ed
             zone box shot.kz { from: 0, 0; size: shot.W, shot.H; cursor: crosshair; active: not shot.busy; label: "Screen"; role: region }
-            on press shot.kz { shot.rx = pointer.x; shot.ry = pointer.y; shot.scw = shot.W; shot.sch = shot.H; emit shot.pickat }
+            on enter shot.kz { shot.mon = screen.index }
+            on press shot.kz { shot.rx = shot.ox + pointer.x; shot.ry = shot.oy + pointer.y; emit shot.pickat }
+            group {
+            show: shot.me
             let shot.lz = 8                                 // the loupe's zoom
             let shot.lr = 64                                // its radius
-            let shot.lx = floor(cursor.x)
-            let shot.ly = floor(cursor.y)
+            let shot.lx = floor(pointer.x)
+            let shot.ly = floor(pointer.y)
             body {
                 color: shell.system_fg_color
                 shadow: 0, 2, 12, shell.shadow_a
-                ellipse { at: cursor.x, cursor.y; radius: shot.lr + 2 }
+                ellipse { at: pointer.x, pointer.y; radius: shot.lr + 2 }
             }
             group {
-                clip ellipse { at: cursor.x, cursor.y; radius: shot.lr }
-                image shot.full { at: cursor.x - (shot.lx + 0.5) * shot.lz, cursor.y - (shot.ly + 0.5) * shot.lz; size: shot.W * shot.lz, shot.H * shot.lz }
+                clip ellipse { at: pointer.x, pointer.y; radius: shot.lr }
+                repeat s in 0..4 {
+                    image shot.full.$s { at: pointer.x - (shot.lx + 0.5) * shot.lz, pointer.y - (shot.ly + 0.5) * shot.lz; size: shot.W * shot.lz, shot.H * shot.lz; show: screen.index == s }
+                }
             }
-            box { from: cursor.x - shot.lz / 2 - 1, cursor.y - shot.lz / 2 - 1; size: shot.lz + 2, shot.lz + 2; stroke: 1; color: shell.system_fg_color }
-            box { from: cursor.x - shot.lz / 2 - 2, cursor.y - shot.lz / 2 - 2; size: shot.lz + 4, shot.lz + 4; stroke: 1; color: adw.dark_5; opacity: 0.6 }
+            box { from: pointer.x - shot.lz / 2 - 1, pointer.y - shot.lz / 2 - 1; size: shot.lz + 2, shot.lz + 2; stroke: 1; color: shell.system_fg_color }
+            box { from: pointer.x - shot.lz / 2 - 2, pointer.y - shot.lz / 2 - 2; size: shot.lz + 4, shot.lz + 4; stroke: 1; color: adw.dark_5; opacity: 0.6 }
             measure shot.pkm
             body {
                 color: shell.system_overlay_bg_color
@@ -200,33 +274,42 @@ part Screenshot {
             }
             text "Click to pick a color" { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
                  color: shell.system_fg_color; measure: shot.pkm }
+            }
         }
 
         // ---- choosing (not in the editor)
         group {
             show: not shot.ed and not shot.pk
             zone box shot.pz { from: 0, 0; size: shot.W, shot.H; cursor: crosshair; active: not shot.busy; label: "Screen"; role: region }
-            on press shot.pz { shot.ax = pointer.x; shot.ay = pointer.y; shot.bx = pointer.x; shot.by = pointer.y; shot.mv = false; shot.drag = true }
-            on drag shot.pz { shot.bx = pointer.x; shot.by = pointer.y; shot.mv = shot.mv or abs(pointer.x - shot.ax) + abs(pointer.y - shot.ay) > 6 }
+            on enter shot.pz while not shot.drag { shot.mon = screen.index; shot.px = pointer.x; shot.py = pointer.y }
+            on press shot.pz { shot.mon = screen.index; shot.ax = shot.ox + pointer.x; shot.ay = shot.oy + pointer.y; shot.bx = shot.ox + pointer.x; shot.by = shot.oy + pointer.y; shot.mv = false; shot.drag = true }
+            // Past the edge, over the next monitor: a compositor of its own
+            // goes on saying where the pointer is from this one's corner; in
+            // pleamar-wm's session (shot.wm) it is said in that monitor's
+            // copy, where it is inside the screen
+            let shot.pin = shot.wm and shot.drag and not shot.ed and pointer.x >= 0 and pointer.x < shot.W and pointer.y >= 0 and pointer.y < shot.H
+            on change pointer.x while shot.pin { shot.bx = shot.ox + pointer.x; shot.by = shot.oy + pointer.y; shot.mv = shot.mv or abs(shot.ox + pointer.x - shot.ax) + abs(shot.oy + pointer.y - shot.ay) > 6 }
+            on change pointer.y while shot.pin { shot.bx = shot.ox + pointer.x; shot.by = shot.oy + pointer.y; shot.mv = shot.mv or abs(shot.ox + pointer.x - shot.ax) + abs(shot.oy + pointer.y - shot.ay) > 6 }
+            on drag shot.pz while not shot.wm { shot.bx = shot.ox + pointer.x; shot.by = shot.oy + pointer.y; shot.mv = shot.mv or abs(shot.ox + pointer.x - shot.ax) + abs(shot.oy + pointer.y - shot.ay) > 6 }
             on release shot.pz {
-                shot.bx = pointer.x; shot.by = pointer.y
                 shot.rx = shot.x0; shot.ry = shot.y0; shot.rw = shot.x1 - shot.x0; shot.rh = shot.y1 - shot.y0
-                shot.scw = shot.W; shot.sch = shot.H; shot.wr = adw.window_radius
+                shot.wr = adw.window_radius
                 shot.wi = if(shot.sel, -1, shot.hw)
                 emit shot.take(if(shot.sel, 0, if(shot.hw >= 0, 1, 2)))
                 shot.drag = false
             }
             // the rest dimmed; the box clear, its border in the accent
-            box { from: 0, 0; size: shot.W, shot.y0; color: adw.dark_5; opacity: 0.4 }
-            box { from: 0, shot.y1; size: shot.W, shot.H - shot.y1; color: adw.dark_5; opacity: 0.4 }
-            box { from: 0, shot.y0; size: shot.x0, shot.y1 - shot.y0; color: adw.dark_5; opacity: 0.4 }
-            box { from: shot.x1, shot.y0; size: shot.W - shot.x1, shot.y1 - shot.y0; color: adw.dark_5; opacity: 0.4 }
-            box { from: shot.x0 + if(shot.isscr, 2, -1), shot.y0 + if(shot.isscr, 2, -1); size: shot.x1 - shot.x0 + if(shot.isscr, -4, 2), shot.y1 - shot.y0 + if(shot.isscr, -4, 2)
+            box { from: 0, 0; size: shot.W, shot.t0; color: adw.dark_5; opacity: 0.4 }
+            box { from: 0, shot.t1; size: shot.W, shot.H - shot.t1; color: adw.dark_5; opacity: 0.4 }
+            box { from: 0, shot.t0; size: shot.l0, shot.t1 - shot.t0; color: adw.dark_5; opacity: 0.4 }
+            box { from: shot.l1, shot.t0; size: shot.W - shot.l1, shot.t1 - shot.t0; color: adw.dark_5; opacity: 0.4 }
+            box { show: shot.lit; from: shot.x0 - shot.ox + if(shot.isscr, 2, -1), shot.y0 - shot.oy + if(shot.isscr, 2, -1); size: shot.x1 - shot.x0 + if(shot.isscr, -4, 2), shot.y1 - shot.y0 + if(shot.isscr, -4, 2)
                   corner: if(shot.iswin, adw.window_radius + 1, if(shot.isscr, shell.radius, 2)); stroke: 2; color: accent_bg_color }
             // a box being drawn says how big it is
             group {
-                show: shot.sel
-                text "{round(shot.x1 - shot.x0)} × {round(shot.y1 - shot.y0)}" { at: shot.x1, shot.y1 + 8; anchor: right top; size: 12; weight: 700; family: font.ui
+                // (on the monitor its bottom right corner is on)
+                show: shot.sel and shot.x1 > shot.ox and shot.x1 <= shot.ox + shot.W and shot.y1 > shot.oy and shot.y1 <= shot.oy + shot.H
+                text "{round(shot.x1 - shot.x0)} × {round(shot.y1 - shot.y0)}" { at: shot.x1 - shot.ox, shot.y1 - shot.oy + 8; anchor: right top; size: 12; weight: 700; family: font.ui
                      color: shell.system_fg_color; shadow: 0, 1, 3, 0.6 }
             }
             // what to do, at the top
@@ -237,12 +320,12 @@ part Screenshot {
                 color: shell.system_overlay_bg_color
                 shadow: 0, 2, 8, shell.shadow_a
                 box { from: shot.W / 2 - shot.hint_w / 2, 24; size: shot.hint_w, 36; corner: 18 }
-                show: not shot.drag
+                show: not shot.drag and shot.me
             }
             text if(shot.has_err, shot.err, "Click a window or the screen, or drag to select an area") { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
-                 color: shell.system_fg_color; measure: shot.hintm; show: not shot.drag and (shot.mode == 0 or shot.has_err) }
+                 color: shell.system_fg_color; measure: shot.hintm; show: shot.me and not shot.drag and (shot.mode == 0 or shot.has_err) }
             text "Click a window or the screen, or drag to select an area to record" { at: shot.W / 2, 42; anchor: center; size: font.base; weight: 700; family: font.ui
-                 color: shell.system_fg_color; measure: shot.hintr; show: not shot.drag and shot.mode > 0 and not shot.has_err }
+                 color: shell.system_fg_color; measure: shot.hintr; show: shot.me and not shot.drag and shot.mode > 0 and not shot.has_err }
 
             // the bar: Image / GIF / Video, the four switches (for pictures
             // only), then Cancel
@@ -272,7 +355,7 @@ part Screenshot {
             let shot.t3x = shot.t2x + shot.tw2 + shell.padding
             let shot.cxx = shot.bx0 + shot.bw - shell.padding * 2 - 36
             group {
-                show: not shot.drag
+                show: not shot.drag and shot.me
                 body {
                     color: shell.system_overlay_bg_color
                     shadow: 0, 4, 16, shell.shadow_a
@@ -330,8 +413,9 @@ part Screenshot {
         }
 
         // ---- the editor
+        box { from: 0, 0; size: shot.W, shot.H; color: adw.dark_5; opacity: 0.65; show: shot.ed and not shot.me }
         group {
-            show: shot.ed
+            show: shot.ed and shot.me
             box { from: 0, 0; size: shot.W, shot.H; color: adw.dark_5; opacity: 0.65 }
             // the picture (on a faint card, for a transparent one), what is drawn on it
             box { from: shot.dx - 1, shot.dy - 1; size: shot.dw + 2, shot.dh + 2; corner: 4; color: shell.system_fg_color; opacity: 0.08 }
@@ -504,16 +588,30 @@ part Screenshot {
     surface shotfreeze {
         size: full, full
         level: overlay
+        reserve: -1                     // (over a bar's room too)
         captures: hidden
         keyboard: none
+        screens: each max 4
         open: shot.capt
-        image shot.full { at: 0, 0; size: shot.W, shot.H; show: not shot.ptr }
-        image shot.fullc { at: 0, 0; size: shot.W, shot.H; show: shot.ptr }
-        box { from: 0, 0; size: shot.W, shot.ry; color: adw.dark_5; opacity: 0.4 }
-        box { from: 0, shot.ry + shot.rh; size: shot.W, shot.H - shot.ry - shot.rh; color: adw.dark_5; opacity: 0.4 }
-        box { from: 0, shot.ry; size: shot.rx, shot.rh; color: adw.dark_5; opacity: 0.4 }
-        box { from: shot.rx + shot.rw, shot.ry; size: shot.W - shot.rx - shot.rw, shot.rh; color: adw.dark_5; opacity: 0.4 }
-        box { from: shot.rx - 1, shot.ry - 1; size: shot.rw + 2, shot.rh + 2; corner: adw.window_radius + 1; stroke: 2; color: accent_bg_color }
+        // (on the window's own monitor; the others go on showing theirs)
+        group {
+        show: shot.me
+        let sf.x = shot.rx - shot.ox
+        let sf.y = shot.ry - shot.oy
+        image shot.full.0 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 0 and not shot.ptr }
+        image shot.fullc.0 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 0 and shot.ptr }
+        image shot.full.1 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 1 and not shot.ptr }
+        image shot.fullc.1 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 1 and shot.ptr }
+        image shot.full.2 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 2 and not shot.ptr }
+        image shot.fullc.2 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 2 and shot.ptr }
+        image shot.full.3 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 3 and not shot.ptr }
+        image shot.fullc.3 { at: 0, 0; size: shot.W, shot.H; show: screen.index == 3 and shot.ptr }
+        box { from: 0, 0; size: shot.W, sf.y; color: adw.dark_5; opacity: 0.4 }
+        box { from: 0, sf.y + shot.rh; size: shot.W, shot.H - sf.y - shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: 0, sf.y; size: sf.x, shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: sf.x + shot.rw, sf.y; size: shot.W - sf.x - shot.rw, shot.rh; color: adw.dark_5; opacity: 0.4 }
+        box { from: sf.x - 1, sf.y - 1; size: shot.rw + 2, shot.rh + 2; corner: adw.window_radius + 1; stroke: 2; color: accent_bg_color }
+        }
     }
 
     // Done and Cancel (and how long it has gone): under the box, else over
@@ -552,7 +650,7 @@ part Screenshot {
     // screen's edge), and the pill when it fits under or over the box
     group {
         z: 1000040
-        show: shot.rec and screen.index == 0
+        show: shot.rec and screen.index == shot.rec_mon
         let rb.x0 = shot.rec_x - 2
         let rb.y0 = shot.rec_y - 2
         let rb.x1 = shot.rec_x + shot.rec_w + 2
@@ -573,16 +671,21 @@ part Screenshot {
     surface shotrec {
         size: full, full
         level: overlay
+        reserve: -1                     // (over a bar's room too)
         captures: hidden
         keyboard: none
+        screens: each max 4
         open: shot.rec and rp.inside
-        ShotRecPill(rp.x, rp.y)
+        group {
+            show: screen.index == shot.rec_mon
+            ShotRecPill(rp.x, rp.y)
+        }
     }
 
     // an error while closed (grim missing): a short note at the top
     group {
         z: 1000050
-        show: shot.has_err and not shot.on and screen.index == 0
+        show: shot.has_err and not shot.on and screen.index == mon.main
         measure shot.errm
         body {
             color: shell.system_overlay_bg_color

@@ -27,6 +27,7 @@ part LiteWindows {
     // (the taskbar's logic-owned running list is the window manager's: here
     // the desktop's own list is shown as it is)
     fact dk.own = false
+    fact dk.np = 0                       // how many are pinned (logic/litewin.luau): the places a pin can be dragged to
     let dk.allx = false
     let dk.pinned = 0
     let dk.all = min(win.docks.0, 12)

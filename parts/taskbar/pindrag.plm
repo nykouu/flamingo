@@ -1,0 +1,33 @@
+// Dragging a pinned program along the dock or the taskbar changes its turn
+// among the pinned ones (gnome-shell js/ui/dash.js takes a favourite dragged
+// to another place; here the icon follows the pointer along the bar and the
+// others make room, 150 ms). The items are drawn by parts/overview/chrome.plm,
+// parts/taskbar/taskbar.plm and parts/lite/dock.plm; a press there says which
+// is held, and a click is what is let go before it moved 8 px. Who keeps the
+// order hears dk.move: logic/dockfilter.luau on Flamingo Desktop,
+// logic/litewin.luau on Plasma and Lite; it lets go (dk.dr -1) once the
+// items are in their new places, so nothing jumps.
+//
+// Needs before it: dk.hp, dk.own (OverviewChrome, or parts/lite/windows.plm),
+// ui.sw_here.
+
+part PinDrag {
+    fact dk.dr = -1                      // the item held
+    fact dk.drm = false                  // it moved: a drag, not a click
+    fact dk.drs = 48                     // from one place to the next, in pixels
+    fact dk.dr0 = 0                      // where it was pressed, along the bar
+    fact dk.dp0 = 0                      // its place then
+    fact dk.dp1 = 0                      // the place it is over
+    prop dk.dro = 0 ~150ms               // how far it is from its place
+    // (item * 100 + the new place)
+    event dk.move ->
+    // the dock line changed outside the shell (the installer pinned an app it
+    // installed): `say wm "emit dk.reload"`, and the logic reads it again
+    event dk.reload ->
+    repeat k in 0..12 {
+        // the others' steps aside
+        let pl = if(ui.sw_here or dk.own, dk.hp.$k, k)
+        prop dk.sh.$k = 0 ~150ms
+        follow dk.sh.$k = if(not dk.drm or dk.dr == k, 0, if(pl > dk.dp0 and pl <= dk.dp1, -1, if(pl < dk.dp0 and pl >= dk.dp1, 1, 0))) * dk.drs
+    }
+}

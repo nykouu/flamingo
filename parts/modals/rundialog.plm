@@ -54,7 +54,7 @@ part RunDialog {
 
     group {
         z: 2000001
-        show: rd.t > 0.005 and screen.index == 0
+        show: rd.t > 0.005 and screen.index == mon.main
         box { from: 0, 0; size: screen.width, screen.height; color: #000000; opacity: 0.4 * if(rd.open, 1, rd.t) }
         zone box rd.block { from: 0, 0; size: screen.width, screen.height; active: rd.open; label: "Dialog"; role: region }
         group {

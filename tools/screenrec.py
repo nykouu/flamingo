@@ -12,9 +12,10 @@ sound comes from PulseAudio / PipeWire: the default output's monitor
 beside it by ffmpeg and mixed in when it stops.
 
   screenrec.py start AUDIO    AUDIO 0 none, 1 the system's, 2 the system's and the microphone
-  screenrec.py start AUDIO X,Y,W,H,SW gif|video
-                              a part of the screen (the screenshot tool's GIF and
-                              Video; logical pixels of a screen SW wide): wf-recorder
+  screenrec.py start AUDIO X,Y,W,H,SW[,OX,OY,NAME] gif|video
+                              a part of a monitor (the screenshot tool's GIF and
+                              Video; its logical pixels, SW wide, at OX,OY on the
+                              desktop): wf-recorder
                               records just that, the portal's whole monitor is cut
                               to it when it stops; a GIF is made from it by ffmpeg
                               (15 frames a second, at most 960 wide, its own palette)
@@ -24,7 +25,7 @@ beside it by ffmpeg and mixed in when it stops.
   screenrec.py portal AUDIO   (start's, on Plasma: the portal's session and
                               GStreamer, for as long as the recording goes)
 """
-import datetime, json, os, shutil, signal, subprocess, sys, time
+import datetime, json, os, re, shutil, signal, subprocess, sys, time
 
 DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "screenrec")
 STATE = os.path.join(DIR, "state.json")
@@ -70,18 +71,20 @@ def kde_here():
     return "KDE" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper().split(":") or bool(os.environ.get("KDE_FULL_SESSION"))
 
 
-TOKEN = os.path.join(DIR, "restore-token")
 STATUS = os.path.join(DIR, "portal.status")
 
 
 def parse_geom(g):
-    """X,Y,W,H,SW → ints, W and H even (H.264's 4:2:0 wants them so), or None."""
+    """X,Y,W,H,SW[,OX,OY,NAME] → ints, W and H even (H.264's 4:2:0 wants them so), or None."""
     try:
-        x, y, w, h, sw = [int(float(v)) for v in g.split(",")]
+        f = g.split(",")
+        x, y, w, h, sw = [int(float(v)) for v in f[:5]]
+        ox, oy = [int(float(v)) for v in f[5:7]] if len(f) >= 7 else (0, 0)
     except (ValueError, AttributeError):
         return None
+    name = f[7] if len(f) > 7 and re.fullmatch(r"[\w.-]+", f[7]) else ""
     w, h = max(2, w - w % 2), max(2, h - h % 2)
-    return {"x": max(0, x), "y": max(0, y), "w": w, "h": h, "sw": max(1, sw)}
+    return {"x": max(0, x), "y": max(0, y), "w": w, "h": h, "sw": max(1, sw), "ox": ox, "oy": oy, "name": name}
 
 
 def portal_start(audio, geom=None, kind="video"):
@@ -95,7 +98,8 @@ def portal_start(audio, geom=None, kind="video"):
         if os.path.exists(f):
             os.remove(f)
     log = open(os.path.join(DIR, "portal.log"), "w")
-    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "portal", str(audio)], stdin=subprocess.DEVNULL,
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "portal", str(audio)]
+                         + ([geom["name"], str(geom["ox"]), str(geom["oy"])] if geom and geom["name"] else []), stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, start_new_session=True)
     end = time.time() + 120
     while time.time() < end:
@@ -105,6 +109,8 @@ def portal_start(audio, geom=None, kind="video"):
             st = ""
         if st == "recording":
             break
+        if st.startswith("other "):
+            fail("cancelled: another monitor was chosen", "Choose %s: the area you selected is on it." % st[6:])
         if st.startswith("failed") or st == "cancelled" or p.poll() is not None:
             if st == "cancelled":
                 sys.exit("cancelled")
@@ -125,8 +131,11 @@ def portal_start(audio, geom=None, kind="video"):
     print("ok")
 
 
-def portal_record(audio):
-    """The portal's ScreenCast session and GStreamer, until SIGINT (stop)."""
+def portal_record(audio, name="", at=None):
+    """The portal's ScreenCast session and GStreamer, until SIGINT (stop).
+    name, at: the monitor it has to be (a part of it was chosen): each has an
+    answer kept of its own, and another one chosen in the dialog is refused."""
+    TOKEN = os.path.join(DIR, "restore-token" + ("-" + name if name else ""))
     from gi.repository import Gio, GLib
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     sender = bus.get_unique_name()[1:].replace(".", "_")
@@ -185,10 +194,14 @@ def portal_record(audio):
         if code != 0:
             status("cancelled" if code == 1 else "failed: Start")
             return 1
+        streams = res.get("streams") or []
+        where = streams[0][1].get("position") if streams else None
+        if at and where and tuple(where) != tuple(at):
+            status("other " + name)
+            return 1
         if res.get("restore_token"):
             with open(TOKEN, "w") as f:
                 f.write(res["restore_token"])
-        streams = res.get("streams") or []
         if not streams:
             status("failed: no stream")
             return 1
@@ -253,6 +266,15 @@ def portal_record(audio):
     return 0
 
 
+def first_monitor():
+    try:
+        l = json.loads(subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "displays.py"), "list"],
+                                      capture_output=True, text=True, timeout=5).stdout)
+        return next((m["name"] for m in l if m["enabled"]), "")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return ""
+
+
 def start(audio, geom=None, kind="video"):
     if kind == "gif" and not shutil.which("ffmpeg"):
         fail("missing: ffmpeg", "A GIF needs ffmpeg.")
@@ -268,7 +290,13 @@ def start(audio, geom=None, kind="video"):
             os.remove(f)
     cmd = ["wf-recorder", "-y", "-f", video, "-c", "libx264", "-p", "preset=veryfast"]
     if geom:
-        cmd += ["-g", "%d,%d %dx%d" % (geom["x"], geom["y"], geom["w"], geom["h"])]
+        cmd += ["-g", "%d,%d %dx%d" % (geom["x"] + geom["ox"], geom["y"] + geom["oy"], geom["w"], geom["h"])]
+    else:
+        # (with several monitors wf-recorder asks which, on a terminal: the
+        # first one, the bar's)
+        first = first_monitor()
+        if first:
+            cmd += ["-o", first]
     if audio >= 1:
         # without pactl or wpctl, the sound server's own name for it
         sink = default_node("sink")
@@ -435,7 +463,8 @@ def main(a):
     elif a[0] == "cancel":
         cancel()
     elif a[0] == "portal":
-        sys.exit(portal_record(int(a[1]) if len(a) > 1 else 1))
+        at = (int(a[3]), int(a[4])) if len(a) > 4 else None
+        sys.exit(portal_record(int(a[1]) if len(a) > 1 else 1, a[2] if len(a) > 2 else "", at))
     else:
         sys.exit("unknown: " + a[0])
 

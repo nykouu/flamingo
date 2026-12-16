@@ -22,7 +22,7 @@ part OsdDraw {
 
     group {
         z: 1000001
-        show: osd.t > 0.005 and screen.index == 0
+        show: osd.t > 0.005 and screen.index == mon.main
         opacity: osd.t
         body {
             color: shell.osd_bg_color

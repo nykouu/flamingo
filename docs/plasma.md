@@ -219,8 +219,8 @@ goes back to the window picker.
   `[Effect-flamingo-windows] Icons` / `Apps` and reconfigures that effect
   alone, and the effect matches the window's class to an item. A program
   not on the bar, and GNOME's layout (no taskbar, no dock), keep the
-  monitor's top left corner, as GNOME with no icon. The bar is taken to be
-  on KWin's first monitor; the Taskbar's "current workspace only" order is
+  monitor's top left corner, as GNOME with no icon. The bar is on KWin's
+  primary monitor; the Taskbar's "current workspace only" order is
   not followed (the slot is the item's place among all). Checked: the
   effect's matching and places (node, outside KWin), the values written on
   the owner's session; not yet seen minimizing there (their layout is
@@ -388,15 +388,17 @@ real press is the owner's to try.
 
 ## Quick Settings and Settings on Plasma (2026-12-06)
 
-- **Night Light** drives KWin's own (it is KWin that tints the screen there):
-  logic/qsmore.luau works out the strength as on pleamar-wm and hands it to
-  `bus.night` (logic/litewin.luau), which sends the bridge `nightlight K`;
-  tools/lite-windows.py writes kwinrc's `[NightColor]` (Active, Mode
-  Constant, NightTemperature, 6500 K down to Settings' temperature) with
-  `kwriteconfig6 --notify`. The shell's own tint (parts/nightlight.plm) stays
-  off while KWin's is used (`nl.ext`). The installer records the user's
-  NightColor keys and puts them back on uninstall. Not yet turned on in the
-  owner's session (it would tint their screen).
+- **Night Light** is KWin's own, and System Settings' page is where it is set
+  up (2026-12-16): the toggle only writes kwinrc's `[NightColor] Active`
+  (`kwriteconfig6 --notify`, tools/lite-windows.py `nightlight on|off`), so
+  the switching times, the mode and the temperatures stay as chosen there; and
+  it shows what KWin says (`org.kde.KWin.NightLight` `enabled`, at start and on
+  each change), so turning it on or off in System Settings moves the toggle.
+  Flamingo's own schedule and tint (logic/qsmore.luau, parts/nightlight.plm)
+  stay off there (`bus.night_set`, `nl.ext`). Before this Flamingo wrote Mode
+  Constant and its own temperature over them: an update puts back what the
+  installer had recorded, once (`giveNightLightBack`, installer/lite.go).
+  Checked in a private KWin: both ways, and the temperature kept.
 - **Screenshot, Screen Record and Color Picker** go through
   tools/lite-capture.py: Spectacle (region shot, region recording), else
   Flameshot or GNOME Screenshot; the colour picker uses the desktop portal's
@@ -798,8 +800,8 @@ tools/lite-windows.py MORE_KEYS, 2026-12-08), open Flamingo's own screenshot too
 screenshot.plm, included by lite.plm) instead of Spectacle. KWin takes the
 screen for it: tools/screenshot.py grab calls `org.kde.KWin.ScreenShot2`
 CaptureScreen (raw pixels through a pipe, at the monitor's own resolution;
-KWin 6.8 asks no permission of the caller) for the first monitor, with and
-without the pointer, and a one-off KWin script reports that monitor's
+KWin 6.8 asks no permission of the caller) for each monitor, with and
+without the pointer, and a one-off KWin script reports the monitors and the
 windows on the workspace shown (their boxes, stacking order, the active
 one) to a D-Bus name of its own, org.flamingo.Shot, for the moment it takes.
 logic/screenshot.luau fills them into parts/lite/shotwins.plm's names (the
@@ -829,6 +831,39 @@ Checked here: both encoders' pipelines with a test picture and the sound
 (an H.264 and Opus Matroska file); the portal's dialog and a real recording
 are the owner's first one.
 
+**On every monitor** (2026-12-16, with mainline): each monitor is frozen with
+its own picture, the bar is on the one the pointer is on, a box can be drawn
+across them (put together at the finest scale of those it touches), a click
+on a screen takes that one, and Shift+Print takes them all in one picture.
+A recording is of one monitor: the one that holds most of what was chosen,
+with a portal token of its own. Checked in a private KWin with two monitors:
+frozen, and all of them in one 2560 × 800 picture in the editor. Dragging across monitors was
+checked under pleamar-wm only, and no recording was made.
+
+## The screen-share prompt (2026-12-16)
+
+An app that asks to share the screen gets Flamingo's dialog
+(parts/modals/screenshare.plm, GNOME's) instead of KDE's.
+tools/share-portal.py is a portal backend of the user's own, for ScreenCast
+alone, started by D-Bus when an app asks. It only asks: KDE's portal
+(xdg-desktop-portal-kde) still makes the stream. KDE's portal shows no dialog
+when it is given a choice to restore, so the app's request waits until the
+shell has answered (the bridge's ShareAsk, logic/litewin.luau) and then goes
+on with that choice written as KDE's own restore data (a QDataStream; compared
+byte for byte with Qt's). "Remember this selection" is there when the app
+asks for a choice that lasts; a remembered one starts with no question while
+its monitor or app is still there.
+
+KDE's own dialog still answers when the shell is not running or does not take
+the question within 4 s, for a remote-desktop session, for a virtual display,
+and while the screenshot tool is open. One window or one display at a time
+(KDE's could take several, or a region). The dialog lists 16 windows.
+
+Checked in a private KWin with two monitors and PipeWire, through the real
+xdg-desktop-portal: the second monitor and a window each gave a stream,
+Cancel gave the app "cancelled", a remembered choice started by itself. Not
+yet with a browser or OBS in a real session.
+
 ## OSDs over fullscreen windows (2026-12-07)
 
 The volume, microphone and brightness OSD and the workspace switcher popup are
@@ -853,23 +888,71 @@ bar's by its layer (KWin's overlay, 9) and drawn over the slide too
 (ScreenView `osdWindow`; kwin/tests/states.qml checks both). Not yet seen
 in a real slide.
 
+Since 2026-12-16 the workspace switcher popup has its own (`lwso`), on every
+monitor while it shows: with Separate Workspaces per Monitor it is drawn on
+the one that switched. KWin's script tells what each monitor shows
+(tools/lite-windows.py `mons`, by the workspace's id, so one closed before it
+is no switch) and logic/litewin.luau sets `wso.mon`, the monitor's number, -1
+the bar's. Seen in the private KWin with two monitors.
+
 Flamingo Settings rounds its own corners on Plasma (settings.plm: a clip at
 the window's radius, square while maximized; settings.luau sets st.round
 from KDE's session), since Rounded Corners excludes pleamar's windows (the
 shell's surfaces share its window class). Seen on the owner's session
 (2026-12-08).
 
-## Several monitors (2026-12-08)
+## Several monitors (2026-12-08, the primary one 2026-12-16)
 
 The shell's surface, the wallpaper's (`lwall`) and the desktop menu's copies
 are on every monitor (`screens: each max 4`); the bar, its menus, the desktop
-icons and the OSDs stay on the first (`screen.index == 0`), as GNOME's panel
-is on the primary monitor only. The bar's room is kept on the first monitor
-only, by `lres` (docs/pleamar-workarounds.md). Seen on the owner's laptop with
-a second monitor: the wallpaper on both, the taskbar on the laptop's, nothing
-reserved on the other. Not checked yet: a video wallpaper on the second
-monitor (its copy shows the picture), the KWin overview's cards per monitor,
-and which monitor KWin calls first when the primary is changed.
+icons and the OSDs are on the **primary** one only, as GNOME's panel: System
+Settings › Display & Monitor › Primary. pleamar numbers its copies as the
+compositor announces the monitors, which is not the order of preference, so
+tools/monitors.py asks KWin (`kde_output_order_v1`, its first is the primary)
+and tools/lite-entry.py writes the number and the name into what runs
+(`mon.main`, `lite.rmain`, `lite.rname`; lite-run.plm, lite-taskbar.plm). The
+bar's room is kept there alone, by `lres`. When the primary changes
+logic/litemain.luau starts the shell again on it (1.5 s later; at most once a
+minute for the same monitor). The minimize targets and the taskbar's previews
+follow it too.
+
+Seen on the owner's laptop with a second monitor: the wallpaper on both,
+nothing reserved on the other. Checked in a private KWin with two monitors:
+the bar starts on the primary one, and moves when it is changed. Not checked
+yet: a video wallpaper on the second monitor, the KWin overview's cards per
+monitor.
+
+## Separate workspaces per monitor (2026-12-16)
+
+Settings › Multitasking › Multi-Monitor › Separate Workspaces per Monitor is
+KWin's own option (kwinrc `[Windows] PerOutputVirtualDesktops`, KWin 6.8;
+System Settings has it too). KWin is the truth, as for Night Light: the bridge
+says what it is with the workspaces (`per`), the shell writes it only when
+Flamingo Settings changes it, and settings.conf `workspaces_per_monitor`
+follows. An older KWin has no such option: the switch does nothing there.
+
+With it on:
+- KWin's switching keys and swipes act on the monitor the pointer is on (its
+  active output). The list of workspaces is one for all; each monitor shows
+  its own of them. Super+Shift+Page Up / Down and Super+Shift+N carry a window
+  on its own monitor (kwin/scripts/flamingo-wm `shownOn`, `showOn`); an empty
+  workspace goes only when no monitor shows it; tiling lays out what each
+  monitor shows.
+- The overview (Core.qml `ovScreen`, taken as it opens) is on the pointer's
+  monitor with the search, the dash and the app grid. KWin gives a full-screen
+  effect every monitor, so the others draw their desktop as it is, live
+  (ScreenView `here`, `asDesktop`: the same drawing a workspace slide starts
+  from). A press there closes the overview; it does not reach the window.
+- Only the monitor that switched slides (`slideScreen`).
+- The bar's pill is the primary monitor's workspace; the switcher popup is on
+  the monitor that switched.
+- The shell is told `Overview "2"` when the overview is on a monitor without
+  the bar, and leaves its bar and desktop icons as they are (`lite.kaway`).
+
+Checked in a private KWin with two monitors and a pointer of its own: each
+switched alone, a window carried, the overview and the app grid on either, the
+option changed from both sides. Not tried there: the swipe gestures, tiling,
+the Immersive Workspace, a fullscreen window on the other monitor.
 
 ## The taskbar's edge, length and autohide (2026-12-14)
 
@@ -904,6 +987,13 @@ run in KWin yet**: the watcher's script was only checked with `node --check`.
   window (OverlayLayer, over the shell's surfaces). Tried in a private KWin
   (kwin/tests/transition.sh 4-previews); the close button is a "×" glyph,
   not window-close-symbolic.
+- **The pointer in the screen transition** (2026-12-16): KWin paints the
+  pointer into the frame while an effect runs (no plane of its own then), so
+  it was in the held picture and stood still until the fade. The effect hides
+  KWin's and draws it itself, over the picture, where it is. Seen in the
+  effect's own frames in a private KWin with two monitors. Flamingo's own
+  effects are built again when their source changes, not only for a new KWin
+  (installer/kwinfx.go kwinFxSource); KWin loads the new one at the next login.
 - **The screen transition** (Flamingo Transition, kwin/native/
   flamingo-transition): Settings' Style tiles and Quick Settings' Dark Style
   (sty.cap: logic/litewin.luau freezes the screen; sty.release: held 600 ms,
@@ -950,3 +1040,14 @@ run in KWin yet**: the watcher's script was only checked with `node --check`.
   went black. Checked outside KWin
   (`kwin/tests/run.sh previews`); the effect itself only in the session.
   Flamingo Desktop's previews have neither the icon nor peeking yet.
+
+## Pins dragged, the edge barrier (2026-12-16)
+
+A pinned item of the dock, the taskbar or KWin's overview's dash is dragged
+along it to another place (parts/taskbar/pindrag.plm; Dash.qml, `DockMove`
+to the bridge); a click is now on release. The order is session.conf's `dock`
+line. The installer sets KWin's edge barrier to 0 px once (kwinrc
+[EdgeBarrier] EdgeBarrier, System Settings › Screen Edges; put back by
+Uninstall); the corner barrier is left as it is. Checked in a private KWin:
+the taskbar and the dock dragged, the order saved; the dash in
+kwin/tests/states.qml.

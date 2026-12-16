@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -56,6 +57,10 @@ type Install struct {
 	Src    string // where Flamingo ended up (resolved)
 	Log    *Log
 	Home   string
+	NoSudo bool // an unattended update: no password to be had
+
+	appsOnce sync.Once // apps.go appUpdates
+	apps     []appUpdate
 }
 
 const (
@@ -89,6 +94,12 @@ func (x *Install) Steps() []Step {
 		return st
 	}
 
+	// --app files, --app store: that app alone
+	if k, ok := strings.CutPrefix(x.Mode, "app-"); ok {
+		add(appByKey(k).Name, stepFlamingoApp(k))
+		return st
+	}
+
 	pleamarTitle := "pleamar"
 	if x.wants("desktop") {
 		pleamarTitle = "pleamar and pleamar-wm"
@@ -111,6 +122,14 @@ func (x *Install) Steps() []Step {
 	// an update where they are installed.
 	add("Dependencies", stepDeps)
 	if update {
+		// Flamingo's apps to their newer releases, and one asked for that
+		// could not be installed then: again
+		for _, a := range flamingoApps {
+			if kind, _ := installedApp(x.Sys, a); kind != "" || x.appPending(a.Key) {
+				add("Flamingo's apps", stepAppUpdates)
+				break
+			}
+		}
 		return st
 	}
 	for _, a := range flamingoApps {
@@ -163,7 +182,8 @@ func stepDeps(ctx context.Context, x *Install, r Reporter) error {
 	// (pleamar-wm's: Flamingo Desktop's alone)
 	if x.wants("desktop") {
 		parts = append(parts, part{0.05, "pkexec inside pleamar-wm", stepShells, false},
-			part{0.12, "pleamar-wm on the login screen", stepSession, false})
+			part{0.12, "pleamar-wm on the login screen", stepSession, false},
+			part{0.01, "the graphics card pleamar-wm draws with", stepRenderCard, true})
 	}
 	if x.wants("plasma") {
 		parts = append(parts, part{0.04, "Flamingo Plasma: KWin's effects, Plasma's own shell replaced", stepPlasma, true})
@@ -1126,8 +1146,8 @@ func (x *Install) NeedsSudo() bool {
 	if x.Mode != "update" {
 		return true
 	}
-	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x) || kwinFxOutdated(x) || kwinHookOutdated(x) || len(resolveSkinsNotMine()) > 0 ||
-		limineThemeOutdated(x)
+	return len(x.Sys.MissingOf(x.Sys.pkgsCore())) > 0 || themeOutdated(x) || vpnSplitOutdated(x) || kwinFxOutdated(x) || kwinHookOutdated(x) || x.appsDue() || len(resolveSkinsNotMine()) > 0 ||
+		limineThemeOutdated(x) || (x.Sys.HasSystemd && keyringPamOutdated())
 }
 
 // readLines: a small helper for tests and the done screen

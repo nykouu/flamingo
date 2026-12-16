@@ -21,11 +21,14 @@ language 0.15
 scene FlamingoLite {
     // the top bar's surface: as tall as the monitor (the bar and what opens
     // from it), keeping the bar's room at the top; over the windows while
-    // something of it is open. lite-taskbar.plm is this file for the Taskbar
-    // layout (the bottom edge, 48 px: a surface's edge and room are fixed
-    // numbers), written from it by tools/lite-entry.py: edit this one.
-    surface { size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: top, overlay while screen.index == 0 and (shot.on or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open)
-              screens: each max 4; keyboard: exclusive while screen.index == 0 and (shot.on or menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open) }
+    // something of it is open. What runs is written from this file by
+    // tools/lite-entry.py (a surface's edge, room and monitor are fixed):
+    // lite-run.plm, and lite-taskbar.plm for the Taskbar layout. Edit this one.
+    // The primary monitor's number (tools/lite-entry.py writes it in the files
+    // that run): the bar, its menus and the desktop icons are on it.
+    let mon.main = 0
+    surface { size: full, full; anchor: top; reserve: -1; level: top, overlay while shot.on or screen.index == mon.main and (win.picking > 0 or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open)
+              screens: each max 4; keyboard: exclusive while screen.index == mon.main and (shot.on or win.picking > 0 or menu.open == start or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open) }
     permissions { services: "clock", "clock.seconds", "network", "network.*", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*", "brightness", "brightness.*", "session.*", "notifications", "notifications.*", "apps", "apps.*", "auth", "polkit", "polkit.*", "env", "media", "media.*", "tray", "tray.*", "window", "window.*", "video", "video.*"; run: "gsettings", "id", "getent", "python3", "paplay", "loginctl", "sh" }
 
     include "theme/palette.plm"
@@ -60,7 +63,10 @@ scene FlamingoLite {
     on still lsup.quick for 400ms while lsup.quick { lsup.quick = false }
     let lsup.tb = lay.tb and sm.super == 0
     let lsup.sq = sm.super == 2                 // Super Key Opens › Search: Quick Search, every layout
-    let lsup.opening = lite.kov and lite.kovt < 0.999
+    fact lsup.up = false                        // KWin's overview opened a moment ago (its 250 ms)
+    on change lite.kov { lsup.up = lite.kov }
+    on still lsup.up for 250ms while lsup.up { lsup.up = false }
+    let lsup.opening = lite.kov and lsup.up
     on lite_super while lsup.sq and lite.kov { emit lite.overview }
     on lite_super while lsup.sq and not lite.kov { menu.open = none; emit search_open }
     on lite_super while lsup.tb and lite.kov { menu.open = none; emit lite.overview }
@@ -92,7 +98,7 @@ scene FlamingoLite {
     // the overview: the app grid here, or KWin's (Flamingo Plasma)
     let lite.ovt = max(ov.t, lite.kovt)
     let tb.ov = lite.ovt
-    let tb.ov_open = ov.open or lite.kov
+    let tb.ov_open = ov.open or lite.kon
     let tb.ws_n = ws.n
     let tb.ws_pos = ws.pos
     let tb.qs_open = menu.open == quick
@@ -139,7 +145,7 @@ scene FlamingoLite {
     on change wm.fs_here while wm.fs_here < 0.5 { tb.revealed = false }
     // the start menu opened over a fullscreen window (Super) brings the taskbar
     // up with it, as Windows does; it goes again with the menu
-    on change menu.open while menu.open == start and tb.hid and screen.index == 0 { tb.revealed = true }
+    on change menu.open while menu.open == start and tb.hid and screen.index == mon.main { tb.revealed = true }
     // (the overview always has it, as GNOME's does: it slides back in with it)
     // The taskbar layout's bar is a top bar in the overview (GNOME's, with its
     // Activities, clock and indicators): it fades out at the bottom over the
@@ -149,7 +155,7 @@ scene FlamingoLite {
     let tb.dy = max(if(wm.fs_here > 0.5, 1, 0), tb.ahs) * if(tb.tk, if(lay.ttop, -lay.bar_h, lay.bar_h), -shell.panel_h) * (1 - max(tb.rev, lite.ovt)) + if(tb.tk, lay.bar_y, 0)
     // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
     let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)
-    let tb.show = screen.index == 0 and (not wm.fs_cover or tb.rev > 0.001)
+    let tb.show = screen.index == mon.main and (not wm.fs_cover or tb.rev > 0.001)
     include "parts/topbar/topbar.plm"
     include "parts/modals/endsession.plm"
     include "parts/modals/netauth.plm"
@@ -170,6 +176,7 @@ scene FlamingoLite {
     // draws them, parts/lite/windows.plm)
     let hp.on = lay.prev and lay.mode >= 1 and not ov.open and not lite.kov and apm.open < 0 and menu.open == none
     on change hp.on while not hp.on { hp.k = -1 }
+    include "parts/taskbar/pindrag.plm"
     include "parts/taskbar/taskbar.plm"
     include "parts/taskbar/startmenu.plm"
     include "parts/taskbar/panel.plm"
@@ -180,7 +187,7 @@ scene FlamingoLite {
     // an item's menu, on the dock or the taskbar (right button), or the
     // dash with the app grid: logic/apps.luau builds it, logic/litewin.luau
     // does what it asks of the desktop's windows
-    let apm.here = screen.index == 0 and (ov.t > 0.01 or lay.dock or lay.tb)
+    let apm.here = screen.index == mon.main and (ov.t > 0.01 or lay.dock or lay.tb)
     include "parts/overview/appmenu.plm"
     on change ov.open while not ov.open and not (lay.dock or lay.tb) { apm.open = -1 }
     // (the OSDs' state; drawn on their own surface, losd, below)
@@ -194,6 +201,9 @@ scene FlamingoLite {
     // Screen Record: the desktop's (Spectacle)
     include "parts/lite/shotwins.plm"
     include "parts/screenshot/screenshot.plm"
+    // The screen-share prompt: Flamingo Plasma's portal asks for it
+    // (tools/share-portal.py, logic/litewin.luau)
+    include "parts/modals/screenshare.plm"
     on qs.rec_toggle { menu.open = none }
     // Activities: the overview where the desktop has Flamingo's (Flamingo
     // Plasma), the search elsewhere
@@ -212,9 +222,9 @@ scene FlamingoLite {
     event lite.bc
     fact lbc.f = 0
     fact lbc.n = 0
-    on lite.bc(f) while screen.index == 0 { lbc.f = f; lbc.n = lbc.n + 1 }
+    on lite.bc(f) while screen.index == mon.main { lbc.f = f; lbc.n = lbc.n + 1 }
     let lbc.x = lbc.f * tb.W
-    let lbc.go = screen.index == 0
+    let lbc.go = screen.index == mon.main
     on change lbc.n while lbc.go and lbc.x >= tb.qs_x and lbc.x < tb.qs_x + tb.qs_w { menu.open = quick }
     on change lbc.n while lbc.go and lbc.x >= tb.clock_x and lbc.x < tb.clock_x + tb.clock_w { menu.open = date }
     on change lbc.n while lbc.go and kb.vis > 0.5 and lbc.x >= kb.x and lbc.x < kb.x + kb.w { menu.open = kbd }
@@ -223,7 +233,7 @@ scene FlamingoLite {
     // Dark Style's change (parts/wm/transition.plm waits for a picture of
     // the screen that nobody takes here: a theme's toggle goes at once)
     include "parts/wm/transition.plm"
-    on still sty.pend for 300ms while sty.pend and th.on and screen.index == 0 { emit sty.go }
+    on still sty.pend for 300ms while sty.pend and th.on and screen.index == mon.main { emit sty.go }
     include "parts/nightlight.plm"
 
     // The wallpaper, where Lite is the desktop's shell (Plasma's own is off:
@@ -253,9 +263,9 @@ scene FlamingoLite {
     event wv.mark
     fact wv.pos = 0
     fact wv.mk = 0
-    on wv.mark while screen.index == 0 { wv.pos = wv.position; wv.mk = wv.mk + 1 }
+    on wv.mark while screen.index == mon.main { wv.pos = wv.position; wv.mk = wv.mk + 1 }
     fact wv.ld = 0
-    on change wv.loaded while wv.loaded and screen.index == 0 { wv.ld = wv.ld + 1 }
+    on change wv.loaded while wv.loaded and screen.index == mon.main { wv.ld = wv.ld + 1 }
     event wall.pause ->
     fact lite.wcov = false
     fact lite.tbcov = false             // a window touches the taskbar (its Intellihide: logic/litewin.luau)
@@ -266,31 +276,35 @@ scene FlamingoLite {
     fact lite.rpos = 0
     fact lite.rsize = 48
     fact lite.rah = 0
+    // (and the primary monitor it was made for)
+    fact lite.rmain = 0
+    text lite.rname = ""
     let lite.wpause = wv.want and lite.wcov and not ov.open
-    on change lite.wpause while screen.index == 0 { emit wall.pause(if(lite.wpause, 1, 0)) }
-    on still wv.want for 1500ms while wv.want and screen.index == 0 { emit wall.pause(if(lite.wpause, 1, 0)) }
+    on change lite.wpause while screen.index == mon.main { emit wall.pause(if(lite.wpause, 1, 0)) }
+    on still wv.want for 1500ms while wv.want and screen.index == mon.main { emit wall.pause(if(lite.wpause, 1, 0)) }
     include "parts/background/desktop-state.plm"
     // the desktop's menus (the icons' and the desktop's, opened on the
     // wallpaper's surface below): on this one, over the bar and the windows;
     // both are the monitor's size, from its top left
     let dsk.mW = screen.width
     let dsk.mH = screen.height
-    let dsk.mopen = ov.open or lite.kov
+    let dsk.mopen = ov.open or lite.kon
     let dsk.mws = lite.ws_cur
     include "parts/background/desktop-menu.plm"
     // The bar's room, kept on the first monitor only (its copy draws the
     // bar: tb.show), by a strip of its own: a surface's reserve is one number
-    // for all its copies, so the copies above keep none and take it back
-    // with a margin on the first monitor (2026-12-08, multi-monitor).
+    // for all its copies. The copies above, the wallpaper and the OSDs are
+    // over the whole monitor, others' room too (`reserve: -1`, layer-shell's
+    // way to say so; until 2026-12-16 a margin took the room back, which
+    // pleamar works out once for every copy: with the bar on another monitor
+    // than the first, all of it was the bar's thickness too low).
     surface lres {
         size: full, 32; anchor: top; reserve: 32; level: background; screens: each max 1
         box { from: 0, 0; size: lres.width, lres.height; color: shell.system_base_color; opacity: 0 }
     }
     surface lwall {
-        // (over the whole monitor, the bar's room too: KWin places a layer
-        // surface clear of the others' room, so it is taken back with a
-        // margin as large; the overview's cards draw this surface as it is)
-        size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: background; screens: each max 4
+        // (over the whole monitor; the overview's cards draw this surface as it is)
+        size: full, full; anchor: top; reserve: -1; level: background; screens: each max 4
         open: lite.wall
         // (between the sliding workspaces: the overview's background, #overviewGroup)
         box { from: 0, 0; size: lwall.width, lwall.height; color: shell.system_base_color }
@@ -349,8 +363,8 @@ scene FlamingoLite {
         // (they fade with the app grid, and with KWin's overview, whose cards
         // show this surface)
         let dsk.ovt = max(ov.t, lite.kovt)
-        let dsk.ovopen = ov.open or lite.kov
-        let dsk.here = screen.index == 0
+        let dsk.ovopen = ov.open or lite.kon
+        let dsk.here = screen.index == mon.main
         // two copies, one with each wallpaper (desktop.plm, the one that
         // takes the pointer, with the first; desktop-ghost.plm with the second)
         let dsk.f = lw.p - floor(lw.p)
@@ -360,19 +374,24 @@ scene FlamingoLite {
         let dsk.gon = dsk.f > 0.001
         let dsk.onwin = false            // (the windows are KWin's: a press here is the desktop's)
         let dsk.others = false
-        let dsk.rok = screen.index == 0
+        let dsk.rok = screen.index == mon.main
         include "parts/background/desktop.plm"
         include "parts/background/desktop-ghost.plm"
     }
-    // The OSDs (volume, brightness, the workspace switcher popup) on a surface
-    // of their own at KWin's overlay level, over a fullscreen window as
-    // GNOME's are (the bar's surface stays below it), there only while one shows
+    // The OSDs (volume, brightness) on a surface of their own at KWin's
+    // overlay level, over a fullscreen window as GNOME's are (the bar's surface stays below it), there only while one shows
     surface losd {
-        size: full, full; anchor: top; margin: if(screen.index == 0, -32, 0), 0, 0, 0; level: overlay; screens: each max 1
+        size: full, full; anchor: top; reserve: -1; level: overlay; screens: each max 1
         // (on the facts: open on their springs, it never opened; the fade out
         // is cut short)
-        open: osd.show or wso.on
+        open: osd.show
         include "parts/osd/osd-draw.plm"
+    }
+    // The workspace switcher popup, on every monitor while it shows: with
+    // Separate Workspaces per Monitor it is on the one switched (wso.mon)
+    surface lwso {
+        size: full, full; anchor: top; reserve: -1; level: overlay; screens: each max 4
+        open: wso.on
         include "parts/osd/wsswitch-draw.plm"
     }
 }

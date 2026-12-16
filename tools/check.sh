@@ -87,7 +87,7 @@ fi
 # ---- the scenes, when asked
 if [ "$1" = scenes ]; then
     if have pleamar; then
-        for s in lite.plm lite-taskbar.plm session.plm settings.plm; do
+        for s in lite-run.plm lite-taskbar.plm session.plm settings.plm; do
             run "pleamar --check $s" pleamar --check "$s"
         done
     else

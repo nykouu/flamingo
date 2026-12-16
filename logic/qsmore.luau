@@ -67,6 +67,8 @@ return function(bus)
 	end
 	local previewing = false     -- Settings' temperature being dragged: shown at full for a moment
 	local function nl_check()
+		-- (Flamingo Plasma: KWin's own, logic/litewin.luau)
+		if bus and bus.night_set then return end
 		local t = os.date("*t")
 		local now = t.hour + t.min / 60 + t.sec / 3600
 		local a, b = nlc.from, nlc.to
@@ -84,8 +86,6 @@ return function(bus)
 		if previewing then k = 1 end
 		fact["nl.k"] = math.max(0, math.min(1, k))
 		fact["nl.act"] = k > 0
-		-- (Flamingo Plasma: KWin's own night light does it, logic/litewin.luau)
-		if bus and bus.night then bus.night(math.max(0, math.min(1, k)), temp) end
 		-- a new day: today's sunset and sunrise
 		if sun_day ~= t.yday then
 			sun_day = t.yday
@@ -101,7 +101,7 @@ return function(bus)
 			for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 			temp = tonumber(c["night_light_temperature"] or "") or 2700
 			set_colour()
-			fact["nl.on"] = c["night_light"] == "1"
+			if not (bus and bus.night_set) then fact["nl.on"] = c["night_light"] == "1" end
 			nlc.auto = c["night_light_schedule_automatic"] ~= "0"
 			nlc.from = tonumber(c["night_light_from"] or "") or 20
 			nlc.to = tonumber(c["night_light_to"] or "") or 6
@@ -130,6 +130,7 @@ return function(bus)
 	on("qs.nl_toggle", function()
 		local on = not (fact["nl.on"] == true)
 		fact["nl.on"] = on
+		if bus and bus.night_set then bus.night_set(on) return end
 		nl_check()
 		run("python3", { CONF, "set", "night_light", on and "1" or "0" }, function() end)
 	end)

@@ -10,7 +10,7 @@
     (gnome-shell's AppMenu: its open windows, New Window, its actions, Pin
     to Dash or Unpin, Add to Desktop, Quit), whose rows the shell builds
     (logic/apps.luau, each item's `menu` in the state) and does (DockMenu
-    {"k", "j"}).
+    {"k", "j"}). A pinned item dragged along it changes its place.
 
     SPDX-License-Identifier: GPL-3.0-or-later
 */
@@ -23,7 +23,11 @@ Item {
 
     property var sv                 // the ScreenView
     readonly property var th: sv.th
-    readonly property var items: sv.shell.dock || []
+    // (a pin just dragged: in its new place here until the shell says so too)
+    property var dragged: null
+    readonly property var said: sv.shell.dock || []
+    property var draggedOf: null
+    readonly property var items: dragged !== null && draggedOf === said ? dragged : said
     readonly property bool vertical: sv.dockLeft
     readonly property bool line: sv.dockAlways && sv.shell.dock_line === true
     readonly property bool showApps: !sv.dockAlways || sv.shell.show_apps !== false
@@ -42,6 +46,61 @@ Item {
     readonly property real vx: bx + Math.round((bw - tile) / 2)
 
     anchors.fill: parent
+
+    // a pinned item held and dragged along the dash (parts/taskbar/
+    // pindrag.plm in the shell): it follows the pointer, the others make
+    // room in 150 ms, and the shell is told its new place (DockMove {"k", "to"})
+    readonly property int pinned: {
+        let c = 0;
+        while (c < n && items[c].pinned) {
+            c++;
+        }
+        return c;
+    }
+    property int held: -1
+    property bool heldMoved: false
+    property real heldFrom: 0
+    property real heldOff: 0
+    property int heldTo: 0
+    function hold(k, at) {
+        held = k;
+        heldMoved = false;
+        heldFrom = at;
+        heldOff = 0;
+        heldTo = k;
+    }
+    function drag(at) {
+        if (held < 0 || held >= pinned || pinned < 2) {
+            return;
+        }
+        const d = at - heldFrom;
+        heldMoved = heldMoved || Math.abs(d) > 8;
+        heldOff = Math.max(-held * item, Math.min((pinned - 1 - held) * item, d));
+        heldTo = Math.max(0, Math.min(pinned - 1, Math.round(held + d / item)));
+    }
+    // let go: true when it was dragged (not a click)
+    function letGo() {
+        const k = held;
+        const to = heldTo;
+        const was = heldMoved;
+        held = -1;
+        heldMoved = false;
+        heldOff = 0;
+        if (was && k >= 0 && to !== k) {
+            const list = items.slice();
+            list.splice(to, 0, list.splice(k, 1)[0]);
+            draggedOf = said;
+            dragged = list;
+            sv.fx.tell("DockMove", JSON.stringify({ k: k, to: to }));
+        }
+        return was;
+    }
+    function stepOf(k) {
+        if (!heldMoved || k === held) {
+            return 0;
+        }
+        return k > held && k <= heldTo ? -item : k < held && k >= heldTo ? item : 0;
+    }
 
     // the item whose menu is open (-1 none), and where it hangs
     property int menuFor: -1
@@ -97,7 +156,14 @@ Item {
             id: it
             required property int index
             readonly property var entry: dash.items[index] || ({})
-            readonly property real along: index * dash.item + dash.th.margin * 0.5
+            property real step: dash.stepOf(index)
+            Behavior on step {
+                enabled: dash.heldMoved
+                NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+            }
+            readonly property bool isHeld: dash.heldMoved && dash.held === index
+            readonly property real along: index * dash.item + dash.th.margin * 0.5 + (isHeld ? dash.heldOff : step)
+            z: isHeld ? 1 : 0
             x: dash.vertical ? dash.vx : dash.x0 + along
             y: dash.vertical ? dash.by + dash.dpad + along : dash.by + dash.th.padding * 2
             width: dash.tile
@@ -144,7 +210,31 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                property bool wasDrag: false
+                function at(mouse) {
+                    const p = mapToItem(dash, mouse.x, mouse.y);
+                    return dash.vertical ? p.y : p.x;
+                }
+                onPressed: (mouse) => {
+                    wasDrag = false;
+                    if (mouse.button === Qt.LeftButton) {
+                        dash.hold(it.index, at(mouse));
+                    }
+                }
+                onPositionChanged: (mouse) => {
+                    if (pressedButtons & Qt.LeftButton) {
+                        dash.drag(at(mouse));
+                    }
+                }
+                onReleased: wasDrag = dash.letGo()
+                onCanceled: {
+                    dash.heldTo = dash.held;
+                    dash.letGo();
+                }
                 onClicked: (mouse) => {
+                    if (wasDrag) {
+                        return;
+                    }
                     if (mouse.button === Qt.RightButton) {
                         dash.openMenu(it.index);
                         return;
@@ -155,7 +245,7 @@ Item {
             }
             // .dash-label: its name above it (beside a left dock) while hovered
             Rectangle {
-                visible: itemArea.containsMouse && dash.menuFor < 0 && label.text.length > 0
+                visible: itemArea.containsMouse && !dash.heldMoved && dash.menuFor < 0 && label.text.length > 0
                 width: label.implicitWidth + 2 * dash.th.padding * 2
                 height: 30
                 radius: 15

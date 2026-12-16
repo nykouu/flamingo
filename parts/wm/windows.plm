@@ -75,12 +75,12 @@ part Windows {
     let ws.fbest = -1
     let ws.fbs = -1
     repeat i in 0..16 {
-        let ok = win.$i.open and win.$i.screen == 0 and win.$i.workspace == win.shown.0 and not win.$i.minimized and not win.$i.aside and not win.$i.pending
+        let ok = win.$i.open and win.$i.screen == ws.s and win.$i.workspace == win.shown[ws.s] and not win.$i.minimized and not win.$i.aside and not win.$i.pending
         ws.fbest = if(ok and wm.stamp.$i > ws.fbs, i, ws.fbest)
         ws.fbs = if(ok and wm.stamp.$i > ws.fbs, wm.stamp.$i, ws.fbs)
     }
-    on still win.shown.0 for 60ms while ws.switching and ws.fbest >= 0 and screen.index == 0 { focus win(ws.fbest) }
-    on still win.shown.0 for 60ms while ws.switching { ws.switching = false }
+    on still win.shown[ws.s] for 60ms while ws.switching and ws.fbest >= 0 and ws.mine { focus win(ws.fbest) }
+    on still win.shown[ws.s] for 60ms while ws.switching and ws.mine { ws.switching = false }
 
     // A drag: where the pointer took the window, its box then and now, and
     // the edge it is held against (tz: 1 left, 2 right, 3 top = maximize).
@@ -276,7 +276,7 @@ part Windows {
         // button; their place among those shown, logic/dockfilter.luau), or
         // the monitor's top-left corner
         let mk = max(win.$i.dockat, 0)
-        let mtx = if(lay.tb, pn.x.3 + if(ui.sw_here, dk.hp[mk], mk) * lay.tbh + lay.tbh / 2, 0)
+        let mtx = if(lay.tb, pn.x.3 + if(ui.sw_here or dk.own, dk.hp[mk], mk) * lay.tbh + lay.tbh / 2, 0)
         let mty = if(lay.tb, lay.bar_y + lay.bar_h / 2, 0)
         let alpha = wm.map.$i * (1 - wm.gone.$i) * mmv
         // square only maximized or fullscreen: tiled windows (the layout, or a

@@ -2,33 +2,34 @@
 """Flamingo's screenshots (parts/screenshot/screenshot.plm, logic/screenshot.luau).
 
 grim takes the picture (wlr-screencopy, which pleamar-wm has); on KDE
-Plasma, KWin does (its org.kde.KWin.ScreenShot2, a pipe of raw pixels: the
-first monitor, as Flamingo's screenshot tool shows one), which also says where
-each window of that monitor is, so a click there takes it; wl-copy puts it
-on the clipboard; Pillow crops it, cuts a window out with its corners and a
+Plasma, KWin does (its org.kde.KWin.ScreenShot2, a pipe of raw pixels), which
+also says where each window is, so a click there takes it. Each monitor is a
+picture of its own, at its own scale; wl-copy puts the result on the clipboard; Pillow crops it, cuts a window out with its corners and a
 shadow, and draws the annotations.
 
-  screenshot.py grab                          the screen, frozen: full.png and full-c.png (with the pointer);
-                                              prints "ok W H", and on KDE Plasma "kwin" after it
-                                              and a second line, "wins JSON": the monitor's windows
-                                              [{x, y, w, h, fs, z, active}] in its logical pixels
-  screenshot.py take KIND X Y W H SW SH PTR ALPHA RADIUS
-                                              KIND region | window | screen; the box in the
-                                              screen's logical pixels (SW × SH); PTR 1: with the
+  screenshot.py grab                          the monitors, frozen: full-K.png and full-c-K.png (with
+                                              the pointer); prints "ok", then "mons JSON": {mons: [{name,
+                                              x, y, w, h, file, filec}], cur: the pointer's, or null} in
+                                              the order of the shell's copies, and on KDE Plasma "wins
+                                              JSON": the windows [{s: the monitor's number, x, y, w, h,
+                                              fs, z, active}] in their monitor's logical pixels
+  screenshot.py take KIND X Y W H MON PTR ALPHA RADIUS
+                                              KIND region | window | screen (monitor MON) | all; the box
+                                              in the desktop's logical pixels; PTR 1: with the
                                               pointer; ALPHA 1 (a window): its own corners on a
                                               transparent background, with a shadow. Prints W H
   screenshot.py finish SAVE [ANNOTATIONS.json | -]
                                               the annotations drawn on it; to the clipboard, and
                                               SAVE 1: to ~/Pictures/Screenshots. Prints the path
   screenshot.py notify [PATH]                 GNOME's "Screenshot captured"
-  screenshot.py pick X Y SW SH                the colour at (X, Y) of the frozen screen (SW × SH
-                                              logical pixels): copied as #rrggbb, told, and printed
+  screenshot.py pick X Y                      the colour at (X, Y) of the frozen desktop (logical
+                                              pixels): copied as #rrggbb, told, and printed
   screenshot.py check                         "ok", or what is missing
 """
 import datetime, json, os, shutil, subprocess, sys
 
 DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "screenshot")
-FULL, FULL_C, SHOT, OUT = (os.path.join(DIR, n) for n in ("full.png", "full-c.png", "shot.png", "result.png"))
+META, SHOT, OUT = (os.path.join(DIR, n) for n in ("monitors.json", "shot.png", "result.png"))
 # a window alone: its box taken live while the shell draws it above the
 # others (and shows the frozen screen on a surface pictures leave out)
 WIN = os.path.join(DIR, "window.png")
@@ -54,22 +55,30 @@ def kwin_here():
         return False
 
 
-# KWin's windows on its first monitor and workspace, from a KWin script that
-# calls back here (org.flamingo.Shot, for as long as it takes)
+# KWin's monitors, its windows on them on the workspace shown, and which
+# monitor the pointer is on, from a KWin script that calls back here
+# (org.flamingo.Shot, for as long as it takes)
 SHOT_JS = r"""
-var s = (workspace.screens || [])[0];
-var g = s ? s.geometry : { x: 0, y: 0, width: 0, height: 0 };
-var out = [], l = workspace.stackingOrder || [], a = workspace.activeWindow;
+var mons = [], l = workspace.screens || [], c = workspace.cursorPos, cur = "";
+for (var i = 0; i < l.length; i++) {
+    var g = l[i].geometry;
+    mons.push({ name: String(l[i].name), x: g.x, y: g.y, w: g.width, h: g.height });
+    if (c && c.x >= g.x && c.x < g.x + g.width && c.y >= g.y && c.y < g.y + g.height) cur = String(l[i].name);
+}
+var out = [], a = workspace.activeWindow;
+// (each monitor may show a workspace of its own: PerOutputVirtualDesktops)
+function deskOn(s) {
+    return s && workspace.currentDesktopForScreen ? workspace.currentDesktopForScreen(s) : workspace.currentDesktop;
+}
+l = workspace.stackingOrder || [];
 for (var i = 0; i < l.length; i++) {
     var w = l[i];
-    if (!(w.normalWindow || w.dialog) || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog)) continue;
-    if (s && w.output !== s) continue;
-    if (!w.onAllDesktops && w.desktops && w.desktops.indexOf(workspace.currentDesktop) === -1) continue;
-    var f = w.frameGeometry;
-    out.push({ x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
+    if (!(w.normalWindow || w.dialog) || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog) || !w.output) continue;
+    if (!w.onAllDesktops && w.desktops && w.desktops.indexOf(deskOn(w.output)) === -1) continue;
+    var f = w.frameGeometry, g = w.output.geometry;
+    out.push({ on: String(w.output.name), x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
 }
-callDBus("org.flamingo.Shot", "/Shot", "org.flamingo.Shot", "Report",
-         JSON.stringify({ screen: s ? String(s.name) : "", w: g.width, h: g.height, wins: out }));
+callDBus("org.flamingo.Shot", "/Shot", "org.flamingo.Shot", "Report", JSON.stringify({ mons: mons, cur: cur, wins: out }));
 """
 
 
@@ -168,14 +177,48 @@ def kwin_capture(screen, cursor):
 
 
 def kwin_grab():
+    from concurrent.futures import ThreadPoolExecutor
     os.makedirs(DIR, exist_ok=True)
     rep = kwin_report()
-    screen = rep.get("screen") or ""
-    for path, cursor in ((FULL, False), (FULL_C, True)):
-        im = kwin_capture(screen, cursor).convert("RGB")
-        im.save(path, compress_level=0)
-    print("ok", im.size[0], im.size[1], "kwin")
-    print("wins " + json.dumps(rep.get("wins") or []))
+    mons = rep.get("mons") or []
+    if not mons:
+        sys.exit("KWin did not say its monitors")
+    # (in the order pleamar numbers the shell's copies, the bar's monitor
+    # being any of them)
+    main = 0
+    try:
+        import monitors
+        o = monitors.Order().state()
+        by = {m["name"]: m for m in mons}
+        if o and all(n in by for n in o["names"]):
+            mons, main = [by[n] for n in o["names"]], o["main"]
+    except Exception as e:
+        print("screenshot: the monitors' order:", e, file=sys.stderr)
+    place = {m["name"]: k for k, m in enumerate(mons)}
+    cur = place.get(rep.get("cur"), main)
+    jobs = []
+    with ThreadPoolExecutor(4) as pool:
+        for k, m in enumerate(mons):
+            m["file"] = m["filec"] = "full-%d.png" % k
+            # with the pointer: only where it is (the others' is the same picture)
+            for cursor in ((False, True) if k == cur else (False,)):
+                im = kwin_capture(m["name"], cursor).convert("RGB")
+                if cursor:
+                    m["filec"] = "full-c-%d.png" % k
+                jobs.append(pool.submit(im.save, os.path.join(DIR, m["filec"] if cursor else m["file"]), compress_level=0))
+        for j in jobs:
+            j.result()
+    wins = [dict(w, s=place[w["on"]]) for w in rep.get("wins") or [] if w.get("on") in place]
+    said(mons, cur)
+    print("wins " + json.dumps(wins))
+
+
+def said(mons, cur):
+    """What was taken: kept for `take`, `pick`, and told to the shell."""
+    with open(META, "w") as f:
+        json.dump({"mons": mons, "cur": cur}, f)
+    print("ok")
+    print("mons " + json.dumps({"mons": mons, "cur": cur}))
 
 
 def grab():
@@ -184,16 +227,38 @@ def grab():
         return kwin_grab()
     need("grim")
     os.makedirs(DIR, exist_ok=True)
-    # both at once, uncompressed (-l 0): PNG compression was most of the wait
-    a = subprocess.Popen(["grim", "-l", "0", FULL])
-    b = subprocess.Popen(["grim", "-l", "0", "-c", FULL_C])
-    if a.wait() != 0 or b.wait() != 0:
+    # the monitors, as pleamar-wm numbers the shell's copies (tools/displays.py;
+    # one picture of everything where the compositor does not say them)
+    mons = []
+    try:
+        import displays
+        for d in displays.current():
+            if d["enabled"] and 0 <= d["mode"] < len(d["modes"]):
+                m, sc = d["modes"][d["mode"]], d["scale"] or 1
+                w, h = round(m["w"] / sc), round(m["h"] / sc)
+                if d["transform"] % 2:
+                    w, h = h, w
+                mons.append({"name": d["name"], "x": d["x"], "y": d["y"], "w": w, "h": h})
+    except (Exception, SystemExit) as e:
+        print("screenshot: the monitors:", e, file=sys.stderr)
+    one = not mons
+    if one:
+        mons = [{"name": "", "x": 0, "y": 0, "w": 0, "h": 0}]
+    # all at once, uncompressed (-l 0): PNG compression was most of the wait
+    procs = []
+    for k, m in enumerate(mons):
+        m["file"], m["filec"] = "full-%d.png" % k, "full-c-%d.png" % k
+        which = ["-o", m["name"]] if not one else []
+        procs.append(subprocess.Popen(["grim", "-l", "0"] + which + [os.path.join(DIR, m["file"])]))
+        procs.append(subprocess.Popen(["grim", "-l", "0", "-c"] + which + [os.path.join(DIR, m["filec"])]))
+    if any([p.wait() for p in procs]):
         sys.exit("grim failed")
-    # the size from the PNG's header (IHDR), without loading Pillow
-    with open(FULL, "rb") as f:
-        head = f.read(24)
-    w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
-    print("ok", w, h)
+    if one:
+        # the size from the PNG's header (IHDR), without loading Pillow
+        with open(os.path.join(DIR, mons[0]["file"]), "rb") as f:
+            head = f.read(24)
+        mons[0]["w"], mons[0]["h"] = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    said(mons, None)
 
 
 def rounded_mask(size, r):
@@ -217,15 +282,56 @@ def grab_window(x, y, w, h, ptr):
     print("ok")
 
 
-def take(kind, x, y, w, h, sw, sh, ptr, alpha, radius, live=False):
+def taken():
+    with open(META) as f:
+        return json.load(f)["mons"]
+
+
+def cut(box, ptr, only=None):
+    """(x, y, w, h), the desktop's logical pixels, out of the monitors'
+    pictures: (the picture, its scale). Over several monitors they are put
+    side by side at the sharpest one's scale; where there is none, nothing."""
+    from PIL import Image
+    x, y, w, h = box
+    parts = []
+    for m in (taken() if only is None else [only]):
+        x0, y0 = max(x, m["x"]), max(y, m["y"])
+        x1, y1 = min(x + w, m["x"] + m["w"]), min(y + h, m["y"] + m["h"])
+        if x1 > x0 and y1 > y0:
+            im = Image.open(os.path.join(DIR, m["filec" if ptr else "file"]))
+            parts.append((m, im, im.size[0] / float(m["w"]), (x0, y0, x1, y1)))
+    if not parts:
+        sys.exit("nothing there to take")
+
+    def part(m, im, k, r):
+        return im.crop((max(0, round((r[0] - m["x"]) * k)), max(0, round((r[1] - m["y"]) * k)),
+                        min(im.size[0], round((r[2] - m["x"]) * k)), min(im.size[1], round((r[3] - m["y"]) * k)))).convert("RGBA")
+    if len(parts) == 1:
+        return part(*parts[0]), parts[0][2]
+    K = max(k for _, _, k, _ in parts)
+    # (no more than the monitors cover)
+    left, top = min(r[0] for *_, r in parts), min(r[1] for *_, r in parts)
+    right, bottom = max(r[2] for *_, r in parts), max(r[3] for *_, r in parts)
+    out = Image.new("RGBA", (round((right - left) * K), round((bottom - top) * K)), (0, 0, 0, 0))
+    for m, im, k, r in parts:
+        px, py = round((r[0] - left) * K), round((r[1] - top) * K)
+        size = (round((r[2] - left) * K) - px, round((r[3] - top) * K) - py)
+        p = part(m, im, k, r)
+        out.paste(p if p.size == size else p.resize(size, Image.LANCZOS), (px, py))
+    return out, K
+
+
+def take(kind, x, y, w, h, mon, ptr, alpha, radius, live=False):
     from PIL import Image, ImageFilter
-    src = Image.open(FULL_C if ptr else FULL).convert("RGBA")
-    k = src.size[0] / float(sw)                       # the screen's scale
-    box = [round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)]
-    box = [max(0, box[0]), max(0, box[1]), min(src.size[0], box[2]), min(src.size[1], box[3])]
+    mons = taken()
+    here = mons[int(mon)] if 0 <= int(mon) < len(mons) else mons[0]
     if kind == "screen":
-        box = [0, 0, src.size[0], src.size[1]]
-    im = src.crop(box)
+        x, y, w, h = here["x"], here["y"], here["w"], here["h"]
+    elif kind == "all":
+        x, y = min(m["x"] for m in mons), min(m["y"] for m in mons)
+        w, h = max(m["x"] + m["w"] for m in mons) - x, max(m["y"] + m["h"] for m in mons) - y
+    # (a window's box: its own monitor's picture alone, what KWin says it is on)
+    im, k = cut((x, y, w, h), ptr, here if kind in ("window", "screen") else None)
     # a window taken alone (grab_window): what covered it is not in it
     if kind == "window" and live and os.path.exists(WIN):
         im = Image.open(WIN).convert("RGBA")
@@ -347,13 +453,16 @@ def finish(save, annotations=None, replace=""):
     print(path)
 
 
-def pick(x, y, sw, sh):
+def pick(x, y):
     """Quick Settings' Color Picker: the pixel under the pointer of the
-    screen taken by grab(), as #rrggbb, to the clipboard and a notification."""
+    screen taken by grab() (the desktop's logical pixels), as #rrggbb, to the
+    clipboard and a notification."""
     from PIL import Image
-    im = Image.open(FULL).convert("RGB")
-    px = min(max(int(x * im.width / max(sw, 1)), 0), im.width - 1)
-    py = min(max(int(y * im.height / max(sh, 1)), 0), im.height - 1)
+    mons = taken()
+    m = next((m for m in mons if m["x"] <= x < m["x"] + m["w"] and m["y"] <= y < m["y"] + m["h"]), mons[0])
+    im = Image.open(os.path.join(DIR, m["file"])).convert("RGB")
+    px = min(max(int((x - m["x"]) * im.width / max(m["w"], 1)), 0), im.width - 1)
+    py = min(max(int((y - m["y"]) * im.height / max(m["h"], 1)), 0), im.height - 1)
     hexc = "#%02x%02x%02x" % im.getpixel((px, py))
     if shutil.which("wl-copy"):
         # (it stays to serve the clipboard: on its own, not holding our output open)
@@ -407,13 +516,13 @@ def main(a):
     elif a[0] == "grab":
         grab()
     elif a[0] == "take":
-        take(a[1], *(float(v) for v in a[2:8]), a[8] == "1", a[9] == "1", float(a[10]), len(a) > 11 and a[11] == "live")
+        take(a[1], *(float(v) for v in a[2:7]), a[7] == "1", a[8] == "1", float(a[9]), len(a) > 10 and a[10] == "live")
     elif a[0] == "grabwin":
         grab_window(*(float(v) for v in a[1:5]), len(a) > 5 and a[5] == "1")
     elif a[0] == "finish":
         finish(a[1] == "1", a[2] if len(a) > 2 else None, a[3] if len(a) > 3 else "")
     elif a[0] == "pick":
-        pick(*(float(v) for v in a[1:5]))
+        pick(*(float(v) for v in a[1:3]))
     elif a[0] == "notify":
         notify(a[1] if len(a) > 1 else "")
     else:

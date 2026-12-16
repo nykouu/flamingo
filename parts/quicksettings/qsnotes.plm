@@ -11,7 +11,7 @@
 part QsNotes {
     group {
         z: 1000001
-        show: qs.t > 0.005 and qs.has_nt > 0.5 and screen.index == 0
+        show: qs.t > 0.005 and qs.has_nt > 0.5 and screen.index == mon.main
         // the popover's own movement (quicksettings.plm)
         let qn.shift = if(tb.up, lay.bar_y - 6 - qs.h - qs.y, 0)
         group {

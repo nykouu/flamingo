@@ -18,7 +18,7 @@ part OverviewLayout {
     let ov.H = max(screen.height, 1)
     // the work area's top (the bar); with the taskbar, the top bar the
     // overview shows instead (session.plm tb.tk) takes its height too
-    let ov.top = max(wm.top, if(lay.tb and screen.index == 0, shell.panel_h, 0))
+    let ov.top = max(wm.top, if(lay.tb and screen.index == mon.main, shell.panel_h, 0))
     let ov.box_h = ov.H - ov.top
     let ov.spacing = round(ov.box_h * 0.02)                   // VERTICAL_SPACING_RATIO
     // .search-entry: margin 12 / 6; %entry_common padding 9 around a line
@@ -30,7 +30,7 @@ part OverviewLayout {
     let ov.dash_h = 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3
     // workspace thumbnails: shown with more than two workspaces (dynamic
     // workspaces; NUM_WORKSPACES_THRESHOLD), MAX_THUMBNAIL_SCALE 0.05, padding 6
-    let ov.thumbs = screen.index == 0 and if(ws.dynamic, ws.n > 2, ws.n > 1)
+    let ov.thumbs = ws.own and if(ws.dynamic, ws.n > 2, ws.n > 1)
     prop ov.expand = 0 ~200ms                                  // RESCALE_ANIMATION_TIME
     follow ov.expand = if(ov.thumbs, 1, 0)
     let ov.thumb_s = 0.05
@@ -54,7 +54,7 @@ part OverviewLayout {
     // Only while the overview is up (ov.live): shut, the layout's inputs stay
     // still, so nothing below is worked out again when a window moves or
     // resizes (a game, a drag) — it costs milliseconds a frame.
-    let ov.live = ov.open or ov.t > 0.001
+    let ov.live = ov.open or ov.busy or ov.t > 0.001
     let ov.cur[16]
     let ov.c[16]
     let ov.ycen[16]
@@ -77,7 +77,11 @@ part OverviewLayout {
         ov.n += ov.c[i]
         ov.total += ov.c[i] * ov.bw[i]
     }
-    let ov.ord[16] = sort(i in 0..16 by 1 - ov.c[i], ov.ycen[i])
+    // (pleamar works a `sort` out once, with the first monitor's values, for
+    // every copy: so by what is the same in all of them, and what is not this
+    // monitor's, ov.c false, is passed over below; 2026-12-16, until then the
+    // second monitor's windows were a slot too far to the right)
+    let ov.ord[16] = sort(i in 0..16 by ov.ycen[i])
 
     // the spacing: .window-picker spacing 6 plus the chrome's oversize
     // (the icon: 64 x (1 - 0.7) + 5 px active growth)
@@ -192,18 +196,23 @@ part OverviewLayout {
     repeat i in 0..16 {
         ov.wrow[i] = ov.ro[ov.best][ov.ord.pos[i]]
     }
-    let ov.ord2[16] = sort(i in 0..16 by 1 - ov.c[i], ov.wrow[i], ov.xcen[i])
+    let ov.ord2[16] = sort(i in 0..16 by ov.xcen[i])
+    let ov.xq[6][16]            // where each would start in each row
+    repeat q in 0..6 {
+        let x = ov.rx[q]
+        repeat p in 0..16 {
+            let k = ov.ord2[p]
+            ov.xq[q][p] = x
+            x = x + if(ov.c[k] and ov.wrow[k] == q, wm.rw[k] * ov.scale * ov.s[k] * ov.radd[q] + ov.sp, 0)
+        }
+    }
     let ov.px[16]               // by sorted place, then by window below
     let ov.py[16]
     let ov.pw[16]
     let ov.ph[16]
-    let ov.x = 0
-    let ov.lastrow = -1
     repeat p in 0..16 {
         let k = ov.ord2[p]
         let q = ov.wrow[k]
-        ov.x = if(q != ov.lastrow, ov.rx[q], ov.x)
-        ov.lastrow = q
         let s1 = ov.scale * ov.s[k] * ov.radd[q]
         let cellw = wm.rw[k] * s1
         let cellh = wm.rh[k] * s1
@@ -211,11 +220,10 @@ part OverviewLayout {
         let w2 = wm.rw[k] * s2
         let h2 = wm.rh[k] * s2
         let rowh = ov.rh[q] * ov.radd[q]
-        ov.px[p] = floor(ov.x + (cellw - w2) / 2)
+        ov.px[p] = floor(ov.xq[q][p] + (cellw - w2) / 2)
         ov.py[p] = floor(if(ov.rows == 1, ov.ry[q] + (rowh - h2) / 2, ov.ry[q] + rowh - cellh))
         ov.pw[p] = w2
         ov.ph[p] = h2
-        ov.x += cellw + ov.sp
     }
     let ov.sx[16]
     let ov.sy[16]

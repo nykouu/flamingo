@@ -2,7 +2,7 @@
 // (parts/screenshot/screenshot.plm reads them by pleamar-wm's names: wm.rx …
 // wm.stamp, win.N.*). Here they are KWin's, as they were when the screen was
 // taken (tools/screenshot.py grab asks KWin; logic/screenshot.luau fills
-// them): this monitor's, on the workspace shown, in their stacking order.
+// them): every monitor's, on the workspace shown, in their stacking order.
 // Elsewhere (Lite on another desktop) none: a click takes the screen, a drag
 // a box.
 part LiteShotWindows {
@@ -10,6 +10,8 @@ part LiteShotWindows {
     let wm.W = screen.width
     fact lsw.focus = -1                 // the active window's slot (Alt+Print)
     let shot.focus = lsw.focus
+    let shot.wm = false
+    fact win.picking = 0                // the screen-share prompt is asking (logic/litewin.luau)
     let wm.rx[16]
     let wm.ry[16]
     let wm.rw[16]
@@ -17,6 +19,11 @@ part LiteShotWindows {
     repeat i in 0..16 {
         fact win.$i.open = false
         fact win.$i.minimized = false
+        // (and for the screen-share prompt, parts/modals/screenshare.plm)
+        fact win.$i.dialog = false
+        fact win.$i.pending = false
+        text win.$i.title = ""
+        text wm.ic.$i = ""
         fact win.$i.aside = false
         fact win.$i.fullscreen = false
         fact win.$i.workspace = 1

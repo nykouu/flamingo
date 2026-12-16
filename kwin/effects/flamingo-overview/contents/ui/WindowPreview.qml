@@ -37,6 +37,11 @@ Item {
     // (a fullscreen window fills the card: it is the whole monitor, as the card is)
     readonly property bool whole: isStatic && window.fullScreen
 
+    // on a monitor that goes on showing its desktop while the overview is on
+    // another (ScreenView here): its corners round as they are there (15 px;
+    // a picture has not got what KWin's Rounded Corners cuts)
+    readonly property bool deskRound: !sv.here && !window.fullScreen && Number(window.maximizeMode || 0) !== 3
+
     readonly property var th: sv.th
     readonly property bool wanted: Layout.wanted(window)
     readonly property real t: sv.t
@@ -138,7 +143,7 @@ Item {
             // (rounded as the card is: masked, not covered by rings of the
             // overview's colour, which showed as square corners over the
             // Immersive Workspace's glow)
-            layer.enabled: preview.whole && preview.cornerR > 0.5
+            layer.enabled: preview.whole && preview.cornerR > 0.5 || preview.deskRound
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: roundMask
@@ -234,7 +239,7 @@ Item {
         id: roundMask
         width: cut.width
         height: cut.height
-        radius: preview.cornerR
+        radius: preview.deskRound ? 15 : preview.cornerR
         antialiasing: true
         visible: false
         layer.enabled: true

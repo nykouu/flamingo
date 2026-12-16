@@ -14,14 +14,14 @@ Flamingo Plasma's KWin effect (kwin/effects/flamingo-overview) talks to the
 shell through the same name: State gives it what the shell knows (the
 dock's items, the colours, the wallpaper: the last `state` line the shell
 wrote here), Apps the app grid's apps and folders (the last `apps` line),
-and DockActivate, DockMenu, AppLaunch, SearchText and BarClick say back what was done
+and DockActivate, DockMove, DockMenu, AppLaunch, SearchText and BarClick say back what was done
 in the overview that is the shell's to do.
 
   lite-windows.py watch       a JSON line now and at each change, until stopped:
                                 {"backend": "kwin" | "none", "overview": bool}  (first;
                                   overview: KWin has Flamingo's overview effect loaded)
                                 {"windows": [{"id", "app", "title", "active", "minimized", "cover", "pid", "imm"}]}
-                                {"desks": {"n", "cur", "imm"}}
+                                {"desks": {"n", "cur", "imm", "immn", "mons", "per"}}
                                 {"super": true}   {"search": true}
                                 {"dock": "K"}  {"launch": "K" | "K/J"}  {"type": "text"}  {"barclick": "x/width"}
                               and takes a line at a time on its input:
@@ -133,13 +133,21 @@ function all() { return workspace.windowList ? workspace.windowList() : workspac
 function active() { return workspace.activeWindow !== undefined ? workspace.activeWindow : workspace.activeClient; }
 // the taskbar's band, for its Intellihide (the shell says where it is:
 // `band`, logic/litewin.luau): a window that overlaps it has bar true. On
-// the first monitor, the shell's first.
+// the
+// primary monitor, where the bar is (mon0).
 var BAND = %(band)s;
+function mon0() { return (workspace.screenOrder || [])[0] || (workspace.screens || [])[0]; }
+// the workspace a monitor shows (each may show its own: Settings ›
+// Multitasking › Separate Workspaces per Monitor, KWin's
+// PerOutputVirtualDesktops); an older KWin has one for them all
+function deskOn(s) {
+    return s && workspace.currentDesktopForScreen ? workspace.currentDesktopForScreen(s) : workspace.currentDesktop;
+}
 var lastBar = {};
 function barHit(w) {
-    var l = workspace.screens || [];
-    if (!BAND || !BAND.on || !l.length || w.minimized) return false;
-    var g = l[0].geometry, len = BAND.len > 0 ? g.width * BAND.len / 100 : g.width;
+    var m = mon0();
+    if (!BAND || !BAND.on || !m || w.minimized) return false;
+    var g = m.geometry, len = BAND.len > 0 ? g.width * BAND.len / 100 : g.width;
     var x0 = g.x + (BAND.anc === 0 ? 0 : BAND.anc === 2 ? g.width - len : (g.width - len) / 2);
     var y0 = BAND.top ? g.y : g.y + g.height - BAND.t;
     var f = w.frameGeometry;
@@ -156,7 +164,7 @@ function send() {
         if (!w.normalWindow || w.skipTaskbar || (w.skipSwitcher && String(w.caption) === "Flamingo Window Previews")) continue;
         // (cover: maximized or fullscreen, on the workspace shown: it hides
         // the wallpaper, whose video then pauses)
-        var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(workspace.currentDesktop) !== -1;
+        var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(deskOn(w.output)) !== -1;
         // (imm: on the Immersive Workspace, kwin/scripts/flamingo-wm's; its
         // pid, for Mute When Unfocused: logic/gamemode.luau)
         var imm = false;
@@ -186,14 +194,27 @@ function hook(w) {
 (workspace.windowRemoved || workspace.clientRemoved).connect(send);
 (workspace.windowActivated || workspace.clientActivated).connect(send);
 all().forEach(hook);
-// the workspaces: how many, and which is shown (Plasma 5: numbers from 1)
+// the workspaces: how many, and which is shown (Plasma 5: numbers from 1), on
+// the monitor the bar is on; per: each monitor shows its own
 function desks() {
-    var n, cur;
+    var n, cur, here = deskOn(mon0()), per = typeof options !== "undefined" ? options.perOutputVirtualDesktops : undefined;
     if (typeof workspace.desktops === "number") { n = workspace.desktops; cur = workspace.currentDesktop - 1; }
-    else { n = workspace.desktops.length; cur = workspace.desktops.indexOf(workspace.currentDesktop); }
+    else { n = workspace.desktops.length; cur = workspace.desktops.indexOf(here); }
     // (imm: the one shown is the Immersive Workspace, kwin/scripts/flamingo-wm's)
-    var imm = typeof workspace.desktops !== "number" && workspace.currentDesktop && String(workspace.currentDesktop.name) === "Immersive";
-    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Desktops", JSON.stringify({ n: n, cur: cur, imm: imm }));
+    var imm = typeof workspace.desktops !== "number" && here && String(here.name) === "Immersive";
+    // (immn: which one it is, from 1; 0 with none)
+    var immn = 0;
+    if (typeof workspace.desktops !== "number")
+        for (var i = 0; i < n; i++) if (String(workspace.desktops[i].name) === "Immersive") immn = i + 1;
+    // (mons: what each monitor shows, where each has its own: the workspace's
+    // place and its id, which stays when one before it goes)
+    var mons = {};
+    if (per && workspace.currentDesktopForScreen)
+        (workspace.screens || []).forEach(function (s) {
+            var d = deskOn(s);
+            if (d) mons[String(s.name)] = [workspace.desktops.indexOf(d), String(d.id)];
+        });
+    callDBus("%(bus)s", "%(path)s", "%(iface)s", "Desktops", JSON.stringify({ n: n, cur: cur, imm: imm, immn: immn, mons: mons, per: per === undefined ? null : !!per }));
 }
 // the monitors' scales and sizes (System Settings › Display): the shell is
 // started again when they change (a layer surface keeps the scale it opened at)
@@ -215,11 +236,13 @@ function hookScreens() {
     screens();
 }
 if (workspace.screensChanged) workspace.screensChanged.connect(hookScreens);
+if (workspace.screenOrderChanged) { workspace.screenOrderChanged.connect(send); workspace.screenOrderChanged.connect(desks); }
 hookScreens();
 workspace.currentDesktopChanged.connect(desks);
 workspace.currentDesktopChanged.connect(send);
 if (workspace.desktopsChanged) workspace.desktopsChanged.connect(desks);
 else if (workspace.numberDesktopsChanged) workspace.numberDesktopsChanged.connect(desks);
+if (typeof options !== "undefined" && options.perOutputVirtualDesktopsChanged) options.perOutputVirtualDesktopsChanged.connect(desks);
 desks();
 registerShortcut("FlamingoLiteSearch", "Flamingo: Search", "Meta+Space", function () {
     callDBus("%(bus)s", "%(path)s", "%(iface)s", "Search");
@@ -536,6 +559,7 @@ def watch_kwin():
         "<method name='Super'/><method name='Search'/>"
         "<method name='State'><arg type='s' direction='out'/></method>"
         "<method name='DockActivate'><arg type='s' direction='in'/></method>"
+        "<method name='DockMove'><arg type='s' direction='in'/></method>"
         "<method name='DockMenu'><arg type='s' direction='in'/></method>"
         "<method name='Overview'><arg type='s' direction='in'/></method>"
         "<method name='Slide'><arg type='s' direction='in'/></method>"
@@ -556,6 +580,9 @@ def watch_kwin():
         "<method name='BarClick'><arg type='s' direction='in'/></method>"
         "<method name='Key'><arg type='s' direction='in'/></method>"
         "<method name='FolderEdit'><arg type='s' direction='in'/></method>"
+        "<method name='ShareAsk'><arg type='s' direction='in'/><arg type='s' direction='out'/></method>"
+        "<method name='ShareCancel'/>"
+        "<method name='ShareList'><arg type='s' direction='out'/></method>"
         "<method name='FolderOpen'><arg type='s' direction='out'/></method>"
         "</interface></node>" % IFACE)
     # what the shell last said of itself (`state …`), for the overview effect;
@@ -578,6 +605,26 @@ def watch_kwin():
         return True
 
     GLib.timeout_add_seconds(20, pv_answer)
+
+    # The screen-share prompt (tools/share-portal.py, the portal's backend):
+    # its question to the shell (ShareAsk: {app, types, persist}), which says
+    # it is up (`share up`) and then what was chosen (`share {…}`,
+    # logic/litewin.luau). One at a time; "" when the shell is not there to
+    # ask: KDE's own prompt then.
+    share = {"inv": None, "timer": 0}
+
+    def share_answer(text):
+        if share["timer"]:
+            GLib.source_remove(share["timer"])
+        inv, share["inv"], share["timer"] = share["inv"], None, 0
+        if inv:
+            inv.return_value(GLib.Variant("(s)", (text,)))
+
+    def share_late():
+        share["timer"] = 0
+        say({"share": None})
+        share_answer("")
+        return False
 
     def invoke(name):
         # (asynchronous: this may be answering KWin itself)
@@ -674,6 +721,27 @@ def watch_kwin():
                 super_log("to KWin's overview")
         elif method == "Search":
             say({"search": True})
+        elif method == "ShareAsk":
+            try:
+                q = json.loads(params.unpack()[0])
+                app = str(q.get("app") or "")
+                q["name"] = (resolve([app])[0].get("name") or "") if app and find(app) else ""
+            except (ValueError, AttributeError, IndexError, KeyError):
+                q = None
+            if q is None or share["inv"]:
+                inv.return_value(GLib.Variant("(s)", ("",)))
+                return
+            share["inv"] = inv
+            share["timer"] = GLib.timeout_add(4000, share_late)
+            say({"share": q})
+            return
+        elif method == "ShareCancel":
+            if share["inv"]:
+                say({"share": None})
+                share_answer("{\"none\":true}")
+        elif method == "ShareList":
+            inv.return_value(GLib.Variant("(s)", (shell.get("share", ""),)))
+            return
         elif method == "State":
             try:
                 st = json.loads(shell["json"])
@@ -776,14 +844,23 @@ def watch_kwin():
             say({"kslide": params.unpack()[0] == "1"})
         elif method == "Overview":
             was_open = shell["kov"]
-            shell["kov"] = params.unpack()[0] == "1"
+            shell["kov"] = params.unpack()[0] in ("1", "2")
             shell["kov_t"] = time.monotonic()
             if shell["kov"] and shell.get("locked") and not was_open:
                 # (opened under the lock screen: closed again, see locked() below)
                 GLib.idle_add(lambda: invoke("Flamingo Overview") and False)
             # the overview opening ("1") or closing ("0"): the shell's desktop
             # icons fade with it, its wallpaper holds still under it
-            say({"kov": params.unpack()[0] == "1"})
+            # ("2": on a monitor without the bar: away)
+            say({"kov": shell["kov"], "away": params.unpack()[0] == "2"})
+        elif method == "DockMove":
+            # a pinned item of the dash dragged (Dash.qml): {"k": item, "to": its new place}
+            try:
+                c = json.loads(params.unpack()[0])
+                if isinstance(c, dict) and isinstance(c.get("k"), int) and isinstance(c.get("to"), int):
+                    say({"dockmove": {"k": c["k"], "to": c["to"]}})
+            except ValueError:
+                pass
         elif method == "DockMenu":
             # a row of a dash item's menu (Dash.qml): {"k": item, "j": row},
             # the shell's to do (logic/litewin.luau, logic/apps.luau)
@@ -969,6 +1046,21 @@ def watch_kwin():
     bus.signal_subscribe(None, "org.freedesktop.ScreenSaver", "ActiveChanged", None, None,
                          Gio.DBusSignalFlags.NONE, locked)
 
+    # KWin's Night Light, on or off, now and whenever it changes (here, or in
+    # System Settings › Display & Monitor › Night Light): Quick Settings' toggle
+    NIGHT = ("/org/kde/KWin/NightLight", "org.kde.KWin.NightLight")
+
+    def night(*_):
+        try:
+            on = kwin(NIGHT[0], "org.freedesktop.DBus.Properties", "Get", (NIGHT[1], "enabled"), "(ss)").unpack()[0]
+        except GLib.Error:
+            return
+        if shell.get("night") != bool(on):
+            shell["night"] = bool(on)
+            say({"night": bool(on)})
+    bus.signal_subscribe("org.kde.KWin", "org.freedesktop.DBus.Properties", "PropertiesChanged", NIGHT[0], NIGHT[1],
+                         Gio.DBusSignalFlags.NONE, night)
+
     def word(v):
         # (a colour as #rrggbb too: Rounded Corners' outline)
         if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
@@ -1006,6 +1098,17 @@ def watch_kwin():
             return
         if line.startswith("apps "):
             shell["apps"] = line[5:].strip()
+            return
+        if line.startswith("sharelist "):
+            shell["share"] = line[10:].strip()
+            return
+        if line.strip() == "share up":
+            if share["timer"]:
+                GLib.source_remove(share["timer"])
+                share["timer"] = 0
+            return
+        if line.startswith("share "):
+            share_answer(line[6:].strip())
             return
         if line.startswith("results "):
             shell["results"] = line[8:].strip()
@@ -1065,20 +1168,20 @@ def watch_kwin():
             # the wheel over the shell's bar or dock (logic/litewin.luau): a
             # workspace, counted from 1; the overview effect slides to it
             try:
+                # (of the monitor the pointer is on, the bar's, where each has its own)
                 kwin("/KWin", "org.kde.KWin", "setCurrentDesktop", (int(f[1]),), "(i)")
             except GLib.Error as e:
                 print("lite-windows: the workspace:", e.message, file=sys.stderr)
-        elif len(f) == 2 and f[0] == "nightlight" and f[1].isdigit():
-            # Night Light (logic/litewin.luau): KWin's own, constant at the
-            # temperature the shell's schedule says (0: off); --notify, which
-            # KWin's night light listens for
+        elif len(f) == 2 and f[0] == "nightlight" and f[1] in ("on", "off"):
+            # Night Light (logic/litewin.luau): KWin's own, turned on or off.
+            # Nothing else of it is written: its switching times and its
+            # temperatures are System Settings' (--notify: what KWin's night
+            # light listens for)
             tool = next((t for t in ("kwriteconfig6", "kwriteconfig5") if shutil.which(t)), None)
             if tool:
-                k = int(f[1])
-                keys = [("Active", "false")] if k == 0 else [("Mode", "Constant"), ("NightTemperature", str(k)), ("Active", "true")]
-                for key, value in keys:
-                    subprocess.run([tool, "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", key, value],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                subprocess.run([tool, "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", "Active",
+                                "true" if f[1] == "on" else "false"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         elif len(f) == 3 and f[0] == "minimize" and re.fullmatch(r"-?\d+(,-?\d+){5}", f[1]) \
                 and re.fullmatch(r"-|[\w.,;-]+", f[2]):
             # where the taskbar's or dock's items are (logic/litewin.luau, from
@@ -1148,6 +1251,7 @@ def watch_kwin():
     # (whether the overview effect slides the workspaces: told again by it at
     # each change; known here from the start)
     say({"kslide": ov and not slide_loaded()})
+    night()
     try:
         loop.run()
     finally:

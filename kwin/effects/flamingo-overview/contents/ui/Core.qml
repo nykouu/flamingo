@@ -33,6 +33,27 @@ Parts {
     property var scene
     readonly property bool visible: scene ? scene.visible : false
 
+    // ---- Settings › Multitasking › Separate Workspaces per Monitor (KWin's
+    // own PerOutputVirtualDesktops): each monitor shows a workspace of its
+    // own, and the overview opens on the one the pointer is on (ovScreen),
+    // with the dash, the search and the app grid there; the others go on
+    // showing their desktop (ScreenView at t 0, as while workspaces slide)
+    readonly property bool perMonitor: KWin.Options ? KWin.Options.perOutputVirtualDesktops === true : false
+    property var ovScreen: null
+    property var hereView: null         // its ScreenView: the keys are its, wherever KWin sends them
+    property var slideScreen: null      // the monitor whose workspaces slide
+    function mainScreen() {
+        const order = KWin.Workspace.screenOrder;
+        return order && order.length > 0 ? order[0] : null;
+    }
+    function aim() {
+        ovScreen = (perMonitor ? KWin.Workspace.screenAt(KWin.Workspace.cursorPos) : null) || mainScreen();
+    }
+    function deskOn(screen) {
+        return screen && KWin.Workspace.currentDesktopForScreen
+            ? KWin.Workspace.currentDesktopForScreen(screen) : KWin.Workspace.currentDesktop;
+    }
+
     // 0: the desktop; 1: the window picker (overview.js ANIMATION_TIME 250 ms,
     // ease-out-quad; a swipe carries it by hand)
     property real t: 0
@@ -86,7 +107,8 @@ Parts {
     function tellOpen(v) {
         if (toldOpen !== v) {
             toldOpen = v;
-            tell("Overview", v ? "1" : "0");
+            // ("2": on a monitor without the shell's bar, which stays as it is)
+            tell("Overview", v ? (perMonitor && ovScreen !== mainScreen() ? "2" : "1") : "0");
         }
     }
     onWantedChanged: {
@@ -207,13 +229,20 @@ Parts {
             effect.movedAt = Date.now();
         }
     }
-    function startSlide(previous) {
+    function startSlide(previous, output) {
         const i = KWin.Workspace.desktops.indexOf(previous);
-        if (kwinSlide || visible || wanted || i < 0 || previous === KWin.Workspace.currentDesktop || !scene) {
+        const now = perMonitor ? deskOn(output) : KWin.Workspace.currentDesktop;
+        if (perMonitor && sliding && output) {
+            // (another monitor's while one slides: over when that one is)
+            slideScreen = output;
+            slideGuard.restart();
+        }
+        if (kwinSlide || visible || wanted || i < 0 || previous === now || !scene) {
             return;
         }
+        slideScreen = perMonitor && output ? output : mainScreen();
         const m = movedWin;
-        carried = m && Date.now() - movedAt < 500 && m.desktops && m.desktops.indexOf(KWin.Workspace.currentDesktop) !== -1 ? m : null;
+        carried = m && Date.now() - movedAt < 500 && m.desktops && m.desktops.indexOf(now) !== -1 ? m : null;
         slideFrom = i;
         sliding = true;
         t = 0;
@@ -267,12 +296,12 @@ Parts {
     }
     Connections {
         target: KWin.Workspace
-        function onCurrentDesktopChanged(previous) {
+        function onCurrentDesktopChanged(previous, current, output) {
             effect.deskChangedAt = Date.now();
             // (the shell's state read again: a shell started again since,
             // with another layout's entry, has other surfaces, found by its pid)
             stateCall.call();
-            effect.startSlide(previous || effect.lastDesk);
+            effect.startSlide(previous || effect.lastDesk, output);
             effect.lastDesk = KWin.Workspace.currentDesktop;
             effect.checkSlide();
             if (effect.queued) {
@@ -316,6 +345,9 @@ Parts {
             gridEase.stop();
             grid = false;
             at = 0;
+        }
+        if (!wanted) {
+            aim();
         }
         wanted = true;
         swipe = 0;
@@ -613,6 +645,7 @@ Parts {
                     effect.at = 0;
                     stateCall.call();
                     appsCall.call();
+                    effect.aim();
                     effect.swipe = 1;
                     effect.scene.visible = true;
                 }

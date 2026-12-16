@@ -3,6 +3,28 @@
 // without knowing which part sets it.
 
 part State {
+    // Settings › Multitasking › Separate Workspaces per Monitor (settings.conf
+    // workspaces_per_monitor). Off, GNOME's: workspaces on the primary
+    // monitor, where the keys act wherever the pointer is. On, each monitor's
+    // copy of the scene follows its own (pleamar-wm keeps a stack for each):
+    // ws.s     the monitor whose workspaces this copy's ws.* are
+    // ws.own   the copy that keeps ws.s's in order (one for each ws.s)
+    // ws.at    the monitor the pointer is on (pleamar's plane: the copies
+    //          lie 10000 px apart downwards)
+    // ws.mine  the copy the keys act in
+    // ws.foc   …and the one for the window with the keyboard
+    // ws.car   …and for the window being carried to another workspace
+    fact ws.per = false
+    let ws.s = if(ws.per, screen.index, 0)
+    let ws.own = screen.index == ws.s
+    let ws.at = clamp(floor(cursor.y / 10000), 0, 3)
+    let ws.mine = if(ws.per, screen.index == ws.at, screen.index == 0)
+    let ws.foc = if(ws.per, win[max(win.focus, 0)].screen == screen.index, screen.index == 0)
+    fact wm.carry = -1
+    let ws.car = if(ws.per, win[max(wm.carry, 0)].screen == screen.index, screen.index == 0)
+    // (the Immersive Workspace is the first monitor's)
+    let ws.imm = if(ws.s == 0, imm.ws, 0)
+    let wso.imm = ws.imm                  // (the switcher popup's: parts/osd/wsswitch-draw.plm)
     // The overview (js/ui/overview.js; ANIMATION_TIME 250 ms).
     fact ov.open = false
     // Settings › Appearance › Advanced Layout Settings › Show Overview on
@@ -23,8 +45,17 @@ part State {
     fact wr.2 = 0
     let wl.n = (wl.0 > 0) + (wl.1 > 0) + (wl.2 > 0)
     let wr.n = (wr.0 > 0) + (wr.1 > 0) + (wr.2 > 0)
+    // the monitor it is on, with workspaces per monitor: the pointer's as it
+    // opens (kept up to date while it is shut, so it is right from its first
+    // frame). The others show their desktop: their ov.t stays 0.
+    fact ov.mon = 0
+    on change ws.at while not ov.open and screen.index == 0 { ov.mon = ws.at }
+    on change ov.open while not ov.open and screen.index == 0 { ov.mon = ws.at }
+    let ov.here = not ws.per or screen.index == ov.mon
     prop ov.t = 0 ~250ms
-    follow ov.t = if(ov.open, 1, 0)
+    follow ov.t = if(ov.open and ov.here, 1, 0)
+    // the copy with the search, the thumbnails, the dash and the app grid
+    let ov.pri = if(ws.per and (ov.open or ov.t > 0.001), ov.here or ov.t > 0.001, screen.index == mon.main)
     event overview
     on overview { toggle ov.open }
     // A program dragging something (a file, text: win.dnd) — overview.js
@@ -34,21 +65,29 @@ part State {
     // and the previews and thumbnails then answer the drag (HotCorner,
     // Windows, OverviewChrome).
     fact ov.xdws = 1
-    on change win.dnd while win.dnd > 0.5 { ov.xdws = win.shown.0 }
-    on change win.dnd while win.dnd < 0.5 and ov.open and screen.index == 0 { workspace ov.xdws on 0; ov.open = false }
+    on change win.dnd while win.dnd > 0.5 and ws.mine { ov.xdws = win.shown[ws.s] }
+    on change win.dnd while win.dnd < 0.5 and ov.open and ov.pri { workspace ov.xdws on ws.s; ov.open = false }
 
     // The overview's states (overviewControls.js ControlsState): the window
     // picker, and the app grid (Show Apps, Super+A); typing searches.
     fact ov.app = false
+    // (opened a moment ago, whichever monitor it is on: ANIMATION_TIME)
+    fact ov.young = false
+    on change ov.open { ov.young = ov.open }
+    // (up, or closing: for every monitor's copy, as ov.t is each one's own)
+    fact ov.busy = false
+    on change ov.open while ov.open { ov.busy = true }
+    on still ov.open for 500ms while ov.busy and not ov.open { ov.busy = false }
+    on still ov.young for 250ms while ov.young { ov.young = false }
     prop ov.at = 0 ~250ms                                    // SIDE_CONTROLS_ANIMATION_TIME
-    follow ov.at = if(ov.open and ov.app, 1, 0)
+    follow ov.at = if(ov.open and ov.app and ov.here, 1, 0)
     fact ov.searching = false                                // the logic says when the query is not empty
     prop ov.sr = 0 ~200ms
     // Quick Search (parts/overview/quicksearch.plm): the search without the overview
     fact sq.on = false
     prop sq.t = 0 ~150ms
     follow sq.t = if(sq.on, 1, 0)
-    follow ov.sr = if((ov.open or sq.on) and ov.searching, 1, 0)
+    follow ov.sr = if((ov.open and ov.here or sq.on) and ov.searching, 1, 0)
     text ov.query = ""
     on change ov.open while not ov.open { ov.app = false; ov.query = ""; ov.searching = false }
     event app_grid
@@ -78,7 +117,7 @@ part State {
     // Pressed again while the overview is still opening, it goes on to the app
     // grid (overviewControls.js, the overlay-key handler: shiftState UP when
     // transitioning to a higher state)
-    let ov.opening = ov.open and not ov.app and ov.t < 0.999
+    let ov.opening = ov.open and not ov.app and ov.young
     // (once, not once a monitor: toggled on two monitors' copies it would not move)
     on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and (not ov.opening or not sup.dbl_on) and sm.super != 2 and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { toggle ov.open }
     on change keys.super while not keys.super and not sup.used and ov.super_key and not ks.hold and ov.opening and sup.dbl_on and sm.super != 2 and (lay.mode != 1 or sm.super == 1) and screen.index == 0 { ov.app = true }
@@ -177,8 +216,8 @@ part State {
     // (windowManager.js WorkspaceTracker: MIN_NUM_WORKSPACES 2, so there are
     // two even with no windows)
     // (with an Immersive Workspace, the last: no empty one shown after it)
-    let ws.n = if(imm.ws > 0, max(win.pools.0, 2), if(ws.dynamic, max(max(win.pools.0, win.used.0 + 1), 2), max(ws.count, 1)))
-    let ws.active = win.shown.0 - 1
+    let ws.n = if(ws.imm > 0, max(win.pools[ws.s], 2), if(ws.dynamic, max(max(win.pools[ws.s], win.used[ws.s] + 1), 2), max(ws.count, 1)))
+    let ws.active = win.shown[ws.s] - 1
     prop ws.pos = 0 ~250ms
     follow ws.pos = ws.active
     // A window carried off the last of its workspace: that workspace, now
@@ -189,13 +228,16 @@ part State {
     // Only a workspace below the one arrived at shifts the numbers: carried
     // to the previous one, what dries up is the empty one past the end, and
     // the view stays (wm.up: the window was carried to a later workspace)
-    fact ws.prev_pools = 1
     fact wm.up = false
-    on change win.pools.0 while win.pools.0 < ws.prev_pools and wm.carry >= 0 and wm.ct > 0.5 and wm.up and screen.index == 0 {
-        ws.prev_pools = win.pools.0
-        ws.pos: ws.pos - 1 ~0ms
+    repeat m in 0..4 {
+        fact ws.prev_pools.$m = 1
+        let down = screen.index == m and ws.own and win.pools.$m < ws.prev_pools.$m and wm.carry >= 0 and ws.car and wm.ct > 0.5 and wm.up
+        on change win.pools.$m while down {
+            ws.prev_pools.$m = win.pools.$m
+            ws.pos: ws.pos - 1 ~0ms
+        }
+        on change win.pools.$m while not down and screen.index == m { ws.prev_pools.$m = win.pools.$m }
     }
-    on change win.pools.0 while not (win.pools.0 < ws.prev_pools and wm.carry >= 0 and wm.ct > 0.5 and wm.up) and screen.index == 0 { ws.prev_pools = win.pools.0 }
 
     // Dynamic workspaces with kept ones (windowManager.js WorkspaceTracker
     // _checkWorkspaces): an empty workspace that is neither shown nor the last
@@ -209,22 +251,25 @@ part State {
     // 15 × 16 terms a frame; this sort is redone only when a window moves.)
     let ws.wk[16]
     repeat i in 0..16 {
-        ws.wk[i] = if(win.$i.open and win.$i.screen == 0 and not win.$i.aside and win.$i.workspace >= 1, win.$i.workspace, 99)
+        ws.wk[i] = if(win.$i.open and win.$i.screen == ws.s and not win.$i.aside and win.$i.workspace >= 1, win.$i.workspace, 99)
     }
-    let ws.wo[16] = sort(i in 0..16 by ws.wk[i])
-    let ws.gap = if(win.shown.0 == 1, 2, 1)
+    // (by the plain number: pleamar works a `sort` out once, with the first
+    // monitor's values, for every copy; what is another monitor's is 99 in
+    // this copy's ws.wk and is passed over)
+    let ws.wo[16] = sort(i in 0..16 by win[i].workspace)
+    let ws.gap = if(win.shown[ws.s] == 1, 2, 1)
     repeat p in 0..16 {
         ws.gap = if(ws.wk[ws.wo[p]] == ws.gap, ws.gap + 1, ws.gap)
-        ws.gap = if(ws.gap == win.shown.0, ws.gap + 1, ws.gap)
+        ws.gap = if(ws.gap == win.shown[ws.s], ws.gap + 1, ws.gap)
     }
     let ws.settled = not ws.switching and wm.ct < 0.5 and wm.goto == 0 and abs(ws.pos - ws.active) < 0.01 and not wm.od.moved
-    let ws.fe = if(ws.gap < win.pools.0, ws.gap, 0)
+    let ws.fe = if(ws.gap < win.pools[ws.s], ws.gap, 0)
     // (MIN_NUM_WORKSPACES 2: GNOME never goes below two, so two empty
     // workspaces stay; closing the first while the second is shown threw
     // the view back to the first)
-    on still ws.fe for 300ms while ws.dynamic and screen.index == 0 and ws.settled and ws.fe > 0 and win.pools.0 > 2 and not (imm.ws > 0 and ws.fe == imm.ws - 1) {
-        ws.pos: ws.pos - if(win.shown.0 > ws.fe, 1, 0) ~0ms
-        close workspace ws.fe on 0
+    on still ws.fe for 300ms while ws.dynamic and ws.own and ws.settled and ws.fe > 0 and win.pools[ws.s] > 2 and not (ws.imm > 0 and ws.fe == ws.imm - 1) {
+        ws.pos: ws.pos - if(win.shown[ws.s] > ws.fe, 1, 0) ~0ms
+        close workspace ws.fe on ws.s
     }
 
     // keys.conf's workspace actions (pleamar-wm's names)
@@ -234,9 +279,9 @@ part State {
     event workspace_previous
     // (a number past the last workspace does nothing, as in GNOME: no
     // workspace is made for it; windowManager.js _showWorkspaceSwitcher)
-    on workspace(v) while v >= 1 and v <= ws.n { workspace v on 0 }
+    on workspace(v) while ws.mine and v >= 1 and v <= ws.n { workspace v on ws.s }
     // `workspace 0` (Super+0): the Immersive Workspace, while there is one
-    on workspace(v) while v == 0 and imm.ws > 0 { workspace imm.ws on 0 }
+    on workspace(v) while v == 0 and imm.ws > 0 and screen.index == 0 { workspace imm.ws on 0 }
     // Switched from the keys (or a swipe): the window used last on the
     // workspace arrived at gets the focus and stays on top (mutter's
     // workspace.activate_with_focus with the default focus window: the MRU
@@ -244,18 +289,17 @@ part State {
     // switches; meanwhile the stacking does not follow the focus (Windows)
     // and, once there, the right one is focused.
     fact ws.switching = false
-    on workspace(v) while v != win.shown.0 and v >= 1 and v <= ws.n { ws.switching = true }
+    on workspace(v) while ws.mine and v != win.shown[ws.s] and v >= 1 and v <= ws.n { ws.switching = true }
     // Moving the focused window to a workspace takes you there with it
     // (windowManager.js actionMoveWindow: workspace.activate_with_focus): the
     // workspaces slide, the window stays where it is on the screen (wm.carry,
     // held still by Windows while ws.pos slides, 250 ms)
-    fact wm.carry = -1
     fact wm.goto = 0
     // (sent and shown in one go, pleamar-wm does neither: the workspace is
     // shown once the window has been on it for a moment, in another round)
     repeat i in 0..16 {
-        on still win.$i.workspace for 40ms while i == wm.carry and wm.goto > 0 and win.$i.workspace == wm.goto and screen.index == 0 {
-            workspace wm.goto on 0
+        on still win.$i.workspace for 40ms while i == wm.carry and wm.goto > 0 and win.$i.workspace == wm.goto and ws.car {
+            workspace wm.goto on ws.s
             focus win.$i
             wm.goto = 0
             wm.ct: 0 after 300ms
@@ -289,36 +333,36 @@ part State {
     event move_to_workspace_next
     event move_to_workspace_previous
     // (never into the Immersive Workspace, nor out of it: parts/wm/immersive.plm)
-    on move_to_workspace(v) while win.focus >= 0 and screen.index == 0 and v != win.shown.0 and v >= 1 and v <= ws.n and v != imm.ws and win.shown.0 != imm.ws {
-        send win(win.focus) to workspace v on 0
+    on move_to_workspace(v) while win.focus >= 0 and ws.foc and v != win.shown[ws.s] and v >= 1 and v <= ws.n and v != ws.imm and win.shown[ws.s] != ws.imm {
+        send win(win.focus) to workspace v on ws.s
         wm.carry = win.focus
         wm.goto = v
-        wm.up = v > win.shown.0
+        wm.up = v > win.shown[ws.s]
         ws.switching = true
         wm.ct: 1 ~0ms
     }
-    on move_to_workspace_next while win.focus >= 0 and screen.index == 0 and win.shown.0 < ws.n and win.shown.0 != imm.ws and win.shown.0 + 1 != imm.ws {
-        send win(win.focus) to workspace (win.shown.0 + 1) on 0
+    on move_to_workspace_next while win.focus >= 0 and ws.foc and win.shown[ws.s] < ws.n and win.shown[ws.s] != ws.imm and win.shown[ws.s] + 1 != ws.imm {
+        send win(win.focus) to workspace (win.shown[ws.s] + 1) on ws.s
         wm.carry = win.focus
-        wm.goto = win.shown.0 + 1
+        wm.goto = win.shown[ws.s] + 1
         wm.up = true
         ws.switching = true
         wm.ct: 1 ~0ms
     }
-    on move_to_workspace_previous while win.focus >= 0 and screen.index == 0 and win.shown.0 > 1 and win.shown.0 != imm.ws and win.shown.0 - 1 != imm.ws {
-        send win(win.focus) to workspace (win.shown.0 - 1) on 0
+    on move_to_workspace_previous while win.focus >= 0 and ws.foc and win.shown[ws.s] > 1 and win.shown[ws.s] != ws.imm and win.shown[ws.s] - 1 != ws.imm {
+        send win(win.focus) to workspace (win.shown[ws.s] - 1) on ws.s
         wm.carry = win.focus
-        wm.goto = win.shown.0 - 1
+        wm.goto = win.shown[ws.s] - 1
         wm.up = false
         ws.switching = true
         wm.ct: 1 ~0ms
     }
     on move_to_workspace_next { sup.used = true }
     on move_to_workspace_previous { sup.used = true }
-    on workspace_next while win.shown.0 < ws.n { ws.switching = true }
-    on workspace_previous while win.shown.0 > 1 { ws.switching = true }
-    on workspace_next { workspace min(win.shown.0 + 1, ws.n) on 0 }
-    on workspace_previous { workspace max(win.shown.0 - 1, 1) on 0 }
+    on workspace_next while ws.mine and win.shown[ws.s] < ws.n { ws.switching = true }
+    on workspace_previous while ws.mine and win.shown[ws.s] > 1 { ws.switching = true }
+    on workspace_next while ws.mine { workspace min(win.shown[ws.s] + 1, ws.n) on ws.s }
+    on workspace_previous while ws.mine { workspace max(win.shown[ws.s] - 1, 1) on ws.s }
     // (never left on: nothing changes for half a second)
     on still ws.switching for 500ms while ws.switching { ws.switching = false }
     // The touchpad's sideways swipes (keys.conf: gesture swipe3_left swipe_left…):
@@ -331,6 +375,6 @@ part State {
     // fingers in the scrolling layout move along its columns (tilekeys.plm)
     event ws_swipe_left
     event ws_swipe_right
-    on ws_swipe_left while screen.index == 0 { workspace min(win.shown.0 + 1, ws.n) on 0; ws.switching = win.shown.0 < ws.n }
-    on ws_swipe_right while screen.index == 0 { workspace max(win.shown.0 - 1, 1) on 0; ws.switching = win.shown.0 > 1 }
+    on ws_swipe_left while ws.mine { workspace min(win.shown[ws.s] + 1, ws.n) on ws.s; ws.switching = win.shown[ws.s] < ws.n }
+    on ws_swipe_right while ws.mine { workspace max(win.shown[ws.s] - 1, 1) on ws.s; ws.switching = win.shown[ws.s] > 1 }
 }

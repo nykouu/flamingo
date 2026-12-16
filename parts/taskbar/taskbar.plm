@@ -7,7 +7,8 @@
 // the one with the keyboard and a single window, it minimizes it (as a
 // taskbar does); a right click opens its menu (OverviewChrome's app menu).
 //
-// Needs before it: tb.* (TopBar), dk.* and the dock's icons (OverviewChrome).
+// Needs before it: tb.* (TopBar), dk.* and the dock's icons (OverviewChrome),
+// parts/taskbar/pindrag.plm.
 
 part Taskbar {
     // what a press asks for: said as events, so the same bar serves the
@@ -59,7 +60,9 @@ part Taskbar {
             let oc = if(ui.sw_here, 0, dk.oc.$k)
             let vis = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))
             let run = if(dk.allx, dk.tot.$k > 0, wn > 0 or oc > 0)
-            let x = tk.x0 + if(ui.sw_here, dk.hp.$k, k) * tk.bw
+            let pl = if(ui.sw_here or dk.own, dk.hp.$k, k)
+            let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
+            let x = tk.x0 + pl * tk.bw + off
             let foc = win.dock.0.$k.focused
             group {
                 show: vis and pe.v.3
@@ -73,26 +76,36 @@ part Taskbar {
                 zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and vis and pe.v.3; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
-                    opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k)
+                    opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k) * (not dk.drm)
                     measure tkl.$k
                     let lw = tkl.$k.width + 2 * shell.padding * 2
                     box { from: x + tk.bw / 2 - lw / 2, tk.ly; size: lw, 30; corner: 15; color: #000000; opacity: 0.9 }
                     text dk.nm.$k { at: x + tk.bw / 2, tk.ly + 15; anchor: center; size: font.base; weight: 400; family: font.ui; color: #ffffff; measure: tkl.$k }
                 }
             }
+            // held: dragged along the bar it changes its turn among the pinned ones
+            // (parts/taskbar/pindrag.plm); let go where it was, it is a click
+            on press tkz.$k { dk.dr = k; dk.drm = false; dk.drs = tk.bw; dk.dr0 = pointer.x; dk.dp0 = pl; dk.dp1 = pl; hp.k = -1; dk.dro: 0 ~0ms }
+            on drag tkz.$k while dk.dr == k and k < dk.np and dk.np > 1 {
+                dk.drm = dk.drm or abs(pointer.x - dk.dr0) > 8
+                dk.dp1 = clamp(round(pl + (pointer.x - dk.dr0) / tk.bw), 0, dk.np - 1)
+                dk.dro: clamp(pointer.x - dk.dr0, -pl * tk.bw, (dk.np - 1 - pl) * tk.bw) ~0ms
+            }
+            on release tkz.$k while dk.dr == k and dk.drm { emit dk.move(k * 100 + dk.dp1); dk.dro: (dk.dp1 - dk.dp0) * tk.bw ~150ms }
+            on release tkz.$k while dk.dr == k and not dk.drm { dk.dr = -1 }
             // (a press on a running item's icon toggles it: its windows put
             // away while it has the focus, brought back when it hasn't)
-            on press tkz.$k while foc and wn >= 1 and win.focus >= 0 { emit tk.mini(k); hp.k = -1 }
-            on press tkz.$k while not ui.sw_here and not (foc and wn >= 1 and win.focus >= 0) and not (wn == 0 and oc > 0) { emit tk.go(k); menu.open = none; ov.open = false; hp.k = -1 }
-            on press tkz.$k while not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; menu.open = none; ov.open = false; hp.k = -1 }
+            on release tkz.$k while dk.dr == k and not dk.drm and foc and wn >= 1 and win.focus >= 0 { emit tk.mini(k); hp.k = -1 }
+            on release tkz.$k while dk.dr == k and not dk.drm and not ui.sw_here and not (foc and wn >= 1 and win.focus >= 0) and not (wn == 0 and oc > 0) { emit tk.go(k); menu.open = none; ov.open = false; hp.k = -1 }
+            on release tkz.$k while dk.dr == k and not dk.drm and not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; menu.open = none; ov.open = false; hp.k = -1 }
             // (current workspace only: its window here, or a new one)
-            on press tkz.$k while ui.sw_here and dk.hn.$k == 0 { emit tk.new(k); menu.open = none; ov.open = false; hp.k = -1 }
-            on press tkz.$k while ui.sw_here and dk.hn.$k > 0 and not (foc and win.focus >= 0) { dk.goto = dk.best.$k; menu.open = none; ov.open = false; hp.k = -1 }
+            on release tkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k == 0 { emit tk.new(k); menu.open = none; ov.open = false; hp.k = -1 }
+            on release tkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k > 0 and not (foc and win.focus >= 0) { dk.goto = dk.best.$k; menu.open = none; ov.open = false; hp.k = -1 }
             // window previews (parts/taskbar/previews.plm)
-            on hover tkz.$k for 500ms while hp.on and wn > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
-            on enter tkz.$k while hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
-            on enter tkz.$k while hp.on and hp.k >= 0 and wn > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
-            on press right tkz.$k while screen.index == 0 { apm.ax = x + tk.bw / 2; apm.ay = tk.ay; apm.side = tk.side; emit apm.build(k) }
+            on hover tkz.$k for 500ms while hp.on and wn > 0 and dk.dr < 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
+            on enter tkz.$k while dk.dr < 0 and hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
+            on enter tkz.$k while dk.dr < 0 and hp.on and hp.k >= 0 and wn > 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
+            on press right tkz.$k while screen.index == mon.main { apm.ax = x + tk.bw / 2; apm.ay = tk.ay; apm.side = tk.side; emit apm.build(k) }
         }
         // the running programs that are not pinned (all workspaces), after the
         // rest: the logic's list, which does not change with the workspace
@@ -128,7 +141,7 @@ part Taskbar {
             on hover tkxz.$j for 500ms while hp.on and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
             on enter tkxz.$j while hp.on and hp.k >= 0 and xk < 0 { hp.k = -1 }
             on enter tkxz.$j while hp.on and hp.k >= 0 and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
-            on press right tkxz.$j while screen.index == 0 and xk >= 0 { apm.ax = x + tk.bw / 2; apm.ay = tk.ay; apm.side = tk.side; emit apm.build(xk) }
+            on press right tkxz.$j while screen.index == mon.main and xk >= 0 { apm.ax = x + tk.bw / 2; apm.ay = tk.ay; apm.side = tk.side; emit apm.build(xk) }
         }
     }
     on press tkst { menu.open = if(menu.open == start, none, start) }

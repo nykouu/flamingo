@@ -21,11 +21,14 @@ part LiteCompat {
     // KWin's overview open (Flamingo Plasma: the effect says it; logic/litewin.luau),
     // and its 250 ms (ANIMATION_TIME): the desktop icons fade with it
     fact lite.kov = false
+    // (on another monitor than the bar's: nothing of the shell's changes for it)
+    fact lite.kaway = false
+    let lite.kon = lite.kov and not lite.kaway
     // the workspaces slide in KWin's overview effect (Flamingo Plasma, KWin's
     // slide effect off): the wallpaper surface stays still, drawn there
     fact lite.kslide = false
     prop lite.kovt = 0 ~250ms
-    follow lite.kovt = if(lite.kov, 1, 0)
+    follow lite.kovt = if(lite.kon, 1, 0)
     // the overview here: the app grid over everything (ov.t, ANIMATION_TIME
     // 250 ms; ov.at, the grid's share of it, is all of it)
     fact ov.open = false
@@ -73,6 +76,16 @@ part LiteCompat {
     text sw.here = ""                   // Settings › Multitasking › App Switching (logic/litewin.luau: KWin's Alt+Tab)
     fact ws.count = 4
     fact ws.dynamic = true
+    // Separate Workspaces per Monitor (KWin's own: logic/litewin.luau)
+    fact ws.per = false
+    // (the names parts/wm/state.plm has for it; here the bar's monitor alone)
+    let ws.mine = screen.index == mon.main
+    let ws.foc = ws.mine
+    let ws.imm = 0
+    // (the Immersive Workspace's number for the switcher popup, KWin's script's:
+    // logic/litewin.luau; 0 with none)
+    fact wso.imm = 0
+    let ov.pri = screen.index == mon.main
     text term.cmd = "xterm"
     event bl.reload ->
     event swipe_left                    // (the app grid's pages: pleamar-wm's gestures)
@@ -117,7 +130,7 @@ part LiteCompat {
     let wm.top = lay.reserve_top
     let ov.W = max(screen.width, 1)
     let ov.H = max(screen.height, 1)
-    let ov.top = max(wm.top, if(lay.tb and screen.index == 0, shell.panel_h, 0))
+    let ov.top = max(wm.top, if(lay.tb and screen.index == mon.main, shell.panel_h, 0))
     let ov.entry_h = 2 * shell.padding * 1.5 + round(font.base * 1.25)
     let ov.icon = 64
     // (the search panel's room, parts/overview/appgrid.plm: the overview's own
@@ -134,6 +147,7 @@ part LiteCompat {
     fact lite.ws_n = 1
     fact lite.ws_cur = 0
     let ws.n = lite.ws_n
+    let ws.active = lite.ws_cur
     prop ws.pos = 0 ~250ms
     follow ws.pos = lite.ws_cur
     // (the first workspace KWin tells is where it starts, not a slide to it:

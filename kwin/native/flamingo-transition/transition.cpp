@@ -9,6 +9,7 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "transition.h"
+#include "core/colorspace.h"
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
 #include "effect/effecthandler.h"
@@ -52,6 +53,12 @@ TransitionEffect::TransitionEffect()
 
     connect(effects, &EffectsHandler::screenRemoved, this, &TransitionEffect::removeScreen);
 
+    connect(effects, &EffectsHandler::cursorShapeChanged, this, [this]() {
+        if (m_pointerHeld) {
+            readPointer();
+        }
+    });
+
     m_hold.setSingleShot(true);
     connect(&m_hold, &QTimer::timeout, this, [this]() {
         startFade(m_fadeMs);
@@ -69,6 +76,10 @@ TransitionEffect::TransitionEffect()
 TransitionEffect::~TransitionEffect()
 {
     QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/org/flamingo/Transition"));
+    letPointerGo();
+    effects->makeOpenGLContextCurrent();
+    m_states.clear();
+    m_pointerTextures.clear();
 }
 
 bool TransitionEffect::supported()
@@ -82,6 +93,7 @@ void TransitionEffect::Freeze()
         return;
     }
     m_hold.stop();
+    holdPointer();
     const QList<LogicalOutput *> screens = effects->screens();
     for (auto screen : screens) {
         // (a picture still fading: taken again, of what the screen shows now)
@@ -103,6 +115,74 @@ void TransitionEffect::Release(int holdMs, int fadeMs)
     m_hold.start(std::clamp(holdMs, 0, 5000));
 }
 
+// KWin's pointer out of the frame, its picture read for ours
+void TransitionEffect::holdPointer()
+{
+    if (m_pointerHeld) {
+        return;
+    }
+    m_pointerHeld = true;
+    effects->hideCursor();
+    readPointer();
+}
+
+void TransitionEffect::letPointerGo()
+{
+    if (!m_pointerHeld) {
+        return;
+    }
+    m_pointerHeld = false;
+    effects->showCursor();
+    effects->addRepaintFull();
+}
+
+void TransitionEffect::readPointer()
+{
+    // (a program's own cursor is read by drawing KWin's cursor item, which
+    // draws nothing while it is hidden)
+    effects->showCursor();
+    const PlatformCursorImage pointer = effects->cursorImage();
+    effects->hideCursor();
+    m_pointer = pointer.image();
+    m_pointerHotspot = pointer.hotSpot();
+    ++m_pointerSerial;
+}
+
+void TransitionEffect::drawPointer(const RenderTarget &renderTarget, const RenderViewport &viewport)
+{
+    if (!m_pointerHeld || m_pointer.isNull()) {
+        return;
+    }
+    const QPointF at = effects->cursorPos() - m_pointerHotspot;
+    const QSizeF size = m_pointer.deviceIndependentSize();
+    if (!viewport.renderRect().intersects(RectF(at, size))) {
+        return;
+    }
+    PointerTexture &mine = m_pointerTextures[EglContext::currentContext()];
+    if (mine.serial != m_pointerSerial) {
+        mine.texture = GLTexture::upload(m_pointer);
+        mine.serial = m_pointerSerial;
+        if (mine.texture) {
+            mine.texture->setFilter(GL_LINEAR);
+            mine.texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        }
+    }
+    if (!mine.texture) {
+        return;
+    }
+    const qreal scale = viewport.scale();
+    QMatrix4x4 mvp = viewport.projectionMatrix();
+    mvp.translate(std::round(at.x() * scale), std::round(at.y() * scale));
+    GLShader *shader = ShaderManager::instance()->pushShader(ShaderTrait::MapTexture | ShaderTrait::TransformColorspace);
+    shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mvp);
+    shader->setColorspaceUniforms(ColorDescription::sRGB, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    mine.texture->render(size * scale);
+    glDisable(GL_BLEND);
+    ShaderManager::instance()->popShader();
+}
+
 void TransitionEffect::startFade(int fadeMs)
 {
     qCDebug(FLAMINGO_TRANSITION) << "fade:" << fadeMs << "ms";
@@ -114,6 +194,9 @@ void TransitionEffect::startFade(int fadeMs)
         } else {
             ++it;
         }
+    }
+    if (m_states.isEmpty()) {
+        letPointerGo();
     }
     for (auto &state : m_states) {
         if (state.phase == Phase::Fading) {
@@ -133,6 +216,9 @@ void TransitionEffect::removeScreen(LogicalOutput *screen)
         effects->makeOpenGLContextCurrent();
         m_states.erase(it);
     }
+    if (m_states.isEmpty()) {
+        letPointerGo();
+    }
 }
 
 void TransitionEffect::prePaintScreen(ScreenPrePaintData &data)
@@ -144,6 +230,14 @@ void TransitionEffect::prePaintScreen(ScreenPrePaintData &data)
         if (it->timeLine.done()) {
             qCDebug(FLAMINGO_TRANSITION) << "faded:" << data.screen->name();
             m_states.remove(data.screen);
+            // (not in the middle of a frame)
+            if (m_states.isEmpty()) {
+                QMetaObject::invokeMethod(this, [this]() {
+                    if (m_states.isEmpty()) {
+                        letPointerGo();
+                    }
+                }, Qt::QueuedConnection);
+            }
         }
     }
 
@@ -212,7 +306,12 @@ bool TransitionEffect::paintScreen(const RenderTarget &renderTarget, const Rende
 {
     auto it = m_states.find(screen);
     if (it == m_states.end() || m_currentView->backendOutput() != screen->backendOutput()) {
-        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+        // (done here, another monitor's still fading: the pointer drawn all the same)
+        const bool ok = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+        if (ok && m_currentView->backendOutput() == screen->backendOutput()) {
+            drawPointer(renderTarget, viewport);
+        }
+        return ok;
     }
 
     if (it->phase != Phase::Capture && !it->prev.texture) {
@@ -291,13 +390,15 @@ bool TransitionEffect::paintScreen(const RenderTarget &renderTarget, const Rende
     glActiveTexture(GL_TEXTURE0);
     it->current.texture->unbind();
 
+    drawPointer(renderTarget, viewport);
+
     effects->addRepaintFull();
     return true;
 }
 
 bool TransitionEffect::isActive() const
 {
-    return !m_states.isEmpty();
+    return !m_states.isEmpty() || m_pointerHeld;
 }
 
 } // namespace KWin

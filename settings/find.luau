@@ -19,7 +19,7 @@ local PANELS = {
 	{ k = 3, name = "Power", desc = "View your battery status and change power saving settings",
 		kw = "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;" },
 	{ k = 4, name = "Multitasking", desc = "Manage preferences for productivity and multitasking",
-		kw = "Multitasking;Multitask;Productivity;Customize;Desktop;Hot;Corner;Workspaces;" },
+		kw = "Multitasking;Multitask;Productivity;Customize;Desktop;Hot;Corner;Workspaces;Monitor;" },
 	{ k = 5, name = "Appearance", desc = "Change your background image or the UI colors",
 		kw = "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;" },
 	{ k = 11, name = "Apps", desc = "Control various app permissions and settings",

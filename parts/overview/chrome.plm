@@ -13,7 +13,9 @@
 // Needs before it: ov.* (layout), ws.*, the palette.
 
 part OverviewChrome {
-    let oc.primary = screen.index == 0
+    // (the primary monitor's, as GNOME's; with workspaces per monitor, where
+    // the overview is: State)
+    let oc.primary = ov.pri
 
     group {
         z: 999990
@@ -61,13 +63,13 @@ part OverviewChrome {
                     group {
                         clip box { from: tx, th.y; size: th.w, th.h; corner: shell.radius / 2 }
                         box { from: tx, th.y; size: th.w, th.h; color: shell.thumbnail_bg }
-                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: not (imm.ws == k + 1) }
+                        image wall { at: tx, th.y; size: th.w, th.h; fit: cover; show: not (ws.imm == k + 1) }
                         repeat i in 0..16 {
                             window win.$i { at: tx + wm.rx[i] * ov.thumb_s, th.y + wm.ry[i] * ov.thumb_s; size: wm.rw[i] * ov.thumb_s, wm.rh[i] * ov.thumb_s; ask: -1, -1
-                                            show: win.$i.open and win.$i.screen == 0 and win.$i.workspace == k + 1 and not win.$i.minimized }
+                                            show: win.$i.open and win.$i.screen == ws.s and win.$i.workspace == k + 1 and not win.$i.minimized }
                         }
                     }
-                    zone box thz.$k { from: tx, th.y; size: th.w, th.h; cursor: pointer; active: ov.open and not ov.app and k < th.n; label: if(imm.ws == k + 1, "Immersive Workspace", "Workspace {k + 1}"); role: button }
+                    zone box thz.$k { from: tx, th.y; size: th.w, th.h; cursor: pointer; active: ov.open and not ov.app and k < th.n; label: if(ws.imm == k + 1, "Immersive Workspace", "Workspace {k + 1}"); role: button }
                 }
             }
             prop th.sel = 0 ~200ms
@@ -81,7 +83,7 @@ part OverviewChrome {
     // (parts/layout.plm): fixed along the bottom (Top Bar & Dock: Dash to
     // Dock), or as tall as the screen along the left (Ubuntu Dock: Show Apps
     // at its end, the running dots at the icons' left)
-    let dk.pers = lay.dock and oc.primary
+    let dk.pers = lay.dock and screen.index == mon.main
     let dk.vert = lay.left
     let dk.isz = if(lay.dock, lay.di, ov.icon)
     // the dock's items follow Settings › Multitasking › App Switching: with
@@ -122,6 +124,8 @@ part OverviewChrome {
         dk.pinned += (k < dk.all) * win.dock.0.$k.pinned
     }
     fact dk.own = true
+    let dk.np = dk.pinned                 // how many places a pin can be dragged to
+    include "../taskbar/pindrag.plm"
     let dk.allx = not ui.sw_here and dk.own
     repeat k in 0..12 {
         fact dk.tot.$k = 0
@@ -143,13 +147,13 @@ part OverviewChrome {
     // a click on an item: that window, on its workspace (the dock and the taskbar)
     fact dk.goto = -1
     repeat i in 0..16 {
-        on change dk.goto while dk.goto == i and screen.index == 0 { workspace win.$i.workspace on 0; focus win.$i; dk.goto = -1 }
+        on change dk.goto while dk.goto == i and screen.index == mon.main { workspace win.$i.workspace on if(ws.per, win.$i.screen, 0); focus win.$i; dk.goto = -1 }
     }
     // a click on a running program's icon (all workspaces) that has an item
     // in pleamar-wm's dock here: that item's own click
     fact dk.dgo = -1
     repeat k in 0..12 {
-        on change dk.dgo while dk.dgo == k and screen.index == 0 { dock k on 0; dk.dgo = -1 }
+        on change dk.dgo while dk.dgo == k and screen.index == mon.main { dock k on 0; dk.dgo = -1 }
     }
     let dk.item = dk.isz + 2 * shell.padding + 2 * shell.margin * 0.5     // tile + its margins
     let dk.sep = if(dk.pinned > 0 and dk.n > dk.pinned, 1 + 2 * shell.margin, 0)
@@ -168,7 +172,7 @@ part OverviewChrome {
     let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
     group {
         z: if(dk.pers, if(wm.fs_here > 0.5 and not ov.open, -1, 999989), 999990)
-        show: oc.primary and (ov.t > 0.01 or dk.pers)
+        show: oc.primary and ov.t > 0.01 or dk.pers
         opacity: if(dk.pers, 1, ov.t)
         group {
             box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color
@@ -191,9 +195,11 @@ part OverviewChrome {
                 let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)
                 let oc = if(ui.sw_here, 0, dk.oc.$k)
                 let vis = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))
-                let pos = if(ui.sw_here, dk.hp.$k, k)
+                let pos = if(ui.sw_here or dk.own, dk.hp.$k, k)
+                let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
+                let dpt = if(dk.vert, pointer.y, pointer.x)
                 let run = if(dk.allx, dk.tot.$k > 0, wn > 0 or oc > 0)
-                let along = pos * dk.item + if(k >= dk.pinned, dk.sep, 0) + shell.margin * 0.5
+                let along = pos * dk.item + off + if(k >= dk.pinned, dk.sep, 0) + shell.margin * 0.5
                 let ix = if(dk.vert, dk.vx, dk.x0 + along)
                 let iy = if(dk.vert, dk.y0 + along, dk.ty)
                 group {
@@ -210,7 +216,7 @@ part OverviewChrome {
                                       label: "{dk.nm.$k}"; role: button }
                     // the name, as a tooltip above it (.dash-label, 8 px from the dash), or beside a left dock
                     group {
-                        opacity: dkz.$k.hover * (apm.open < 0) * (hp.k != k)
+                        opacity: dkz.$k.hover * (apm.open < 0) * (hp.k != k) * (not dk.drm)
                         measure dkl.$k
                         let lw = dkl.$k.width + 2 * shell.padding * 2
                         let lx = if(dk.vert, dk.bx + dk.bw + shell.margin * 2, ix + dk.tile / 2 - lw / 2)
@@ -220,29 +226,39 @@ part OverviewChrome {
                                                   family: font.ui; color: #ffffff; measure: dkl.$k }
                     }
                 }
+                // held: dragged along the bar it changes its turn among the pinned ones
+                // (parts/taskbar/pindrag.plm); let go where it was, it is a click
+                on press dkz.$k { dk.dr = k; dk.drm = false; dk.drs = dk.item; dk.dr0 = dpt; dk.dp0 = pos; dk.dp1 = pos; hp.k = -1; dk.dro: 0 ~0ms }
+                on drag dkz.$k while dk.dr == k and k < dk.np and dk.np > 1 {
+                    dk.drm = dk.drm or abs(dpt - dk.dr0) > 8
+                    dk.dp1 = clamp(round(pos + (dpt - dk.dr0) / dk.item), 0, dk.np - 1)
+                    dk.dro: clamp(dpt - dk.dr0, -pos * dk.item, (dk.np - 1 - pos) * dk.item) ~0ms
+                }
+                on release dkz.$k while dk.dr == k and dk.drm { emit dk.move(k * 100 + dk.dp1); dk.dro: (dk.dp1 - dk.dp0) * dk.item ~150ms }
+                on release dkz.$k while dk.dr == k and not dk.drm { dk.dr = -1 }
                 // (current workspace only: its window here, or a new one; never
                 // a window on another workspace)
-                on press dkz.$k while not ui.sw_here and not (wn == 0 and oc > 0) { dock k on 0; ov.open = false; hp.k = -1 }
+                on release dkz.$k while dk.dr == k and not dk.drm and not ui.sw_here and not (wn == 0 and oc > 0) { dock k on 0; ov.open = false; hp.k = -1 }
                 // (its windows all on other workspaces: the last one used, there)
-                on press dkz.$k while not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; ov.open = false; hp.k = -1 }
-                on press dkz.$k while ui.sw_here and dk.hn.$k == 0 { dock k on 0 new; ov.open = false; hp.k = -1 }
-                on press dkz.$k while ui.sw_here and dk.hn.$k > 0 { dk.goto = dk.best.$k; ov.open = false; hp.k = -1 }
+                on release dkz.$k while dk.dr == k and not dk.drm and not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k; ov.open = false; hp.k = -1 }
+                on release dkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k == 0 { dock k on 0 new; ov.open = false; hp.k = -1 }
+                on release dkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k > 0 { dk.goto = dk.best.$k; ov.open = false; hp.k = -1 }
                 // window previews (parts/taskbar/previews.plm): a dock's, not the overview's dash
-                on hover dkz.$k for 500ms while hp.on and dk.pers and wn > 0 {
+                on hover dkz.$k for 500ms while dk.dr < 0 and hp.on and dk.pers and wn > 0 {
                     hp.k = k
                     hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
                     hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     hp.side = if(dk.vert, 1, 0)
                 }
-                on enter dkz.$k while hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
-                on enter dkz.$k while hp.on and dk.pers and hp.k >= 0 and wn > 0 {
+                on enter dkz.$k while dk.dr < 0 and hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
+                on enter dkz.$k while dk.dr < 0 and hp.on and dk.pers and hp.k >= 0 and wn > 0 {
                     hp.k = k
                     hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2)
                     hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     hp.side = if(dk.vert, 1, 0)
                 }
 
-                on press right dkz.$k while screen.index == 0 {
+                on press right dkz.$k while oc.primary or dk.pers {
                     apm.ax = ix + dk.tile / 2
                     apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     apm.side = if(dk.vert, 1, 0)
@@ -283,7 +299,7 @@ part OverviewChrome {
                 on press dkxz.$j while xv and xk >= 0 { dk.dgo = xk; ov.open = false; hp.k = -1 }
                 on press dkxz.$j while xv and xk < 0 { dk.goto = dk.xw.$j; ov.open = false; hp.k = -1 }
                 // its menu and previews: its item's, while it has one here
-                on press right dkxz.$j while screen.index == 0 and xk >= 0 {
+                on press right dkxz.$j while (oc.primary or dk.pers) and xk >= 0 {
                     apm.ax = ix + dk.tile / 2
                     apm.ay = if(dk.vert, iy + dk.tile / 2, dk.by)
                     apm.side = if(dk.vert, 1, 0)
@@ -325,13 +341,13 @@ part OverviewChrome {
     include "appmenu.plm"
     // what the rows ask of the compositor
     repeat k in 0..12 {
-        on change apm.do while apm.do == 1 and apm.it == k and screen.index == 0 { dock k on 0 new; apm.do = 0; ov.open = false }
-        on change apm.do while apm.do == 2 and apm.it == k and screen.index == 0 { dock k on 0 pin; apm.do = 0 }
-        on change apm.do while apm.do == 3 and apm.it == k and screen.index == 0 { dock k on 0 unpin; apm.do = 0 }
-        on change apm.do while apm.do == 4 and apm.it == k and screen.index == 0 { dock k on 0 close; apm.do = 0 }
+        on change apm.do while apm.do == 1 and apm.it == k and screen.index == mon.main { dock k on 0 new; apm.do = 0; ov.open = false }
+        on change apm.do while apm.do == 2 and apm.it == k and screen.index == mon.main { dock k on 0 pin; apm.do = 0 }
+        on change apm.do while apm.do == 3 and apm.it == k and screen.index == mon.main { dock k on 0 unpin; apm.do = 0 }
+        on change apm.do while apm.do == 4 and apm.it == k and screen.index == mon.main { dock k on 0 close; apm.do = 0 }
     }
     repeat i in 0..win.max {
-        on change apm.do while apm.do == 10 and apm.w == i and screen.index == 0 { workspace win.$i.workspace on 0; focus win.$i; apm.do = 0; ov.open = false }
+        on change apm.do while apm.do == 10 and apm.w == i and screen.index == mon.main { workspace win.$i.workspace on if(ws.per, win.$i.screen, 0); focus win.$i; apm.do = 0; ov.open = false }
     }
 
     on press saz while ov.open { ov.app = not ov.app }
@@ -341,20 +357,20 @@ part OverviewChrome {
     on change ov.open while ov.open { focus ov.query }
     on change ov.open while not ov.open { blur }
     on submit ov.query while ov.searching { emit sr.launch(0); ov.open = false }
-    on press thz.0 { workspace 1 on 0 }
-    on press thz.1 { workspace 2 on 0 }
-    on press thz.2 { workspace 3 on 0 }
-    on press thz.3 { workspace 4 on 0 }
-    on press thz.4 { workspace 5 on 0 }
-    on press thz.5 { workspace 6 on 0 }
-    on press thz.6 { workspace 7 on 0 }
-    on press thz.7 { workspace 8 on 0 }
+    on press thz.0 { workspace 1 on ws.s }
+    on press thz.1 { workspace 2 on ws.s }
+    on press thz.2 { workspace 3 on ws.s }
+    on press thz.3 { workspace 4 on ws.s }
+    on press thz.4 { workspace 5 on ws.s }
+    on press thz.5 { workspace 6 on ws.s }
+    on press thz.6 { workspace 7 on ws.s }
+    on press thz.7 { workspace 8 on ws.s }
 
     // ---- A window dragged in the overview (Windows sets wm.odrag / wm.od.*):
     // dropped on a thumbnail, or on the workspace that peeks in at either
     // side, it moves there (workspaceThumbnail.js / workspace.js acceptDrop);
     // the overview stays, on the workspace it was on, as in GNOME
-    let od.on = wm.odrag >= 0 and wm.od.moved and screen.index == 0 and ov.at < 0.5
+    let od.on = wm.odrag >= 0 and wm.od.moved and ov.pri and ov.at < 0.5
     // (the thumbnails' geometry, as their group works it out)
     let odt.w = round(ov.W * ov.thumb_s)
     let odt.h = round(ov.H * ov.thumb_s)
@@ -365,23 +381,23 @@ part OverviewChrome {
     // A program dragging something over a thumbnail: that workspace at once
     // (workspaceThumbnail.js handleDragOverInternal, for xdndHandler's drags;
     // the pointer is read where it is: the drag holds it)
-    let xd.in_th = win.dnd > 0.5 and ov.open and ov.thumbs and not ov.app and cursor.y >= odt.y and cursor.y <= odt.y + odt.h and cursor.x >= odt.x0 and cursor.x <= odt.x0 + odt.total
+    let xd.in_th = win.dnd > 0.5 and ov.open and ov.pri and ov.thumbs and not ov.app and cursor.y - 10000 * screen.index >= odt.y and cursor.y - 10000 * screen.index <= odt.y + odt.h and cursor.x >= odt.x0 and cursor.x <= odt.x0 + odt.total
     let xd.th = if(xd.in_th, min(floor((cursor.x - odt.x0) / (odt.w + shell.padding)) + 1, odt.n), 0)
-    on change xd.th while xd.th > 0 and xd.th != ws.active + 1 and screen.index == 0 { workspace xd.th on 0 }
+    on change xd.th while xd.th > 0 and xd.th != ws.active + 1 and ov.pri { workspace xd.th on ws.s }
     let od.in_th = ov.thumbs and wm.od.y >= odt.y - 6 and wm.od.y <= odt.y + odt.h + 6 and wm.od.x >= odt.x0 and wm.od.x <= odt.x0 + odt.total
     let od.th = min(floor((wm.od.x - odt.x0) / (odt.w + shell.padding)) + 1, odt.n)
     let od.in_band = wm.od.y >= ov.cy and wm.od.y <= ov.cy + ov.ch
     let od.side = if(od.in_band and wm.od.x < ov.cx and ws.active >= 1, ws.active, if(od.in_band and wm.od.x > ov.cx + ov.cw and ws.active + 2 <= ws.n, ws.active + 2, 0))
     let od.raw = if(od.in_th, od.th, od.side)
     // (the Immersive Workspace takes nothing in and lets nothing out: parts/wm/immersive.plm)
-    let od.tgt = if(od.on and od.raw != ws.active + 1 and od.raw != imm.ws and win[max(wm.odrag, 0)].workspace != imm.ws, od.raw, 0)
+    let od.tgt = if(od.on and od.raw != ws.active + 1 and od.raw != ws.imm and (ws.imm == 0 or win[max(wm.odrag, 0)].workspace != ws.imm), od.raw, 0)
     // (no highlight: GNOME only changes the cursor, MOVE over a place that
     // takes it, NO_DROP elsewhere)
     on change od.tgt { wm.od.ok = od.tgt > 0 }
     // dropped where it can go: it moves there and the preview is itself again
     // at once; anywhere else it snaps back to its place
-    on change wm.od.rel while wm.odrag >= 0 and od.tgt > 0 and screen.index == 0 {
-        send win(wm.odrag) to workspace od.tgt on 0
+    on change wm.od.rel while wm.odrag >= 0 and od.tgt > 0 and ov.pri {
+        send win(wm.odrag) to workspace od.tgt on ws.s
         wm.odrag = -1
         wm.od.moved = false
         wm.od.ok = false
@@ -390,7 +406,7 @@ part OverviewChrome {
         wm.oda: 0 ~0ms
         wm.odk: 0 ~0ms
     }
-    on change wm.od.rel while wm.odrag >= 0 and od.tgt == 0 and screen.index == 0 {
+    on change wm.od.rel while wm.odrag >= 0 and od.tgt == 0 and ov.pri {
         wm.odrag = -1
         wm.od.moved = false
         wm.od.ok = false

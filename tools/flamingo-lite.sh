@@ -40,8 +40,10 @@ stop() {
 scene() {
     python3 "$R/tools/lite-entry.py" > /dev/null
     layout=$(python3 "$R/tools/flamingo-conf.py" get-all | sed -n 's/^desktop_layout=//p')
-    s=lite.plm
-    [ "$layout" = taskbar ] && s=lite-taskbar.plm
+    s=lite-run.plm
+    # (not written: lite.plm itself, the bar on the first monitor)
+    [ -f "$R/$s" ] || s=lite.plm
+    [ "$layout" = taskbar ] && [ -f "$R/lite-taskbar.plm" ] && s=lite-taskbar.plm
     echo "$s"
 }
 
