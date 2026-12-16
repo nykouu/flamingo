@@ -396,6 +396,28 @@ return function()
 		on("text:win.dock.0." .. k .. ".icon", function(v) dock_icon[k] = v or ""; show_icons() end)
 	end
 
+	local min_gen = {}
+	local function num(name)
+		local ok, v = pcall(function() return fact[name] end)
+		return ok and tonumber(v) or 0
+	end
+	local function min_check(i)
+		min_gen[i] = (min_gen[i] or 0) + 1
+		local g = min_gen[i]
+		local w0, h0 = num("win." .. i .. ".width"), num("win." .. i .. ".height")
+		after(500, function()
+			if min_gen[i] ~= g or not is_open[i] then return end
+			local w, h = num("win." .. i .. ".width"), num("win." .. i .. ".height")
+			if w ~= w0 or h ~= h0 then return end
+			local aw, ah = num("wm.akw." .. i), num("wm.akh." .. i)
+			local mw, mh = num("wm.mnw." .. i), num("wm.mnh." .. i)
+			local nw = (aw > 0 and w > aw + 1) and w or mw
+			local nh = (ah > 0 and h > ah + 1) and h or mh
+			if nw ~= mw then fact["wm.mnw." .. i] = nw end
+			if nh ~= mh then fact["wm.mnh." .. i] = nh end
+		end)
+	end
+
 	for i = 0, 15 do
 		on("fact:win." .. i .. ".open", function(v)
 			is_open[i] = v == true
@@ -422,6 +444,15 @@ return function()
 			look_for_icon(i)
 		end)
 		on("fact:win." .. i .. ".dockat", function() show_icons() end)
+		-- A program's minimum size: pleamar-wm does not pass it on, so it is
+		-- learned. Asked to be smaller than its minimum, a program keeps its
+		-- minimum: when, half a second after a change, it is still larger than
+		-- what the scene asks (wm.akw / wm.akh) and has not moved, that is its
+		-- minimum (wm.mnw / wm.mnh, which the scene's resizing stops at).
+		on("fact:win." .. i .. ".width", function() min_check(i) end)
+		on("fact:win." .. i .. ".height", function() min_check(i) end)
+		on("fact:wm.akw." .. i, function() min_check(i) end)
+		on("fact:wm.akh." .. i, function() min_check(i) end)
 		on("text:win." .. i .. ".title", function(v)
 			titles[i] = v or ""
 			scan()

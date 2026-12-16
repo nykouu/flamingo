@@ -141,6 +141,13 @@ part WmGeometry {
         fact wm.fy.$i = 0
         fact wm.fw.$i = 0              // the size it was given, title bar included (0: its own)
         fact wm.fh.$i = 0
+        // The smallest the program will go (its own size, no title bar), as
+        // logic/wm.luau learns it: pleamar-wm does not pass a program's
+        // minimum on. 0: not known. wm.akw / wm.akh: the size it is asked.
+        fact wm.mnw.$i = 0
+        fact wm.mnh.$i = 0
+        fact wm.akw.$i = 0
+        fact wm.akh.$i = 0
         fact wm.placed.$i = false
         fact wm.maxed.$i = false
         fact wm.tile.$i = 0            // 0, 1 left half, 2 right half; quarters: 4 top left, 5 top right, 6 bottom left, 7 bottom right
@@ -205,6 +212,8 @@ part WmGeometry {
             wm.tile.$i = 0
             wm.fw.$i = 0
             wm.fh.$i = 0
+            wm.mnw.$i = 0
+            wm.mnh.$i = 0
             wm.gone.$i: 0 ~0ms
             wm.map.$i: 0 ~0ms
             wm.fs.$i: 0 ~0ms

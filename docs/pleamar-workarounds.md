@@ -369,3 +369,19 @@ at 400°/s, really 1600; with one copy it slowed to a quarter, so it is
   window is taken alone (shotfreeze), both still unseen there. Also: a named
   surface inside pleamar-wm is placed once, as it is made: its `margin:`
   does not follow facts there.
+
+## A program's minimum size is not published
+
+pleamar-wm reads a client's `xdg_toplevel` min/max size only to decide
+whether it is a dialog (`is_dialog` in nest.rs); it publishes no
+`win.N.min_width` / `min_height`. So the shell's own resizing (the edge
+handles, Super + right-drag) could make a window's frame smaller than the
+program would go, and the program then hung past its frame (Flamingo Files).
+Workaround: logic/wm.luau learns the minimum. The scene reports the size it
+asks (`wm.akw.N` / `wm.akh.N`); when the program stays larger than that for
+half a second without changing, its size is taken as its minimum
+(`wm.mnw.N` / `wm.mnh.N`). The frame then grows to it and resizing stops
+there (parts/wm/windows.plm). The first resize below the minimum still shows
+the mismatch until the pointer rests; tiled sizes are not clamped.
+Drop it once pleamar-wm publishes the client's min size (and X11's
+`WM_NORMAL_HINTS`): then read those facts directly.

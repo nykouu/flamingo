@@ -154,50 +154,72 @@ part Lock {
         // Adwaita's dark one otherwise: the lock's text is light)
         box { from: 0, 0; size: lk.W, lk.H; color: if(th.on and th.dark, th.bg, #222226); show: not ui.lockwall }
 
-        // ---- the system indicators, where the top bar has them
+        // ---- the system indicators, where the top bar has them: the top
+        // bar's own place (screenShield's panel is the top bar, also when the
+        // session's bar is a taskbar: tb.qs_x / tb.h then follow the taskbar),
+        // and all of its indicators in its order, so none leaves a gap
+        let lk.h = shell.panel_h
+        let lk.qs_x = lk.W - tb.qs_w
+        let lk.q0 = lk.qs_x + tb.hpad + shell.margin + shell.icon / 2
+        let lk.qx.mic = lk.q0
+        let lk.qx.net = lk.q0 + tb.mic_vis * tb.qstep
+        let lk.qx.dnd = lk.q0 + (tb.mic_vis + tb.net_vis) * tb.qstep
+        let lk.qx.bt = lk.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis) * tb.qstep
+        let lk.qx.vol = lk.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis) * tb.qstep
+        let lk.qx.sys = lk.q0 + (tb.mic_vis + tb.net_vis + tb.dnd_vis + tb.bt_vis + tb.has_audio) * tb.qstep
         group {
             show: screen.index == 0
-            image iw_network_wired { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 1 }
-            image iw_network_wireless_signal_none { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 0 }
-            image iw_network_wireless_signal_weak { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 1 }
-            image iw_network_wireless_signal_ok { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 2 }
-            image iw_network_wireless_signal_good { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 3 }
-            image iw_network_wireless_signal_excellent { at: tb.qx.net - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 4 }
-            image iw_audio_volume_muted { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 0 }
-            image iw_audio_volume_low { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 1 }
-            image iw_audio_volume_medium { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 2 }
-            image iw_audio_volume_high { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 3 }
-            image iw_audio_volume_overamplified { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 4 }
-            image iw_battery_level_0 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0 }
-            image iw_battery_level_0_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0 }
-            image iw_battery_level_10 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10 }
-            image iw_battery_level_10_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 10 }
-            image iw_battery_level_20 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 20 }
-            image iw_battery_level_20_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 20 }
-            image iw_battery_level_30 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 30 }
-            image iw_battery_level_30_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 30 }
-            image iw_battery_level_40 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 40 }
-            image iw_battery_level_40_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 40 }
-            image iw_battery_level_50 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 50 }
-            image iw_battery_level_50_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 50 }
-            image iw_battery_level_60 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 60 }
-            image iw_battery_level_60_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 60 }
-            image iw_battery_level_70 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 70 }
-            image iw_battery_level_70_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 70 }
-            image iw_battery_level_80 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 80 }
-            image iw_battery_level_80_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 80 }
-            image iw_battery_level_90 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 90 }
-            image iw_battery_level_90_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 90 }
-            image iw_battery_level_100 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 100 }
-            image iw_battery_level_100_charged { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
+            group {
+                show: tb.mic_vis > 0.5
+                let lmc = if(sys.mic_muted, shell.system_fg_color, tb.privacy)
+                image iw_microphone_muted { at: lk.qx.mic - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lmc; show: sys.mic_n == 0 }
+                image iw_microphone_low { at: lk.qx.mic - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lmc; show: sys.mic_n == 1 }
+                image iw_microphone_medium { at: lk.qx.mic - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lmc; show: sys.mic_n == 2 }
+                image iw_microphone_high { at: lk.qx.mic - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lmc; show: sys.mic_n == 3 }
+            }
+            image iw_notifications_disabled { at: lk.qx.dnd - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.dnd_vis > 0.5 }
+            image iw_bluetooth_active { at: lk.qx.bt - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.bt_vis > 0.5 }
+            image iw_network_wired { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 1 }
+            image iw_network_wireless_signal_none { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 0 }
+            image iw_network_wireless_signal_weak { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 1 }
+            image iw_network_wireless_signal_ok { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 2 }
+            image iw_network_wireless_signal_good { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 3 }
+            image iw_network_wireless_signal_excellent { at: lk.qx.net - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.net_kind == 2 and tb.net_bucket == 4 }
+            image iw_audio_volume_muted { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 0 }
+            image iw_audio_volume_low { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 1 }
+            image iw_audio_volume_medium { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 2 }
+            image iw_audio_volume_high { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 3 }
+            image iw_audio_volume_overamplified { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 4 }
+            image iw_battery_level_0 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0 }
+            image iw_battery_level_0_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0 }
+            image iw_battery_level_10 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10 }
+            image iw_battery_level_10_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 10 }
+            image iw_battery_level_20 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 20 }
+            image iw_battery_level_20_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 20 }
+            image iw_battery_level_30 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 30 }
+            image iw_battery_level_30_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 30 }
+            image iw_battery_level_40 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 40 }
+            image iw_battery_level_40_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 40 }
+            image iw_battery_level_50 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 50 }
+            image iw_battery_level_50_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 50 }
+            image iw_battery_level_60 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 60 }
+            image iw_battery_level_60_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 60 }
+            image iw_battery_level_70 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 70 }
+            image iw_battery_level_70_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 70 }
+            image iw_battery_level_80 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 80 }
+            image iw_battery_level_80_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 80 }
+            image iw_battery_level_90 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 90 }
+            image iw_battery_level_90_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 90 }
+            image iw_battery_level_100 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 100 }
+            image iw_battery_level_100_charged { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
             // the battery as the top bar draws it: Flamingo's own glyph with the
             // redesigned flyouts, and the percentage after it when Settings ›
             // Power › Show Battery Percentage is on
             group {
                 show: not ui.legacy and tb.bat_present
-                BatteryGlyph(tb.qx.sys + tb.bx / 2 - 12, round(tb.h / 2 - 6), tb.bat_percent, tb.bat_charging, shell.system_fg_color)
+                BatteryGlyph(lk.qx.sys + tb.bx / 2 - 12, round(lk.h / 2 - 6), tb.bat_percent, tb.bat_charging, shell.system_fg_color)
             }
-            text number(tb.bat_percent, 0, " %") { at: tb.qx.sys + shell.icon / 2 + shell.margin + tb.bx, tb.h / 2; anchor: left center
+            text number(tb.bat_percent, 0, " %") { at: lk.qx.sys + shell.icon / 2 + shell.margin + tb.bx, lk.h / 2; anchor: left center
                  size: shell.font; weight: 700; family: font.ui; color: shell.system_fg_color; show: tb.bat_pct and tb.bat_present }
         }
 
@@ -301,12 +323,12 @@ part Lock {
         zone box lk.next { from: lk.nx - shell.padding, lk.ent_y; size: shell.icon + 2 * shell.padding, lk.ent_h; cursor: pointer; active: lk.open and lk.prompt and not lk.busy; label: "Submit"; role: button; agent: no }
 
         // ---- Quick Settings while locked (see the top)
-        zone box lk.qsb { from: tb.qs_x, 0; size: tb.qs_w, tb.h; cursor: pointer; active: lk.open and not lk.black; label: "System menu"; role: button; checked: lk.qs }
+        zone box lk.qsb { from: lk.qs_x, 0; size: tb.qs_w, lk.h; cursor: pointer; active: lk.open and not lk.black; label: "System menu"; role: button; checked: lk.qs }
         let lq.bt = if(sys.bt_present, 1, 0)
         let lq.br = if(qs.has_bri, 1, 0)
         let lq.n = 4 + lq.bt
         let lq.rows = ceil(lq.n / 2)
-        let lq.x = round(min(tb.qs_x + tb.qs_w / 2 - qs.w / 2, lk.W - 6 - qs.w))
+        let lq.x = round(min(lk.qs_x + tb.qs_w / 2 - qs.w / 2, lk.W - 6 - qs.w))
         let lq.y = shell.panel_h + 6
         let lq.cx = lq.x + 1 + qs.pad
         let lq.r1 = lq.y + 1 + qs.pad

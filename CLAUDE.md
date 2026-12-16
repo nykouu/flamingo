@@ -518,6 +518,14 @@ What Flamingo works around and could drop once pleamar has it is kept in
   changes seem ignored, check `$XDG_RUNTIME_DIR/pleamar/wm.sock` first
   (docs/pleamar-workarounds.md).
 
+## Upstream prereleases (docs/upstream-update.md)
+When asked to check pleamar's or KDE Plasma's next version (a prerelease,
+a beta), or as a scheduled check: follow docs/upstream-update.md. It finds
+what changed, builds the prerelease beside the real one in
+`.status/upstream/` (never over `~/.local/bin`, the system's KWin or
+`pleamar.pin`), checks Flamingo against it, writes `docs/upstream/DATE.md`
+and fixes what breaks in ways that keep working on the current versions.
+
 ## Flamingo Lite (docs/lite.md)
 `lite.plm` is the shell on other desktops, built from the same parts and
 logic. After changing a shared part or `session.plm`'s top-bar block, check

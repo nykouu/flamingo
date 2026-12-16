@@ -230,6 +230,9 @@ part Windows {
         let y = ry
         let w = rw
         let h = rh
+        // the smallest it may be resized to (wm.mnw / wm.mnh, learned below)
+        let minw = max(120, wm.mnw.$i)
+        let minh = max(60, wm.mnh.$i + tbh)
         // in the overview: into its box there (its slot, or its card)
         let ovp = ov.t * ov.v[i]
         let ovk = mix(1, ov.ow[i] / rw, ovp)
@@ -588,11 +591,20 @@ part Windows {
             wm.fh.$i = h
         }
         on drag smz.$i while wm.smode == 1 and wm.sw == i { emit wm.cd(i) }
+        // Its minimum (pleamar-wm does not pass a program's minimum size on):
+        // the logic (logic/wm.luau) compares the size asked (wm.akw / wm.akh)
+        // with the one the program keeps, and reports wm.mnw / wm.mnh when it
+        // stays larger. Then its frame grows to it, and resizing stops there.
+        on change askw + 65536 * askh while win.$i.open and win.$i.screen == screen.index { wm.akw.$i = askw; wm.akh.$i = askh }
+        on change wm.mnw.$i + 65536 * wm.mnh.$i while wm.mnw.$i + wm.mnh.$i > 0 and not wm.maxed.$i and wm.tile.$i == 0 and not full and wm.fw.$i > 0 and win.$i.screen == screen.index {
+            wm.fw.$i = max(wm.fw.$i, wm.mnw.$i)
+            wm.fh.$i = max(wm.fh.$i, wm.mnh.$i + tbh)
+        }
         on change cursor.x + 65536 * cursor.y while wm.smode == 2 and wm.sw == i and screen.index == wm.rz.scr {
-            wm.fw.$i = max(wm.g.w + wm.rq.x * (cursor.x - wm.rz.px), 120)
-            wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + cursor.x - wm.rz.px, wm.g.x + wm.g.w - 120), wm.g.x)
-            wm.fh.$i = max(wm.g.h + wm.rq.y * (cursor.y - wm.rz.py), 60)
-            wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + cursor.y - wm.rz.py, wm.y0, wm.g.y + wm.g.h - 60), wm.g.y)
+            wm.fw.$i = max(wm.g.w + wm.rq.x * (cursor.x - wm.rz.px), minw)
+            wm.fx.$i = if(wm.rq.x < 0, min(wm.g.x + cursor.x - wm.rz.px, wm.g.x + wm.g.w - minw), wm.g.x)
+            wm.fh.$i = max(wm.g.h + wm.rq.y * (cursor.y - wm.rz.py), minh)
+            wm.fy.$i = if(wm.rq.y < 0, clamp(wm.g.y + cursor.y - wm.rz.py, wm.y0, wm.g.y + wm.g.h - minh), wm.g.y)
         }
         on release smz.$i while wm.smode == 1 and wm.sw == i { emit wm.cr(i); wm.smode = 0; wm.sw = -1 }
         on change keys.super while not keys.super and wm.smode >= 2 and wm.sw == i { wm.smode = 0; wm.sw = -1 }
@@ -683,14 +695,14 @@ part Windows {
         on press rs_br.$i while wm.zst[i] >= wm.ptop8 { emit wm.rp(i) }
         on release rs_br.$i while wm.rsw == i { wm.rsw = -1 }
         on wm.rp(v) while v == i and win.$i.screen == screen.index { focus win.$i; wm.rsw = i; wm.saved.$i = false; wm.g.x = x; wm.g.y = y; wm.g.w = w; wm.g.h = h; wm.placed.$i = true; wm.maxed.$i = false; wm.tile.$i = 0; wm.fx.$i = x; wm.fy.$i = y; wm.fw.$i = w; wm.fh.$i = h }
-        on drag rs_l.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120) }
-        on drag rs_r.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120) }
-        on drag rs_t.$i while wm.rsw == i { wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
-        on drag rs_b.$i while wm.rsw == i { wm.fh.$i = max(wm.g.h + drag.dy, 60) }
-        on drag rs_tl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
-        on drag rs_tr.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - 60); wm.fh.$i = max(wm.g.h - drag.dy, 60) }
-        on drag rs_bl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - 120); wm.fw.$i = max(wm.g.w - drag.dx, 120); wm.fh.$i = max(wm.g.h + drag.dy, 60) }
-        on drag rs_br.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, 120); wm.fh.$i = max(wm.g.h + drag.dy, 60) }
+        on drag rs_l.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - minw); wm.fw.$i = max(wm.g.w - drag.dx, minw) }
+        on drag rs_r.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, minw) }
+        on drag rs_t.$i while wm.rsw == i { wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - minh); wm.fh.$i = max(wm.g.h - drag.dy, minh) }
+        on drag rs_b.$i while wm.rsw == i { wm.fh.$i = max(wm.g.h + drag.dy, minh) }
+        on drag rs_tl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - minw); wm.fw.$i = max(wm.g.w - drag.dx, minw); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - minh); wm.fh.$i = max(wm.g.h - drag.dy, minh) }
+        on drag rs_tr.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, minw); wm.fy.$i = clamp(wm.g.y + drag.dy, wm.y0, wm.g.y + wm.g.h - minh); wm.fh.$i = max(wm.g.h - drag.dy, minh) }
+        on drag rs_bl.$i while wm.rsw == i { wm.fx.$i = min(wm.g.x + drag.dx, wm.g.x + wm.g.w - minw); wm.fw.$i = max(wm.g.w - drag.dx, minw); wm.fh.$i = max(wm.g.h + drag.dy, minh) }
+        on drag rs_br.$i while wm.rsw == i { wm.fw.$i = max(wm.g.w + drag.dx, minw); wm.fh.$i = max(wm.g.h + drag.dy, minh) }
 
         // The program's own maximize / restore button, and the keys.
         on window_maximize(v) while v == i and win.$i.screen == screen.index { wm.maxed.$i = not wm.maxed.$i; wm.tile.$i = 0 }
