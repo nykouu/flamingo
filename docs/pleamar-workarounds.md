@@ -428,3 +428,12 @@ pleamar-wm reads session.conf's `dock` line as it starts; pinning adds at the
 end. A pin dragged elsewhere is written there and shown in its place by the
 shell (logic/dockfilter.luau `dk.hp`); pleamar-wm's own order catches up at
 the next login. *Fix:* a `dock K on S move N` action, or the line read again.
+
+## `apps` lists a program the user's folder hides (2026-12-16, pleamar 0.8.11)
+
+A `.desktop` file in `~/.local/share/applications` stands for the system's of
+the same name, and `NoDisplay=true` in it takes the program out of the menus:
+what menu editors write. pleamar leaves the hidden file out and then lists the
+system's, and lists both of two that are shown. `logic/applist.luau` (with
+`tools/app-hidden.py`) sifts the list for the app grid and the start menu. It
+can go once `apps` looks an id up in the folders' order and stops at the first.

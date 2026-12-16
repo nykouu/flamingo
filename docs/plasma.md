@@ -1074,3 +1074,14 @@ The primary monitor the lock and login screens are told (tools/monitors.py
 session()) has to be one the kernel has a connector for: until 2026-12-16 a
 headless test of the shell wrote its own ("HEADLESS-1") into the owner's real
 lock screen, which then showed its prompt on the first monitor plugged in.
+
+**A covered window in the screenshot tool** (2026-12-16): clicking a window
+with something over it takes KWin's picture of it alone (ScreenShot2
+CaptureWindow; tools/screenshot.py kwin_alone); what is see-through in it
+shows the blurred wallpaper. One with nothing over it is cut from the frozen
+screen as before. Seen in the private KWin.
+
+**Zen's sidebar** is glass whenever Blur Windows is on (Transparent Browsers
+is for the pages): KWin's behind the window in its regular mode, Zen's own
+acrylic sidebar over the page in compact mode, at Window Opacity and Blur
+Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.

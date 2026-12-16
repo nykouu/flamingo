@@ -76,7 +76,17 @@ for (var i = 0; i < l.length; i++) {
     if (!(w.normalWindow || w.dialog) || w.minimized || w.deleted || (w.skipTaskbar && !w.dialog) || !w.output) continue;
     if (!w.onAllDesktops && w.desktops && w.desktops.indexOf(deskOn(w.output)) === -1) continue;
     var f = w.frameGeometry, g = w.output.geometry;
-    out.push({ on: String(w.output.name), x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
+    // (something over it, whatever it is: another window, one always on
+    // top; not the shell's own surfaces, which are the whole monitor's)
+    var over = false;
+    for (var j = i + 1; j < l.length && !over; j++) {
+        var o = l[j], q = o.frameGeometry;
+        if (o.minimized || o.deleted || o.desktopWindow || (String(o.resourceClass) === "pleamar" && o.skipTaskbar)) continue;
+        if (!o.onAllDesktops && o.desktops && o.output && o.desktops.indexOf(deskOn(o.output)) === -1) continue;
+        // (its shadow falls on it too)
+        over = q.x - 24 < f.x + f.width && q.x + q.width + 24 > f.x && q.y - 24 < f.y + f.height && q.y + q.height + 24 > f.y;
+    }
+    out.push({ id: String(w.internalId), over: over, on: String(w.output.name), x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
 }
 callDBus("org.flamingo.Shot", "/Shot", "org.flamingo.Shot", "Report", JSON.stringify({ mons: mons, cur: cur, wins: out }));
 """
@@ -136,8 +146,9 @@ QIMAGE = {4: ("RGB", "BGRX"), 5: ("RGBA", "BGRA"), 6: ("RGBA", "BGRA"),
           16: ("RGB", "RGBX"), 17: ("RGBA", "RGBA"), 18: ("RGBA", "RGBA"), 29: ("RGB", "BGR")}
 
 
-def kwin_capture(screen, cursor):
-    """KWin's picture of that monitor (all of them with no name), as Pillow's image."""
+def kwin_capture(screen, cursor, window=None):
+    """KWin's picture of that monitor (all of them with no name), or of a
+    window alone (its internalId), as Pillow's image."""
     from gi.repository import Gio, GLib
     from PIL import Image
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -147,7 +158,11 @@ def kwin_capture(screen, cursor):
     os.close(w)
     opts = {"include-cursor": GLib.Variant("b", cursor), "native-resolution": GLib.Variant("b", True),
             "hide-caller-windows": GLib.Variant("b", False)}
-    if screen:
+    if window:
+        opts = {"include-cursor": GLib.Variant("b", cursor), "native-resolution": GLib.Variant("b", True),
+                "include-decoration": GLib.Variant("b", True), "include-shadow": GLib.Variant("b", False)}
+        method, args, sig = "CaptureWindow", (window, opts, 0), "(sa{sv}h)"
+    elif screen:
         method, args, sig = "CaptureScreen", (screen, opts, 0), "(sa{sv}h)"
     else:
         method, args, sig = "CaptureWorkspace", (opts, 0), "(a{sv}h)"
@@ -282,6 +297,40 @@ def grab_window(x, y, w, h, ptr):
     print("ok")
 
 
+def kwin_alone(window, im, k, box, here, ptr):
+    """The window without what covers it: KWin's picture of it alone, where
+    the box is (im: the box cut from the screen, its size and place). What is
+    see-through in it shows the wallpaper, blurred as the glass has it
+    (tools/lens-wall.py), not the windows that were over it."""
+    from PIL import Image
+    # (QImage's 5 and 6 are both B, G, R, A; KWin gives 6, premultiplied)
+    win = kwin_capture(None, ptr, window).convert("RGBA")
+    back = Image.new("RGBA", im.size, (34, 34, 38, 255))
+    lens = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "lens.png")
+    x0, y0 = max(box[0], here["x"]), max(box[1], here["y"])
+    try:
+        wall = Image.open(lens).convert("RGB")
+        s = max(here["w"] / wall.width, here["h"] / wall.height)
+        # (the part of it under the window, laid on the monitor as cover)
+        ox, oy = (here["w"] - wall.width * s) / 2, (here["h"] - wall.height * s) / 2
+        l, t = (x0 - here["x"] - ox) / s, (y0 - here["y"] - oy) / s
+        back = wall.resize(im.size, Image.BILINEAR, (max(0, l), max(0, t), min(wall.width, l + im.size[0] / k / s),
+                                                     min(wall.height, t + im.size[1] / k / s))).convert("RGBA")
+    except (OSError, ValueError):
+        pass
+    full = (max(1, round(box[2] * k)), max(1, round(box[3] * k)))
+    if abs(win.size[0] - full[0]) > 2 or abs(win.size[1] - full[1]) > 2:
+        win = win.resize(full, Image.LANCZOS)
+    at = (round((box[0] - x0) * k), round((box[1] - y0) * k))
+    # (premultiplied: over what is behind it, colour plus what it lets through)
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    lay.paste(win, at)
+    from PIL import ImageChops
+    a = lay.getchannel("A")
+    through = Image.merge("RGB", [ImageChops.invert(a)] * 3)
+    return ImageChops.add(lay.convert("RGB"), ImageChops.multiply(back.convert("RGB"), through)).convert("RGBA")
+
+
 def taken():
     with open(META) as f:
         return json.load(f)["mons"]
@@ -321,7 +370,7 @@ def cut(box, ptr, only=None):
     return out, K
 
 
-def take(kind, x, y, w, h, mon, ptr, alpha, radius, live=False):
+def take(kind, x, y, w, h, mon, ptr, alpha, radius, live=False, window=""):
     from PIL import Image, ImageFilter
     mons = taken()
     here = mons[int(mon)] if 0 <= int(mon) < len(mons) else mons[0]
@@ -335,6 +384,11 @@ def take(kind, x, y, w, h, mon, ptr, alpha, radius, live=False):
     # a window taken alone (grab_window): what covered it is not in it
     if kind == "window" and live and os.path.exists(WIN):
         im = Image.open(WIN).convert("RGBA")
+    elif kind == "window" and window:
+        try:
+            im = kwin_alone(window, im, k, (x, y, w, h), here, ptr)
+        except Exception as e:      # (closed meanwhile: as it was on the screen)
+            print("screenshot: the window alone:", e, file=sys.stderr)
     if kind == "window" and alpha:
         # the window's own corners, on nothing, with a soft shadow below it
         # (Adwaita's window shadow: 0 2 14 rgba(0,0,0,.24), as libadwaita draws it)
@@ -516,7 +570,8 @@ def main(a):
     elif a[0] == "grab":
         grab()
     elif a[0] == "take":
-        take(a[1], *(float(v) for v in a[2:7]), a[7] == "1", a[8] == "1", float(a[9]), len(a) > 10 and a[10] == "live")
+        take(a[1], *(float(v) for v in a[2:7]), a[7] == "1", a[8] == "1", float(a[9]), len(a) > 10 and a[10] == "live",
+             a[11] if len(a) > 11 else "")
     elif a[0] == "grabwin":
         grab_window(*(float(v) for v in a[1:5]), len(a) > 5 and a[5] == "1")
     elif a[0] == "finish":

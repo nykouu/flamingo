@@ -162,7 +162,7 @@ return function(bus)
 		generic = nil
 		find_icons()
 	end)
-	sys.watch("apps", function(list)
+	require("logic/applist")(function(list)
 		store_check()
 		apps = list or {}
 		if folders == false then defaults() end

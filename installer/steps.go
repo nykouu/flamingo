@@ -1260,7 +1260,7 @@ func stepIconInherits(ctx context.Context, x *Install, r Reporter) error {
 // Appearance › Style Applications gives some programs a look made by
 // another project (tools/adapt-apps.py copies or installs it, with the
 // style's colours over it): Firefox and Zen GNOME's, Discord Midnight,
-// Steam Adwaita for Steam, Obsidian Adwaita, Spotify Ziro, websites
+// Steam Adwaita for Steam, Obsidian Adwaita, qBittorrent Nightseed, Spotify Ziro, websites
 // Catppuccin's userstyles. Kept here,
 // fetched on install and pulled on each update, for the programs that are
 // installed; a change is applied at once (adapt-apps.py apply, which does
@@ -1283,6 +1283,8 @@ var appThemes = []appTheme{
 		[]string{"steam"}, []string{"com.valvesoftware.Steam"}, []string{".local/share/Steam/steamui"}},
 	{"obsidian-adwaita-theme", "https://github.com/birneee/obsidian-adwaita-theme", "",
 		[]string{"obsidian"}, []string{"md.obsidian.Obsidian"}, []string{".config/obsidian"}},
+	{"qbittorrent-theme", "https://github.com/Xtenso/qbittorrent-theme", "source",
+		[]string{"qbittorrent"}, []string{"org.qbittorrent.qBittorrent"}, nil},
 	{"spicetify-themes", "https://github.com/spicetify/spicetify-themes", "Ziro",
 		[]string{"spicetify"}, nil, []string{".spicetify/spicetify"}},
 	// (Websites: for Firefox and Zen, compiled with LESS, which goes in

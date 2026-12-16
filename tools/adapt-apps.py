@@ -717,6 +717,10 @@ class Firefox(App):
              ("widget.gtk.rounded-bottom-corners.enabled", "true")]
     zen = False
 
+    def alpha(self):
+        """Its frame's alpha, None when it is opaque."""
+        return browser_alpha()
+
     def installed(self):
         return bool(moz_profiles(self.ROOTS)) or has(self.cmd, self.flatpak)
 
@@ -732,7 +736,7 @@ class Firefox(App):
         """Their colour variables, the style's (theme/colors/light.css's names)."""
         acc = p["accent"]
         v = [("--gnome-accent-bg", acc), ("--gnome-accent", acc)]
-        alpha = browser_alpha()
+        alpha = self.alpha()
         if alpha is not None and p.get("adw"):
             # (see-through: the window's own colours, libadwaita's, made so)
             bg, dark = p["bg"], p["dark"]
@@ -934,9 +938,11 @@ class Zen(Firefox):
     CONTENT = False
     # its README's Usage
     PREFS = [("toolkit.legacyUserProfileCustomizations.stylesheets", "true"), ("svg.context-properties.content.enabled", "true"),
-             ("zen.theme.content-element-separation", "0")]
-    # (its window transparency is Settings' Transparent Browsers':
-    # transparent_browsers())
+             ("zen.theme.content-element-separation", "0"),
+             # (its menus whole: the theme takes out what it finds seldom used,
+             # Open Link in New Private Window and View Source among them)
+             ("zen.gnome.theme.context-menu-cleanup.disabled", "true")]
+    # (its window transparency: transparent_browsers())
     zen = True
 
     # (Zen's: its main background is the theme's sidebar colour, made
@@ -974,6 +980,29 @@ class Zen(Firefox):
   --zen-compact-mode-toolbar-acrylic-background: %(bg)s !important;
 }
 """
+    # with Blur Windows on it is glass as the rest is: Zen's own acrylic
+    # sidebar (zen.theme.acrylic-sidebar: blurred over the page by the browser,
+    # which KWin cannot do inside a window), in the style's colour at Window
+    # Opacity, Blur Strength the compositor's, and unfocused too
+    COMPACT_GLASS_CSS = """
+/* compact mode: the floating sidebar as glass over the page */
+:root {
+  --zen-compact-mode-toolbar-background: %(a)s !important;
+  --zen-compact-mode-toolbar-acrylic-background: %(a)s !important;
+}
+:is(#navigator-toolbox, .zen-library-space) .zen-toolbar-background {
+  background: %(a)s !important;
+  backdrop-filter: blur(%(px)dpx) !important;
+}
+"""
+    # Blur Windows without Transparent Browsers: the glass is the sidebar's
+    # (and the toolbar's); what is behind a page stays solid
+    SOLID_PAGE_CSS = """
+/* the page's own area, solid */
+#tabbrowser-tabpanels, .browserSidebarContainer, .browserContainer, .browserStack {
+  background-color: var(--gnome-view-background, %(bg)s) !important;
+}
+"""
     COMPACT_PAGE_CSS = """
 :root[zen-compact-mode="true"] #browser,
 :root[zen-compact-mode="true"] #zen-main-app-wrapper,
@@ -987,12 +1016,23 @@ class Zen(Firefox):
             bg = "#2e2e32" if p["dark"] else "#ebebed"
         else:
             bg = (p.get("roles") or {}).get("sidebar-bg-color") or mix(p["bg"], p["fg"], 0.05)
-        out = super().css(p) + self.COMPACT_CSS % {"bg": bg}
+        out, a = super().css(p), self.alpha()
+        if a is None:
+            out += self.COMPACT_CSS % {"bg": bg}
+        else:
+            out += self.COMPACT_GLASS_CSS % {"a": rgba(bg, a), "px": blur_px()}
+            if browser_alpha() is None:
+                out += self.SOLID_PAGE_CSS % {"bg": bg}
         # (around the page too, unless Settings' Effect makes the window
         # see-through: the glass shows there then)
         if browser_alpha() is None:
             out += self.COMPACT_PAGE_CSS % {"bg": bg}
         return out
+
+    # its sidebar is glass whenever Blur Windows is on, as a GTK program's
+    # is, Transparent Browsers or not (that one is for the pages)
+    def alpha(self):
+        return fx_alpha()
 
     def installed(self):
         return bool(moz_profiles(self.ROOTS)) or has("zen-browser", self.flatpak) or has("zen")
@@ -4875,11 +4915,257 @@ class ProtonVPN(App):
         remove(os.path.join(self.DIR, self.FILE))
 
 
+# qBittorrent: Nightseed (Xtenso/qbittorrent-theme, MIT), its rounded cards
+# and icons, in the style's colours. Its greys run from its canvas (#121212)
+# to white text, so each becomes the same step from the style's background to
+# its text; its state colours become the style's own red, green, blue…; its
+# blue checks and sliders the accent. Written as a folder (qBittorrent takes a
+# config.json in place of a .qbtheme: uithememanager.cpp FolderThemeSource)
+# beside its settings, and named in them. Read when it starts; one that is
+# running writes its settings over ours, so they are set once it has quit
+# (later()).
+class QBittorrent(App):
+    id, name, cmd = "qbittorrent", "qBittorrent", "qbittorrent"
+    flatpak = "org.qbittorrent.qBittorrent"
+    CREDIT = "Nightseed by Xtenso"
+    THEME, REPO = "qbittorrent-theme", "https://github.com/Xtenso/qbittorrent-theme"
+    DIRS = [os.path.join(CONF, "qBittorrent"),
+            os.path.join(HOME, ".var", "app", "org.qbittorrent.qBittorrent", "config", "qBittorrent")]
+    RUNNING = ("qbittorrent",)
+    KEYS = ("General\\CustomUIThemePath", "General\\UseCustomUITheme")
+    # (its accent: checks, sliders, selected text; the light ends and hovers)
+    ACCENT = {"#356ebf": 0, "#3a7bd5": 0, "#417cca": 0.12, "#72b4f5": 0}
+
+    BARS = {"#1c7c3e": 5.2, "#279a4a": 4.5, "#228b44": 4.8, "#1f8f41": 4.8}
+
+    def installed(self):
+        return has(self.cmd, self.flatpak)
+
+    def recolour(self, p):
+        r = adw_roles(p)
+        canvas, fg, acc = r["view"], p["fg"], p["accent"]
+
+        def colour(m):
+            h = m.group(0).lower()
+            if len(h) not in (7, 9):
+                return m.group(0)
+            alpha, c = (h[1:3], "#" + h[3:]) if len(h) == 9 else ("", h)    # (Qt's #AARRGGBB)
+            if c in self.ACCENT:
+                out = mix(acc, fg, self.ACCENT[c])
+            else:
+                red, green, blue = rgb(c)
+                if max(red, green, blue) - min(red, green, blue) <= 8:
+                    g = (red + green + blue) / 3
+                    # (darker than the canvas: its dividers)
+                    out = mix(canvas, "#000000", (18 - g) / 18 * 0.5) if g < 18 else mix(canvas, fg, (g - 18) / 237)
+                else:
+                    import colorsys
+                    hue = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)[0] * 360
+                    name = next((n for top, n in ((16, "red"), (42, "orange"), (70, "yellow"), (165, "green"),
+                                                  (232, "blue"), (318, "purple")) if hue < top), "red")
+                    out = pick(p, name)
+                    # (the progress bars: dark enough, or light enough, for
+                    # the text on them, its gradient's one end more than the other)
+                    if c in self.BARS:
+                        h_, s_, v_ = colorsys.rgb_to_hsv(*(x / 255 for x in rgb(out)))
+                        s_ = max(s_, 0.6) if p["dark"] else s_
+                        while contrast(out, fg) < self.BARS[c] and 0.1 < v_ <= 1 and s_ >= 0:
+                            if p["dark"]:
+                                v_ -= 0.04
+                            else:
+                                v_, s_ = min(1, v_ + 0.04), s_ - 0.04
+                            out = hexc([x * 255 for x in colorsys.hsv_to_rgb(h_, max(0, s_), max(0, v_))])
+            return "#" + alpha + out[1:] if alpha else out
+
+        def over(m):        # rgba(255, 255, 255, a): a veil of the text's colour
+            return "rgba(%d, %d, %d, %s)" % (*rgb(fg), m.group(1))
+        return lambda t: re.sub(r"rgba\(255, 255, 255, ([\d.]+)\)", over, re.sub(r"#[0-9A-Fa-f]{6,8}\b", colour, t))
+
+    def build(self, src, dst, p):
+        turn = self.recolour(p)
+        tmp = dst + ".new"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(os.path.join(src, "source"), tmp)
+        for root, _, files in os.walk(tmp):
+            for n in files:
+                if n.endswith((".svg", ".json", ".qss")):
+                    f = os.path.join(root, n)
+                    text = turn(read(f) or "")
+                    if n == "stylesheet.qss":
+                        text = self.sheet(text, p)
+                    write(f, text)
+        # (what is drawn on the accent: the check, the dash and the radio dot)
+        on = "#ffffff" if ink(p["accent"]) == "#ffffff" else "#1a1a1e"
+        for n in ("check.svg", "dash.svg", "radio-dot.svg"):
+            f = os.path.join(tmp, "ui", n)
+            if read(f):
+                write(f, re.sub(r"#[0-9A-Fa-f]{6}\b", on, read(f)))
+        shutil.copy(os.path.join(src, "LICENSE"), tmp)
+        write(os.path.join(tmp, "README"), "%s\nNightseed by Xtenso (%s, MIT), in Flamingo's colours.\n" % (MARK, self.REPO))
+        shutil.rmtree(dst, ignore_errors=True)
+        os.rename(tmp, dst)
+
+    @staticmethod
+    def sheet(text, p):
+        # (GNOME's font first; the text a selection or a bar is under)
+        text = text.replace('font-family: "Inter"', 'font-family: "Adwaita Sans", "Inter"')
+        on = "#ffffff" if ink(p["accent"]) == "#ffffff" else "#1a1a1e"
+        return re.sub(r"(selection-color:\s*)[^;]+;", r"\g<1>%s;" % on, text)
+
+    def confs(self):
+        return [d for d in self.DIRS if os.path.isfile(os.path.join(d, "qBittorrent.conf"))]
+
+    def apply(self, p, state):
+        src = theme_source(self.THEME, self.REPO, "source/config.json", "source")
+        if not src:
+            return
+        was = state.setdefault("qbittorrent", {})
+        for d in self.confs():
+            dst = os.path.join(d, "flamingo-theme")
+            self.build(src, dst, p)
+            conf, want = os.path.join(d, "qBittorrent.conf"), os.path.join(dst, "config.json")
+            if ini_get(conf, "Preferences", self.KEYS[0]) == want and ini_get(conf, "Preferences", self.KEYS[1]) == "true":
+                continue
+            if is_running(self.RUNNING):
+                later(self.id)
+                continue
+            olds = [ini_set(conf, "Preferences", k, v) for k, v in zip(self.KEYS, (want, "true"))]
+            if olds[0] != want:
+                was[d] = olds
+
+    def revert(self, state):
+        was = state.get("qbittorrent") or {}
+        for d in self.confs():
+            conf, mine = os.path.join(d, "qBittorrent.conf"), os.path.join(d, "flamingo-theme", "config.json")
+            if ini_get(conf, "Preferences", self.KEYS[0]) != mine:
+                continue
+            if is_running(self.RUNNING):
+                # (its folder stays, as it was made with: the next start
+                # takes the setting back)
+                later("revert:" + self.id)
+                state.setdefault("applied", []).append(self.id)
+                return
+            for k, v in zip(self.KEYS, was.get(d) or (None, None)):
+                ini_set(conf, "Preferences", k, v)
+            shutil.rmtree(os.path.join(d, "flamingo-theme"), ignore_errors=True)
+        state.pop("qbittorrent", None)
+
+
+# Kaint (ssserch/Kaint): its own Custom theme (Settings › Theme, Theme.cpp:
+# settings/colorScheme 4 and the theme as JSON in settings/customTheme), in
+# the style's colours; the one it had is put back. Its layout (docked or
+# floating windows, icon sizes) is left as it was chosen. Read when it
+# starts; as qBittorrent, set once it has quit.
+class Kaint(App):
+    id, name, cmd = "kaint", "Kaint", "kaint"
+    flatpak = "io.github.ssserch.Kaint"
+    CONFS = [os.path.join(CONF, "Kaint", "Kaint.conf"),
+             os.path.join(HOME, ".var", "app", "io.github.ssserch.Kaint", "config", "Kaint", "Kaint.conf")]
+    RUNNING = ("kaint",)
+
+    def installed(self):
+        # (an AppImage too: it has no command, but it has its settings)
+        return has(self.cmd, self.flatpak) or any(os.path.isfile(c) for c in self.CONFS)
+
+    def theme(self, p, old):
+        r = adw_roles(p)
+        sel = mix(r["view"], p["accent"], 0.35 if p["dark"] else 0.25)
+        colors = {"accent": p["accent"], "window": p["bg"], "text": p["fg"], "base": r["view"],
+                  "button": mix(p["bg"], p["fg"], 0.1), "border": mix(p["bg"], p["fg"], 0.2),
+                  "menuBar": r["head"], "menuBarText": p["fg"], "toolBar": r["head"], "statusBar": r["head"],
+                  "panel": r["side"], "panelTitle": r["side"], "panelTitleEnd": r["side"],
+                  "panelTitleText": p["fg"], "panelClose": r["red"], "selection": sel,
+                  "selectionBorder": p["accent"], "hover": mix(p["bg"], p["fg"], 0.12),
+                  "workspace": mix(r["view"], "#000000", 0.15) if p["dark"] else mix(p["bg"], p["fg"], 0.12)}
+        t = {"radius": 9, "buttonStyle": 2}
+        # (a custom theme of the user's keeps its sizes and its density)
+        t.update({k: v for k, v in old.items() if k in ("iconSize", "toolIconSize", "density", "panelOpacity", "iconTheme")})
+        t.update({"dark": bool(p["dark"]), "colors": colors, "fontFamily": old.get("fontFamily") or "Adwaita Sans"})
+        return t
+
+    # QSettings' ini: a byte array in quotes, " and \ escaped, what is not
+    # ASCII as \xHHHH
+    @staticmethod
+    def quoted(t):
+        s = json.dumps(t, separators=(",", ":"), sort_keys=True)
+        return '"@ByteArray(%s)"' % s.replace("\\", "\\\\").replace('"', '\\"')
+
+    @staticmethod
+    def unquoted(v):
+        m = re.fullmatch(r'"?@ByteArray\((.*)\)"?', v or "", re.S)
+        try:
+            d = json.loads(re.sub(r'\\(["\\])', r"\1", m.group(1))) if m else {}
+            return d if isinstance(d, dict) else {}
+        except ValueError:
+            return {}
+
+    def apply(self, p, state):
+        was = state.setdefault("kaint", {})
+        for c in self.CONFS:
+            if not os.path.isfile(c):
+                continue
+            old = was.get(c) or [ini_get(c, "settings", k) for k in ("colorScheme", "customTheme")]
+            want = self.quoted(self.theme(p, self.unquoted(old[1])))
+            if ini_get(c, "settings", "colorScheme") == "4" and ini_get(c, "settings", "customTheme") == want:
+                continue
+            if is_running(self.RUNNING):
+                later(self.id)
+                continue
+            was[c] = old
+            ini_set(c, "settings", "colorScheme", "4")
+            ini_set(c, "settings", "customTheme", want)
+
+    def revert(self, state):
+        if state.get("kaint") and is_running(self.RUNNING):
+            later("revert:" + self.id)
+            state.setdefault("applied", []).append(self.id)
+            return
+        for c, old in (state.pop("kaint", None) or {}).items():
+            if os.path.isfile(c) and ini_get(c, "settings", "colorScheme") == "4":
+                for k, v in zip(("colorScheme", "customTheme"), old):
+                    ini_set(c, "settings", k, v)
+
+
+# ---- a program that writes its settings back when it quits: ours set then
+def is_running(names):
+    for n in names:
+        if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "-i", n], capture_output=True).returncode == 0:
+            return True
+    return False
+
+
+def later(what):
+    """`adapt-apps.py wait WHAT` in the background (one for each program)."""
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "wait", what], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def wait(what):
+    import fcntl
+    ident = what.split(":")[-1]
+    app = next((a for a in APPS if a.id == ident), None)
+    if not app:
+        return 1
+    f = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-adapt-%s.lock" % ident), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0        # (one waits already: it does what the settings say then)
+    while is_running(app.RUNNING):
+        time.sleep(3)
+    time.sleep(1)       # (its settings written)
+    on, off = conf_get()
+    if on and ident not in off:
+        return apply_all({ident})
+    revert([ident])
+    return 0
+
+
 APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerminal(), Ptyxis(), Tilix(),
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
@@ -4897,6 +5183,8 @@ WEB_TAG = "%s (transparent browsers)" % MARK
 WEB_ON = 'user_pref("browser.tabs.allow_transparent_browser", true); // ' + WEB_TAG
 WEB_OFF = 'user_pref("browser.tabs.allow_transparent_browser", false); // ' + WEB_TAG
 WEB_ZEN_ON = 'user_pref("zen.widget.linux.transparency", true); // ' + WEB_TAG
+# (and its sidebar in compact mode blurs the page under it)
+WEB_ZEN_ACRYLIC = 'user_pref("zen.theme.acrylic-sidebar", true); // ' + WEB_TAG
 WEB_ZEN_OFF = 'user_pref("zen.widget.linux.transparency", false); // ' + WEB_TAG
 # (Zen greys an unfocused window out, over what is behind it too: not then)
 WEB_ZEN_NO_GREY = 'user_pref("zen.view.grey-out-inactive-windows", false); // ' + WEB_TAG
@@ -4915,11 +5203,11 @@ def transparent_browsers():
     for prof in moz_profiles(Firefox.ROOTS) + moz_profiles(Zen.ROOTS):
         uj = os.path.join(prof, "user.js")
         zen = os.path.join(prof, "").startswith(zen_roots)
-        Firefox.drop_lines(uj, WEB_OLD + [WEB_ON, WEB_OFF, WEB_ZEN_ON, WEB_ZEN_OFF, WEB_ZEN_NO_GREY])
-        if on:
-            lines = [WEB_ON] + ([WEB_ZEN_ON, WEB_ZEN_NO_GREY] if zen else [])
-        else:
-            lines = [WEB_OFF] + ([WEB_ZEN_OFF] if zen else [])
+        Firefox.drop_lines(uj, WEB_OLD + [WEB_ON, WEB_OFF, WEB_ZEN_ON, WEB_ZEN_OFF, WEB_ZEN_NO_GREY, WEB_ZEN_ACRYLIC])
+        lines = [WEB_ON if on else WEB_OFF]
+        if zen:
+            # (Zen's frame is see-through with Blur Windows alone)
+            lines += [WEB_ZEN_ON, WEB_ZEN_NO_GREY, WEB_ZEN_ACRYLIC] if fx_alpha() is not None else [WEB_ZEN_OFF]
         text = read(uj) or ""
         write(uj, text.rstrip("\n") + ("\n" if text.strip() else "") + "\n".join(lines) + "\n")
 
@@ -4951,6 +5239,18 @@ def fx_alpha(browser=False):
         return min(max(float(c.get("fx_alpha", "0.78")), 0.3), 1.0)
     except ValueError:
         return 0.78
+
+
+def blur_px():
+    """Settings' Blur Strength (1 to 6) as a CSS blur's radius: what KWin's
+    glass looks like at that strength."""
+    try:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
+                             capture_output=True, text=True, timeout=10).stdout
+        c = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+        return round(min(max(float(c.get("fx_blur", "2.5")), 1), 6) * 9)
+    except Exception:
+        return 24
 
 
 def rgba(h, a):
@@ -5017,6 +5317,9 @@ def main(a):
         return 0
     if cmd == "apply":
         return apply_all()
+    if cmd == "wait":
+        # (later(): a program that had to quit first)
+        return wait(a[1]) if len(a) > 1 else 1
     if cmd == "kvantum":
         # (Qt's Kvantum theme, Flamingo's own, written whatever Adapt
         # Applications says: tools/gtk-extras.py runs this)

@@ -85,6 +85,19 @@ return function()
 			done()
 		end)
 	end
+	-- what is open now, made again (a program came or went): the category or
+	-- the search, not the apps it had then
+	local open_cat, search = nil, nil
+	local function again()
+		local view = fact["sm.view"]
+		if view == 2 then
+			search(text["sm.q"] or "", true)
+		elseif view == 1 and open_cat then
+			local t = {}
+			for _, c in ipairs(shown_cats) do if c.def.name == open_cat then t = c.apps end end
+			show_apps(t)
+		end
+	end
 	local function refresh()
 		local names = {}
 		for _, c in ipairs(CATS) do names[#names + 1] = c.icon end
@@ -92,12 +105,12 @@ return function()
 			show_cats()
 			local an = {}
 			for _, a in ipairs(apps) do an[#an + 1] = a.icon or "" end
-			find_icons(32, an, function() show_cats(); if #list > 0 then show_apps(list) end end)
+			find_icons(32, an, function() show_cats(); again() end)
 		end)
 	end
 	-- a new icon theme (or Tint Icons): found again
 	on("icons.reload", function() icon_file = {}; refresh() end)
-	sys.watch("apps", function(l)
+	require("logic/applist")(function(l)
 		apps = l or {}
 		-- Software: the chosen app store (Settings › Apps › Default Apps › Store)
 		run("python3", { home .. "/.config/pleamar/wm/tools/store.py", "current" }, function(out, code)
@@ -218,12 +231,13 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		local c = shown_cats[(tonumber(i) or -1) + 1]
 		if not c then return end
 		text["sm.title"] = c.def.name
+		open_cat = c.def.name
 		show_apps(c.apps)
 		fact["sm.scroll"] = 0
 		fact["sm.view"] = 1
 	end)
 	-- the search: the name first, then generic name, keywords, description
-	local function search(q)
+	search = function(q, keep)
 		q = string.lower(q or "")
 		if q == "" then
 			if fact["sm.view"] == 2 then fact["sm.view"] = 0; fact["sm.kf"] = -1 end
@@ -246,6 +260,7 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		local t = {}
 		for i, x in ipairs(scored) do if i <= 40 then t[i] = x.a end end
 		show_apps(t)
+		if keep then return end
 		fact["sm.scroll"] = 0
 		fact["sm.kf"] = 0
 		fact["sm.view"] = 2

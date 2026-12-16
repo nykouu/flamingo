@@ -122,6 +122,10 @@ var kwinKeysOnce = [][4]string{
 	{"kdeglobals", "General", "toolBarFont", "Adwaita Sans,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"},
 	{"kdeglobals", "General", "smallestReadableFont", "Adwaita Sans,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"},
 	{"kdeglobals", "General", "fixed", "Adwaita Mono,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"},
+	// KDE's GNOME/GTK Settings Synchronization Service (kded's gtkconfig) off:
+	// it writes Plasma's fonts, pointer, colours and buttons over GNOME's
+	// keys and ~/.config/gtk-*, which are Flamingo's settings
+	{"kded6rc", "Module-gtkconfig", "autoload", "false"},
 	// no Plasma splash screen at login: GNOME has none (the shell comes
 	// straight up; ksplashrc Engine none)
 	{"ksplashrc", "KSplash", "Engine", "none"},
@@ -279,6 +283,17 @@ func (e kwinKey) file() string {
 		return "kwinrc"
 	}
 	return e.File
+}
+
+// kdedModule: one of KDE's background services loaded or unloaded now (its
+// autoload key in kded6rc is for the next login)
+func kdedModule(name string, on bool) {
+	m := "unloadModule"
+	if on {
+		m = "loadModule"
+	}
+	_ = exec.Command("gdbus", "call", "--session", "--timeout", "5", "--dest", "org.kde.kded6",
+		"--object-path", "/kded", "--method", "org.kde.kded6."+m, name).Run()
 }
 
 func kwinReconfigure() {
@@ -580,6 +595,9 @@ func stepPlasma(ctx context.Context, x *Install, r Reporter) error {
 				k.File = e[0]
 			}
 			st.Keys = append(st.Keys, k)
+			if e[0] == "kded6rc" {
+				kdedModule(strings.TrimPrefix(e[1], "Module-"), e[3] != "false")
+			}
 		}
 		for _, e := range kwinKeys {
 			old, hadKey := kread(e[0], e[1])
@@ -696,6 +714,9 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 			if !ok {
 				r.Warn("could not put back " + e.file() + " [" + e.Group + "] " + e.Key)
 			}
+		}
+		if kde {
+			kdedModule("gtkconfig", true)
 		}
 		// (tools/plasma-reload.sh's: where the overview's files were last read from)
 		_ = kdelete("Effect-flamingo-overview", "Live")

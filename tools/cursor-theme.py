@@ -13,6 +13,7 @@ gsettings when they differ, and says whether it changed it.
                                    which pleamar-wm reads at login (one line, Flamingo's)
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -65,6 +66,20 @@ def main():
     if not theme or theme == "default" or not installed(theme):
         print("none")
         return 0
+    # (GTK's X11 programs read settings.ini; KDE's service that kept it is off,
+    # installer/lite.go)
+    for d in ("gtk-3.0", "gtk-4.0"):
+        ini = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), d, "settings.ini")
+        try:
+            with open(ini) as f:
+                t = f.read()
+        except OSError:
+            continue
+        new = re.sub(r"(?m)^gtk-cursor-theme-name=.*$", "gtk-cursor-theme-name=" + theme, t)
+        if new != t:
+            with open(ini + ".tmp", "w") as f:
+                f.write(new)
+            os.replace(ini + ".tmp", ini)
     want = "[Icon Theme]\nName=Default\nComment=The cursor theme GNOME's cursor-theme names (written by Flamingo)\nInherits=%s\n" % theme
     try:
         with open(FILE) as f:

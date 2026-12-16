@@ -1755,3 +1755,18 @@ the portal waited for it, both for 25 s. Fixed in 0.2.3.
   find the service, everything is taken back and KDE's prompt stays.
 - Needs python3 with gi and xdg-desktop-portal-kde: there already.
 - Undo: `python3 tools/share-portal.py remove` (Uninstall does it).
+
+- **KDE's GNOME/GTK Settings Synchronization Service off on Plasma** (kded's
+  `gtkconfig`; 2026-12-16): it writes Plasma's fonts, pointer, colours and
+  title-bar buttons over GNOME's keys and `~/.config/gtk-*`, which are
+  Flamingo's. `kwriteconfig6 --file kded6rc --group Module-gtkconfig --key
+  autoload false`, and now: `gdbus call --session --dest org.kde.kded6
+  --object-path /kded --method org.kde.kded6.unloadModule gtkconfig`
+  (installer/lite.go kwinKeysOnce, put back by Uninstall). It also kept
+  xsettingsd up to date for X11 GTK programs: those read settings.ini now.
+  Done on this machine.
+- **qBittorrent and Kaint** (Style Applications): `git clone --depth 1
+  --filter=blob:none --sparse https://github.com/Xtenso/qbittorrent-theme`
+  with `git sparse-checkout set source` in
+  `~/.local/share/flamingo/app-themes` (installer/steps.go appThemes; else
+  fetched the first time). Kaint needs nothing.

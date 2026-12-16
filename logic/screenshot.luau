@@ -59,6 +59,7 @@ return function(bus, opt)
 		ann, strokes, last = {}, {}, nil
 		show_ann()
 	end
+	local covered = {}      -- slot -> the KWin id of a window something is over
 	-- KWin's windows (tools/screenshot.py grab's "wins" line), into the
 	-- slots the scene reads (Lite: parts/lite/shotwins.plm)
 	local function kwin_windows(out)
@@ -69,6 +70,7 @@ return function(bus, opt)
 		-- (the topmost first: sixteen slots at most)
 		table.sort(wins, function(a, b) return (tonumber(a.z) or 0) > (tonumber(b.z) or 0) end)
 		local focus = -1
+		covered = {}
 		for i = 0, 15 do
 			local w = wins[i + 1]
 			local p = "win." .. i .. "."
@@ -82,6 +84,8 @@ return function(bus, opt)
 				fact["lsw.w." .. i] = math.max(tonumber(w.w) or 1, 1)
 				fact["lsw.h." .. i] = math.max(tonumber(w.h) or 1, 1)
 				if w.active == true then focus = i end
+				-- (with something over it: KWin gives its picture alone)
+				if w.over == true and type(w.id) == "string" then covered[i] = w.id end
 			end
 		end
 		fact["lsw.focus"] = focus
@@ -205,7 +209,8 @@ return function(bus, opt)
 		local f = function(n) return tostring(math.floor((tonumber(fact[n]) or 0) + 0.5)) end
 		local function take(live)
 		run("python3", { TOOL, "take", K, f("shot.rx"), f("shot.ry"), f("shot.rw"), f("shot.rh"), f("shot.mon"),
-			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr"), live and "live" or "" }, function(out, code)
+			fact["shot.ptr"] == true and "1" or "0", fact["shot.alpha"] == true and "1" or "0", f("shot.wr"), live and "live" or "",
+			K == "window" and covered[tonumber(fact["shot.wi"]) or -1] or "" }, function(out, code)
 			fact["shot.busy"] = false
 			if code ~= 0 then log("screenshot: " .. tostring(out)); close(); return end
 			local w, h = (out or ""):match("(%d+)%s+(%d+)")
@@ -232,8 +237,9 @@ return function(bus, opt)
 		-- picture): the shell draws it above the others for a moment
 		-- (shot.capt: the frozen screen is shown meanwhile on a surface
 		-- pictures leave out, parts/screenshot/screenshot.plm) and its box is
-		-- taken live. Where that cannot be (Lite: KWin's windows), as it
-		-- shows in the frozen screen.
+		-- taken live. On Plasma KWin gives the picture of a covered window
+		-- alone (tools/screenshot.py kwin_alone); one with nothing over it is
+		-- cut from the frozen screen, as it was.
 		local wi = tonumber(fact["shot.wi"]) or -1
 		if K == "window" and not LITE and wi >= 0 then
 			fact["shot.capt"] = true
