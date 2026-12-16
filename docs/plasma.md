@@ -1069,3 +1069,8 @@ line. The installer sets KWin's edge barrier to 0 px once (kwinrc
 Uninstall); the corner barrier is left as it is. Checked in a private KWin:
 the taskbar and the dock dragged, the order saved; the dash in
 kwin/tests/states.qml.
+
+The primary monitor the lock and login screens are told (tools/monitors.py
+session()) has to be one the kernel has a connector for: until 2026-12-16 a
+headless test of the shell wrote its own ("HEADLESS-1") into the owner's real
+lock screen, which then showed its prompt on the first monitor plugged in.

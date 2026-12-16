@@ -91,7 +91,7 @@ def monitor(old):
     keys = ("mon_name", "mon_model", "mon_serial")
     try:
         import monitors
-        s = monitors.Order().state()
+        s = monitors.session()
     except Exception:
         s = None
     if not s:

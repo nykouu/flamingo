@@ -243,7 +243,8 @@ def sync(a):
     prim = conf_get("lock_primary", "0") == "1"
     # (the monitor it is on; not read, outside the session: the one kept)
     import monitors
-    st["primary"] = monitors.primary() or st.get("primary") or ""
+    was = st.get("primary") or ""
+    st["primary"] = monitors.primary() or (was if monitors.real(was) else "")
     # (Appearance › Advanced Layout › Media Player: the card on the lock screen too)
     media = conf_get("media_player", "1") != "0"
     h24 = gget("org.gnome.desktop.interface", "clock-format") != "12h"

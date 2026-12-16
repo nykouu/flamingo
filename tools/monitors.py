@@ -8,6 +8,7 @@ the first). A small Wayland client (tools/displays.py's).
   monitors.py          JSON: {"names": ["HDMI-A-1", "DP-1"], "main": 1}
   monitors.py watch    the same, a line now and one each time it changes
 """
+import glob
 import json
 import struct
 import sys
@@ -61,12 +62,26 @@ class Order:
         return {"names": names, "main": main}
 
 
-def primary():
-    """The primary monitor's name ("DP-3"), or "" when it cannot be asked."""
+def real(name):
+    """A monitor of this computer: the kernel has a connector of its name. A
+    headless test's is not (2026-12-16: one, "HEADLESS-1", was written as the
+    primary monitor of the real lock screen, which then took another)."""
+    return bool(name) and bool(glob.glob("/sys/class/drm/card*-" + glob.escape(name)))
+
+
+def session():
+    """state(), of a session on this computer's own monitors; None when it
+    cannot be asked, or is a test's."""
     try:
         s = Order().state()
     except (OSError, RuntimeError):
-        return ""
+        return None
+    return s if s and real(s["names"][s["main"]]) else None
+
+
+def primary():
+    """The primary monitor's name ("DP-3"), or "" when it cannot be asked."""
+    s = session()
     return s["names"][s["main"]] if s else ""
 
 
