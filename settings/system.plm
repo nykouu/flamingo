@@ -38,7 +38,7 @@ part SettingsSystem {
     fact upd.alive = 0
     text upd.title = ""
     text upd.step = "Flamingo, the system’s packages and Flatpak apps"
-    // the two weekly switches under the button (settings.conf update_check,
+    // the two daily switches under the button (settings.conf update_check,
     // update_auto; the shell runs them: logic/autoupdate.luau)
     event upd.ac ->
     event upd.aa ->
@@ -114,18 +114,18 @@ part SettingsSystem {
                      size: round(font.base * 1.15); weight: 700; family: font.ui; color: accent_fg_color }
             }
             zone box upd.z { from: st.cx + st.cw / 2 - up.bw / 2, up.cy + 48; size: up.bw, up.bh; corner: up.bh / 2; cursor: pointer; active: up.on and sy.act; label: "Check for Updates"; role: button }
-            // Check for Updates Weekly, Install Updates Weekly: a boxed list
+            // Check for Updates Daily, Install Updates Daily: a boxed list
             let up.ly = up.cy + 48 + up.bh + 36
             SCard(st.px, up.ly, st.pw, 2 * sx.row2)
-            text "Check for Updates Weekly" { at: st.px + 12, up.ly + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Check for Updates Daily" { at: st.px + 12, up.ly + sx.row2 / 2 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text "Notify when updates are available" { at: st.px + 12, up.ly + sx.row2 / 2 + 10; anchor: left center; width: st.pw - 90; lines: 1
                  size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 / 2 - 13, upd.ac_on, sy.act, upd.ac, "Check for Updates Weekly")
+            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 / 2 - 13, upd.ac_on, sy.act, upd.ac, "Check for Updates Daily")
             SSep(st.px, up.ly + sx.row2 - 1, st.pw)
-            text "Install Updates Weekly" { at: st.px + 12, up.ly + sx.row2 * 1.5 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+            text "Install Updates Daily" { at: st.px + 12, up.ly + sx.row2 * 1.5 - 9; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             text "Update the system’s packages, Flatpak apps and Flamingo in the background" { at: st.px + 12, up.ly + sx.row2 * 1.5 + 10; anchor: left center; width: st.pw - 90; lines: 1
                  size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 * 1.5 - 13, upd.aa_on, sy.act, upd.aa, "Install Updates Weekly")
+            SSwitch(st.px + st.pw - 12 - 46, up.ly + sx.row2 * 1.5 - 13, upd.aa_on, sy.act, upd.aa, "Install Updates Daily")
         }
         // ---- its terminal: running whether shown or not
         group {

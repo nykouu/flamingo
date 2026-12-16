@@ -1,5 +1,5 @@
--- Settings › System › System Update: Check for Updates Weekly and Install
--- Updates Weekly (settings.conf update_check, update_auto). Every hour, and
+-- Settings › System › System Update: Check for Updates Daily and Install
+-- Updates Daily (settings.conf update_check, update_auto). Every hour, and
 -- a few minutes after the session starts, tools/auto-update.py looks whether
 -- one is due and runs it in the background. It also says when KWin was
 -- updated and Flamingo's KWin effects need building again (Plasma).

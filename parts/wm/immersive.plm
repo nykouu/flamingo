@@ -61,6 +61,8 @@ part Immersive {
         let imm.counts.$i = imm.young.$i > 0.5 and (imm.kind.$i == 0 or imm.kind.$i == 1 or (imm.kind.$i == 2 and imm.early.$i > 0.5))
         fact imm.fsn.$i = 0
         on change win.$i.fullscreen while win.$i.fullscreen { imm.fsn.$i = imm.fsn.$i + 1 }
+        // it put itself away (some games do as they lose the keyboard): back
+        on change win.$i.minimized while win.$i.minimized and win.$i.open and imm.w == i and imm.ws > 0 and screen.index == 0 { restore win.$i }
         // moved in: back to the one before it
         on change win.$i.workspace while screen.index == 0 and imm.ws > 0 and win.$i.open and win.$i.workspace == imm.ws and imm.w != i and not imm.in.$i and imm.young.$i < 0.5 and win.pools.0 == imm.pools {
             send win(i) to workspace max(imm.ws - 1, 1) on 0

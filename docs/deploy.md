@@ -745,7 +745,7 @@ sections stay hidden.
   the old `bind Super+t terminal` line goes (a Super+t of the user's own
   is kept). `tools/keys-conf.py sync`, which `installer.sh --update` runs.
   Done here.
-- **Package `pacman-contrib`** (Arch: `checkupdates`, for the weekly check;
+- **Package `pacman-contrib`** (Arch: `checkupdates`, for the daily check;
   without it the check counts what the last `pacman -Sy` knew). Added to
   the arch core list in installer/system.go. `notify-send` (libnotify) was
   already there. Both are installed here.
@@ -1712,8 +1712,8 @@ release.
 latest release, the way it was installed (the system's package, or the
 user's Flatpak); a copy built from source is left alone, and so are the
 defaults. It needs the password only when there is a package to install; an
-unattended update (Install Updates Weekly) cannot ask and says so. Settings'
-weekly check counts them too (`tools/auto-update.py` `app_updates`).
+unattended update (Install Updates Daily) cannot ask and says so. Settings'
+daily check counts them too (`tools/auto-update.py` `app_updates`).
 
 Installed for the first time, an app is pinned to the dock and the taskbar,
 after the pins there: `python3 tools/session-conf.py add-dock APP_ID`

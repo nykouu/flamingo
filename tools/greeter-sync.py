@@ -12,6 +12,11 @@ read your settings, so this writes them where it can:
                                              where it is; ~/.face is behind your
                                              home folder's permissions)
 
+With Appearance › Lock Screen › Primary Monitor Only, theme.conf also says
+so and which monitor that is. SDDM's greeter has no primary monitor of yours
+(it runs before your session, usually on X, where a monitor can have another
+name: DP-3 here, DP-4 there), so it is told by its model as well.
+
 The folder is made by the installer (Login Screen stage) and owned by you; if
 it isn't there, this does nothing. Run by the shell when the style, accent,
 theme or wallpaper changes (logic/greeter.luau), and by the installer.
@@ -21,7 +26,7 @@ theme or wallpaper changes (logic/greeter.luau), and by the installer.
 Without --wall, GNOME's picture-uri; without --palette, Adwaita's colours for
 org.gnome.desktop.interface color-scheme and accent-color.
 """
-import hashlib, json, os, pwd, re, shutil, subprocess, sys, time
+import glob, hashlib, json, os, pwd, re, shutil, subprocess, sys, time
 
 DIR = os.environ.get("FLAMINGO_GREETER_DIR", "/var/lib/flamingo-greeter")
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -40,6 +45,62 @@ def custom_accent():
         return v if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) else None
     except (OSError, ValueError, AttributeError):
         return None
+
+def setting(key):
+    """One of Flamingo's own (settings.conf)."""
+    try:
+        for line in open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                                      "flamingo", "settings.conf")):
+            k, _, v = line.strip().partition("=")
+            if k.strip() == key:
+                return v.strip()
+    except OSError:
+        pass
+    return ""
+
+
+def edid(name):
+    """A monitor's model and serial number, as Qt reads them from its EDID
+    (qedidparser.cpp: the name's and the serial's descriptors, else the
+    serial's number); "" for what it does not say."""
+    model = serial = ""
+    for path in glob.glob("/sys/class/drm/card*-%s/edid" % glob.escape(name)):
+        try:
+            d = open(path, "rb").read()
+        except OSError:
+            continue
+        if len(d) < 128 or d[:2] != b"\x00\xff":
+            continue
+        n = int.from_bytes(d[12:16], "little")
+        serial = str(n) if n else ""
+        for at in range(54, 126, 18):
+            if d[at:at + 3] == b"\0\0\0" and d[at + 3] in (0xfc, 0xff):
+                s = d[at + 5:at + 18].split(b"\n")[0].decode("latin-1").strip()
+                if d[at + 3] == 0xfc:
+                    model = s
+                else:
+                    serial = s
+        break
+    return model, serial
+
+
+def monitor(old):
+    """The primary monitor, for the login screen: name, model and, when
+    another monitor is of the same model, its serial number. What the last
+    run wrote when it cannot be asked (the installer, outside the session)."""
+    keys = ("mon_name", "mon_model", "mon_serial")
+    try:
+        import monitors
+        s = monitors.Order().state()
+    except Exception:
+        s = None
+    if not s:
+        return {k: old.get(k, "") for k in keys}
+    name = s["names"][s["main"]]
+    model, serial = edid(name)
+    twins = [n for n in s["names"] if n != name and edid(n)[0] == model]
+    return dict(zip(keys, (name, model, serial if twins else "")))
+
 
 def gget(schema, key):
     try:
@@ -174,10 +235,11 @@ def main(a):
     conf["stamp"] = stamp
     # every user's picture (other users' lines are kept from the last file)
     me = pwd.getpwuid(os.getuid()).pw_name
-    faces = {}
+    faces, old_conf = {}, {}
     try:
         for line in open(os.path.join(DIR, "theme.conf")):
             k, _, v = line.strip().partition("=")
+            old_conf[k] = v
             if k.startswith("face_") and k != "face_" + me and os.path.isfile(v):
                 faces[k] = v
     except OSError:
@@ -189,8 +251,11 @@ def main(a):
         mine = ""
     if mine:
         faces["face_" + me] = mine
+    conf["primary_only"] = "true" if setting("lock_primary") == "1" else "false"
+    conf.update(monitor(old_conf))
     body = "[General]\n; written by Flamingo (tools/greeter-sync.py): your style, accent, wallpaper and clock\n"
-    body += "".join("%s=%s\n" % (k, conf[k]) for k in ("dark", "accent", "base", "bg", "fg", "popup", "popupfg", "background", "stamp", "clock24"))
+    body += "".join("%s=%s\n" % (k, conf[k]) for k in ("dark", "accent", "base", "bg", "fg", "popup", "popupfg", "background", "stamp", "clock24",
+                                                  "primary_only", "mon_name", "mon_model", "mon_serial"))
     body += "".join("%s=%s\n" % (k, faces[k]) for k in sorted(faces))
     out = os.path.join(DIR, "theme.conf")
     try:

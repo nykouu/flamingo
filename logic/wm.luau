@@ -57,6 +57,13 @@ return function()
 		end
 	end
 	local pending = false
+	-- a browser's picture-in-picture window, kept above the others: its title
+	-- is all that says what it is ("Picture-in-Picture", Firefox and what is
+	-- made from it; "Picture in picture", Chromium and its kin), as in
+	-- kwin/scripts/flamingo-wm
+	local function pip(i)
+		set("wm.pip." .. i, (titles[i] or ""):lower():match("^%s*picture[- ]in[- ]picture%s*$") ~= nil)
+	end
 
 	-- ---- icons
 	local GENERIC = { [""] = true, ["application-x-executable"] = true, ["application-default-icon"] = true }
@@ -455,6 +462,7 @@ return function()
 		on("fact:wm.akh." .. i, function() min_check(i) end)
 		on("text:win." .. i .. ".title", function(v)
 			titles[i] = v or ""
+			pip(i)
 			scan()
 		end)
 	end
@@ -475,6 +483,7 @@ return function()
 			set("wm.own." .. i, OWN[a] == true)
 		end
 		titles[i] = now("text", "win." .. i .. ".title") or titles[i] or ""
+		pip(i)
 		raw_icon[i] = now("text", "win." .. i .. ".icon") or raw_icon[i] or ""
 	end
 	for k = 0, 11 do

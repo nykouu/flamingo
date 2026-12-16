@@ -4800,10 +4800,85 @@ class Kvantum(App):
         ini_set(self.KV, "General", "theme", "Flamingo")
 
 
+class ProtonVPN(App):
+    """A GTK 4 program without libadwaita, with a palette of its own written
+    in its code (Proton's violet on near-black, as named colours): nothing of
+    a GTK theme reaches it. The user's gtk.css comes after a program's own
+    style, so the same names said again there are the ones it uses. A file of
+    its own, imported by gtk-4.0/gtk.css as the theme's is."""
+    id, name, cmd = "protonvpn", "Proton VPN", "protonvpn-app"
+    DIR = os.path.join(CONF, "gtk-4.0")
+    FILE = "flamingo-protonvpn.css"
+
+    def apply(self, p, state):
+        bg, fg, acc = p["bg"], p["fg"], p["accent"]
+        r, h = p["roles"], p["hues"]
+        bar = r.get("sidebar-bg-color") or mix(bg, fg, 0.06)
+        a = lambda c, x: "alpha(%s, %s)" % (c, x)
+        far = "#ffffff" if p["dark"] else "#000000"
+        step = lambda x: mix(acc, far, x)
+        red, green, yellow = h["red"][0], h["green"][0 if p["dark"] else 3], h["yellow"][0 if p["dark"] else 4]
+        if not p["dark"]:
+            red = h["red"][2 if len(h["red"]) > 2 and p["adw"] else 0]
+        names = [
+            ("interaction-norm", acc), ("interaction-norm-hover", step(0.12)), ("interaction-norm-active", step(0.22)),
+            ("interaction-norm-accent", acc), ("interaction-norm-accent-hover", step(0.12)), ("interaction-norm-accent-active", step(0.22)),
+            ("interaction-weak", mix(bg, fg, 0.16)), ("interaction-weak-hover", mix(bg, fg, 0.22)), ("interaction-weak-active", mix(bg, fg, 0.3)),
+            ("interaction-default-hover", a(fg, 0.08)), ("interaction-default-active", a(fg, 0.16)),
+            ("text-norm", fg), ("text-weak", a(fg, 0.7)), ("text-hint", a(fg, 0.5)), ("text-disabled", a(fg, 0.3)), ("text-invert", bg),
+            ("link-norm", acc), ("link-hover", step(0.12)), ("link-active", step(0.22)),
+            ("field-norm", mix(bg, fg, 0.3)), ("field-hover", mix(bg, fg, 0.38)), ("field-disabled", mix(bg, fg, 0.16)),
+            ("border-norm", a(fg, 0.2)), ("border-weak", a(fg, 0.1)),
+            ("background-norm", bg), ("background-weak", bar), ("background-strong", mix(bg, fg, 0.18)), ("background-invert", fg),
+            ("surface-default", a(fg, 0.07)), ("surface-hover", a(fg, 0.12)), ("surface-active", a(fg, 0.2)),
+            ("signal-danger", red), ("signal-danger-hover", mix(red, far, 0.12)), ("signal-danger-active", mix(red, far, 0.22)),
+            ("signal-danger-tint", a(red, 0.08)), ("signal-warning", yellow), ("signal-success", green),
+            ("proton-vpn-green", green), ("focus-ring", acc)]
+        css = "/* %s: Proton VPN's colours, written again when the style changes */\n" % MARK
+        css += "".join("@define-color %s %s;\n" % kv for kv in names)
+        # its windows' own: what the older of its two looks leaves to GTK,
+        # and the accent's text (Proton's is white on anything)
+        css += (".proton-app, .proton-app box.background { background-color: %s; color: %s; }\n" % (bg, fg)
+                + ".proton-app headerbar { background-color: %s; background-image: none; color: %s; }\n" % (bar, fg)
+                + ".proton-app popover > contents, .proton-app popover > arrow { background-color: %s; color: %s; }\n" % (
+                    r.get("popover-bg-color") or bg, fg)
+                + ".proton-app button.primary:not(:disabled), .proton-app entry text selection { color: %s; }\n" % p["accent_fg"]
+                + ".proton-app windowcontrols > button { color: %s; }\n" % fg
+                + ".proton-app check:checked, .proton-app radio:checked { color: %s; }\n" % p["accent_fg"])
+        on = lambda c: "#ffffff" if contrast("#ffffff", c) >= contrast("#1e1e1e", c) else "#1e1e1e"
+        css += "".join(".proton-app label.%s { color: %s; }\n" % (k, on(c)) for k, c in (("error", red), ("success", green)))
+        # (at rest only: pointed at and pressed, they are Proton's own rules,
+        # with the names above)
+        css += (".proton-app button.secondary:not(:hover):not(:active), .proton-app button.danger:not(:hover):not(:active) "
+                "{ background-color: %s; background-image: none; border-color: %s; color: %s; text-shadow: none; box-shadow: none; }\n"
+                % (mix(bg, fg, 0.16), a(fg, 0.1), fg)
+                + ".proton-app entry:not(:focus-within):not(:hover):not(.input-error) { background-color: %s; background-image: none; border-color: transparent; color: %s; }\n"
+                % (a(fg, 0.07), fg))
+        write(os.path.join(self.DIR, self.FILE), css)
+        self.imported(True)
+
+    def imported(self, on):
+        """Its line in gtk.css, after the other @imports (one after a rule is ignored)."""
+        path = os.path.join(self.DIR, "gtk.css")
+        lines = (read(path) or "").splitlines()
+        if on == any(self.FILE in l for l in lines):
+            return
+        if on:
+            at = max([i + 1 for i, l in enumerate(lines) if l.strip().startswith("@import")] or [0])
+            lines.insert(at, '@import url("%s"); /* %s */' % (self.FILE, MARK))
+        else:
+            lines = [l for l in lines if self.FILE not in l]
+        write(path, "\n".join(lines) + ("\n" if lines else ""))
+
+    def revert(self, state):
+        self.imported(False)
+        remove(os.path.join(self.DIR, self.FILE))
+
+
 APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerminal(), Ptyxis(), Tilix(),
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
-        VSCode(), Audacity4(), Tenacity(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
+        VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
         CoolRetroTerm(), Limine()]
 
 

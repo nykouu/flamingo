@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Flamingo: Settings › System › System Update's two weekly switches
+"""Flamingo: Settings › System › System Update's two daily switches
 (settings.conf update_check, update_auto), run by the shell
 (logic/autoupdate.luau calls `tick` every hour).
 
-  tick    if Install Updates Weekly is on and a week has passed since it
+  tick    if Install Updates Daily is on and a day has passed since it
           last ran: `auto` in the background; else if Check for Updates
-          Weekly is on and a week has passed since the last check: `check`
+          Daily is on and a day has passed since the last check: `check`
   check   counts what can be updated (the system's packages, Flatpak apps,
           Flamingo's git, Flamingo Files and Store) and, if anything, says so in a notification whose
           button opens System Update
@@ -33,7 +33,9 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".lo
 STAMP = os.path.join(STATE, "auto-update.json")
 PID = os.path.join(STATE, "auto-update.pid")
 LOG = os.path.join(STATE, "auto-update.log")
-WEEK = 7 * 24 * 3600
+# (a little under a day: looked at every hour, it stays at the same time of
+# day instead of an hour later each time)
+DAY = 23.5 * 3600
 
 
 def conf():
@@ -128,11 +130,11 @@ def tick():
         save(st)
         detach("kwinfx")
         return
-    if c.get("update_auto") == "1" and now - st.get("auto", 0) >= WEEK:
+    if c.get("update_auto") == "1" and now - st.get("auto", 0) >= DAY:
         st["auto"] = st["check"] = now
         save(st)
         detach("auto")
-    elif c.get("update_check") == "1" and now - st.get("check", 0) >= WEEK:
+    elif c.get("update_check") == "1" and now - st.get("check", 0) >= DAY:
         st["check"] = now
         save(st)
         detach("check")

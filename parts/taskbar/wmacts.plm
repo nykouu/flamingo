@@ -9,11 +9,15 @@ part TaskbarActs {
         on change st.raise while st.raise == i { workspace win.$i.workspace on 0; focus win.$i; st.raise = -1 }
     }
     on change keys.super while not keys.super and tl.pend and screen.index == mon.main { tl.pend = false; emit tl.changed }
-    on tk.minf while screen.index == mon.main and win.focus >= 0 { minimize win(win.focus) }
+    // (not the Immersive Workspace's game, which is never minimized: a press
+    // on its icon goes to its workspace)
+    on tk.minf while screen.index == mon.main and win.focus >= 0 and win.focus == imm.w and imm.ws > 0 { workspace imm.ws on 0 }
+    on tk.minf while screen.index == mon.main and win.focus >= 0 and not (win.focus == imm.w and imm.ws > 0) { minimize win(win.focus) }
     // a press on the focused item's icon: its windows put away (those on
     // the workspace shown, with the current workspace only)
     repeat i in 0..16 {
-        on tk.mini(v) while screen.index == mon.main and win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.dockat == v and (not ui.sw_here or win.$i.workspace == win.shown.0) { minimize win.$i }
+        on tk.mini(v) while screen.index == mon.main and win.$i.open and win.$i.dockat == v and imm.w == i and imm.ws > 0 { workspace imm.ws on 0; focus win.$i }
+        on tk.mini(v) while screen.index == mon.main and not (imm.w == i and imm.ws > 0) and win.$i.open and not win.$i.minimized and not win.$i.aside and win.$i.dockat == v and (not ui.sw_here or win.$i.workspace == win.shown.0) { minimize win.$i }
     }
     // Show Desktop (parts/taskbar/panel.plm): the windows on the first
     // monitor's workspace put away, those it put away brought back by the
@@ -25,7 +29,7 @@ part TaskbarActs {
     repeat i in 0..16 {
         fact pn.dmin.$i = false
         let here = win.$i.open and not win.$i.aside and win.$i.screen == 0 and win.$i.workspace == win.shown.0
-        on pn.desk while screen.index == mon.main and pn.dvis > 0.5 and here and not win.$i.minimized { minimize win.$i; pn.dmin.$i = true }
+        on pn.desk while screen.index == mon.main and pn.dvis > 0.5 and here and not win.$i.minimized and not (imm.w == i and imm.ws > 0) { minimize win.$i; pn.dmin.$i = true }
         on pn.desk while screen.index == mon.main and pn.dvis > 0.5 and not (here and not win.$i.minimized) { pn.dmin.$i = false }
         on pn.desk while screen.index == mon.main and pn.dvis < 0.5 and pn.dmin.$i and win.$i.open and win.$i.minimized { restore win.$i; pn.dmin.$i = false }
     }

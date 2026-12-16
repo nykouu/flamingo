@@ -61,6 +61,15 @@ class Order:
         return {"names": names, "main": main}
 
 
+def primary():
+    """The primary monitor's name ("DP-3"), or "" when it cannot be asked."""
+    try:
+        s = Order().state()
+    except (OSError, RuntimeError):
+        return ""
+    return s["names"][s["main"]] if s else ""
+
+
 def main(a):
     try:
         o = Order()

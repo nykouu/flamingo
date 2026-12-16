@@ -756,7 +756,7 @@ part SettingsAppearance {
         SText(ap.px + 12, ap.c11y, sx.row2, ap.pw - 24 - 46 - 12, "Use Wallpaper", "Show the background, blurred, behind the lock screen", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 / 2 - 13, ap.lockwall, ap.on, ap.lockwall_tog, "Use Wallpaper")
         SSep(ap.px, ap.c11y + sx.row2 - 1, ap.pw)
-        SText(ap.px + 12, ap.c11y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Primary Monitor Only", "The clock and the unlock prompt on the main monitor, the others dark", true)
+        SText(ap.px + 12, ap.c11y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Primary Monitor Only", "The lock and login screens on the main monitor, the others dark", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 + sx.row2 / 2 - 13, ap.lockprim, ap.on, ap.lockprim_tog, "Primary Monitor Only")
 
         // ---- More

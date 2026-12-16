@@ -359,6 +359,24 @@ return function()
 		local p = path(i)
 		if copying and p then copying[#copying + 1] = p end
 	end)
+	-- Delete: the band's icons, or the one pressed, to the trash
+	on("dsk.del", function()
+		local paths = {}
+		if fact["dsk.bs"] == true then
+			for _, it in ipairs(items) do if it.path and picked[it.path] then paths[#paths + 1] = it.path end end
+		else
+			paths[1] = path(fact["dsk.sel"])
+		end
+		fact["dsk.sel"] = -1
+		fact["dsk.bs"] = false
+		fact["dsk.kb"] = false
+		if #paths == 0 then return end
+		local args = { TOOL, "trash" }
+		for _, p in ipairs(paths) do args[#args + 1] = p end
+		run("python3", args, function(out, code)
+			if code ~= 0 then log("desktop icons: trash", out) end
+		end, { errors = true })
+	end)
 	-- a menu's row: 0 Open, 2 Copy, 1 Move to Trash (an icon's); 10 New
 	-- Folder, 16 Paste, 11 Open Desktop in Files (the desktop's)
 	on("dsk.act", function(code)

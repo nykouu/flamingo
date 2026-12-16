@@ -375,11 +375,20 @@ Item {
 
     // Appearance › Lock Screen › Primary Monitor Only (settings.conf
     // lock_primary, Style.qml's primaryOnly): kscreenlocker shows this file
-    // on every monitor; on all but the primary one (Qt's first screen, which
-    // KWin's primary output is) it is dark and a press there goes nowhere,
-    // as mainline's (parts/lock/lock.plm). The keys still reach the prompt.
+    // on every monitor; on all but the primary one it is dark and a press there goes
+    // nowhere, as mainline's (parts/lock/lock.plm). The keys still reach the
+    // prompt. Style.qml names the primary one (tools/plasma-lock.py asks
+    // KWin): Qt's first screen, taken for it until 2026-12-16, is the first
+    // plugged in; it stands in when that monitor is not there.
+    readonly property string primaryName: {
+        var all = Qt.application.screens
+        for (var i = 0; i < all.length; i++)
+            if (style.primary && all[i].name === style.primary)
+                return style.primary
+        return all.length > 0 ? all[0].name : ""
+    }
     readonly property bool darkHere: (style.primaryOnly || false) && Qt.application.screens.length > 1
-                                     && Screen.name !== "" && Screen.name !== Qt.application.screens[0].name
+                                     && Screen.name !== "" && Screen.name !== ui.primaryName
     Rectangle {
         anchors.fill: parent
         z: 1000

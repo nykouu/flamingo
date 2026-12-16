@@ -36,7 +36,11 @@
     Meta+0 goes back to it. Nothing else goes in or out of it. When the
     window closes, the workspace closes too (anything left in it goes to the
     one before) and, if it was shown, you are taken to the first one. While
-    it is there, the empty workspace is kept before it, none after it.
+    it is there, the empty workspace is kept before it, none after it. Its
+    window is not minimized there: asked to be (a key, or the game itself as
+    it loses the keyboard), it comes back.
+
+    Picture-in-picture windows (a browser's video) stay above the others.
 
     Its settings are kwinrc's [Script-flamingo-wm] (Dynamic, Count, Tiling,
     TilingMode, Gap, Immersive), written by the shell and read again whenever KWin is
@@ -256,6 +260,27 @@ function guardImmersive(w) {
         w.desktops = [desks[Math.max(desks.indexOf(d) - 1, 0)]];
     }
 }
+function guardMinimize(w) {
+    if (w === imm.win && w.minimized && !w.deleted && immDesk()) {
+        w.minimized = false;
+    }
+}
+
+// ---------------------------------------------------------------- picture-in-picture
+
+// A browser's picture-in-picture window is an ordinary one to KWin: its title
+// is all that says what it is ("Picture-in-Picture", Firefox and what is made
+// from it; "Picture in picture", Chromium and its kin). Kept above once, when
+// it gets that title, so Keep Above turned off by hand stays off.
+const PIP = /^picture[- ]in[- ]picture$/i;
+const pipped = new Set();
+function pipCame(w) {
+    if (!w.deleted && !pipped.has(w) && PIP.test(String(w.caption || "").trim())) {
+        pipped.add(w);
+        w.keepAbove = true;
+    }
+}
+
 // Super+Q (tools/plasma-shortcuts.py): the focused program's window closed,
 // as mutter's close; never one of the shell's surfaces (not a normal
 // window: KWin's own Window Close closed the shell itself when it had the
@@ -300,7 +325,7 @@ registerShortcut("FlamingoSystemMonitor", "Flamingo: System Monitor", "Ctrl+Shif
 // minimize_all, GNOME's show-desktop "Hide all normal windows")
 registerShortcut("FlamingoMinimizeAll", "Flamingo: Hide All Windows", "Meta+M", () => {
     for (const w of workspace.stackingOrder) {
-        if (ours(w) && w.minimizable && !shellSurface(w) && onDesktop(w, shownOn(w.output))) {
+        if (ours(w) && w !== imm.win && w.minimizable && !shellSurface(w) && onDesktop(w, shownOn(w.output))) {
             w.minimized = true;
         }
     }
@@ -509,6 +534,11 @@ function changed() {
 }
 
 function watch(w) {
+    // (before what counts as a program's window: one can skip the taskbar)
+    if (w && !w.deleted && (w.normalWindow || w.dialog || w.utility)) {
+        pipCame(w);
+        w.captionChanged.connect(() => pipCame(w));
+    }
     if (!ours(w)) {
         return;
     }
@@ -524,7 +554,7 @@ function watch(w) {
     if (w.fullScreen) {
         fullscreenCame(w);
     }
-    w.minimizedChanged.connect(arrange);
+    w.minimizedChanged.connect(() => { guardMinimize(w); arrange(); });
     w.fullScreenChanged.connect(arrange);
     // (sent to another monitor: its home from now; moved by the layout, a
     // column scrolled past the edge: still the one it was on)
@@ -541,6 +571,7 @@ function watch(w) {
 }
 
 function forget(w) {
+    pipped.delete(w);
     born.delete(w);
     if (w === imm.win) {
         leaveImmersive();

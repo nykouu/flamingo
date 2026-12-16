@@ -39,6 +39,11 @@ part DesktopIconsState {
     event dsk.open ->
     event dsk.act ->
     fact dsk.sel = -1
+    // Delete: the selected icons to the trash (logic/desktop.luau). The
+    // includer says when the desktop has the keyboard (dsk.keys); mainline's
+    // surface asks for it while an icon pressed last is selected (dsk.kb)
+    event dsk.del ->
+    fact dsk.kb = false
     // the rubber band (from where it was pressed to the pointer), whether one
     // holds a selection, and a carried selection's last move (dsk.dropn counts
     // the drops, so the band's other icons follow the carried one)

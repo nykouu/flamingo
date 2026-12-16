@@ -78,6 +78,7 @@ part Background {
     // and the desktop under it heard it too, with no release to end the band)
     let dsk.held = win.0.held + win.1.held + win.2.held + win.3.held + win.4.held + win.5.held + win.6.held + win.7.held + win.8.held + win.9.held + win.10.held + win.11.held + win.12.held + win.13.held + win.14.held + win.15.held > 0.5
     let dsk.others = dsk.held or wm.drag >= 0 or wm.rsw >= 0 or wm.smode > 0
+    let dsk.keys = dsk.kb and menu.open == none and not (ov.open or na.open or rd.open or pk.pending or sw.open or win.picking > 0 or dc.open or es.open or shot.on or lk.open) and dsk.menu == -3
     let dsk.rok = screen.index == mon.main and not (imm.ws > 0 and win.shown.0 == imm.ws)
 
     image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)

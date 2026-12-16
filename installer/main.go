@@ -211,7 +211,7 @@ func runPlain(x *Install) int {
 		c := exec.Command("sudo", "-v")
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if c.Run() != nil {
-			// (an unattended update, Settings' Install Updates Weekly, has no
+			// (an unattended update, Settings' Install Updates Daily, has no
 			// one to ask: what needs no password is still done)
 			if x.Mode != "update" || isTerminal(os.Stdin) {
 				fmt.Println("✗ sudo is needed")

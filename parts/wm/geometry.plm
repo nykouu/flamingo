@@ -169,6 +169,7 @@ part WmGeometry {
         fact wm.ph.$i = 0
         fact wm.own.$i = false          // Flamingo Settings: it draws its own header bars (the logic says)
         fact wm.nodeco.$i = false       // an X11 program that hides our frame (_MOTIF_WM_HINTS; the logic says)
+        fact wm.pip.$i = false          // a browser's picture-in-picture window (its title says so): above the others
         fact wm.dec.$i = false          // the logic has decided its frame (wm.nodeco): it can be shown
         text wm.ic.$i = ""              // its icon: pleamar-wm's, or a better one the logic found
         text wm.nm.$i = ""              // its program's name, from the .desktop file the logic matched (logic/wm.luau)

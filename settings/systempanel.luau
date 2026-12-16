@@ -406,7 +406,7 @@ return function()
 		end)
 	end)
 
-	-- System Update's weekly switches (settings.conf update_check,
+	-- System Update's daily switches (settings.conf update_check,
 	-- update_auto; the shell runs them: logic/autoupdate.luau)
 	run("python3", { TOOLS .. "flamingo-conf.py", "get-all" }, function(out, code)
 		if code ~= 0 then return end

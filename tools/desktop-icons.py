@@ -5,7 +5,7 @@ NG shows it: folders first, then files, by name.
 
   desktop-icons.py watch          a JSON line now and each time the folder changes
   desktop-icons.py open PATH      opens it (a .desktop file: the program it starts)
-  desktop-icons.py trash PATH     to the trash (gio trash)
+  desktop-icons.py trash PATH…    to the trash (gio trash)
   desktop-icons.py newfolder      "New Folder" (or "New Folder 2" …) in it
   desktop-icons.py files          the folder in the file manager
   desktop-icons.py add ID         an app's .desktop file (by its id) copied there, trusted
@@ -323,7 +323,7 @@ def main(a):
     elif a[0] == "open":
         open_(a[1])
     elif a[0] == "trash":
-        subprocess.run(["gio", "trash", a[1]])
+        return subprocess.run(["gio", "trash", "--"] + a[1:]).returncode
     elif a[0] == "newfolder":
         d = desktop_dir()
         os.makedirs(d, exist_ok=True)

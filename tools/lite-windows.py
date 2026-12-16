@@ -268,6 +268,13 @@ ACT_JS = r"""
         if (what === "activate") {
             w.minimized = false;
             if (workspace.activeWindow !== undefined) workspace.activeWindow = w; else workspace.activeClient = w;
+            // (the Immersive Workspace's game: its workspace shown on its
+            // monitor, also when the game already counts as the active window)
+            var d = !w.onAllDesktops && w.desktops && typeof w.desktops !== "number" && w.desktops.length === 1 ? w.desktops[0] : null;
+            if (d && String(d.name) === "Immersive") {
+                if (workspace.setCurrentDesktopForScreen && w.output) workspace.setCurrentDesktopForScreen(d, w.output);
+                else workspace.currentDesktop = d;
+            }
         } else if (what === "minimize") { w.minimized = true; }
         else if (what === "close") { w.closeWindow(); }
     }

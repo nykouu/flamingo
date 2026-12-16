@@ -862,12 +862,13 @@ machine is not confirmed.
   glide. Needs continuous swipe progress from pleamar-wm.
 - **Settings › System › System Update** (Flamingo's own; GNOME leaves this to
   GNOME Software): a page with a large Check for Updates pill, and below it
-  Check for Updates Weekly and Install Updates Weekly (2026-12-03;
+  Check for Updates Daily and Install Updates Daily (2026-12-03;
   settings.conf `update_check`, `update_auto`). The shell asks
-  `tools/auto-update.py tick` every hour whether a week has passed: the
+  `tools/auto-update.py tick` every hour whether a day has passed (a week
+  until 2026-12-16): the
   check counts the updates (checkupdates, dnf, zypper or apt; Flatpak;
   Flamingo's git) and sends GNOME Software's "Software Updates Available"
-  with an Open System Update button; the weekly install runs the same
+  with an Open System Update button; the daily install runs the same
   script without a terminal and says how it went. The system's packages
   still ask for the password in the shell's polkit dialog. Turned on, the
   first one runs within the hour. The page with the two switches was not
@@ -1514,9 +1515,13 @@ and this does not show (there is no window picker under it).
   order of the shell's copies (swapped for two when their sizes say so);
   pleamar gives a copy its size and name, not its place.
 - **Lock Screen › Primary Monitor Only** (Flamingo's): the clock and the
-  prompt on the first monitor (Desktop: the bar's; Plasma: Qt's primary
-  screen), the others black, a press there going nowhere. The keys still go
-  to the prompt. The Desktop lock is checked only with `pleamar --check`
+  prompt on the primary monitor (Desktop: the bar's; Plasma: KWin's, which
+  tools/plasma-lock.py writes in Style.qml; Qt's first screen, used until
+  2026-12-16, is not it), the others black, a press there going nowhere. The keys still go
+  to the prompt. The login screen follows it too: SDDM shows its theme once
+  on each monitor, so the others are black there (sddm/flamingo/Main.qml;
+  tools/greeter-sync.py says which monitor, by its model: under X its name
+  can be another). The Desktop lock is checked only with `pleamar --check`
   (never tested live, CLAUDE.md).
 - **The calendar's days** (redesigned date menu only): a day pressed shows
   its weekday and date, its events ("Events" for another day) and, within
@@ -1632,3 +1637,22 @@ placeholder where it would land. Here the icon follows the pointer along the
 bar and the others make room (150 ms ease-out), in the dash, the docks and
 the taskbar. 🟡 Not there: dragging out of the dash to unpin, or from the app
 grid into it.
+
+## Picture-in-picture, Delete on the desktop, the Immersive Workspace's game (2026-12-16)
+
+- **Picture-in-picture windows** stay above the others, as KWin's Keep Above
+  (a fullscreen window still covers them). Nothing standard says what they
+  are: their title does, "Picture-in-Picture" (Firefox and Zen) or "Picture in
+  picture" (Chromium's kin). 🟡 A browser in another language titles them in
+  it, and is not known.
+- **Delete on the desktop** puts the selected icons in the trash: the one
+  pressed, or all of a band's. A press on the desktop gives it the keyboard
+  (Plasma: `on_demand`; Desktop: while the selection is the last thing
+  pressed).
+- **The Immersive Workspace's game is never minimized**: a press on its icon
+  goes to its workspace, Super+M passes it over, and one that puts itself away
+  (as it loses the keyboard) comes back.
+- **Proton VPN** (Style Applications): it is GTK 4 without libadwaita, with
+  Proton's own palette as named colours; `~/.config/gtk-4.0/
+  flamingo-protonvpn.css` says the same names again in the style's. It reads
+  them when it starts.

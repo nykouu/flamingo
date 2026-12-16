@@ -23,6 +23,7 @@
 //
 // Versioned imports: the same file runs on SDDM's Qt 6 greeter and its Qt 5 one.
 import QtQuick 2.15
+import QtQuick.Window 2.15
 import SddmComponents 2.0
 
 Rectangle {
@@ -71,6 +72,37 @@ Rectangle {
     readonly property bool askName: sel === -2 && typedUser === ""
 
     TextConstants { id: tc }
+
+    // ---- Primary Monitor Only (Settings › Appearance › Lock Screen). SDDM
+    // shows this file once on each monitor, a window each. The monitor meant
+    // is found by its model (its name can be another under X than in the
+    // session), then by its name; else SDDM's own primary one.
+    readonly property bool only: cfg("primary_only", "false") === "true" && Qt.application.screens.length > 1
+    readonly property string chosen: {
+        var all = Qt.application.screens, m = cfg("mon_model", ""), s = cfg("mon_serial", ""), n = cfg("mon_name", ""), i
+        for (i = 0; i < all.length; i++)
+            if (m !== "" && all[i].model === m && (s === "" || all[i].serialNumber === s)) return all[i].name
+        for (i = 0; i < all.length; i++)
+            if (n !== "" && all[i].name === n) return n
+        return ""
+    }
+    readonly property bool darkHere: only && Screen.name !== "" && (chosen !== "" ? Screen.name !== chosen
+                                     : (typeof primaryScreen !== "undefined" && !primaryScreen))
+    // SDDM gives the keyboard to its own primary monitor's window: to this
+    // one, when the prompt is here
+    Timer {
+        interval: 300; repeat: true
+        running: root.only && !root.darkHere
+        triggeredOnStart: true
+        onTriggered: if (root.Window.window && !root.Window.active) root.Window.window.requestActivate()
+    }
+    Rectangle {
+        anchors.fill: parent
+        z: 1000
+        visible: root.darkHere
+        color: "black"
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
+    }
 
     // ---- the background on every monitor
     Repeater {

@@ -556,6 +556,11 @@ return function(bus)
 		if helper then write(helper, what .. " " .. id .. "\n")
 		elseif service then pcall(sys.call, "window." .. what, tonumber(id) or id) end
 	end
+	-- a window put away by a press on its icon; the Immersive Workspace's
+	-- game is never minimized: the press goes to its workspace instead
+	local function away(w)
+		act(w.imm and "activate" or "minimize", w.id)
+	end
 	local function launch(it)
 		run("python3", { TOOL, "launch", it.key }, function(out, code)
 			if code ~= 0 then log("lite: could not start", it.key, out) end
@@ -576,14 +581,14 @@ return function(bus)
 	on("tk.mini", function(k)
 		local it = items[(tonumber(k) or -1) + 1]
 		if not it then return end
-		for _, w in ipairs(it.wins) do if not w.minimized then act("minimize", w.id) end end
+		for _, w in ipairs(it.wins) do if not w.minimized then away(w) end end
 	end)
 	on("tk.new", function(k)
 		local it = items[(tonumber(k) or -1) + 1]
 		if it then launch(it) end
 	end)
 	on("tk.minf", function()
-		for _, w in ipairs(wins) do if w.active then act("minimize", w.id) end end
+		for _, w in ipairs(wins) do if w.active then away(w) end end
 	end)
 
 	-- An item's menu (logic/apps.luau builds it, for the dock and the taskbar

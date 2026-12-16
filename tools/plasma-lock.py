@@ -241,6 +241,9 @@ def sync(a):
     have = src and os.path.isfile(out)
     use = conf_get("lock_wallpaper", "1") != "0"
     prim = conf_get("lock_primary", "0") == "1"
+    # (the monitor it is on; not read, outside the session: the one kept)
+    import monitors
+    st["primary"] = monitors.primary() or st.get("primary") or ""
     # (Appearance › Advanced Layout › Media Player: the card on the lock screen too)
     media = conf_get("media_player", "1") != "0"
     h24 = gget("org.gnome.desktop.interface", "clock-format") != "12h"
@@ -262,6 +265,7 @@ def sync(a):
             "import QtQuick\n\nQtObject {\n"
             "    readonly property bool useWall: %s\n"
             "    readonly property bool primaryOnly: %s\n"
+            "    readonly property string primary: %s\n"
             "    readonly property bool mediaPlayer: %s\n"
             "    readonly property string picture: %s\n"
             "    readonly property string face: %s\n"
@@ -271,7 +275,7 @@ def sync(a):
             "    readonly property color accent: %s\n"
             "    readonly property bool h24: %s\n"
             "    readonly property string family: \"Adwaita Sans\"\n}\n") % (
-        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", "true" if media else "false", qml_str(out if have else ""),
+        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", qml_str(st["primary"]), "true" if media else "false", qml_str(out if have else ""),
         qml_str(fc), qml_str(rnd if have_rnd else ""), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
     sp = os.path.join(LS, "Style.qml")
     try:

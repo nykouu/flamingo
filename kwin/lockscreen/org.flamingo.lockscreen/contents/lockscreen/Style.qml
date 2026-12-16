@@ -6,6 +6,7 @@ import QtQuick
 QtObject {
     readonly property bool useWall: true
     readonly property bool primaryOnly: false
+    readonly property string primary: ""        // the primary monitor's name ("DP-3")
     readonly property bool mediaPlayer: true
     readonly property string picture: ""
     readonly property color bg: "#222226"
