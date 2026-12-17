@@ -1213,9 +1213,11 @@ off puts back what it changed, from the state file):
 - **Steam**: tkashkin/adwaita-for-steam's own installer (`install.py -c
   flamingo -s dark|light -a ACCENT -t default flatpak`), with a colour theme
   written into Flamingo's copy (`adwaita/colorthemes/flamingo`); run again
-  only when the colours or the theme's commit change. It patches Steam's
-  files: a Steam update undoes it until the next change; off runs
-  `install.py --uninstall`.
+  only when the colours or the theme's commit change, or when Steam's files
+  no longer have it (an update of Steam: `adapt-apps.py mend`, every hour;
+  seen when Steam next starts). Off runs `install.py --uninstall`. Steam as
+  it is built since December 2026 (no `css/library.css`) needs its 5.0: its
+  `beta` branch, in `app-themes/adwaita-for-steam-5`, until the main one has it.
 - **Heroic**: `flamingo-themes/flamingo.css` in its config folder,
   `config.json` defaultSettings.customThemesPath and `store/config.json`
   theme.

@@ -662,10 +662,10 @@ THEMES = os.path.join(DATA, "flamingo", "app-themes")
 OLD_THEMES = os.path.join(DATA, "flamingo", "browser-themes")     # (its name until 2026-12-07)
 
 
-def theme_source(name, repo, check="userChrome.css", sparse=None):
+def theme_source(name, repo, check="userChrome.css", sparse=None, branch=None):
     """A theme's folder (fetched the first time it is wanted: the whole
-    repository, or only `sparse`, a folder of it), or None. `check`: a file
-    that is there once it is."""
+    repository, or only `sparse`, a folder of it; `branch`: not its main
+    one), or None. `check`: a file that is there once it is."""
     d = os.path.join(THEMES, name)
     old = os.path.join(OLD_THEMES, name)
     if not os.path.exists(d) and os.path.isdir(old):
@@ -684,7 +684,7 @@ def theme_source(name, repo, check="userChrome.css", sparse=None):
                 subprocess.run(["git", "clone", "--depth", "1", "-q", "--filter=blob:none", "--sparse", repo, d], **q)
                 subprocess.run(["git", "-C", d, "sparse-checkout", "set", sparse], **q)
             else:
-                subprocess.run(["git", "clone", "--depth", "1", "-q", repo, d], **q)
+                subprocess.run(["git", "clone", "--depth", "1", "-q"] + (["--branch", branch] if branch else []) + [repo, d], **q)
         except Exception:
             pass
     return d if os.path.isfile(os.path.join(d, check)) else None
@@ -2873,14 +2873,69 @@ def glob_all(pattern):
 class Steam(App):
     # Adwaita for Steam: its installer patches Steam's own files, with a
     # colour theme of the style's (written into Flamingo's copy of it),
-    # light or dark and the accent; again only when the colours changed (a
-    # Steam update undoes it: the next style change, or the option turned
-    # off and on, puts it back)
+    # light or dark and the accent; again only when the colours changed, or
+    # when Steam's files no longer have it (an update of Steam puts its own
+    # back: `mend`, every hour from logic/adaptapps.luau)
     id, name, cmd = "steam", "Steam", "steam"
     CREDIT = "Adwaita for Steam by tkashkin"
     REPO = "https://github.com/tkashkin/adwaita-for-steam"
     TARGETS = [("default", os.path.join(DATA, "Steam")),
                ("flatpak", os.path.join(HOME, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"))]
+
+    # Steam's interface is built in another way since December 2026: no
+    # css/library.css, gamerecording.css and gamenotes.css, which 4.5
+    # patches, but files named by their contents. 5.0, its `beta` branch until
+    # it is released, patches index.html instead: used for such a Steam,
+    # from a folder of its own, while the main branch cannot
+    NEW = os.path.join("scripts", "installer", "utils", "patcher.py")      # (5.0's)
+
+    def dirs(self, targets):
+        return [d for t, d in self.TARGETS if t in targets]
+
+    def rebuilt(self, d):
+        return not os.path.isfile(os.path.join(d, "steamui", "css", "library.css"))
+
+    def source(self, dirs):
+        src = theme_source("adwaita-for-steam", self.REPO, check="install.py")
+        if src and not os.path.isfile(os.path.join(src, self.NEW)) and any(self.rebuilt(d) for d in dirs):
+            return theme_source("adwaita-for-steam-5", self.REPO, check=self.NEW, branch="beta")
+        return src
+
+    def patched(self, d):
+        """Steam's files in that folder have the theme."""
+        ui = os.path.join(d, "steamui")
+        return ("/adwaita/js/shared.js" in (read(os.path.join(ui, "index.html")) or "")
+                or (read(os.path.join(ui, "css", "library.css")) or "").startswith("/* Adwaita-for-Steam */"))
+
+    def lost(self, state):
+        """It was applied, and an update of Steam (a minute ago or more: not
+        one under way) has taken it out."""
+        for d in self.dirs(state.get("steam", {}).get("targets") or []):
+            page = os.path.join(d, "steamui", "index.html")
+            try:
+                if not self.patched(d) and time.time() - os.path.getmtime(page) > 60:
+                    return True
+            except OSError:
+                pass
+        return False
+
+    def update(self, state):
+        """5.0's folder brought up to date once a week: True if it changed."""
+        d, kept = os.path.join(THEMES, "adwaita-for-steam-5"), state.setdefault("steam", {})
+        if not os.path.isdir(os.path.join(d, ".git")) or time.time() - kept.get("pulled", 0) < 7 * 86400:
+            return False
+        kept["pulled"] = time.time()
+        was = theme_version(d)
+        q = {"timeout": 120, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
+             "env": dict(os.environ, GIT_TERMINAL_PROMPT="0")}
+        try:
+            # (the branch may be written over: what it is now is taken. Our
+            # colour theme, not one of its files, stays)
+            if subprocess.run(["git", "-C", d, "fetch", "--depth", "1", "-q", "origin", "beta"], **q).returncode == 0:
+                subprocess.run(["git", "-C", d, "reset", "--hard", "-q", "FETCH_HEAD"], **q)
+        except Exception:
+            pass
+        return theme_version(d) != was
 
     def installed(self):
         return has("steam", "com.valvesoftware.Steam") or any(os.path.isdir(d) for _, d in self.TARGETS)
@@ -2968,7 +3023,8 @@ class Steam(App):
     def apply(self, p, state):
         self.decky(p, state)
         targets = self.targets()
-        src = theme_source("adwaita-for-steam", self.REPO, check="install.py") if targets else None
+        dirs = self.dirs(targets)
+        src = self.source(dirs) if targets else None
         if not src:
             return
         css = self.theme(p)
@@ -2985,12 +3041,13 @@ class Steam(App):
         layout = layout if ":" in layout else ":close"
         key = hashlib.sha1((css + theme_version(src) + ",".join(targets) + "|adwaita|" + layout).encode()).hexdigest()
         kept = state.setdefault("steam", {})
-        if kept.get("applied") == key:
+        if kept.get("applied") == key and all(self.patched(d) for d in dirs):
             return
         args = [sys.executable, os.path.join(src, "install.py"), "-c", "flamingo", "-s", "dark" if p["dark"] else "light",
-                "-a", p["accent"], "--windowcontrols-theme", "adwaita", "--windowcontrols-layout", layout, "-t"] + targets
+                "-a", p["accent"], "--windowcontrols-theme", "adwaita", "--windowcontrols-layout", layout, "-t"] + dirs
         r = subprocess.run(args, cwd=src, capture_output=True, text=True, timeout=300)
-        if r.returncode == 0:
+        # (it ends with 0 when it could not, too: Steam's files are asked)
+        if r.returncode == 0 and all(self.patched(d) for d in dirs):
             kept["applied"] = key
             kept["targets"] = targets
         else:
@@ -3005,9 +3062,10 @@ class Steam(App):
                 os.rmdir(self.DECKY_THEME)
             except OSError:
                 pass
-        src = os.path.join(THEMES, "adwaita-for-steam")
-        if kept.get("targets") and os.path.isfile(os.path.join(src, "install.py")):
-            subprocess.run([sys.executable, os.path.join(src, "install.py"), "--uninstall", "-t"] + kept["targets"],
+        dirs = [d for d in self.dirs(kept.get("targets") or []) if self.patched(d)]
+        src = self.source(dirs) if dirs else None
+        if src:
+            subprocess.run([sys.executable, os.path.join(src, "install.py"), "--uninstall", "-t"] + dirs,
                            cwd=src, capture_output=True, timeout=300)
 
 
@@ -5340,11 +5398,16 @@ def main(a):
         # when a week old, and applied again if it changed)
         on, off = conf_get()
         state = load_state()
-        w = next(x for x in APPS if x.id == "websites")
-        changed = w.update(state)
+        changed = [x.id for x in APPS if x.id in ("websites", "steam") and x.update(state) and x.id not in off]
         save_state(state)
-        if changed and on and w.id not in off:
+        if changed and on:
             return apply_all()
+        return 0
+    if cmd == "mend":
+        # (every hour from the shell: an update of Steam took its theme out)
+        on, off = conf_get()
+        if on and "steam" not in off and next(x for x in APPS if x.id == "steam").lost(load_state()):
+            return apply_all({"steam"})
         return 0
     if cmd == "set" and len(a) > 1:
         conf_set("adapt_apps", "1" if a[1] == "on" else "0")

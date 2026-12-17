@@ -20,6 +20,15 @@ return function(bus)
 	end
 	after(60000, update)
 	every(24 * 3600 * 1000, update)
+	-- (Steam puts its own files back when it updates itself: its theme again,
+	-- seen the next time Steam starts)
+	local function mend()
+		run("python3", { TOOL, "mend" }, function(out, code)
+			if code ~= 0 then log("adapt-apps mend:", out) end
+		end, { errors = true })
+	end
+	after(20000, mend)
+	every(3600 * 1000, mend)
 	local last, gen = key(), 0
 	bus.heard({ "fact:style", "fact:accent", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b", "fact:acc.on" }, function()
 		local k = key()
