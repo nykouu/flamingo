@@ -376,6 +376,28 @@ Window {
                 break;
             case 39:
                 check("cube: unfolded in the app grid", near(view.item.fold, 0));
+                fx.close();
+                break;
+            case 40:
+                break;
+            case 41: {
+                // turned from the desktop (the shell's drag of an empty spot)
+                KWin.Workspace.kwinSlide = false;
+                fx.checkSlide();
+                fx.startTurn();
+                const v = view.item;
+                check("cube: turned from the desktop: shown as the desktop", fx.visible && fx.turnDrag && !fx.wanted && v.t === 0 && v.pitch === 0);
+                win.turnedTo = v.curIndex > 0 ? v.curIndex - 1 : 1;
+                v.turnMove(Qt.point(v.turnAt.x + (v.curIndex > 0 ? 1 : -1) * v.width * 0.2, v.turnAt.y + 200));
+                check("cube: it follows the pointer", v.turning && v.pitch > 0.3);
+                fx.hereTurner.letGo();
+                check("cube: let go: the next one", v.curIndex === win.turnedTo && fx.visible);
+                break;
+            }
+            case 42:
+                break;
+            case 43:
+                check("cube: level, and gone", !fx.visible && !fx.sliding && !fx.turnDrag);
                 console.log(win.failures.length === 0 ? "ALL OK" : "FAILED: " + win.failures.join("; "));
                 Qt.quit();
             }

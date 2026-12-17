@@ -260,6 +260,73 @@ Parts {
             slideRetry.restart();
         }
     }
+    // ---- Desktop Cube turned by hand from the desktop (its settings: an
+    // empty spot of the desktop or the panel dragged; the shell says so,
+    // logic/litewin.luau cube.turn): shown as while the workspaces slide, the
+    // pointer followed from where it is with its button still down
+    // (ScreenView turner) until that is let go
+    property bool turnDrag: false
+    property bool turnHeld: false
+    property var turnScreen: null
+    // (what one monitor's view turns, the others' turn with, unless each has its own workspaces)
+    signal turned(var by, real pos, real tilt, bool over)
+    function startTurn() {
+        // (the shell not read yet: no overview and no slide since it started)
+        if (!shell.pid || shell.cube !== true) {
+            stateCall.call();
+            if (++turnAsk.tries < 8) {
+                turnAsk.restart();
+            } else {
+                turnAsk.tries = 0;
+            }
+            return;
+        }
+        turnAsk.tries = 0;
+        if (kwinSlide || visible || wanted || sliding || !scene || KWin.Workspace.desktops.length < 2) {
+            return;
+        }
+        turnScreen = KWin.Workspace.screenAt(KWin.Workspace.cursorPos) || mainScreen();
+        slideScreen = turnScreen;
+        slideFrom = -1;
+        t = 0;
+        turnHeld = true;
+        turnDrag = true;
+        sliding = true;
+        scene.visible = true;
+        if (!visible) {
+            turnHeld = false;
+            turnDrag = false;
+            sliding = false;
+            return;
+        }
+        turnGuard.restart();
+    }
+    // (let go: level again and on a side, as long as the workspaces slide)
+    function turnOver() {
+        if (turnHeld) {
+            turnHeld = false;
+            turnEnd.restart();
+        }
+    }
+    property Timer turnEnd: Timer {
+        interval: effect.theme.time + 30
+        onTriggered: {
+            effect.turnDrag = false;
+            effect.slideDone();
+        }
+    }
+    // (the button already up when this came, and the pointer still since:
+    // nothing says so. Stopped once it is seen held.)
+    property Timer turnGuard: Timer {
+        interval: 2000
+        onTriggered: if (effect.hereTurner) effect.hereTurner.letGo()
+    }
+    property var hereTurner: null
+    property Timer turnAsk: Timer {
+        property int tries: 0
+        interval: 30
+        onTriggered: effect.startTurn()
+    }
     property Timer slideRetry: Timer {
         property int tries: 0
         interval: 30
@@ -286,7 +353,7 @@ Parts {
     }
     // (ScreenView's primary view says when its slide is over)
     function slideDone() {
-        if (!sliding) {
+        if (!sliding || turnDrag) {
             return;
         }
         sliding = false;
@@ -583,6 +650,11 @@ Parts {
         name: "Flamingo Overview"
         text: "Flamingo: Toggle Overview"
         onActivated: effect.toggle()
+    }
+    KWin.ShortcutHandler {
+        name: "Flamingo Turn Cube"
+        text: "Flamingo: Turn the Desktop Cube with the Pointer"
+        onActivated: effect.startTurn()
     }
     KWin.ShortcutHandler {
         name: "Flamingo App Grid"

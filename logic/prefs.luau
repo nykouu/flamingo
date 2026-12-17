@@ -234,6 +234,10 @@ return function(b)
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
 		fact["ui.cube"] = tonumber(c["desktop_cube"]) or -1
+		fact["ui.cube_desk"] = tonumber(c["cube_drag_desktop"]) or 0
+		fact["ui.cube_panel"] = tonumber(c["cube_drag_panel"]) or 0
+		fact["ui.jelly_lv"] = tonumber(c["jelly_level"]) or 2
+		fact["ui.jelly_rs"] = tonumber(c["jelly_resize"]) or 0
 		fact["ui.jelly"] = tonumber(c["jelly_mode"]) or -1
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
 		fact["ui.lockprim"] = c["lock_primary"] == "1"

@@ -307,8 +307,9 @@ return function(bus)
 		local jelly = tonumber(fact["ui.jelly"]) or -1
 		if jelly >= 0 then
 			if jelly == 1 then
-				conf("Effect-wobblywindows", "WobblynessLevel", "2")
-				conf("Effect-wobblywindows", "ResizeWobble", "false")
+				conf("Effect-wobblywindows", "WobblynessLevel", tostring(math.max(0, math.min(4, math.floor(tonumber(fact["ui.jelly_lv"]) or 2)))))
+				conf("Effect-wobblywindows", "ResizeWobble", tostring(fact["ui.jelly_rs"] == 1))
+				conf("Effect-wobblywindows", "Flamingo", "true")     -- (the uninstaller's mark: installer/lite.go)
 			end
 			conf("Plugins", "wobblywindowsEnabled", tostring(jelly == 1))
 		end
@@ -969,6 +970,10 @@ return function(bus)
 	on("tl.changed", sync)
 	-- the taskbar's Show Desktop button (parts/taskbar/panel.plm): KWin's own
 	-- (it brings the windows back on the next press)
+	-- an empty spot of the desktop or the panel dragged, with Desktop Cube's
+	-- settings for it on (lite.plm): the overview effect takes the pointer
+	-- from there and turns the cube with it (Core.qml startTurn)
+	on("cube.turn", function() if plasma and helper then write(helper, "cube\n") end end)
 	on("pn.desk", function() if helper then write(helper, "showdesktop\n") end end)
 	-- where the taskbar is, for KWin to say which windows touch it (its
 	-- Intellihide, Advanced Layout Settings › Autohide › Dodge Windows): the
@@ -996,7 +1001,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.jelly", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

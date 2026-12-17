@@ -493,13 +493,20 @@ real press is the owner's to try.
   Cube extension (ScreenView `face`: its angles, distances, the cube moving
   back as it turns and the windows coming off it, GNOME's 60° perspective).
   It turns as workspaces change and stands in the overview; a drag on the
-  empty overview turns and tilts it; the app grid unfolds it. Not taken over:
-  the panorama behind it, dragging it on the desktop and the panel, and
-  carrying a window past the screen's edge.
+  empty overview turns and tilts it; the app grid unfolds it. Its cog: Drag
+  on the Desktop (`cube_drag_desktop`, in place of the icons' rubber band) and
+  Drag on the Panel (`cube_drag_panel`), both off: an empty spot dragged 8 px
+  (lite.plm, cube.turn) has the bridge call KWin's shortcut "Flamingo Turn
+  Cube" (no key of its own), and the effect takes the pointer over with its
+  button down (Core.qml startTurn; ScreenView `turner`, a PinchHandler of one
+  point: a MouseArea or a DragHandler needs the press, which was the shell's).
+  Not taken over: the panorama behind it and carrying a window past the
+  screen's edge.
 - **Jelly Mode** (Appearance › More; settings.conf `jelly_mode`, off): KWin's
   own Wobbly Windows, a port of Compiz's as the Compiz windows effect
-  extension is, at WobblynessLevel 2, for moving only (that extension's
-  default). Its jiggle on maximizing has no counterpart in KWin's. While a
+  extension is. Its cog: Intensity (`jelly_level` 0 to 4, KWin's
+  WobblynessLevel; 2 unless changed) and Wobble When Resizing
+  (`jelly_resize`, off, as that extension's default). Its jiggle on maximizing has no counterpart in KWin's. While a
   window wobbles it has no blur behind it (KWin's blur does the same), and
   Flamingo Glass leaves a window that draws its own shadow to it
   (glass.cpp m_wobbling): its picture for the round corners stayed stiff.

@@ -729,13 +729,12 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 			_ = kdelete("Windows", "DelayFocusInterval")
 		}
 		// Jelly Mode (Settings › Appearance › More; logic/litewin.luau writes
-		// KWin's Wobbly Windows with these two): KWin's defaults back
-		if l, _ := kread("Effect-wobblywindows", "WobblynessLevel"); l == "2" {
-			if z, _ := kread("Effect-wobblywindows", "ResizeWobble"); z == "false" {
-				_ = kdelete("Effect-wobblywindows", "WobblynessLevel")
-				_ = kdelete("Effect-wobblywindows", "ResizeWobble")
-				_ = kdelete("Plugins", "wobblywindowsEnabled")
+		// KWin's Wobbly Windows and this mark): KWin's defaults back
+		if m, _ := kread("Effect-wobblywindows", "Flamingo"); m == "true" {
+			for _, k := range []string{"WobblynessLevel", "ResizeWobble", "Flamingo"} {
+				_ = kdelete("Effect-wobblywindows", k)
 			}
+			_ = kdelete("Plugins", "wobblywindowsEnabled")
 		}
 		// the title bars' theme (tools/plasma-deco.py's two copies)
 		for _, n := range []string{"Flamingo-A", "Flamingo-B"} {

@@ -1179,6 +1179,9 @@ def watch_kwin():
                     kwin("/org/flamingo/Transition", "org.flamingo.Transition", "Release", (int(f[1]), int(f[2])), "(ii)")
             except GLib.Error:
                 pass
+        elif f == ["cube"]:
+            # an empty spot of the desktop or the panel dragged (Desktop Cube)
+            invoke("Flamingo Turn Cube")
         elif f == ["showdesktop"]:
             # the taskbar's Show Desktop button: KWin's own (the next press
             # brings the windows back)

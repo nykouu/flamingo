@@ -71,6 +71,14 @@ FocusScope {
     }
     // made for a slide (Core startSlide): from the workspace left to the one shown
     function beginSlide() {
+        if (fx.turnDrag) {
+            if (fx.turnScreen === screen) {
+                fx.hereTurner = turner;
+                const p = KWin.Workspace.cursorPos;
+                turnPress(Qt.point(p.x - sx0, p.y - sy0));
+            }
+            return;
+        }
         if (!fx.sliding || fx.slideFrom < 0 || (fx.perMonitor && !slides)) {
             return;
         }
@@ -148,7 +156,7 @@ FocusScope {
     function turnMove(p) {
         const dx = p.x - turnAt.x, dy = p.y - turnAt.y;
         if (!turning) {
-            if (!cube || t < 0.999 || at > 0.001 || Math.max(Math.abs(dx), Math.abs(dy)) < 8) {
+            if (!cube || (!fx.turnDrag && (t < 0.999 || at > 0.001 || Math.max(Math.abs(dx), Math.abs(dy)) < 8))) {
                 return;
             }
             turning = true;
@@ -158,6 +166,61 @@ FocusScope {
         // (mouse-rotation-speed 2)
         wsPos = Math.max(0, Math.min(desks.length - 1, turnFrom - 2 * dx / Math.max(width, 1)));
         pitch = Math.max(-1, Math.min(1, 2 * dy / Math.max(height, 1)));
+        fx.turned(view, wsPos, pitch, false);
+    }
+    Connections {
+        target: view.fx
+        function onTurned(by, pos, tilt, over) {
+            if (by === view || view.fx.perMonitor || !view.cube) {
+                return;
+            }
+            pitchBack.stop();
+            view.jump = !over;
+            if (over) {
+                view.wsPos = Qt.binding(() => view.curIndex);
+                pitchBack.restart();
+            } else {
+                view.wsPos = pos;
+                view.pitch = tilt;
+            }
+        }
+    }
+    // from the desktop (Core startTurn): the press was the shell's, so no
+    // MouseArea has it, nor would a DragHandler take it up. A PinchHandler of
+    // one point does, as the pointer next moves with the button down, and
+    // says when it is let go. Moves it does not take up are a pointer whose
+    // button was up before this came.
+    PinchHandler {
+        id: turner
+        target: null
+        minimumPointCount: 1
+        maximumPointCount: 1
+        enabled: view.fx.turnDrag && view.fx.turnScreen === view.screen
+        property int idle: 0
+        function letGo() {
+            if (view.fx.turnHeld) {
+                view.turnEnd();
+                view.fx.turnOver();
+            }
+        }
+        onActiveChanged: {
+            idle = 0;
+            if (active) {
+                view.fx.turnGuard.stop();
+            } else {
+                letGo();
+            }
+        }
+        onCentroidChanged: {
+            if (view.fx.turnHeld && (centroid.pressedButtons & Qt.LeftButton)) {
+                idle = 0;
+                view.turnMove(centroid.position);
+            }
+        }
+    }
+    HoverHandler {
+        enabled: turner.enabled
+        onPointChanged: if (!turner.active && view.fx.turnHeld && ++turner.idle > 6) turner.letGo()
     }
     function turnEnd() {
         if (!turning) {
@@ -170,6 +233,7 @@ FocusScope {
         go(Math.abs(moved) < 0.25 ? Math.round(turnFrom) : Math.round(wsPos + (moved > 0 ? 0.25 : -0.25)));
         wsPos = Qt.binding(() => view.curIndex);
         pitchBack.restart();
+        fx.turned(view, wsPos, 0, true);
         return true;
     }
     function go(i) {
@@ -663,7 +727,8 @@ FocusScope {
                     anchors.fill: parent
                     clip: true
                     // (the cube's other sides in the overview: inactive-workpace-opacity 200)
-                    opacity: view.cube ? 1 - (1 - 200 / 255) * Math.min(Math.abs(card.d), 1) * view.t * view.fold : 1
+                    opacity: view.cube ? 1 - (1 - 200 / 255) * Math.min(Math.abs(card.d), 1) * view.t * view.fold
+                                       - Math.abs(view.pitch) * (1 - view.t) : 1
                     // (the Immersive Workspace's, under its game: round as the
                     // card, as nothing covers its corners over the glow)
                     Rectangle {

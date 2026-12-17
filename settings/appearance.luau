@@ -798,6 +798,10 @@ return function()
 		fact["ap.static"] = c["static_workspace"] == "1"
 		fact["ap.cube"] = c["desktop_cube"] == "1"
 		fact["ap.jelly"] = c["jelly_mode"] == "1"
+		fact["ap.cubed"] = c["cube_drag_desktop"] == "1"
+		fact["ap.cubep"] = c["cube_drag_panel"] == "1"
+		fact["ap.jl"] = math.max(0, math.min(4, math.floor(tonumber(c["jelly_level"]) or 2)))
+		fact["ap.jlr"] = c["jelly_resize"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
 		fact["ap.lockprim"] = c["lock_primary"] == "1"
 		fact["ap.autostyle"] = c["auto_style"] == "1"
@@ -870,17 +874,33 @@ return function()
 			tell_shell("fact ui.static " .. tostring(v))
 		end)
 	end)
-	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" } }) do
-		on(ev .. "_tog", function()
-			after(30, function()   -- (the scene has flipped it)
-				local v = fact[ev] == true
-				run("python3", { CONFPY, "set", k[1], v and "1" or "0" }, function(out, code)
-					if code ~= 0 then log("appearance: settings.conf:", out) end
-				end)
-				tell_shell("fact " .. k[2] .. " " .. (v and "1" or "0"))
+	-- (heard as the scene's fact changes, not 30 ms after the press: a frame
+	-- longer than that and the old value was saved)
+	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" },
+		["ap.cubed"] = { "cube_drag_desktop", "ui.cube_desk" }, ["ap.cubep"] = { "cube_drag_panel", "ui.cube_panel" },
+		["ap.jlr"] = { "jelly_resize", "ui.jelly_rs" } }) do
+		on("fact:" .. ev, function()
+			local v = fact[ev] == true and "1" or "0"
+			run("python3", { CONFPY, "set", k[1], v }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
 			end)
+			tell_shell("fact " .. k[2] .. " " .. v)
 		end)
 	end
+	-- (the slider's five steps: said once it has settled on one)
+	local jl_n = 0
+	on("fact:ap.jl", function()
+		jl_n = jl_n + 1
+		local n = jl_n
+		after(150, function()
+			if n ~= jl_n then return end
+			local v = tostring(math.floor(tonumber(fact["ap.jl"]) or 2))
+			run("python3", { CONFPY, "set", "jelly_level", v }, function(out, code)
+				if code ~= 0 then log("appearance: settings.conf:", out) end
+			end)
+			tell_shell("fact ui.jelly_lv " .. v)
+		end)
+	end)
 	on("ap.lockwall_tog", function()
 		after(30, function()   -- (the scene has flipped it)
 			local v = fact["ap.lockwall"] == true

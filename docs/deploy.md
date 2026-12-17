@@ -1446,9 +1446,10 @@ menu_button_icon=custom, menu_button_icon_path).
   from theme.json. Nothing outside Flamingo's folder.
 - **Jelly Mode on Plasma** (Settings › Appearance › More): kwinrc
   [Plugins] wobblywindowsEnabled and [Effect-wobblywindows] WobblynessLevel,
-  ResizeWobble, written by the shell once the switch is used, the effect
+  ResizeWobble, and Flamingo=true (the uninstaller's mark, KWin does not read
+  it), written by the shell once the switch is used, the effect
   loaded or unloaded at once (tools/lite-windows.py); the uninstaller deletes
-  the three. Desktop Cube writes nothing outside settings.conf.
+  them. Desktop Cube writes nothing outside settings.conf.
 - **Focused Window Border on Plasma** (Settings › Multitasking › Tiling):
   Flamingo Glass draws it (kwinrc [Effect-flamingo_glass] OutlineWidth,
   OutlineColor), written by the shell (logic/litewin.luau) while Tiling is

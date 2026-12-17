@@ -165,6 +165,12 @@ scene FlamingoLite {
     include "parts/topbar/indicators.plm"
     include "parts/topbar/appindicators.plm"
     include "parts/topbar/barplayer.plm"
+    // Desktop Cube › Drag on the Panel: an empty spot of it dragged turns the cube
+    event cube.turn ->
+    fact cube.held = false
+    on press tb.wz { cube.held = true }
+    on release tb.wz { cube.held = false }
+    on drag tb.wz while cube.held and ui.cube == 1 and ui.cube_panel == 1 and tb.ov < 0.01 and abs(drag.dx) + abs(drag.dy) > 8 { cube.held = false; emit cube.turn }
     include "parts/topbar/activities.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"
@@ -376,12 +382,16 @@ scene FlamingoLite {
         let dsk.ghost = (1 - dsk.f) * (lwall.width + shell.ws_spacing)
         let dsk.gon = dsk.f > 0.001
         let dsk.onwin = false            // (the windows are KWin's: a press here is the desktop's)
-        let dsk.others = false
+        // (Desktop Cube › Drag on the Desktop: a drag there turns the cube, no band)
+        let dsk.others = ui.cube == 1 and ui.cube_desk == 1
         // (not while something of the bar's has the keyboard)
         let dsk.keys = not (shot.on or win.picking > 0 or menu.open != none or sq.on or pk.pending or na.open or ov.open or dsk.menu > -3 or es.open)
         let dsk.rok = screen.index == mon.main
         include "parts/background/desktop.plm"
         include "parts/background/desktop-ghost.plm"
+        // (said once a drag; KWin takes the pointer then, and no release
+        // comes: the press is over here too)
+        on drag bg.desk while dsk.others and dsk.pdesk and dsk.dg < 0 and not dsk.ovopen and abs(drag.dx) + abs(drag.dy) > 8 { dsk.pdesk = false; emit cube.turn }
     }
     // The OSDs (volume, brightness) on a surface of their own at KWin's
     // overlay level, over a fullscreen window as GNOME's are (the bar's surface stays below it), there only while one shows
