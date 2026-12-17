@@ -1483,8 +1483,9 @@ menu_button_icon=custom, menu_button_icon_path).
   kept). The cover is 80 px now (at 64 the buttons ran into the artist).
   Nothing to install.
 - **GTK's surfaces over the window** (tools/gtk-extras.py, Window Effect on):
-  cards, boxed lists, dialogs, popovers and menus half as see-through as the
-  window's background (fx_alpha 0.70 → 0.85).
+  cards and boxed lists half as see-through as the window's background
+  (fx_alpha 0.70 → 0.85); popovers, menus and the dialogs inside a window
+  opaque (2026-12-16: nothing blurs the window behind them).
 - **Zen Internet** (sameerasw/zeninternet): in Zen's profiles the Websites
   styles' page backgrounds (Catppuccin's base, mantle and crust, in
   `background`, `background-color` and the sites' own background variables)

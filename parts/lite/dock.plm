@@ -74,13 +74,14 @@ part LiteDock {
             on release ldz.$k while dk.dr == k and not dk.drm { dk.dr = -1 }
             on release ldz.$k while dk.dr == k and not dk.drm { emit tk.go(k); ov.open = false; hp.k = -1 }
             // window previews (KWin's, parts/lite/windows.plm): resting on an
-            // item with windows, as mainline's dash (parts/overview/chrome.plm)
+            // item with windows, as mainline's dash (parts/overview/chrome.plm):
+            // over it, or beside a left dock, from the dock's edge
             on hover ldz.$k for 500ms while dk.dr < 0 and hp.on and lay.dock and wn > 0 {
-                hp.k = k; hp.ax = ix + dk.tile / 2; hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
+                hp.k = k; hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2); hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
             }
             on enter ldz.$k while dk.dr < 0 and hp.on and lay.dock and hp.k >= 0 and wn == 0 { hp.k = -1 }
             on enter ldz.$k while dk.dr < 0 and hp.on and lay.dock and hp.k >= 0 and wn > 0 {
-                hp.k = k; hp.ax = ix + dk.tile / 2; hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
+                hp.k = k; hp.ax = if(dk.vert, dk.bx + dk.bw, ix + dk.tile / 2); hp.ay = if(dk.vert, iy + dk.tile / 2, dk.by); hp.side = if(dk.vert, 1, 0)
             }
             // its menu (parts/overview/appmenu.plm): above it, or beside a left dock
             on press right ldz.$k while screen.index == mon.main {

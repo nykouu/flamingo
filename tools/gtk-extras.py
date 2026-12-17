@@ -12,9 +12,11 @@ the theme (tools/theme.py writes the theme itself).
   - Window Effect (window_effect: none, blur, glass): the windows' own
     backgrounds made partly transparent (the theme's colours, or Adwaita's),
     so what the shell draws behind them (a blur or a glass) shows through,
-    instead of the whole window being dimmed; the surfaces over them (cards,
-    boxed lists, dialogs, popovers, menus) a little, half as see-through as
-    the window (the owner's choice, 2026-12-07). Qt programs get the same
+    instead of the whole window being dimmed; the cards and boxed lists over
+    them a little, half as see-through as the window (the owner's choice,
+    2026-12-07). Popovers, menus and the dialogs inside a window are opaque:
+    what is behind those is the window itself, which nothing blurs (the
+    owner's, 2026-12-16). Qt programs get the same
     through Flamingo's Kvantum theme (`adapt-apps.py kvantum`, run from
     here: Kvantum's translucent windows at the same opacity), Kvantum being
     Flamingo's Qt style since 2026-12-08. Darkly's settings that Flamingo
@@ -131,8 +133,10 @@ def transparent(version, c, alpha=ALPHA):
     # the surfaces over the window: slightly see-through, half as much
     fa = 1 - (1 - alpha) * 0.5
     card = rgba(c.get("card-bg-color", c["view-bg-color"]), fa)
-    dlg = rgba(c.get("dialog-bg-color", c["window-bg-color"]), fa)
-    pop = rgba(c.get("popover-bg-color", c.get("dialog-bg-color", c["window-bg-color"])), fa)
+    dlg = rgba(c.get("dialog-bg-color", c["window-bg-color"]), 1)
+    pop = rgba(c.get("popover-bg-color", c.get("dialog-bg-color", c["window-bg-color"])), 1)
+    # (GTK 3's dialogs are windows of their own, with the blur behind them)
+    win_dlg = rgba(c.get("dialog-bg-color", c["window-bg-color"]), fa)
     thumb = rgba(c.get("thumbnail-bg-color", c.get("card-bg-color", c["view-bg-color"])), fa)
     if version == "gtk4":
         # libadwaita's colours with their alpha: every surface that paints
@@ -143,7 +147,18 @@ def transparent(version, c, alpha=ALPHA):
                 "  --secondary-sidebar-bg-color: %s;\n  --secondary-sidebar-backdrop-color: %s;\n"
                 "  --card-bg-color: %s;\n  --dialog-bg-color: %s;\n  --popover-bg-color: %s;\n  --thumbnail-bg-color: %s;\n}\n"
                 "window.background, window.background:backdrop {\n  background-color: var(--window-bg-color);\n}\n"
-                % (w, v, hb, hb, sb, sb, ssb, ssb, card, dlg, pop, thumb))
+                % (w, v, hb, hb, sb, sb, ssb, ssb, card, dlg, pop, thumb)
+                # in a dialog inside the window (AdwDialog: its sheet) all of
+                # them are opaque again: a preferences dialog is painted with
+                # the window's colour, not the dialog's
+                + "floating-sheet > sheet, bottom-sheet > sheet {\n"
+                + "".join("  --%s: %s;\n" % (k, rgba(c[n], 1)) for k, n in (
+                    ("window-bg-color", "window-bg-color"), ("view-bg-color", "view-bg-color"),
+                    ("headerbar-bg-color", "headerbar-bg-color"), ("headerbar-backdrop-color", "headerbar-bg-color"),
+                    ("sidebar-bg-color", "sidebar-bg-color"), ("sidebar-backdrop-color", "sidebar-bg-color"),
+                    ("secondary-sidebar-bg-color", "secondary-sidebar-bg-color"),
+                    ("secondary-sidebar-backdrop-color", "secondary-sidebar-bg-color")))
+                + "}\n")
     return ("/* Window Effect: see-through backgrounds */\n"
             "window.background, window.background:backdrop, .background {\n  background-color: %s;\n}\n"
             "headerbar, .titlebar, headerbar:backdrop, .titlebar:backdrop {\n  background-color: %s;\n  background-image: none;\n}\n"
@@ -152,7 +167,7 @@ def transparent(version, c, alpha=ALPHA):
             ".card, list.boxed-list, list.content, frame > list, .frame > list {\n  background-color: %s;\n}\n"
             "messagedialog.background, dialog.background, .dialog-vbox {\n  background-color: %s;\n}\n"
             "popover.background, popover.background > contents, popover.menu, menu, .menu, .context-menu {\n  background-color: %s;\n}\n"
-            % (w, hb, v, sb, card, dlg, pop))
+            % (w, hb, v, sb, card, win_dlg, pop))
 
 
 def gtk3_names(c):
