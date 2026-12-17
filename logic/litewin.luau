@@ -992,5 +992,14 @@ return function(bus)
 	-- from settings.conf, is not told: once they have)
 	after(2500, function() sync(); push(); push_apps(); deco() end)
 	after(8000, function() sync(); push(); push_apps(); deco() end)
+	-- Flamingo's keys on KWin's actions, those that have none yet (a first
+	-- install gives them before kwin/scripts/flamingo-wm is loaded: KWin
+	-- keeps nothing for actions it does not know)
+	after(12000, function()
+		if not plasma then return end
+		run("python3", { HOME .. "/.config/pleamar/wm/tools/plasma-shortcuts.py", "apply" }, function(out, code)
+			if code ~= 0 or not (out or ""):match(" 0 given") then log(out) end
+		end, { errors = true })
+	end)
 	show()
 end

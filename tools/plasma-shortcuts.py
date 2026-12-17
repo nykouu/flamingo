@@ -14,8 +14,11 @@ KWin's global shortcuts are kglobalacceld's, inside KWin: while KWin runs
 they are set through it (org.kde.KGlobalAccel), which saves them; without a
 running KWin (the installer from a console), kglobalshortcutsrc is written
 instead, and KWin reads it at its next start. Done again by `flamingo
-update`: an action already given its key is left (one the user changed in
-System Settings since stays theirs).
+update` and each time the shell starts (logic/litewin.luau): an action already
+given its key is left (one the user changed in System Settings since stays
+theirs). Given is only what KWin says back it has: for an action it does not
+know (the installer, before kwin/scripts/flamingo-wm is loaded) it takes the
+keys without a word and keeps nothing.
 
 Super on its own and the keyboard's own keys (volume, brightness, media)
 are the shell's bridge's (tools/lite-windows.py take_keys); Super+Space,
@@ -146,6 +149,10 @@ def apply_live(b, st):
     """Through KWin. st["before"]: "component/action" -> [id, keys before]."""
     before = st.setdefault("before", {})
     given = st.setdefault("given", [])
+    # (those seen to have their key: before 2026-12-16 an action was put down
+    # as given without asking, so one given, not seen and with none is given
+    # again)
+    took = st.setdefault("took", [])
     changed = 0
     for comp, action, cname, aname, keys, _ in binds():
         ident = [comp, action, cname, aname]
@@ -160,7 +167,9 @@ def apply_live(b, st):
             # user has not given it others, the missing ones are added
             mine = set(int(k) for k in keys)
             has = set(int(k) for k in now)
-            if not has or not has < mine:
+            if has and tag not in took:
+                took.append(tag)
+            if (not has and tag in took) or (has and not has < mine):
                 continue
         # each key from whatever other action holds it
         for k in keys:
@@ -177,8 +186,17 @@ def apply_live(b, st):
         if tag not in before:
             before[tag] = [ident, now]
         accel(b, "setForeignShortcut", (ident, keys), "(asai)")
-        if tag not in given:
-            given.append(tag)
+        try:
+            has = list(accel(b, "shortcut", (ident,), "(as)")[0])
+        except Exception:
+            has = []
+        if not has:
+            if tag in given:
+                given.remove(tag)
+            continue                        # (not there yet: at the shell's next start)
+        for l in (given, took):
+            if tag not in l:
+                l.append(tag)
         changed += 1
     return changed
 

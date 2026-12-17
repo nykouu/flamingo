@@ -360,7 +360,9 @@ maximize, Meta+Up / Down quick tile top / bottom, Plasma's task manager
 entries on Meta+1…9); what every action changed had is kept in
 `~/.config/flamingo/plasma-shortcuts.json`, and `restore` (Uninstall) puts it
 all back. An action is given its key once: one changed in System Settings
-since stays the user's. Through KWin's kglobalaccel while KWin runs, else
+since stays the user's. Done at each start of the shell too, when
+`flamingo-wm` is loaded: at a first install it is not, and KWin drops the keys
+given to actions it does not know. Through KWin's kglobalaccel while KWin runs, else
 kglobalshortcutsrc. Not mapped: Print (Spectacle stays), Alt+F2 (KRunner),
 Super+Return (Lite has no terminal action); Alt+F4, Super+L are KWin's and
 KDE's already; the gestures are KWin's (three fingers: the overview effect;
