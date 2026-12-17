@@ -992,6 +992,13 @@ return function(bus)
 	-- from settings.conf, is not told: once they have)
 	after(2500, function() sync(); push(); push_apps(); deco() end)
 	after(8000, function() sync(); push(); push_apps(); deco() end)
+	-- programs' file dialogs: the chosen file manager's (a browser profile
+	-- made since, too)
+	after(10000, function()
+		run("python3", { HOME .. "/.config/pleamar/wm/tools/file-picker.py", "apply" }, function(out)
+			if (out or "") ~= "" then log(out) end
+		end, { errors = true })
+	end)
 	-- Flamingo's keys on KWin's actions, those that have none yet (a first
 	-- install gives them before kwin/scripts/flamingo-wm is loaded: KWin
 	-- keeps nothing for actions it does not know)

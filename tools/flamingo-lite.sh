@@ -84,6 +84,17 @@ portal() {
     systemctl --user try-restart xdg-desktop-portal.service
 }
 
+# What tools/file-picker.py says in environment.d is read at login: given to
+# the shell here too, for the programs started from it before the next one.
+dialogs() {
+    f="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/91-flamingo-file-picker.conf"
+    if [ -f "$f" ]; then
+        export GTK_USE_PORTAL=1 PLASMA_INTEGRATION_USE_PORTAL=1
+    elif [ -n "${GTK_USE_PORTAL:-}" ] && [ -n "${PLASMA_INTEGRATION_USE_PORTAL:-}" ]; then
+        unset GTK_USE_PORTAL PLASMA_INTEGRATION_USE_PORTAL
+    fi
+}
+
 # The watcher: the shell started, and started again whenever it ends without
 # being asked to (killed, crashed: Super+Q on its surface, 2026-12-07), a
 # second later. Asked to end (stop, restart, the session's end: this script
@@ -100,6 +111,7 @@ start() {
     ends=""
     portal &
     while :; do
+        dialogs
         pleamar --scene "$R/$(scene)" --no-hud --answer-as wm &
         child=$!
         echo "$child" > "$CHILD"

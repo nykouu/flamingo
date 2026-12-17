@@ -492,6 +492,8 @@ def set_default(key, aid):
         info.set_as_default_for_type(ct)
         if k == "files":
             file_picker(aid)
+            # (and the programs that show their own unless told to ask)
+            _tool("file-picker").main(["apply"])
         for e in extra:
             # only the types the app says it opens (cc-default-apps-row.c)
             if e in (info.get_supported_types() or []) or k == "web":

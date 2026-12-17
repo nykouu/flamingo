@@ -397,6 +397,18 @@ GNOME's 'appmenu:close' back. Nothing to install.
 - `themes/accents.json`: each palette's published accents and the light/dark pairs.
 - Add Picture… needs python3 with PyGObject (Gio): `tools/portal-open.py`.
 
+- **File dialogs** (tools/file-picker.py, 2026-12-17): while a file manager with
+  dialogs of its own is chosen (Settings › Apps › Default Apps › Files),
+  `GTK_USE_PORTAL=1` and `PLASMA_INTEGRATION_USE_PORTAL=1` in
+  `~/.config/environment.d/91-flamingo-file-picker.conf` (and
+  `uwsm/env-pleamar`), so that GTK 3's and KDE's programs ask the portal for
+  them. Firefox, Zen and their kin would look for extensions' helper programs
+  through a portal that is not there: four `widget.use-xdg-desktop-portal.*`
+  preferences in their `user.js` keep them as they were. Done when the shell
+  starts and when the file manager is chosen; undone with another, and by
+  Uninstall. Own dialogs stay in GTK 3 programs that build a
+  GtkFileChooserDialog, Qt programs with a Qt of their own, Java, Wine, Steam.
+
 ## 16. GNOME's window buttons in Chromium / Electron title bars (2026-11-30)
 
 Programs that draw their own GTK-style title bar take window-close / -minimize /

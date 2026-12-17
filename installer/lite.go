@@ -724,6 +724,12 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 		for _, n := range []string{"Flamingo-A", "Flamingo-B"} {
 			_ = os.RemoveAll(filepath.Join(x.Data, "aurorae", "themes", n))
 		}
+		// programs' file dialogs through the portal (tools/file-picker.py)
+		if have("python3") && exists(filepath.Join(x.Src, "tools", "file-picker.py")) {
+			if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "file-picker.py"), "remove").CombinedOutput(); err != nil {
+				r.Warn("programs' file dialogs were not all put back: " + strings.TrimSpace(string(out)))
+			}
+		}
 		if have("python3") {
 			if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "plasma-shortcuts.py"), "restore").CombinedOutput(); err != nil {
 				r.Warn("KWin's shortcuts were not all put back (System Settings › Keyboard › Shortcuts): " + strings.TrimSpace(string(out)))

@@ -62,5 +62,11 @@ on("shown", function()
 	wm_link(3)
 	if started then return end
 	started = true
+	-- programs' file dialogs: the chosen file manager's (tools/file-picker.py)
+	after(10000, function()
+		run("python3", { (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/file-picker.py", "apply" }, function(out)
+			if (out or "") ~= "" then log(out) end
+		end, { errors = true })
+	end)
 	for _, start in ipairs(later) do start(bus) end
 end)
