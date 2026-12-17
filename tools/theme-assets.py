@@ -434,6 +434,11 @@ def listing(kind):
             cur = conf_get("icon_tint_base") or cur
     elif kind == "cursors":
         items, cur = cursors(), gget("org.gnome.desktop.interface", "cursor-theme")
+        # (on Plasma the one KWin draws: what System Settings chose too)
+        if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") and shutil.which("kreadconfig6"):
+            r = subprocess.run(["kreadconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", "cursorTheme"],
+                               capture_output=True, text=True)
+            cur = r.stdout.strip() or "breeze_cursors"
     elif kind == "sounds":
         items, cur = sounds(), gget("org.gnome.desktop.sound", "theme-name")
     elif kind == "plymouth":
@@ -484,13 +489,10 @@ def main(a):
         elif kind == "cursors":
             gset("org.gnome.desktop.interface", "cursor-theme", tid)
             subprocess.run([sys.executable, os.path.join(HERE, "cursor-theme.py")], capture_output=True)
-            # Plasma: KWin draws the pointer from kcminputrc, and its GTK
-            # settings sync puts GNOME's key back to what is there. Its own
-            # tool writes it and tells KWin and the programs open
-            if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") and shutil.which("plasma-apply-cursortheme"):
-                r = subprocess.run(["plasma-apply-cursortheme", tid], capture_output=True, text=True)
-                if r.returncode != 0:
-                    sys.exit("plasma-apply-cursortheme: " + (r.stderr or r.stdout).strip())
+            # (Plasma: KWin draws the pointer from kcminputrc)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "cursor-theme.py"), "plasma", tid], capture_output=True, text=True)
+            if r.returncode != 0:
+                sys.exit("cursor-theme: " + (r.stderr or r.stdout).strip())
         elif kind == "sounds":
             gset("org.gnome.desktop.sound", "theme-name", tid)
         elif kind == "qtstyle":

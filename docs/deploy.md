@@ -1448,10 +1448,12 @@ menu_button_icon=custom, menu_button_icon_path).
   Flamingo Glass draws it (kwinrc [Effect-flamingo_glass] OutlineWidth,
   OutlineColor), written by the shell (logic/litewin.luau) while Tiling is
   on, 0 otherwise.
-- **The pointer's theme on Plasma** (Settings › Appearance › Theme › Cursor):
-  `plasma-apply-cursortheme THEME` (plasma-workspace's), which writes
-  kcminputrc [Mouse] cursorTheme and tells KWin; GNOME's key alone is put
-  back by KDE's GTK settings sync.
+- **The pointer's theme and size on Plasma** (Settings › Appearance › Theme ›
+  Cursor; Accessibility › Cursor Size; the installer's cursor question):
+  `tools/cursor-theme.py plasma THEME` / `size N` write kcminputrc [Mouse]
+  cursorTheme / cursorSize with `kwriteconfig6` and tell KWin
+  (KGlobalSettings notifyChange 5). Not `plasma-apply-cursortheme`: it does
+  not look in ~/.local/share/icons and refuses themes marked Hidden (Adwaita).
 - **Notification Badges** (settings.conf `dock_badges`, on): programs' own
   counts come from com.canonical.Unity.LauncherEntry on the session bus
   (tools/launcher-badges.py, python-gobject; it takes the name

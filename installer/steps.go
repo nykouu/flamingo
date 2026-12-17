@@ -797,12 +797,14 @@ func stepIcons(ctx context.Context, x *Install, r Reporter) error {
 }
 
 func stepCursor(ctx context.Context, x *Install, r Reporter) error {
+	theme := ""
 	switch x.C["cursor"] {
 	case "adwaita":
 		if x.Sys.Family == "arch" {
 			x.Sys.Install(ctx, r, []string{"adwaita-cursors"})
 		}
 		x.gset(r, "org.gnome.desktop.interface", "cursor-theme", "Adwaita")
+		theme = "Adwaita"
 		r.Ok("Adwaita")
 	case "bibata", "bibata-ice":
 		name := "Bibata-Modern-Classic"
@@ -822,11 +824,18 @@ func stepCursor(ctx context.Context, x *Install, r Reporter) error {
 			return nil
 		}
 		x.gset(r, "org.gnome.desktop.interface", "cursor-theme", name)
+		theme = name
 		r.Ok(name + ", in " + filepath.Join(icons, name))
 	}
 	// pleamar-wm reads ~/.icons/default (the shell keeps it on gsettings' too)
 	if exec.Command("python3", filepath.Join(x.Src, "tools", "cursor-theme.py")).Run() == nil {
 		r.Ok("pleamar-wm's pointer follows it from the next login")
+	}
+	// Plasma's is KWin's own setting (nothing on any other desktop)
+	if theme != "" {
+		if out, err := exec.Command("python3", filepath.Join(x.Src, "tools", "cursor-theme.py"), "plasma", theme).CombinedOutput(); err != nil {
+			r.Warn("Plasma's cursor theme was not set: " + strings.TrimSpace(string(out)))
+		}
 	}
 	r.Progress(1)
 	return nil

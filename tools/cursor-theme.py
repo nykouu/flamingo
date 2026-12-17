@@ -10,10 +10,21 @@ gsettings when they differ, and says whether it changed it.
   python3 cursor-theme.py          sync; prints "changed THEME", "same THEME" or "none"
   python3 cursor-theme.py size N   the pointer's size (Settings › Accessibility ›
                                    Cursor Size): XCURSOR_SIZE in ~/.config/uwsm/env-pleamar,
-                                   which pleamar-wm reads at login (one line, Flamingo's)
+                                   which pleamar-wm reads at login (one line, Flamingo's);
+                                   on Plasma KWin's, at once
+  python3 cursor-theme.py plasma THEME   on Plasma, the pointer's theme, at once
+
+Plasma: KWin reads kcminputrc [Mouse] cursorTheme and cursorSize, and again on
+KGlobalSettings' notifyChange(5), which is what plasma-apply-cursortheme does.
+That tool is not used: it looks for themes in ~/.icons and /usr/share/icons
+alone (not ~/.local/share/icons, where KWin and the installer have them) and
+refuses the ones marked Hidden, Adwaita among them
+(plasma-workspace, kcms/cursortheme/xcursor/thememodel.cpp).
 """
+import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -32,6 +43,35 @@ def installed(theme):
         if os.path.isdir(os.path.join(base, theme, "cursors")):
             return True
     return False
+
+
+def on_plasma():
+    return "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") and shutil.which("kwriteconfig6") is not None
+
+
+def plasma(key, value):
+    """kcminputrc [Mouse] key, then KWin, the programs open and X11's root
+    window told (as Plasma's own cursor page does)."""
+    if not on_plasma():
+        return 0
+    r = subprocess.run(["kwriteconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", key, value],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip(), file=sys.stderr)
+        return 1
+    cmds = [["gdbus", "emit", "--session", "--object-path", "/KGlobalSettings",
+             "--signal", "org.kde.KGlobalSettings.notifyChange", "5", "0"]]
+    for p in ("/usr/lib/plasma-setup-xwayland", "/usr/libexec/plasma-setup-xwayland", "/usr/lib/libexec/plasma-setup-xwayland",
+              *glob.glob("/usr/lib/*/libexec/plasma-setup-xwayland")):
+        if os.access(p, os.X_OK):
+            cmds.append([p])
+            break
+    for cmd in cmds:
+        try:
+            subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(e, file=sys.stderr)
+    return 0
 
 
 def set_size(n):
@@ -56,12 +96,16 @@ def set_size(n):
         except Exception:
             pass
     print("size %d" % n)
-    return 0
+    return plasma("cursorSize", str(n))
 
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "size":
         return set_size(int(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == "plasma":
+        if not installed(sys.argv[2]):
+            sys.exit("no such cursor theme: " + sys.argv[2])
+        return plasma("cursorTheme", sys.argv[2])
     theme = gget("cursor-theme")
     if not theme or theme == "default" or not installed(theme):
         print("none")
