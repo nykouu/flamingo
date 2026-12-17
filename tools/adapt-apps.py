@@ -798,6 +798,7 @@ class Firefox(App):
             out += self.CLEAR_CSS
         if self.NOVA:
             out += self.NOVA_CSS
+        out += self.AUTOSCROLL_CSS
         return out
 
     # Settings › Appearance › Effect (Blur or Liquid Glass, Blur Windows on):
@@ -850,6 +851,24 @@ class Firefox(App):
 }
 #TabsToolbar #firefox-view-button[open] > .toolbarbutton-icon {
   background: var(--tab-background-color-selected) !important;
+}
+"""
+
+    # The round mark a middle click leaves to scroll from (Autoscroll) is a
+    # `panel` too, whose arrows are in --panel-background-color itself: both
+    # themes give every panel a menu's colour, corners and shadow, and it
+    # became a plain box. Its own values again (Firefox's
+    # toolkit/themes/shared/global-shared.css, .autoscroller).
+    AUTOSCROLL_CSS = """
+/* the autoscroll mark: the browser's own, not a menu's look */
+#autoscroller.autoscroller {
+  --panel-background-color: rgba(249, 249, 250, 0.8) no-repeat center var(--autoscroll-background-image) !important;
+  --panel-border-color: rgba(0, 0, 0, 0.4) !important;
+  --panel-border-radius: 100% !important;
+  --panel-padding: 0 !important;
+  --panel-padding-block: 0 !important;
+  --panel-box-shadow: 0 0 var(--panel-box-shadow-margin) rgba(0, 0, 0, 0.2) !important;
+  --panel-box-shadow-margin: 4px !important;
 }
 """
 
