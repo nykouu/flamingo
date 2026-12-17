@@ -259,9 +259,30 @@ return function(bus)
 	local function sync()
 		if not (helper and plasma) then return end
 		local mode = tonumber(fact["lay.mode"]) or 0
-		conf("Script-flamingo-wm", "Tiling", tostring(fact["tl.on"] == true))
+		-- (the windows effect first: the script lays the windows out as soon
+		-- as it is told)
+		conf("Plugins", "maximizeEnabled", "false")     -- (flamingo-windows does it)
+		-- Multitasking › Tiling › Per Workspace: each workspace's own
+		local perws, codes, any = fact["tl.perws"] == true, {}, fact["tl.on"] == true
+		for k = 1, 9 do
+			local c = math.floor(tonumber(fact["tl.w" .. k]) or -1)
+			codes[k] = c < 0 and "x" or tostring(c)       -- (x: never set; kwriteconfig takes "-1…" for an option)
+			if perws and c >= 0 and c % 2 == 1 then any = true end
+		end
 		-- (and kwin/effects/flamingo-windows animates its moves while it is on)
-		conf("Effect-flamingo-windows", "Tiling", tostring(fact["tl.on"] == true))
+		conf("Effect-flamingo-windows", "Tiling", tostring(any))
+		conf("Script-flamingo-wm", "Tiling", tostring(fact["tl.on"] == true))
+		conf("Script-flamingo-wm", "PerWorkspace", tostring(perws))
+		conf("Script-flamingo-wm", "Layouts", table.concat(codes, "_"))
+		-- Settings › Multitasking › Focus: KWin's own focus follows mouse
+		-- (80 ms, as parts/wm/focusmouse.plm), always or only while tiling.
+		-- On Click leaves KWin's as it is unless it was this that changed it
+		local ffm = math.floor(tonumber(fact["wm.ffm"]) or 0)
+		local hover = ffm == 1 or (ffm == 2 and fact["tl.on"] == true)
+		if hover or ffm == 2 or sent["Windows/FocusPolicy"] then
+			conf("Windows", "FocusPolicy", hover and "FocusFollowsMouse" or "ClickToFocus")
+			conf("Windows", "DelayFocusInterval", "80")
+		end
 		conf("Script-flamingo-wm", "TilingMode", tostring(math.floor(tonumber(fact["tl.mode"]) or 0)))
 		conf("Script-flamingo-wm", "Gap", tostring(math.floor(tonumber(fact["tl.gap"]) or 8)))
 		conf("Script-flamingo-wm", "Dynamic", tostring(fact["ws.dynamic"] ~= false))
@@ -961,7 +982,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

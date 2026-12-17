@@ -126,7 +126,7 @@ would be a second one in the session), so the bar strip is not seen there.
 |---|---|
 | `kwin/effects/flamingo-overview` | a KWin effect in QML (`SceneEffect`): GNOME 51's overview, both views (the window picker and the app grid) |
 | `kwin/tests` | the effect run outside KWin (`run.sh`), with stand-ins for KWin's types |
-| `kwin/effects/flamingo-windows` | a scripted KWin effect: windows open, close and minimize with GNOME's numbers; the layout's moves (Tiling) and quick tiles (Super+Left / Right, tiling off) ease into place, 250 ms, told by KWin's `windowTileChanged` where it has it (after 6.8), by the boxes before that (into or out of a box against the monitor's left or right edge, three fifths of its height or more; not a stream of moves, not a maximize: KWin's maximize effect's) |
+| `kwin/effects/flamingo-windows` | a scripted KWin effect: windows open, close and minimize with GNOME's numbers; the layout's moves (Tiling) and quick tiles (Super+Left / Right, tiling off) ease into place, 250 ms, told by KWin's `windowTileChanged` where it has it (after 6.8), by the boxes before that (into or out of a box against the monitor's left or right edge, three fifths of its height or more; not a stream of moves); maximize and restore too, KWin's own maximize effect being off (2026-12-17). All at GNOME's own times, whatever Plasma's animation speed is (CachyOS ships a quarter) |
 | `kwin/scripts/flamingo-wm` | a KWin script: dynamic workspaces, Quick Settings' Tiling |
 | `tools/lite-windows.py` | the shell's side: owns `org.flamingo.Lite` on the session bus, loads the script that tells the windows and workspaces, answers the effect, writes kwinrc |
 | `logic/litewin.luau` | the shell's logic: the dock's items, the colours and the wallpaper told to the effect; what is pressed there done; the settings kept in step |
@@ -232,8 +232,8 @@ goes back to the window picker.
   out are real windows past the edge: with a second monitor beside, the
   edge columns show on it (KWin has no clip per monitor for a script), but
   each keeps its own monitor's strip. Meta+arrows move the keyboard and
-  Meta+Shift+arrows the columns; Meta+Alt+F floats a window. Not yet run in
-  a KWin.
+  Meta+Shift+arrows the columns; Meta+Alt+F floats a window. Run in the
+  private KWin (2026-12-17).
   A tiled window has no title bar; taken out (Meta+Alt+F) or with tiling
   turned off, it goes back to where it was, its size, maximized if it was,
   with its title bar (seen in the private KWin, 2026-12-06). The script keeps
@@ -525,8 +525,10 @@ real press is the owner's to try.
 - **The tiling keys** (parts/wm/tilekeys.plm's set): Meta+Left/Right/Up/
   Down focus the window beside, Meta+Shift+arrows swap with it, Meta+Ctrl+
   Left/Right make the master narrower or wider, Meta+Shift+F floats; the
-  same keys do the floating set's work when the active window is not tiled
-  (kwin/scripts/flamingo-wm, tools/plasma-shortcuts.py). A tiled window let
+  same keys do the floating set's work on a workspace that is not tiled, and
+  only the tiling set's on one that is, as keys.conf's two sets
+  (kwin/scripts/flamingo-wm, tools/plasma-shortcuts.py). Meta+T turns tiling
+  on and off (KWin's Edit Tiles had it). A tiled window let
   go over another (Meta and the left button, or its title) swaps places with it.
 - **Super responds sooner**: the bridge opens KWin's overview itself
   (or its app grid, pressed again while it opens) unless Super opens the
@@ -1093,3 +1095,24 @@ screen as before. Seen in the private KWin.
 is for the pages): KWin's behind the window in its regular mode, Zen's own
 acrylic sidebar over the page in compact mode, at Window Opacity and Blur
 Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
+
+## Tiling brought level with Flamingo Desktop (2026-12-17)
+
+- **Turning it on and off** eases every window from where it is seen to its
+  place and back, 250 ms, its old picture fading into the new one. Before, no
+  window that had opened with an animation ever eased: KWin tells a scripted
+  effect's `animationEnded` the window and an id that is always 0, so the
+  opening's mark stayed on it. And turning it off moved them with the effect
+  already told tiling was off.
+- **Settings › Multitasking › Tiling**: Per Workspace (the script's
+  PerWorkspace and Layouts: workspaces 1 to 9), besides the border and the
+  gaps; **Focus**: KWin's FocusPolicy (FocusFollowsMouse, 80 ms), always or
+  while tiling is on. Scrolling centres columns that do not fill the area,
+  one column too, as mainline.
+- **Meta and the right button** on a tiled window moves the split, the other
+  windows following.
+- Checked in the private KWin with the shell, its keys pressed there: the
+  keys above, the two layouts, per workspace, focus on hover, the gaps and
+  the border, the split, and pictures of the animations (slowed down).
+  Not there: the three-finger swipe between columns; columns past the edge
+  still show on a monitor beside.

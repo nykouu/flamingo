@@ -77,6 +77,8 @@ var kwinKeys = [][3]string{
 	{"Plugins", "scaleEnabled", "false"},
 	{"Plugins", "squashEnabled", "false"},
 	{"Plugins", "magiclampEnabled", "false"},
+	// (maximize and restore are flamingo-windows' too)
+	{"Plugins", "maximizeEnabled", "false"},
 	// (no glow where the pointer meets a screen edge: the hot corner and
 	// hot edge are KWin's screen edges, and GNOME shows nothing there)
 	{"Plugins", "screenedgeEnabled", "false"},
@@ -720,6 +722,12 @@ func stepUninstallShells(ctx context.Context, x *Install, r Reporter) error {
 		}
 		// (tools/plasma-reload.sh's: where the overview's files were last read from)
 		_ = kdelete("Effect-flamingo-overview", "Live")
+		// focus on hover (Settings › Multitasking › Focus; logic/litewin.luau
+		// writes it with its own 80 ms): KWin's default back
+		if v, _ := kread("Windows", "DelayFocusInterval"); v == "80" {
+			_ = kdelete("Windows", "FocusPolicy")
+			_ = kdelete("Windows", "DelayFocusInterval")
+		}
 		// the title bars' theme (tools/plasma-deco.py's two copies)
 		for _, n := range []string{"Flamingo-A", "Flamingo-B"} {
 			_ = os.RemoveAll(filepath.Join(x.Data, "aurorae", "themes", n))

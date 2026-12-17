@@ -24,6 +24,11 @@
     puts it back. A tiled window has no title bar (as pleamar-wm's tiling);
     taken out, or with tiling turned off, a window goes back to where it was,
     the size it was and maximized if it was, with its title bar.
+    Stretched by hand (Meta and the right button, or an edge), a window moves
+    the layout's split, the others following as it goes.
+    Per Workspace (Settings › Multitasking › Tiling): workspaces 1 to 9 each
+    have their own tiling and layout (Layouts, parts/quicksettings tl.w1 …
+    tl.w9: 0/1 on plus 2 × the layout, x never set: off; with _ between).
 
     Without Dynamic Workspaces, Settings' fixed number of them (Count).
 
@@ -43,7 +48,7 @@
     Picture-in-picture windows (a browser's video) stay above the others.
 
     Its settings are kwinrc's [Script-flamingo-wm] (Dynamic, Count, Tiling,
-    TilingMode, Gap, Immersive), written by the shell and read again whenever KWin is
+    TilingMode, Gap, PerWorkspace, Layouts, Immersive), written by the shell and read again whenever KWin is
     told to reconfigure.
 
     SPDX-License-Identifier: GPL-3.0-or-later
@@ -51,7 +56,7 @@
 
 "use strict";
 
-let conf = { dynamic: true, tiling: false, mode: 0, gap: 8, count: 4, immersive: false };
+let conf = { dynamic: true, tiling: false, mode: 0, gap: 8, perws: false, layouts: [], count: 4, immersive: false };
 // the layout's order: windows as they came (the first is the master)
 const order = [];
 const floating = new Set();
@@ -65,6 +70,8 @@ function loadConfig() {
         tiling: String(readConfig("Tiling", false)) === "true",
         mode: Number(readConfig("TilingMode", 0)) || 0,
         gap: Number(readConfig("Gap", 8)) || 0,
+        perws: String(readConfig("PerWorkspace", false)) === "true",
+        layouts: String(readConfig("Layouts", "")).split("_").map((v) => (v === "" || isNaN(Number(v)) ? -1 : Number(v))),
         count: Math.max(1, Math.min(20, Number(readConfig("Count", 4)) || 4)),
         immersive: String(readConfig("Immersive", false)) === "true"
     };
@@ -345,6 +352,26 @@ function tiled(w) {
         && w.moveable !== false && w.resizeable !== false;
 }
 
+// a workspace's tiling: is it on, and which layout (0 tiling, 1 scrolling)
+function layoutAt(desk) {
+    const k = conf.perws ? workspace.desktops.indexOf(desk) : -1;
+    if (k < 0 || k > 8) {
+        return { on: conf.tiling, mode: conf.mode };
+    }
+    const code = k < conf.layouts.length ? conf.layouts[k] : -1;
+    return { on: code >= 0 && code % 2 === 1, mode: code >= 0 ? Math.floor(code / 2) : conf.mode };
+}
+// the workspace a window is laid out on
+function deskOf(w) {
+    return w.onAllDesktops || !w.desktops || w.desktops.length === 0 ? shownOn(homeOf(w)) : w.desktops[0];
+}
+// is the workspace in front of you (the active window's monitor's) tiled?
+// The tiling keys act then, and the floating ones do not
+function tilingHere() {
+    const w = workspace.activeWindow;
+    return layoutAt(shownOn(ours(w) ? homeOf(w) : workspace.activeScreen)).on;
+}
+
 // each window's monitor in the layout: where it was when it joined, or
 // where it was sent since. A column scrolled past the edge has its middle
 // on no monitor, or on the next one, and KWin would call it that one's.
@@ -358,6 +385,10 @@ function homeOf(w) {
 const shown = new Map();
 
 function place(w, x, y, width, height) {
+    // (in the user's hand: its place once it is let go)
+    if (w.move || w.resize) {
+        return;
+    }
     const g = Object.assign({}, w.frameGeometry);
     if (Math.abs(g.x - x) < 1 && Math.abs(g.y - y) < 1 && Math.abs(g.width - width) < 1 && Math.abs(g.height - height) < 1) {
         return;
@@ -383,8 +414,13 @@ function take(w) {
     before.set(w, {
         geometry: Object.assign({}, w.frameGeometry),
         noBorder: w.noBorder,
-        maximize: Number(w.maximizeMode) || 0
+        maximize: Number(w.maximizeMode) || 0,
+        tile: w.tile || null
     });
+    // (a quick tile holds the window to its half)
+    if (w.tile) {
+        w.tile = null;
+    }
     if (w.maximizeMode) {
         w.setMaximize(false, false);
     }
@@ -394,7 +430,8 @@ function take(w) {
 // out of it: as it was
 function release(w) {
     const was = before.get(w);
-    if (!was) {
+    // (fullscreen: once it leaves it)
+    if (!was || (w.fullScreen && !w.deleted)) {
         return;
     }
     before.delete(w);
@@ -406,11 +443,9 @@ function release(w) {
     if (was.maximize) {
         // (MaximizeMode: 1 vertical, 2 horizontal, 3 both)
         w.setMaximize((was.maximize & 1) !== 0, (was.maximize & 2) !== 0);
+    } else if (was.tile) {
+        w.tile = was.tile;
     }
-}
-
-function releaseAll() {
-    Array.from(before.keys()).forEach(release);
 }
 
 // the master's share of the width (Tiling: Meta+Ctrl+Left / Right, 5 % a
@@ -424,8 +459,8 @@ function layoutOf(w) {
     return order.filter((x) => tiled(x) && homeOf(x) === homeOf(w) && onDesktop(x, shownOn(homeOf(w))));
 }
 // the place each key aims at from place p (-1: none)
-function aim(p, dir) {
-    if (conf.mode === 1) {
+function aim(p, dir, mode) {
+    if (mode === 1) {
         return dir === "left" ? p - 1 : (dir === "right" ? p + 1 : -1);
     }
     if (dir === "left") return p > 0 ? 0 : -1;
@@ -435,12 +470,12 @@ function aim(p, dir) {
 }
 function tilingActive() {
     const w = workspace.activeWindow;
-    return conf.tiling && tiled(w) ? w : null;
+    return tiled(w) && layoutAt(shownOn(homeOf(w))).on ? w : null;
 }
 function focusTo(dir) {
     const w = tilingActive();
     const list = w ? layoutOf(w) : [];
-    const q = aim(list.indexOf(w), dir);
+    const q = w ? aim(list.indexOf(w), dir, layoutAt(shownOn(homeOf(w))).mode) : -1;
     if (q >= 0 && q < list.length) {
         workspace.activeWindow = list[q];
     }
@@ -456,7 +491,7 @@ function swap(a, b) {
 function moveTo(dir) {
     const w = tilingActive();
     const list = w ? layoutOf(w) : [];
-    const q = aim(list.indexOf(w), dir);
+    const q = w ? aim(list.indexOf(w), dir, layoutAt(shownOn(homeOf(w))).mode) : -1;
     if (q >= 0 && q < list.length) {
         swap(w, list[q]);
     }
@@ -465,11 +500,12 @@ function moveTo(dir) {
 // another of the layout's windows: the two change places, as pleamar-wm's
 // tiling does; anywhere else it goes back to its own
 function dropped(w) {
-    if (!conf.tiling || !tiled(w)) {
+    if (!tiled(w) || !layoutAt(deskOf(w)).on) {
         return;
     }
     const p = workspace.cursorPos;
-    const onto = order.filter((x) => x !== w && tiled(x) && onDesktop(x, shownOn(homeOf(x)))).filter((x) => {
+    const onto = order.filter((x) => x !== w && tiled(x) && onDesktop(x, shownOn(homeOf(x)))
+            && layoutAt(shownOn(homeOf(x))).on).filter((x) => {
         const g = x.frameGeometry;
         return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height;
     })[0];
@@ -478,17 +514,37 @@ function dropped(w) {
     }
 }
 
-function arrange() {
-    if (!conf.tiling) {
-        releaseAll();
+// stretched by hand: the split goes where its edge is (parts/wm/windows.plm,
+// a fifth to four fifths), the others following
+let held = null;
+function stretched(w, g) {
+    if (!held || held.w !== w || !w.resize || !tiled(w)) {
         return;
     }
-    // taken out by hand (Meta+Alt+F): back as it was
-    Array.from(before.keys()).filter((w) => floating.has(w)).forEach(release);
+    const desk = deskOf(w);
+    const lay = layoutAt(desk);
+    const list = layoutOf(w);
+    if (!lay.on || list.length < 2 || Math.abs(g.width - held.width) < 2) {
+        return;
+    }
+    const area = workspace.clientArea(KWin.MaximizeArea, homeOf(w), desk);
+    const share = g.width / Math.max(1, area.width - 3 * conf.gap);
+    ratio = Math.max(0.2, Math.min(0.8, lay.mode === 1 || list[0] === w ? share : 1 - share));
+    arrange();
+}
+
+function arrange() {
+    // taken out by hand (Meta+Alt+F), or its workspace not tiled (any more):
+    // back as it was
+    Array.from(before.keys()).filter((w) => floating.has(w) || !layoutAt(deskOf(w)).on).forEach(release);
     const screens = workspace.screens;
     for (let s = 0; s < screens.length; s++) {
         const screen = screens[s];
         const desk = shownOn(screen);
+        const lay = layoutAt(desk);
+        if (!lay.on) {
+            continue;
+        }
         order.forEach((w) => { if (tiled(w) && !home.has(w)) home.set(w, w.output); });
         const list = order.filter((w) => tiled(w) && homeOf(w) === screen && onDesktop(w, desk));
         if (list.length === 0) {
@@ -499,9 +555,7 @@ function arrange() {
         const gap = conf.gap;
         const x0 = area.x + gap, y0 = area.y + gap;
         const fullW = area.width - 2 * gap, fullH = area.height - 2 * gap;
-        if (list.length === 1) {
-            place(list[0], x0, y0, fullW, fullH);
-        } else if (conf.mode === 1) {
+        if (lay.mode === 1) {
             // the strip (geometry.plm tl.cw, tl.tot, wm.scx): columns the
             // share of the area wide, scrolled so the one in view is
             // centred, no further than either end
@@ -513,7 +567,11 @@ function arrange() {
             }
             const fp = Math.max(0, list.indexOf(shown.get(screen)));
             const scx = tot <= fullW ? 0 : Math.max(0, Math.min(fp * (colW + gap) - (fullW - colW) / 2, tot - fullW));
-            list.forEach((w, i) => place(w, x0 + i * (colW + gap) - scx, y0, colW, fullH));
+            // (fewer than fill the area: in its middle)
+            const in0 = x0 + Math.max(0, Math.round((fullW - tot) / 2));
+            list.forEach((w, i) => place(w, in0 + i * (colW + gap) - scx, y0, colW, fullH));
+        } else if (list.length === 1) {
+            place(list[0], x0, y0, fullW, fullH);
         } else {
             const masterW = (fullW - gap) * ratio;
             const stack = list.length - 1;
@@ -566,7 +624,16 @@ function watch(w) {
     });
     // let go after being carried or stretched by hand: back into its place
     if (w.interactiveMoveResizeFinished) {
-        w.interactiveMoveResizeFinished.connect(() => { dropped(w); arrange(); });
+        w.interactiveMoveResizeStarted.connect(() => { held = { w: w, width: w.frameGeometry.width, resize: w.resize }; });
+        w.interactiveMoveResizeStepped.connect((g) => stretched(w, g));
+        w.interactiveMoveResizeFinished.connect(() => {
+            const resized = held && held.w === w && held.resize;
+            held = null;
+            if (!resized) {
+                dropped(w);
+            }
+            arrange();
+        });
     }
 }
 
@@ -592,7 +659,7 @@ workspace.windowRemoved.connect(forget);
 workspace.currentDesktopChanged.connect(changed);
 // (Scrolling: the strip follows the keyboard)
 workspace.windowActivated.connect((w) => {
-    if (conf.tiling && conf.mode === 1 && tiled(w)) {
+    if (w && tiled(w) && layoutAt(deskOf(w)).on && layoutAt(deskOf(w)).mode === 1) {
         arrange();
     }
 });
@@ -604,7 +671,7 @@ options.configChanged.connect(() => { loadConfig(); changed(); });
 // KWin has no action of its own for it). Its key is given by the installer
 // (tools/plasma-shortcuts.py), taken from KWin's quick tile to the bottom.
 registerShortcut("FlamingoUnmaximize", "Flamingo: Restore Window", "Meta+Down", () => {
-    if (tilingActive()) {
+    if (tilingHere()) {
         focusTo("down");
         return;
     }
@@ -615,23 +682,27 @@ registerShortcut("FlamingoUnmaximize", "Flamingo: Restore Window", "Meta+Down", 
 });
 
 // The tiling set (mainline's parts/wm/tilekeys.plm, keys.conf's tl_*): the
-// same keys as the floating set, acting on the layout while the active
-// window is in it, and as the floating set (or KWin's own) otherwise.
+// same keys as the floating set's, whose actions these are too: on a tiled
+// workspace they are the tiling set's alone (a floating window there is left
+// where it is), as keys.conf's two sets are; on any other, the floating
+// set's. Done here, as they are pressed, and not by giving the keys to other
+// actions: each workspace can have its own tiling.
 //   Meta+Left/Right/Up/Down          the keyboard to the window beside it
 //                                    (floating: quick tile left / right, maximize)
 //   Meta+Shift+Left/Right/Up/Down    swapped with the window beside it
 //                                    (floating: to the monitor on that side)
 //   Meta+Ctrl+Left / Right           the master narrower / wider
-//                                    (floating: the workspace on that side)
+//                                    (floating: to the monitor on that side)
+//   Meta+T                           tiling on and off (Quick Settings › Tiling)
 // The installer gives them their keys (tools/plasma-shortcuts.py).
 registerShortcut("FlamingoSuperLeft", "Flamingo: Tile Left or Focus Left", "Meta+Left", () => {
-    if (tilingActive()) focusTo("left"); else workspace.slotWindowQuickTileLeft();
+    if (tilingHere()) focusTo("left"); else workspace.slotWindowQuickTileLeft();
 });
 registerShortcut("FlamingoSuperRight", "Flamingo: Tile Right or Focus Right", "Meta+Right", () => {
-    if (tilingActive()) focusTo("right"); else workspace.slotWindowQuickTileRight();
+    if (tilingHere()) focusTo("right"); else workspace.slotWindowQuickTileRight();
 });
 registerShortcut("FlamingoSuperUp", "Flamingo: Maximize or Focus Up", "Meta+Up", () => {
-    if (tilingActive()) {
+    if (tilingHere()) {
         focusTo("up");
         return;
     }
@@ -641,32 +712,55 @@ registerShortcut("FlamingoSuperUp", "Flamingo: Maximize or Focus Up", "Meta+Up",
     }
 });
 registerShortcut("FlamingoMoveLeft", "Flamingo: Move Window Left", "Meta+Shift+Left", () => {
-    if (tilingActive()) moveTo("left"); else workspace.slotWindowToLeftScreen();
+    if (tilingHere()) moveTo("left"); else workspace.slotWindowToLeftScreen();
 });
 registerShortcut("FlamingoMoveRight", "Flamingo: Move Window Right", "Meta+Shift+Right", () => {
-    if (tilingActive()) moveTo("right"); else workspace.slotWindowToRightScreen();
+    if (tilingHere()) moveTo("right"); else workspace.slotWindowToRightScreen();
 });
 registerShortcut("FlamingoMoveUp", "Flamingo: Move Window Up", "Meta+Shift+Up", () => {
-    if (tilingActive()) moveTo("up"); else workspace.slotWindowToAboveScreen();
+    if (tilingHere()) moveTo("up"); else workspace.slotWindowToAboveScreen();
 });
 registerShortcut("FlamingoMoveDown", "Flamingo: Move Window Down", "Meta+Shift+Down", () => {
-    if (tilingActive()) moveTo("down"); else workspace.slotWindowToBelowScreen();
+    if (tilingHere()) moveTo("down"); else workspace.slotWindowToBelowScreen();
 });
-registerShortcut("FlamingoNarrower", "Flamingo: Main Area Narrower", "Meta+Ctrl+Left", () => {
-    if (tilingActive()) {
-        ratio = Math.max(0.25, Math.round((ratio - 0.05) * 100) / 100);
-        arrange();
-    } else {
-        workspace.slotSwitchDesktopLeft();
+// the window one monitor to a side (mutter's move-to-monitor-*): the one
+// whose middle is nearest along it
+function monMove(dx, dy) {
+    const w = workspace.activeWindow;
+    if (!w || w.specialWindow || w.desktopWindow || w.dock || !w.output) {
+        return;
     }
+    const g = w.output.geometry, cx = g.x + g.width / 2, cy = g.y + g.height / 2;
+    let best = null, bd = 1e9;
+    workspace.screens.forEach((s) => {
+        const h = s.geometry, ox = h.x + h.width / 2 - cx, oy = h.y + h.height / 2 - cy;
+        const along = dx ? ox * dx : oy * dy;
+        const d = along + 2 * Math.abs(dx ? oy : ox);
+        if (s !== w.output && along > 0 && d < bd) {
+            bd = d;
+            best = s;
+        }
+    });
+    if (best) {
+        workspace.sendClientToScreen(w, best);
+    }
+}
+function widen(by) {
+    if (tilingActive()) {
+        ratio = Math.max(0.25, Math.min(0.75, Math.round((ratio + by) * 100) / 100));
+        arrange();
+    }
+}
+registerShortcut("FlamingoNarrower", "Flamingo: Window to the Left Monitor or Main Area Narrower", "Meta+Ctrl+Left", () => {
+    if (tilingHere()) widen(-0.05); else monMove(-1, 0);
 });
-registerShortcut("FlamingoWider", "Flamingo: Main Area Wider", "Meta+Ctrl+Right", () => {
-    if (tilingActive()) {
-        ratio = Math.min(0.75, Math.round((ratio + 0.05) * 100) / 100);
-        arrange();
-    } else {
-        workspace.slotSwitchDesktopRight();
-    }
+registerShortcut("FlamingoWider", "Flamingo: Window to the Right Monitor or Main Area Wider", "Meta+Ctrl+Right", () => {
+    if (tilingHere()) widen(0.05); else monMove(1, 0);
+});
+// (the shell's Quick Settings › Tiling, through its bridge: keys.conf's
+// tiling_toggle, Super+T)
+registerShortcut("FlamingoTilingToggle", "Flamingo: Turn Tiling On or Off", "Meta+T", () => {
+    callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "Key", "tiling_toggle");
 });
 
 // move_to_workspace N (keys.conf, mutter's Super+Shift+N): the window to
@@ -720,7 +814,7 @@ registerShortcut("FlamingoWindowToPrevious", "Flamingo: Move Window to Previous 
 
 registerShortcut("FlamingoTilingFloat", "Flamingo: Float or Tile Window", "Meta+Alt+F", () => {
     const w = workspace.activeWindow;
-    if (!ours(w)) {
+    if (!ours(w) || !tilingHere()) {
         return;
     }
     if (floating.has(w)) {

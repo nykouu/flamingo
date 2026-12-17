@@ -25,15 +25,25 @@
     resizes eases from its old box to its new one, 250 ms, as mainline's
     tiled windows (parts/wm/geometry.plm wm.tl ~250ms): its size, and the
     move of its middle (as Peter Fajdiga's Geometry Change effect does it).
-    Not a window being dragged or resized by hand.
+    Not a window being dragged or resized by hand, nor the others while one
+    is stretched (the layout follows the hand). Turned off, the windows ease
+    back the same way. A window told several things at once (its title bar
+    taken, unmaximized, put in its tile) makes one move: each change goes on
+    from where the window is seen, not from where KWin had it. The old
+    picture fades into the new one as it is stretched. One that opens, opens
+    in its tile.
+    Maximize and restore are here too (KWin's own maximize effect is off:
+    with two effects on one window, unmaximizing into a tile jumped):
+    _sizeChangeWindow, WINDOW_ANIMATION_TIME 250 ms, ease-out-quad.
+    All of these last what they last in GNOME, whatever Plasma's animation
+    speed is (as the overview's do); none when its animations are off.
     Quick tiling (Super+Left/Right, KWin's quick tiles, tiling off): the same
     ease into the tile and out of it, as mutter's tile animation. Told by
     KWin's tile signals where it has them (EffectWindow::windowTileChanged,
     after 6.8); before that, by the boxes: a move or resize no hand made
     into or out of a box against the monitor's left or right edge and at
     least three fifths of its height (a half, a maximized window), not one
-    of a stream (a program resizing itself as it goes), nor a maximize or
-    restore (KWin's own maximize effect has those).
+    of a stream (a program resizing itself as it goes).
 
     Shaped after KWin's own scale and squash effects (the same calls).
     SPDX-License-Identifier: GPL-3.0-or-later
@@ -47,6 +57,7 @@ const DESTROY_TIME = 150;           // DESTROY_WINDOW_ANIMATION_TIME
 const DIALOG_DESTROY_TIME = 100;    // DIALOG_DESTROY_WINDOW_ANIMATION_TIME
 const MINIMIZE_TIME = 400;          // MINIMIZE_WINDOW_ANIMATION_TIME
 const TILE_TIME = 250;              // parts/wm/geometry.plm wm.tl
+const TILE_AFTER = 1500;            // (turned off: programs take a moment to draw at their old size)
 const TILE_LATE = 150;              // (a tile change and its move: how far apart they may come)
 const TILE_STREAM = 300;            // (moves closer than this to the one before: a program's own)
 
@@ -60,12 +71,17 @@ class FlamingoWindows {
         for (const window of effects.stackingOrder) {
             this.watch(window);
         }
+        this.offAt = 0;
         this.loadConfig();
     }
 
     loadConfig() {
+        const was = this.tiling;
         this.target = String(effect.readConfig("Target", "corner"));
         this.tiling = String(effect.readConfig("Tiling", false)) === "true";
+        if (was && !this.tiling) {
+            this.offAt = Date.now();
+        }
         const n = String(effect.readConfig("Icons", "")).split(",").map(Number);
         this.icons = n.length === 6 && n.every((v) => !isNaN(v)) && n[5] > 0
             ? { x: n[0], y: n[1], sx: n[2], sy: n[3], size: n[4] } : null;
@@ -118,17 +134,74 @@ class FlamingoWindows {
         if (effects.hasActiveFullScreenEffect || !this.ours(window) || !window.visible) {
             return;
         }
-        // (maximize and restore are KWin's own maximize effect's)
+        if (this.stretching) {
+            this.drop(window);
+            return;
+        }
         const maxed = Date.now() - (window.flamingoMaxAt || 0) < TILE_LATE;
         const stream = Date.now() - (window.flamingoLastMove ? window.flamingoLastMove.at : 0) < TILE_STREAM;
         const tiled = window.windowTileChanged
             ? Date.now() - (window.flamingoTileAt || 0) < TILE_LATE
             : !stream && !window.move && !window.resize && !maxed && (this.edged(window, old) || this.edged(window, window.geometry));
-        window.flamingoLastMove = { old: old, at: Date.now(), done: tiled || this.tiling };
-        if (!this.tiling && !tiled) {
+        window.flamingoLastMove = { old: old, at: Date.now(), done: tiled || maxed || this.layout() };
+        if (!this.layout() && !tiled && !maxed) {
             return;
         }
-        this.ease(window, old);
+        this.ease(window, old, maxed && !this.layout());
+    }
+
+    // the layout moves windows: while tiling is on, and just after
+    layout() {
+        return this.tiling || Date.now() - this.offAt < TILE_AFTER;
+    }
+
+    // the window's picture as it is, before a change of size: faded into the new one
+    before(window) {
+        if (this.live(window, "flamingoFade") || window.move || window.resize || window.minimized || this.live(window, "flamingoIn") || window.flamingoOut
+                || this.live(window, "flamingoUnmin") || this.stretching || this.still() || effects.hasActiveFullScreenEffect
+                || !this.ours(window) || !window.visible) {
+            return;
+        }
+        this.mark(window, "flamingoFade", TILE_TIME, animate({
+            window: window,
+            duration: TILE_TIME,
+            keepAlive: false,
+            animations: [{ type: Effect.CrossFadePrevious, from: 0, to: 1, curve: QEasingCurve.OutCubic }]
+        }));
+    }
+
+    // Plasma's animations are off
+    still() {
+        return animationTime(1000) <= 1;
+    }
+
+    // GNOME's own times, whatever Plasma's animation speed is (CachyOS comes
+    // with a quarter of them: a window opened in 37 ms)
+    time(ms) {
+        return this.still() ? 1 : ms;
+    }
+
+    // its move and its fade ended here
+    drop(window) {
+        for (const k of ["flamingoTile", "flamingoFade"]) {
+            if (window[k]) {
+                cancel(window[k]);
+                delete window[k];
+            }
+        }
+        delete window.flamingoTween;
+    }
+
+    // where a window on its way is seen now
+    seen(window) {
+        const t = window.flamingoTween;
+        const p = t ? (Date.now() - t.at) / TILE_TIME : 1;
+        if (p >= 1) {
+            return null;
+        }
+        const e = 1 - Math.pow(1 - Math.max(0, p), t.quad ? 2 : 3);
+        const mix = (k) => t.from[k] + (t.to[k] - t.from[k]) * e;
+        return { x: mix("x"), y: mix("y"), width: mix("width"), height: mix("height") };
     }
 
     // a box against the monitor's left or right edge, three fifths of its height or more
@@ -141,11 +214,32 @@ class FlamingoWindows {
         return side && box.height >= scr.height * 0.6;
     }
 
-    ease(window, old) {
-        if (window.move || window.resize || window.minimized || window.fullScreen || window.flamingoIn || window.flamingoOut) {
+    ease(window, old, quad) {
+        if (window.move || window.resize || window.minimized || window.fullScreen || window.flamingoOut || this.still()) {
+            this.drop(window);
+            return;
+        }
+        // just opened, or just back from its icon: that, in its new place
+        if (this.live(window, "flamingoIn") || this.live(window, "flamingoUnmin")) {
+            if (Date.now() - (window.flamingoInAt || 0) < TILE_LATE) {
+                if (this.live(window, "flamingoIn")) {
+                    cancel(window.flamingoIn);
+                    delete window.flamingoIn;
+                    this.open(window);
+                } else {
+                    cancel(window.flamingoUnmin);
+                    delete window.flamingoUnmin;
+                    this.unminimized(window, true);
+                }
+            }
             return;
         }
         const now = window.geometry;
+        // (only moved: its picture is the same)
+        if (this.live(window, "flamingoFade") && !window.flamingoTween && old && Math.abs(old.width - now.width) < 1 && Math.abs(old.height - now.height) < 1) {
+            cancel(window.flamingoFade);
+            delete window.flamingoFade;
+        }
         if (!old || old.width <= 0 || old.height <= 0 || (old.x === now.x && old.y === now.y
                 && old.width === now.width && old.height === now.height)) {
             return;
@@ -154,29 +248,52 @@ class FlamingoWindows {
             cancel(window.flamingoTile);
             delete window.flamingoTile;
         }
+        old = this.seen(window) || old;
+        window.flamingoTween = { from: { x: old.x, y: old.y, width: old.width, height: old.height },
+                                 to: { x: now.x, y: now.y, width: now.width, height: now.height }, at: Date.now(), quad: quad };
+        if (this.live(window, "flamingoFade")) {
+            window.flamingoFadeTill = Date.now() + TILE_TIME;
+            retarget(window.flamingoFade, 1, TILE_TIME);
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
         const dx = (old.x + old.width / 2) - (now.x + now.width / 2);
         const dy = (old.y + old.height / 2) - (now.y + now.height / 2);
-        window.flamingoTile = animate({
+        this.mark(window, "flamingoTile", TILE_TIME, animate({
             window: window,
-            curve: QEasingCurve.OutCubic,
-            duration: animationTime(TILE_TIME),
+            curve: quad ? QEasingCurve.OutQuad : QEasingCurve.OutCubic,
+            duration: TILE_TIME,
             keepAlive: false,
             animations: [
                 { type: Effect.Size, from: { value1: old.width, value2: old.height }, to: { value1: now.width, value2: now.height } },
                 { type: Effect.Translation, from: { value1: dx, value2: dy }, to: { value1: 0, value2: 0 } }
             ]
-        });
+        }));
     }
 
-    // (each animation's own mark goes when it ends: an opening's stayed,
-    // and a window that had opened with one never eased into the layout)
-    ended(window, id) {
-        for (const k of ["flamingoTile", "flamingoIn"]) {
-            if (window[k] !== undefined && (id === undefined || window[k] == id)) {
+    // an animation's mark on its window: its id, and when it is over (KWin
+    // tells animationEnded the window alone, the id always 0: a mark waiting
+    // for its own id stayed, and a window that had opened with an animation
+    // never eased into the layout, 2026-12-17)
+    mark(window, k, ms, id) {
+        window[k] = id;
+        window[k + "Till"] = Date.now() + ms;
+    }
+    live(window, k) {
+        return window[k] !== undefined && Date.now() < window[k + "Till"];
+    }
+    ended(window) {
+        for (const k of ["flamingoTile", "flamingoFade", "flamingoIn", "flamingoUnmin"]) {
+            // (it may come a frame or two before its time by this clock)
+            if (window[k] !== undefined && Date.now() > window[k + "Till"] - 40) {
                 delete window[k];
+                if (k === "flamingoTile") {
+                    delete window.flamingoTween;
+                }
             }
         }
-        window.setData(Effect.WindowForceBlurRole, null);
+        if (!this.live(window, "flamingoTile") && !this.live(window, "flamingoMin")) {
+            window.setData(Effect.WindowForceBlurRole, null);
+        }
     }
 
     watch(window) {
@@ -184,8 +301,26 @@ class FlamingoWindows {
         if (window.windowFrameGeometryChanged) {
             window.windowFrameGeometryChanged.connect((w, old) => this.moved(w || window, old));
         }
+        if (window.windowFrameGeometryAboutToChange) {
+            window.windowFrameGeometryAboutToChange.connect(() => {
+                if (this.layout()) {
+                    this.before(window);
+                }
+            });
+        }
         if (window.windowMaximizedStateAboutToChange) {
-            window.windowMaximizedStateAboutToChange.connect((w) => { (w || window).flamingoMaxAt = Date.now(); });
+            window.windowMaximizedStateAboutToChange.connect(() => {
+                window.flamingoMaxAt = Date.now();
+                this.before(window);
+            });
+        }
+        // one of the layout's stretched by hand: the others keep up with it
+        if (window.windowStartUserMovedResized) {
+            window.windowStartUserMovedResized.connect(() => {
+                this.drop(window);
+                this.stretching = window.resize;
+            });
+            window.windowFinishUserMovedResized.connect(() => { this.stretching = false; });
         }
         if (window.windowTileAboutToChange) {
             window.windowTileAboutToChange.connect((w) => this.tileChanging(w || window));
@@ -210,24 +345,29 @@ class FlamingoWindows {
         if (!this.ours(window) || !window.visible) {
             return;
         }
+        window.flamingoInAt = Date.now();
+        this.open(window);
+    }
+
+    open(window) {
         window.setData(Effect.WindowForceBlurRole, true);
         const h = window.geometry.height;
         if (window.dialog || window.modal) {
-            window.flamingoIn = animate({
+            this.mark(window, "flamingoIn", this.time(DIALOG_SHOW_TIME), animate({
                 window: window,
                 curve: QEasingCurve.OutQuad,
-                duration: animationTime(DIALOG_SHOW_TIME),
+                duration: this.time(DIALOG_SHOW_TIME),
                 animations: [
                     { type: Effect.Scale, from: { value1: 1, value2: 0 } },
                     { type: Effect.Opacity, from: 0 }
                 ]
-            });
+            }));
             return;
         }
-        window.flamingoIn = animate({
+        this.mark(window, "flamingoIn", this.time(SHOW_TIME), animate({
             window: window,
             curve: QEasingCurve.OutExpo,
-            duration: animationTime(SHOW_TIME),
+            duration: this.time(SHOW_TIME),
             animations: [
                 { type: Effect.Scale, from: { value1: 0.01, value2: 0.05 } },
                 // (the scale is about its middle: moved down by what it lost
@@ -235,7 +375,7 @@ class FlamingoWindows {
                 { type: Effect.Translation, from: { value1: 0, value2: h * (1 - 0.05) / 2 }, to: { value1: 0, value2: 0 } },
                 { type: Effect.Opacity, from: 0 }
             ]
-        });
+        }));
     }
 
     closed(window) {
@@ -254,7 +394,7 @@ class FlamingoWindows {
             window.flamingoOut = animate({
                 window: window,
                 curve: QEasingCurve.OutQuad,
-                duration: animationTime(DIALOG_DESTROY_TIME),
+                duration: this.time(DIALOG_DESTROY_TIME),
                 animations: [
                     { type: Effect.Scale, to: { value1: 1, value2: 0 } },
                     { type: Effect.Opacity, to: 0 }
@@ -265,7 +405,7 @@ class FlamingoWindows {
         window.flamingoOut = animate({
             window: window,
             curve: QEasingCurve.OutQuad,
-            duration: animationTime(DESTROY_TIME),
+            duration: this.time(DESTROY_TIME),
             animations: [
                 { type: Effect.Scale, to: 0.8 },
                 { type: Effect.Opacity, to: 0 }
@@ -341,19 +481,22 @@ class FlamingoWindows {
         }
         window.setData(Effect.WindowForceBlurRole, true);
         const m = this.moves(window, this.place(window));
-        window.flamingoMin = animate({
+        this.mark(window, "flamingoMin", this.time(MINIMIZE_TIME), animate({
             window: window,
             curve: QEasingCurve.OutExpo,
-            duration: animationTime(MINIMIZE_TIME),
+            duration: this.time(MINIMIZE_TIME),
             keepAlive: false,
             animations: [
                 { type: Effect.Size, from: m.size, to: m.small },
                 { type: Effect.Translation, from: { value1: 0, value2: 0 }, to: m.shift }
             ]
-        });
+        }));
     }
 
-    unminimized(window) {
+    unminimized(window, again) {
+        if (!again) {
+            window.flamingoInAt = Date.now();
+        }
         if (effects.hasActiveFullScreenEffect || !this.ours(window)) {
             return;
         }
@@ -372,16 +515,16 @@ class FlamingoWindows {
         }
         window.setData(Effect.WindowForceBlurRole, true);
         const m = this.moves(window, this.place(window));
-        window.flamingoUnmin = animate({
+        this.mark(window, "flamingoUnmin", this.time(MINIMIZE_TIME), animate({
             window: window,
             curve: QEasingCurve.OutExpo,
-            duration: animationTime(MINIMIZE_TIME),
+            duration: this.time(MINIMIZE_TIME),
             keepAlive: false,
             animations: [
                 { type: Effect.Size, from: m.small, to: m.size },
                 { type: Effect.Translation, from: m.shift, to: { value1: 0, value2: 0 } }
             ]
-        });
+        }));
     }
 }
 

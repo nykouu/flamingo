@@ -98,9 +98,9 @@ KEY_NAMES = {k[0] for k in KEYS}
 # window sent there (KWin keeps it maximized or tiled as it was). The keys
 # are taken from KWin's "Switch One Desktop to the Left…", which had them.
 # (direction, label, dx, dy, Qt's code)
-MONS = [("left", "Move window one monitor to the left", -1, 0, 0x15000012),
-        ("right", "Move window one monitor to the right", 1, 0, 0x15000014),
-        ("up", "Move window one monitor up", 0, -1, 0x15000013),
+# (left and right: kwin/scripts/flamingo-wm's, whose keys they share with the
+# tiling set's narrower and wider)
+MONS = [("up", "Move window one monitor up", 0, -1, 0x15000013),
         ("down", "Move window one monitor down", 0, 1, 0x15000015)]
 MON_JS = """
 function monMove(dx, dy) {
@@ -918,7 +918,8 @@ def watch_kwin():
             # brightness, the player) both hear; one the logic emitted itself
             # it would not hear
             ev = params.unpack()[0]
-            if ev in KEY_NAMES:
+            # (tiling_toggle: Super+T, kwin/scripts/flamingo-wm)
+            if ev in KEY_NAMES or ev == "tiling_toggle":
                 env = dict(os.environ, PLEAMAR_SOCKETS=os.path.join(RUN, "pleamar"))
                 subprocess.Popen(["pleamar", "--say", "wm", "emit " + ev], env=env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1219,11 +1220,18 @@ def watch_kwin():
             if tool:
                 subprocess.run([tool, "--file", "kwinrc", "--group", f[1], "--key", f[2], f[3]],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                if f[1:] == ["Plugins", "maximizeEnabled", "false"]:
+                    # (KWin's reconfigure takes no effect out: two would
+                    # animate each maximize until the next login)
+                    try:
+                        kwin("/Effects", "org.kde.kwin.Effects", "unloadEffect", ("maximize",), "(s)")
+                    except GLib.Error:
+                        pass
                 if f[1] in EFFECT_OF:
                     pending["effects"].add(EFFECT_OF[f[1]])
                 # (once for a burst of keys)
                 if not pending["reconf"]:
-                    pending["reconf"] = GLib.timeout_add(150, reconfigure)
+                    pending["reconf"] = GLib.timeout_add(40, reconfigure)
 
     # the shell's lines, every one that has arrived (several come at once:
     # a line at a time through Python's own buffer would leave the rest

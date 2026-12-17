@@ -40,7 +40,7 @@ STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/
 META, SHIFT, ALT, CTRL = 0x10000000, 0x02000000, 0x08000000, 0x04000000
 KEY = {"Left": 0x01000012, "Up": 0x01000013, "Right": 0x01000014, "Down": 0x01000015,
        "PgUp": 0x01000016, "PgDown": 0x01000017, "A": 0x41, "H": 0x48, "F": 0x46, "Tab": 0x01000001,
-       "Q": 0x51, "F4": 0x01000033, "Return": 0x01000004, "L": 0x4c, "M": 0x4d, "Esc": 0x01000000}
+       "Q": 0x51, "F4": 0x01000033, "Return": 0x01000004, "L": 0x4c, "M": 0x4d, "T": 0x54, "Esc": 0x01000000}
 # Shift and a digit: KDE keeps both forms (Meta+Shift+1, and the symbol a US
 # layout gives, Meta+!) so either matches
 SHIFTED = {1: 0x21, 2: 0x40, 3: 0x23, 4: 0x24, 5: 0x25, 6: 0x5e, 7: 0x26, 8: 0x2a, 9: 0x28}
@@ -63,15 +63,17 @@ def binds():
     # tile_left / tile_right, maximize, unmaximize (mutter's Super+Down), and
     # while Tiling is on the tiling set on the same keys (parts/wm/tilekeys.plm:
     # focus, swap, the master's width): kwin/scripts/flamingo-wm's own actions,
-    # which do one or the other
+    # which do one or the other as the workspace is tiled or not; and
+    # tiling_toggle (KWin's Edit Tiles had Meta+T)
+    kwin("FlamingoTilingToggle", [META | KEY["T"]], "Meta+T", "Flamingo: Turn Tiling On or Off")
     kwin("FlamingoSuperLeft", [META | KEY["Left"]], "Meta+Left", "Flamingo: Tile Left or Focus Left")
     kwin("FlamingoSuperRight", [META | KEY["Right"]], "Meta+Right", "Flamingo: Tile Right or Focus Right")
     kwin("FlamingoSuperUp", [META | KEY["Up"]], "Meta+Up", "Flamingo: Maximize or Focus Up")
     kwin("FlamingoUnmaximize", [META | KEY["Down"]], "Meta+Down", "Flamingo: Restore Window")
     for d in ("Left", "Right", "Up", "Down"):
         kwin("FlamingoMove" + d, [META | SHIFT | KEY[d]], "Meta+Shift+" + d, "Flamingo: Move Window " + d)
-    kwin("FlamingoNarrower", [META | CTRL | KEY["Left"]], "Meta+Ctrl+Left", "Flamingo: Main Area Narrower")
-    kwin("FlamingoWider", [META | CTRL | KEY["Right"]], "Meta+Ctrl+Right", "Flamingo: Main Area Wider")
+    kwin("FlamingoNarrower", [META | CTRL | KEY["Left"]], "Meta+Ctrl+Left", "Flamingo: Window to the Left Monitor or Main Area Narrower")
+    kwin("FlamingoWider", [META | CTRL | KEY["Right"]], "Meta+Ctrl+Right", "Flamingo: Window to the Right Monitor or Main Area Wider")
     kwin("FlamingoTilingFloat", [META | SHIFT | KEY["F"], META | ALT | KEY["F"]], "Meta+Shift+F, Meta+Alt+F", "Flamingo: Float or Tile Window")
     kwin("Window Minimize", [META | KEY["H"]], "Meta+H")
     # minimize_all (keys-flamingo.conf Super+M): kwin/scripts/flamingo-wm's own
@@ -153,6 +155,13 @@ def apply_live(b, st):
     # as given without asking, so one given, not seen and with none is given
     # again)
     took = st.setdefault("took", [])
+    # (until 2026-12-17 the shell's bridge had Meta+Ctrl+Left / Right for the
+    # window's monitor, and took them from these two each time it started:
+    # they were not left without a key by the user)
+    if "narrower" not in st.setdefault("mended", []):
+        st["mended"].append("narrower")
+        for l in (given, took):
+            l[:] = [t for t in l if t not in ("kwin/FlamingoNarrower", "kwin/FlamingoWider")]
     changed = 0
     for comp, action, cname, aname, keys, _ in binds():
         ident = [comp, action, cname, aname]

@@ -1785,3 +1785,16 @@ the portal waited for it, both for 25 s. Fixed in 0.2.3.
   with `git sparse-checkout set source` in
   `~/.local/share/flamingo/app-themes` (installer/steps.go appThemes; else
   fetched the first time). Kaint needs nothing.
+
+## Tiling on Plasma: what it writes (2026-12-17)
+
+- kwinrc `[Plugins] maximizeEnabled=false` (kwin/effects/flamingo-windows
+  animates maximize; the installer's, put back by Uninstall; the shell writes
+  it too), `[Script-flamingo-wm] PerWorkspace, Layouts`, and, with Settings ›
+  Multitasking › Focus on hover, `[Windows] FocusPolicy, DelayFocusInterval`
+  (80; taken out by Uninstall).
+- Keys (tools/plasma-shortcuts.py, at the shell's start): Meta+T to
+  `FlamingoTilingToggle` (from KWin's Edit Tiles), Meta+Ctrl+Left / Right to
+  `FlamingoNarrower` / `FlamingoWider`, which also move a window between
+  monitors where the workspace is not tiled (until now the bridge's
+  `FlamingoMon_left` / `_right`, which had taken the keys from them).
