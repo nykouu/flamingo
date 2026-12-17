@@ -62,7 +62,9 @@ return function()
 		return 0
 	end
 
+	local lite = false
 	local build, read
+	require("settings/edition").lite(function(x) lite = x; if x and build and fact["st.page"] == PG then build() end end)
 	local function refresh() after(150, function() read() end) end
 	local function go(to, title)
 		page = to
@@ -77,12 +79,15 @@ return function()
 		local desc = ""
 		local function add(r) rows[#rows + 1] = r end
 		if page == 0 then
-			add({ kind = 1, group = true, head = "System", icon = 10, title = "Screen Lock", sub = "Automatic screen lock",
-				act = function() go(1, "Screen Lock") end })
-			if has_geo then
-				add({ kind = 1, icon = 11, title = "Location", sub = "Control access to your location", act = function() go(2, "Location") end })
+			-- (Flamingo Lite has the desktop's own lock screen, and its idle)
+			if not lite then
+				add({ kind = 1, group = true, head = "System", icon = 10, title = "Screen Lock", sub = "Automatic screen lock",
+					act = function() go(1, "Screen Lock") end })
 			end
-			add({ kind = 1, icon = 12, title = "File History & Trash", sub = "Remove saved data and files",
+			if has_geo then
+				add({ kind = 1, group = lite, head = lite and "System" or nil, icon = 11, title = "Location", sub = "Control access to your location", act = function() go(2, "Location") end })
+			end
+			add({ kind = 1, group = lite and not has_geo, head = (lite and not has_geo) and "System" or nil, icon = 12, title = "File History & Trash", sub = "Remove saved data and files",
 				act = function() go(3, "File History & Trash") end })
 			add({ kind = 1, group = true, head = "Devices", icon = 13, title = "Cameras", sub = "Control camera access",
 				act = function() go(4, "Cameras") end })

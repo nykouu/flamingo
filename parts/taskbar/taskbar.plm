@@ -55,6 +55,13 @@ part Taskbar {
         image iw_view_app_grid_64 { at: tk.sx + tk.bw / 2 - tk.is * 3 / 8, tb.h / 2 - tk.is * 3 / 8; size: tk.is * 3 / 4, tk.is * 3 / 4; tint: tb.fg; show: (not sm.has_start and sm.icon == 0) or sm.icon == 1 or (sm.icon == 2 and not sm.has_cust) }
         zone box tkst { from: tk.sx, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and pe.v.0; label: "Start"; role: button; checked: menu.open == start }
         }
+        // where the bar was pressed in KWin's overview (Taskbar in Overview:
+        // KWin has the pointer there and says the place, lite.plm lbc): the
+        // same as a press here, but that a focused program is gone to, not
+        // put away
+        fact tkh.x = 0
+        fact tkh.n = 0
+        on change tkh.n while pe.v.0 and tkh.x >= tk.sx and tkh.x < tk.sx + tk.bw { menu.open = start }
         repeat k in 0..12 {
             let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)
             let oc = if(ui.sw_here, 0, dk.oc.$k)
@@ -102,6 +109,11 @@ part Taskbar {
             // (current workspace only: its window here, or a new one)
             on release tkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k == 0 { emit tk.new(k); menu.open = none; ov.open = false; hp.k = -1 }
             on release tkz.$k while dk.dr == k and not dk.drm and ui.sw_here and dk.hn.$k > 0 and not (foc and win.focus >= 0) { dk.goto = dk.best.$k; menu.open = none; ov.open = false; hp.k = -1 }
+            let hit = vis and pe.v.3 and tkh.x >= x and tkh.x < x + tk.bw and screen.index == mon.main
+            on change tkh.n while hit and not ui.sw_here and not (wn == 0 and oc > 0) { emit tk.go(k) }
+            on change tkh.n while hit and not ui.sw_here and wn == 0 and oc > 0 { dk.goto = dk.ow.$k }
+            on change tkh.n while hit and ui.sw_here and dk.hn.$k == 0 { emit tk.new(k) }
+            on change tkh.n while hit and ui.sw_here and dk.hn.$k > 0 { dk.goto = dk.best.$k }
             // window previews (parts/taskbar/previews.plm)
             on hover tkz.$k for 500ms while hp.on and wn > 0 and dk.dr < 0 { hp.k = k; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
             on enter tkz.$k while dk.dr < 0 and hp.on and hp.k >= 0 and wn == 0 { hp.k = -1 }
@@ -140,6 +152,9 @@ part Taskbar {
             on press tkxz.$j while xv and foc and dk.xc.$j >= 1 and win.focus >= 0 and xk < 0 { emit tk.minf; hp.k = -1 }
             on press tkxz.$j while xv and xk >= 0 and not (foc and dk.xc.$j >= 1 and win.focus >= 0) { emit tk.go(xk); menu.open = none; ov.open = false; hp.k = -1 }
             on press tkxz.$j while xv and xk < 0 { dk.goto = dk.xw.$j; menu.open = none; ov.open = false; hp.k = -1 }
+            let hit = xv and pe.v.3 and tkh.x >= x and tkh.x < x + tk.bw and screen.index == mon.main
+            on change tkh.n while hit and xk >= 0 { emit tk.go(xk) }
+            on change tkh.n while hit and xk < 0 { dk.goto = dk.xw.$j }
             on hover tkxz.$j for 500ms while hp.on and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }
             on enter tkxz.$j while hp.on and hp.k >= 0 and xk < 0 { hp.k = -1 }
             on enter tkxz.$j while hp.on and hp.k >= 0 and xk >= 0 { hp.k = xk; hp.ax = x + tk.bw / 2; hp.ay = tk.ay; hp.side = tk.side }

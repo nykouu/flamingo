@@ -798,6 +798,7 @@ return function()
 		fact["ap.static"] = c["static_workspace"] == "1"
 		fact["ap.cube"] = c["desktop_cube"] == "1"
 		fact["ap.jelly"] = c["jelly_mode"] == "1"
+		fact["ap.otb"] = c["overview_taskbar"] == "1"
 		fact["ap.cubed"] = c["cube_drag_desktop"] == "1"
 		fact["ap.cubep"] = c["cube_drag_panel"] == "1"
 		fact["ap.jl"] = math.max(0, math.min(4, math.floor(tonumber(c["jelly_level"]) or 2)))
@@ -876,7 +877,7 @@ return function()
 	end)
 	-- (heard as the scene's fact changes, not 30 ms after the press: a frame
 	-- longer than that and the old value was saved)
-	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" },
+	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.otb"] = { "overview_taskbar", "lay.otb" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" },
 		["ap.cubed"] = { "cube_drag_desktop", "ui.cube_desk" }, ["ap.cubep"] = { "cube_drag_panel", "ui.cube_panel" },
 		["ap.jlr"] = { "jelly_resize", "ui.jelly_rs" } }) do
 		on("fact:" .. ev, function()

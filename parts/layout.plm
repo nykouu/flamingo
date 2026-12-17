@@ -120,6 +120,7 @@ part Layout {
     fact lay.op = 1                     // the taskbar's and the dock's background (panel-opacity / background-opacity)
     fact lay.ext = false                // Top Bar & Dock: the dock from edge to edge (Dash to Dock extend-height)
     fact lay.sab = true                 // a dock's Show Apps button (show-show-apps-button)
+    fact lay.otb = 0                    // Taskbar in Overview: 1, it stays there instead of the top bar and the dash
     fact lay.prev = false               // window previews on hover (Dash to Panel show-window-previews)
     fact lay.ind = 0                    // running indicator: 0 the layout's own (taskbar a line, docks dots), 1 dots, 2 a line
     fact sm.icon = 0                    // the start button: 0 the distribution's logo, 1 Show Apps' (ArcMenu menu-button-icon), 2 a picture of one's own
@@ -189,6 +190,7 @@ part Layout {
     prop pn.trw = 0 ~0ms                // the tray's width (the right box: the tray, then the indicators)
     let lay.tb = lay.mode == 1
     let lay.ttop = lay.tb and lay.tpos == 1
+    let lay.keep = lay.tb and lay.otb == 1     // the overview has the taskbar, not the top bar and the dash
     let lay.dock = lay.mode == 2 or lay.mode == 3
     let lay.left = lay.mode == 3
     // the bar: 48 px along the bottom as a taskbar, GNOME's along the top

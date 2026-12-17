@@ -500,8 +500,24 @@ real press is the owner's to try.
   Cube" (no key of its own), and the effect takes the pointer over with its
   button down (Core.qml startTurn; ScreenView `turner`, a PinchHandler of one
   point: a MouseArea or a DragHandler needs the press, which was the shell's).
+  Measured in a private KWin at 3840 × 2160 with a 1000 Hz pointer
+  (2026-12-17): the desktop stood still for 205 ms as such a drag began,
+  KWin decoding the wallpaper twice for pictures that were hidden or tiny;
+  it is 25 ms now, for the overview and every workspace switch as well. The
+  cube turns once a frame at most, not at each of the mouse's reports
+  (`turnPace`), and the glass behind the windows keeps its picture while it
+  turns (`glassStill`): under half the processor time.
   Not taken over: the panorama behind it and carrying a window past the
   screen's edge.
+- **Taskbar in Overview** (Advanced Layout Settings › Panel, Taskbar layout;
+  settings.conf `overview_taskbar`, off; the shell's `lay.otb`): the taskbar
+  stays where it is instead of becoming the top bar, and its monitor has no
+  dash (ScreenView `keepBar`; mainline: parts/overview/layout.plm `ov.kb`).
+  A press on it in KWin's overview is told to the shell with its place
+  (BarClick), which does what is there: an app, the start menu, the clock,
+  Quick Settings. That place never arrived before 2026-12-17, with any
+  layout (an event the logic emits brings the scene no number): it is a fact
+  now, `lbc.f`.
 - **Jelly Mode** (Appearance › More; settings.conf `jelly_mode`, off): KWin's
   own Wobbly Windows, a port of Compiz's as the Compiz windows effect
   extension is. Its cog: Intensity (`jelly_level` 0 to 4, KWin's

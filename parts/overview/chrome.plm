@@ -172,7 +172,7 @@ part OverviewChrome {
     let dk.vx = dk.bx + round((dk.bw - dk.tile) / 2)
     group {
         z: if(dk.pers, if(wm.fs_here > 0.5 and not ov.open, -1, 999989), 999990)
-        show: oc.primary and ov.t > 0.01 or dk.pers
+        show: oc.primary and ov.t > 0.01 and not ov.kb or dk.pers
         opacity: if(dk.pers, 1, ov.t)
         group {
             box { from: dk.bx, dk.by; size: dk.bw, dk.bh; corner: if(dk.vert or dk.ext, 0, shell.modal_radius + shell.padding * 2); color: shell.dock_bg_color

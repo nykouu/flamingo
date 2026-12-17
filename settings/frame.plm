@@ -77,6 +77,13 @@ part SettingsFrame {
     // pleamar-wm's session.conf and keys.conf), so their sidebar rows open
     // KDE's modules in System Settings (st.kcm) instead of Flamingo's pages
     fact st.plasma = false
+    // Flamingo Lite (any other desktop, or Plasma without Flamingo's KWin
+    // effects; settings/panels.luau says): what only pleamar-wm or KWin does
+    // is left out. Its four panels are gone from the sidebar and the search
+    // (Displays, Multitasking, Mouse & Touchpad, Keyboard)
+    fact st.lite = false
+    on change st.lite while st.lite and (st.page == pg.displays or st.page == pg.multitasking or st.page == pg.mouse or st.page == pg.keyboard) { st.page = pg.appearance }
+    on change st.page while st.lite and (st.page == pg.displays or st.page == pg.multitasking or st.page == pg.mouse or st.page == pg.keyboard) { st.page = pg.appearance }
     event st.kcm ->
     let st.ban = if(st.relogin and (st.page == pg.mouse or st.page == pg.keyboard) and not st.sub, 46, 0)
     let st.free = not st.modal
@@ -108,10 +115,10 @@ part SettingsFrame {
     // 13 px between sections
     let st.slot_y0 = st.hb + st.sbar + 6 - st.sbs
     let st.sep_y = st.slot_y0 + 3 * (st.row_h + 2) + 6
-    let st.sep_y2 = st.slot_y0 + 8 * (st.row_h + 2) + 13 + 6
-    let st.sep_y3 = st.slot_y0 + 12 * (st.row_h + 2) + 26 + 6
+    let st.sep_y2 = st.slot_y0 + if(st.lite, 6, 8) * (st.row_h + 2) + 13 + 6
+    let st.sep_y3 = st.slot_y0 + if(st.lite, 10, 12) * (st.row_h + 2) + 26 + 6
     let st.sep_y4 = st.slot_y0 + 14 * (st.row_h + 2) + 39 + 6
-    let st.sb_h = 6 + 17 * (st.row_h + 2) + 4 * 13 + 6
+    let st.sb_h = 6 + if(st.lite, 13, 17) * (st.row_h + 2) + if(st.lite, 3, 4) * 13 + 6
     let st.sb_max = max(st.sb_h - (st.H - st.hb - st.sbar), 0)
 
     // the window buttons, as button-layout says (Appearance's logic fills
@@ -237,10 +244,15 @@ part SettingsFrame {
     box { from: 6 + 6, st.sep_y; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
     box { from: 6 + 6, st.sep_y2; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
     box { from: 6 + 6, st.sep_y3; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
-    box { from: 6 + 6, st.sep_y4; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a }
+    box { from: 6 + 6, st.sep_y4; size: st.sbw - 24, 1; color: #000006; opacity: adw.sidebar_border_a; show: not st.lite }
     repeat d in 0..17 {
         let k = pick(d, 0, 10, 1, 15, 2, 3, 4, 5, 11, 6, 12, 16, 7, 8, 13, 14, 9)
-        let y = st.slot_y0 + d * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 12, 13, 0) + if(d >= 14, 13, 0)
+        // (Flamingo Lite: those four left out, the rows under each moved up)
+        let gone = st.lite and (d == 3 or d == 6 or d == 12 or d == 13)
+        let up = if(st.lite, (d > 3) + (d > 6) + (d > 12) + (d > 13), 0)
+        let y = st.slot_y0 + (d - up) * (st.row_h + 2) + if(d >= 3, 13, 0) + if(d >= 8, 13, 0) + if(d >= 12, 13, 0) + if(d >= 14 and not st.lite, 13, 0)
+        group {
+        show: not gone
         box { from: 6, y; size: st.sbw - 12, st.row_h; corner: adw.menu_radius; color: st.fg
               opacity: if(st.page == k and not st.narrow, adw.selected_a + 0.03 * str.$d.hover, adw.hover_a * str.$d.hover) }
         let ix = 6 + 8 + 6
@@ -264,9 +276,10 @@ part SettingsFrame {
         image iw_gs_accounts { at: ix, iy; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: k == 16 }
         text pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays", "Online Accounts") { at: ix + 16 + 12, y + st.row_h / 2; anchor: left center; width: st.sbw - 12 - 50; lines: 1
              size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        }
         // (only its part below the header bar and the search entry: a row
         // scrolled under them must not take a press meant for them)
-        zone box str.$d { from: 6, max(y, st.hb + st.sbar); size: st.sbw - 12, max(0, st.row_h - max(0, st.hb + st.sbar - y)); corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon)
+        zone box str.$d { from: 6, max(y, st.hb + st.sbar); size: st.sbw - 12, max(0, st.row_h - max(0, st.hb + st.sbar - y)); corner: adw.menu_radius; cursor: pointer; active: st.free and st.sbon and y + st.row_h > st.hb + st.sbar and not (st.find and st.qon) and not gone
                           label: pick(k, "Wi-Fi", "Bluetooth", "Sound", "Power", "Multitasking", "Appearance", "Notifications", "Mouse & Touchpad", "Keyboard", "System", "Network", "Apps", "Search", "Accessibility", "Privacy & Security", "Displays", "Online Accounts"); role: tab; selected: st.page == k }
         on press str.$d while not (st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays)) { st.page = k; st.showc = true }
         on press str.$d while st.plasma and (k == pg.mouse or k == pg.keyboard or k == pg.displays) { emit st.kcm(k) }

@@ -21,7 +21,7 @@ part TopBar {
     // the taskbar (lay.tb) fades out with the overview, which has its dock
     // where the taskbar sits, and comes back at the top as a top bar
     // (session.plm tb.tk)
-    let tb.fade = if(lay.tb, abs(1 - 2 * ov.t), 1)
+    let tb.fade = if(lay.tb and not lay.keep, abs(1 - 2 * ov.t), 1)
     event tb.activities
     event tb.datemenu
     event tb.quicksettings
@@ -121,7 +121,14 @@ part TopBar {
     measure tb.pctm
     // (redesigned flyouts) Flamingo's own battery, 24 px wide: its slot grows by 8
     let tb.bx = if(not ui.legacy and tb.bat_present, 8, 0)
-    let tb.pct_w = if(tb.bat_pct and tb.bat_present, tb.pctm.width + shell.margin, 0) + tb.bx
+    // the headphones' and the controller's batteries in its place, on a
+    // computer without one (parts/system.plm bd.bar): each its picture and
+    // its percentage, the second a slot's step after the first
+    measure tb.bdm0
+    measure tb.bdm1
+    let tb.bd1 = shell.icon + shell.margin + tb.bdm0.width + 2 * shell.margin + shell.padding
+    let tb.bd_w = if(bd.bar >= 1, shell.margin + tb.bdm0.width, 0) + if(bd.bar >= 2, tb.bd1 - tb.bdm0.width + tb.bdm1.width, 0)
+    let tb.pct_w = if(tb.bat_pct and tb.bat_present, tb.pctm.width + shell.margin, 0) + tb.bx + tb.bd_w
     let tb.qs_w = tb.qn * tb.slot + (tb.qn - 1) * shell.margin + 2 * tb.hpad + tb.pct_w
     let tb.qs_x = if(tb.tk, pn.x.7, tb.W - tb.qs_w)
     let tb.q0 = tb.qs_x + tb.hpad + shell.margin + shell.icon / 2
@@ -167,8 +174,8 @@ part TopBar {
         zone box tb.wz { from: tb.bx0, 0; size: tb.bw, tb.h; active: tb.ov < 0.01 and menu.open == none and apm.open < 0; label: "Top bar"; role: region }
         // (not over the tray's icons, which have their own scroll: the rules
         // read the tray's place, parts/topbar/appindicators.plm, after this)
-        on scroll tb.wz while tb.wheel_ok and wheel <= -0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
-        on scroll tb.wz while tb.wheel_ok and wheel >= 0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
+        on scroll tb.wz while tb.wheel_ok and not ov.open and wheel <= -0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
+        on scroll tb.wz while tb.wheel_ok and not ov.open and wheel >= 0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
 
         // a middle click where the taskbar is empty: the overview, as the
         // start menu's Overview button (its own buttons take their presses)
@@ -230,7 +237,17 @@ part TopBar {
                     image iw_audio_volume_high { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 3 }
                     image iw_audio_volume_overamplified { at: tb.qx.vol - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: tb.vol_n == 4 }
                 }
-                image iw_system_shutdown { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tb.bat_present }
+                image iw_system_shutdown { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: not tb.bat_present and bd.bar == 0 }
+                group {
+                    show: bd.bar >= 1
+                    DeviceIcon(tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2, bd.k.0, bd.p.0, bd.c.0, tb.fg)
+                    text number(bd.p.0, 0, " %") { at: tb.qx.sys + shell.icon / 2 + shell.margin, tb.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.bdm0 }
+                }
+                group {
+                    show: bd.bar >= 2
+                    DeviceIcon(tb.qx.sys + tb.bd1 - shell.icon / 2, tb.h / 2 - shell.icon / 2, bd.k.1, bd.p.1, bd.c.1, tb.fg)
+                    text number(bd.p.1, 0, " %") { at: tb.qx.sys + tb.bd1 + shell.icon / 2 + shell.margin, tb.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.bdm1 }
+                }
                 image iw_battery_level_0 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: ui.legacy and (tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0) }
                 image iw_battery_level_0_charging { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: ui.legacy and (tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0) }
                 image iw_battery_level_10 { at: tb.qx.sys - shell.icon / 2, tb.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: tb.fg; show: ui.legacy and (tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10) }

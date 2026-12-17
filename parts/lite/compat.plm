@@ -130,12 +130,14 @@ part LiteCompat {
     let wm.top = lay.reserve_top
     let ov.W = max(screen.width, 1)
     let ov.H = max(screen.height, 1)
-    let ov.top = max(wm.top, if(lay.tb and screen.index == mon.main, shell.panel_h, 0))
+    // (Taskbar in Overview: no dash, and the room its bar takes)
+    let ov.kb = lay.keep and screen.index == mon.main
+    let ov.top = max(wm.top, if(ov.kb, if(lay.ttop, lay.bar_h, 0), if(lay.tb and screen.index == mon.main, shell.panel_h, 0)))
     let ov.entry_h = 2 * shell.padding * 1.5 + round(font.base * 1.25)
     let ov.icon = 64
     // (the search panel's room, parts/overview/appgrid.plm: the overview's own
     // sizes, parts/overview/layout.plm; its app grid never opens here)
-    let ov.box_h = ov.H - ov.top
+    let ov.box_h = ov.H - ov.top - if(ov.kb and not lay.ttop, lay.bar_h, 0)
     let ov.spacing = round(ov.box_h * 0.02)
     let ov.search_h = shell.padding * 2 + ov.entry_h + shell.padding
     let ov.small_h = round(ov.box_h * 0.15)

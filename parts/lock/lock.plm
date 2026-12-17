@@ -190,6 +190,17 @@ part Lock {
             image iw_audio_volume_medium { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 2 }
             image iw_audio_volume_high { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 3 }
             image iw_audio_volume_overamplified { at: lk.qx.vol - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: tb.vol_n == 4 }
+            // the headphones' and the controller's batteries, as on the bar (parts/topbar/topbar.plm)
+            group {
+                show: bd.bar >= 1
+                DeviceIcon(lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2, bd.k.0, bd.p.0, bd.c.0, shell.system_fg_color)
+                text number(bd.p.0, 0, " %") { at: lk.qx.sys + shell.icon / 2 + shell.margin, lk.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: shell.system_fg_color }
+            }
+            group {
+                show: bd.bar >= 2
+                DeviceIcon(lk.qx.sys + tb.bd1 - shell.icon / 2, lk.h / 2 - shell.icon / 2, bd.k.1, bd.p.1, bd.c.1, shell.system_fg_color)
+                text number(bd.p.1, 0, " %") { at: lk.qx.sys + tb.bd1 + shell.icon / 2 + shell.margin, lk.h / 2; anchor: left center; size: shell.font; weight: 700; family: font.ui; color: shell.system_fg_color }
+            }
             image iw_battery_level_0 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 0 }
             image iw_battery_level_0_charging { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 1 and tb.bat_level == 0 }
             image iw_battery_level_10 { at: lk.qx.sys - shell.icon / 2, lk.h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.system_fg_color; show: ui.legacy and tb.bat_present and tb.bat_state == 0 and tb.bat_level == 10 }

@@ -200,6 +200,7 @@ return function(b)
 		if c["dock_extend"] then fact["lay.ext"] = c["dock_extend"] == "1" end
 		if c["show_apps_button"] then fact["lay.sab"] = c["show_apps_button"] ~= "0" end
 		fact["lay.prev"] = c["window_previews"] == "1"
+		fact["lay.otb"] = tonumber(c["overview_taskbar"]) or 0
 		fact["lay.bmp"] = c["bar_media"] == "1"
 		local all = c["bar_media_buttons"] ~= "0"
 		local function btn(k) if c[k] == nil then return all end return c[k] ~= "0" end

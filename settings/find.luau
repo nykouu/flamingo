@@ -63,6 +63,8 @@ end
 
 return function()
 	local found = {}
+	local lite = false
+	require("settings/edition").lite(function(v) lite = v end)
 	local function search(q)
 		local query = norm(q)
 		fact["st.qon"] = query ~= ""
@@ -70,8 +72,9 @@ return function()
 		for w in query:gmatch("%S+") do words[#words + 1] = w end
 		found = {}
 		for order, p in ipairs(PANELS) do
-			local ok = true
-			for _, w in ipairs(words) do
+			-- (not in Flamingo Lite's sidebar: settings/frame.plm)
+			local ok = not (lite and (p.k == 15 or p.k == 4 or p.k == 7 or p.k == 8))
+			for _, w in ipairs(ok and words or {}) do
 				local m = false
 				for _, k in ipairs(p.keys) do
 					if k:sub(1, #w) == w then m = true; break end

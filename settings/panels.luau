@@ -17,6 +17,7 @@ return function()
 	local KCM = { [7] = "kcm_mouse", [8] = "kcm_keyboard", [15] = "kcm_kscreen" }
 	run("sh", { "-c", 'case "$XDG_CURRENT_DESKTOP" in *KDE*) test -e "${XDG_CONFIG_HOME:-$HOME/.config}/flamingo/plasma.json";; *) false;; esac' },
 		function(_, code) fact["st.plasma"] = code == 0 end)
+	require("settings/edition").lite(function(v) fact["st.lite"] = v end)
 	on("st.kcm", function(k)
 		local m = KCM[tonumber(k) or -1]
 		if m then run("systemsettings", { m }, function(out, code)

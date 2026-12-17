@@ -161,11 +161,14 @@ return function()
 		elseif #on_names > 1 then text["qs.bt_sub"] = #on_names .. " Connected"
 		else text["qs.bt_sub"] = "" end
 	end
+	local devbat = require("logic/devicebattery")
 	sys.watch("bluetooth", function(b)
 		if b.powered ~= nil then bt = b.powered end
 		if b.devices ~= nil then devices = b.devices end
 		show_bt()
+		devbat.bluetooth(bt and devices or {})
 	end)
+	devbat.start()
 	on("qs.bt_pick", function(i)
 		local d = shown_bt[(tonumber(i) or -1) + 1]
 		if not d then return end

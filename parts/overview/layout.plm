@@ -18,8 +18,10 @@ part OverviewLayout {
     let ov.H = max(screen.height, 1)
     // the work area's top (the bar); with the taskbar, the top bar the
     // overview shows instead (session.plm tb.tk) takes its height too
-    let ov.top = max(wm.top, if(lay.tb and screen.index == mon.main, shell.panel_h, 0))
-    let ov.box_h = ov.H - ov.top
+    // (Taskbar in Overview: no dash, and the room its bar takes)
+    let ov.kb = lay.keep and screen.index == mon.main
+    let ov.top = max(wm.top, if(ov.kb, if(lay.ttop, lay.bar_h, 0), if(lay.tb and screen.index == mon.main, shell.panel_h, 0)))
+    let ov.box_h = ov.H - ov.top - if(ov.kb and not lay.ttop, lay.bar_h, 0)
     let ov.spacing = round(ov.box_h * 0.02)                   // VERTICAL_SPACING_RATIO
     // .search-entry: margin 12 / 6; %entry_common padding 9 around a line
     let ov.entry_h = 2 * shell.padding * 1.5 + round(font.base * 1.25)
@@ -27,7 +29,7 @@ part OverviewLayout {
     // the dash: 64 px icons (baseIconSizes, it fits under 16 % of the height),
     // .overview-icon padding 6, .dash-background padding 12, edge offset 12
     let ov.icon = 64
-    let ov.dash_h = 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3
+    let ov.dash_h = if(ov.kb, 0, 2 * shell.padding * 2 + ov.icon + 2 * shell.padding + shell.margin * 3)
     // workspace thumbnails: shown with more than two workspaces (dynamic
     // workspaces; NUM_WORKSPACES_THRESHOLD), MAX_THUMBNAIL_SCALE 0.05, padding 6
     let ov.thumbs = ws.own and if(ws.dynamic, ws.n > 2, ws.n > 1)

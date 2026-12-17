@@ -202,7 +202,9 @@ return function(bus)
 		end
 		local wall = text["wall.shown"] or ""
 		if wall == "" then wall = text["wall.path"] or "" end
-		local st = { layout = mode, bar = { h = mode == 1 and (tonumber(fact["lay.tbh"]) or 48) or 32, bottom = mode == 1 },
+		local st = { layout = mode, bar = { h = mode == 1 and (tonumber(fact["lay.tbh"]) or 48) or 32, bottom = mode == 1 and (tonumber(fact["lay.tpos"]) or 0) ~= 1,
+				-- (Advanced Layout Settings › Taskbar in Overview)
+				keep = mode == 1 and fact["lay.otb"] == 1 },
 			dock = dock, sw = sw,
 			-- Settings › Appearance › More › Static Workspace: the overview's
 			-- windows stay where they are, scaled into their card
@@ -923,7 +925,10 @@ return function(bus)
 			-- a press on the bar's picture there (x/width): the scene finds
 			-- what is under it (lite.plm lite.bc), as its overview drew it
 			local x, w = tostring(v.barclick):match("^(%d+)/(%d+)$")
-			emit("lite.bc", (tonumber(x) or 0) / math.max(tonumber(w) or 1, 1))
+			-- (what the logic emits brings no number to the scene's rules: the
+			-- place is a fact, in ten thousandths of the width, then the event)
+			fact["lbc.f"] = math.floor((tonumber(x) or 0) / math.max(tonumber(w) or 1, 1) * 10000 + 0.5)
+			emit("lite.bc")
 		end
 	end, function(_, code) helper = nil; if not backend_known then backend() end end, { stdin = "open" })
 	if ok then helper = id else own_service(); backend() end
@@ -1001,7 +1006,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:lay.otb", "fact:lay.tpos", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

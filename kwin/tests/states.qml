@@ -115,6 +115,9 @@ Window {
             case 12:
                 // (its overview is GNOME's: a top bar, as mainline's, the taskbar fading out)
                 check("taskbar layout: opens with GNOME's top bar", fx.visible && view.item.topY === view.item.panelH && !view.item.bar.bottom && view.item.dashW === 0);
+                KWin.Workspace.shellState = { pid: 99, layout: 1, bar: { h: 48, bottom: true, keep: true }, dock: [] };
+                fx.shell = KWin.Workspace.shellState;
+                check("taskbar in overview: the bar kept, no top bar, no dash", view.item.keepBar && view.item.topY === 0 && view.item.bar.bottom && view.item.dashH === 0);
                 fx.toggle();
                 break;
             case 13:

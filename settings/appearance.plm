@@ -369,6 +369,12 @@ part SettingsAppearance {
     on ap.advd_set(k) { ap.advp = if(k == 1, 3, 0) }
     // (Super Key Opens without the start menu: Overview, Search)
     event ap.msk2_set
+    event ap.msk3_set
+    on ap.msk3_set(k) { ap.msk = k * 2; emit ap.msk_set(k * 2) }
+    // Taskbar in Overview (settings.conf overview_taskbar; the shell's lay.otb)
+    fact ap.otb = false
+    event ap.otb_tog
+    on ap.otb_tog { ap.otb = not ap.otb }
     on ap.msk2_set(k) { ap.msk = k + 1; emit ap.msk_set(k + 1) }
     on ap.tbh_set(v) { ap.tbh = 32 + round(v * 64) }
     on ap.di_set(v) { ap.di = 32 + round(v * 32) }
@@ -531,8 +537,9 @@ part SettingsAppearance {
     let ap.g11y = ap.c6y + 2 * sx.row2 + 24
     let ap.c11y = ap.g11y + ap.title_h
     // -- More: Legacy Flyouts, Static Workspace, and on Plasma Desktop Cube and Jelly Mode
-    let ap.c7n = if(st.plasma, 4, 2)
-    let ap.g7y = ap.c11y + 2 * sx.row2 + 24
+    // (Flamingo Lite: no lock screen of Flamingo's, no overview: Legacy Flyouts alone)
+    let ap.c7n = if(st.lite, 1, if(st.plasma, 4, 2))
+    let ap.g7y = if(st.lite, ap.g11y, ap.c11y + 2 * sx.row2 + 24)
     let ap.c7y = ap.g7y + ap.title_h
     let ap.fx = ap.px + round((ap.pw - (ap.cols * 144 + (ap.cols - 1) * 12)) / 2)
     let ap.bln = (ap.bl.0 > 0) + (ap.bl.1 > 0) + (ap.bl.2 > 0)
@@ -802,22 +809,28 @@ part SettingsAppearance {
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Style Colors")
 
         // ---- Lock Screen
+        group {
+        show: not st.lite
         text "Lock Screen" { at: ap.px, ap.g11y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c11y, ap.pw, 2 * sx.row2)
         SText(ap.px + 12, ap.c11y, sx.row2, ap.pw - 24 - 46 - 12, "Use Wallpaper", "Show the background, blurred, behind the lock screen", true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 / 2 - 13, ap.lockwall, ap.on, ap.lockwall_tog, "Use Wallpaper")
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 / 2 - 13, ap.lockwall, ap.on and not st.lite, ap.lockwall_tog, "Use Wallpaper")
         SSep(ap.px, ap.c11y + sx.row2 - 1, ap.pw)
         SText(ap.px + 12, ap.c11y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Primary Monitor Only", "The lock and login screens on the main monitor, the others dark", true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 + sx.row2 / 2 - 13, ap.lockprim, ap.on, ap.lockprim_tog, "Primary Monitor Only")
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c11y + sx.row2 + sx.row2 / 2 - 13, ap.lockprim, ap.on and not st.lite, ap.lockprim_tog, "Primary Monitor Only")
+        }
 
         // ---- More
         text "More" { at: ap.px, ap.g7y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c7y, ap.pw, ap.c7n * sx.row2)
         SText(ap.px + 12, ap.c7y, sx.row2, ap.pw - 24 - 46 - 12, "Legacy Flyouts", "GNOME 51's own Quick Settings, calendar and search", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 / 2 - 13, ap.legacy, ap.on, ap.legacy_tog, "Legacy Flyouts")
+        group {
+        show: not st.lite
         SSep(ap.px, ap.c7y + sx.row2 - 1, ap.pw)
         SText(ap.px + 12, ap.c7y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Static Workspace", "Windows keep their places in the overview, inside the workspace", true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 + sx.row2 / 2 - 13, ap.static, ap.on, ap.static_tog, "Static Workspace")
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 + sx.row2 / 2 - 13, ap.static, ap.on and not st.lite, ap.static_tog, "Static Workspace")
+        }
         group {
             show: st.plasma
             SSep(ap.px, ap.c7y + 2 * sx.row2 - 1, ap.pw)
@@ -1280,8 +1293,11 @@ part SettingsAppearance {
         let ap.fw = 460
         // (each scale's row 64 px, closer together, down to 48, in a window
         // too short for the whole dialog under its header bar)
-        let ap.fq = clamp((st.H - st.hb - 12 - (47 + 12 + 6 * sx.row2 + 24)) / 4, 48, 64)
-        let ap.fh = 47 + 12 + 4 * ap.fq + 6 * sx.row2 + 24
+        // (Flamingo Lite: without the first switch and the last, which are the
+        // window manager's: what shows through a window, and the overview)
+        let ap.fn = if(st.lite, 4, 6)
+        let ap.fq = clamp((st.H - st.hb - 12 - (47 + 12 + ap.fn * sx.row2 + 24)) / 4, 48, 64)
+        let ap.fh = 47 + 12 + 4 * ap.fq + ap.fn * sx.row2 + 24
         let ap.fx0 = round(st.W / 2 - ap.fw / 2)
         // centred, but never up into the window's header bar, whose strip
         // keeps its own presses: there the dialog's Done (and, in a short
@@ -1304,9 +1320,12 @@ part SettingsAppearance {
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 2 * ap.fq + 26, ap.fw - 68, ap.fxt / 0.4, ap.fxd, ap.fxt_set, "Glass Tint", 0.45)
         // (Liquid Glass only: how much the glass's edge bends what is behind)
         SScale(ap.fx0 + 34, ap.fy0 + 47 + 12 + 3 * ap.fq + 26, ap.fw - 68, ap.fxc / 2, ap.fxd, ap.fxc_set, "Glass Curvature", 0.8)
-        let ap.fby = ap.fy0 + 47 + 12 + 4 * ap.fq
+        let ap.fby = ap.fy0 + 47 + 12 + 4 * ap.fq - if(st.lite, sx.row2, 0)
+        group {
+        show: not st.lite
         SText(ap.fx0 + 24, ap.fby, sx.row2, ap.fw - 48 - 46 - 12, "Blur Windows Behind", "Windows under it show through, not just the wallpaper (slower)", true)
-        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd, ap.fxbh_tog, "Blur Windows Behind")
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 / 2 - 13, ap.fxbh, ap.fxd and not st.lite, ap.fxbh_tog, "Blur Windows Behind")
+        }
         SText(ap.fx0 + 24, ap.fby + sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blur Shell", "The dock and menus take the same effect", true)
         SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + sx.row2 + sx.row2 / 2 - 13, ap.fxsh, ap.fxd, ap.fxsh_tog, "Blur Shell")
         // (off, only the shell is glass: Blur Shell without the windows)
@@ -1320,8 +1339,11 @@ part SettingsAppearance {
         // colour, the shell's glass, or none
         SText(ap.fx0 + 24, ap.fby + 4 * sx.row2, sx.row2, ap.fw - 48 - 320 - 12, "Top Bar", "", false)
         SToggles(ap.fx0 + ap.fw - 24 - 320, ap.fby + 4 * sx.row2 + sx.row2 / 2 - 17, 320, 3, ap.tbs, ap.fxd, ap.tbs_set, "Opaque", "Blurred", "Transparent")
+        group {
+        show: not st.lite
         SText(ap.fx0 + 24, ap.fby + 5 * sx.row2, sx.row2, ap.fw - 48 - 46 - 12, "Blurred Overview Background", "The wallpaper, blurred, behind the workspaces", true)
-        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 5 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd, ap.fxov_tog, "Blurred Overview Background")
+        SSwitch(ap.fx0 + ap.fw - 24 - 46, ap.fby + 5 * sx.row2 + sx.row2 / 2 - 13, ap.fxov, ap.fxd and not st.lite, ap.fxov_tog, "Blurred Overview Background")
+        }
     }
     // ---- Style Applications' programs (an AdwDialog: Done in its header bar;
     // a boxed list, each program's name and its switch)
@@ -1385,13 +1407,17 @@ part SettingsAppearance {
         let ad.tanc_on = ap.tdyn or ap.tlen < 100
         let ad.tpc = ad.R + if(ad.tlen_on, ad.sr, 0) + ad.R + if(ad.tanc_on, ad.R, 0)
         let ad.tsc = 2 * ad.sr + 2 * ad.R + if(ap.clk2, ad.R, 0)
-        let ad.h0t = 3 * ad.H + ad.tpc + ad.tsc + 3 * ad.R + 2 * ad.gap
+        // Behavior: Autohide, Window Previews, Notification Badges, Taskbar in
+        // Overview (Flamingo Lite: no previews, no overview, nothing to dodge by)
+        let ad.bn = if(st.lite, 2, 4)
+        let ad.pvh = if(st.lite, 0, ad.R)
+        let ad.h0t = 3 * ad.H + ad.tpc + ad.tsc + ad.bn * ad.R + 2 * ad.gap
         // Dock: Size (Icon Size, Extend to Screen Edge with the Top Bar &
         // Dock), Style (Background Opacity, Running Indicator), Behavior (Show
         // Apps Button, Window Previews)
         let ad.ext_on = ap.lay == 2
         let ad.dsc = ad.sr + if(ad.ext_on, ad.R, 0)
-        let ad.h0d = 3 * ad.H + ad.dsc + (ad.sr + ad.R) + 3 * ad.R + 2 * ad.gap
+        let ad.h0d = 3 * ad.H + ad.dsc + (ad.sr + ad.R) + 2 * ad.R + ad.pvh + 2 * ad.gap
         let ad.h1 = ad.H + 9 * sx.row
         let ad.h2 = 2 * ad.H + ad.R + ad.sr + ad.gap
         // General: Behavior (Super Key Opens, Double Tap, Show Overview on
@@ -1403,7 +1429,12 @@ part SettingsAppearance {
         let ad.bmo = ap.mpl and ap.bmp
         let ad.mxh = if(ap.mxo, max(apmx.count, 1) * sx.row, 0)
         let ad.mc = ad.R + if(ad.bmp_on, 2 * ad.R + ad.mxh, 0) + if(ad.bmo, 2 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
-        let ad.h3 = 2 * ad.H + 3 * ad.R + ad.mc + ad.gap
+        // Behavior's rows: Super Key Opens, Double Tap, Show Overview on Login;
+        // Flamingo Lite has no overview: the start menu or the search, with
+        // the Taskbar, and nothing to choose without it
+        let ad.sn = if(st.lite, if(ap.lay == 1, 1, 0), 3)
+        let ad.sbh = if(ad.sn > 0, ad.H + ad.sn * ad.R + ad.gap, 0)
+        let ad.h3 = ad.sbh + ad.H + ad.mc
         let ad.ch = pick(ad.pg, if(ap.lay == 1, ad.h0t, ad.h0d), ad.h1, ad.h2, ad.h3)
         let ad.full = 47 + 12 + ad.ch + 18
         let ad.fullp = ad.full
@@ -1478,15 +1509,25 @@ part SettingsAppearance {
                 SSwitch(ad.swx, e2 + 2 * ad.sr + 2 * ad.R + ad.R / 2 - 13, ap.sdt, ap.adv and ap.clk2, ap.sdt_tog, "Short Date")
             }
             SHead(ad.cx, t3, "Behavior")
-            SCard(ad.cx, e3, ad.cw, 3 * ad.R)
-            SSep(ad.cx, e3 + 2 * ad.R - 1, ad.cw)
-            SText(ad.cx + 12, e3 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
-            SSwitch(ad.swx, e3 + 2 * ad.R + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
+            SCard(ad.cx, e3, ad.cw, ad.bn * ad.R)
+            SSep(ad.cx, e3 + 2 * ad.R - 1, ad.cw) { show: not st.lite }
+            SText(ad.cx + 12, e3 + ad.R + ad.pvh, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
+            SSwitch(ad.swx, e3 + ad.R + ad.pvh + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
             SSep(ad.cx, e3 + ad.R - 1, ad.cw)
             SText(ad.cx + 12, e3, ad.R, ad.cw - 24 - 420 - 12, "Autohide", "", false)
-            SToggles(ad.cx + ad.cw - 12 - 420, e3 + ad.R / 2 - 17, 420, 3, ap.ah, ap.adv, ap.ah_set, "Off", "Always", "Dodge Windows")
-            SText(ad.cx + 12, e3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
-            SSwitch(ad.swx, e3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv, ap.prev_tog, "Window Previews")
+            group {
+                show: not st.lite
+                SToggles(ad.cx + ad.cw - 12 - 420, e3 + ad.R / 2 - 17, 420, 3, ap.ah, ap.adv and not st.lite, ap.ah_set, "Off", "Always", "Dodge Windows")
+                SText(ad.cx + 12, e3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
+                SSwitch(ad.swx, e3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv and not st.lite, ap.prev_tog, "Window Previews")
+                SSep(ad.cx, e3 + 3 * ad.R - 1, ad.cw)
+                SText(ad.cx + 12, e3 + 3 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Taskbar in Overview", "It stays there, instead of the top bar and the dock", true)
+                SSwitch(ad.swx, e3 + 3 * ad.R + ad.R / 2 - 13, ap.otb, ap.adv and not st.lite, ap.otb_tog, "Taskbar in Overview")
+            }
+            group {
+                show: st.lite
+                SToggles(ad.cx + ad.cw - 12 - 240, e3 + ad.R / 2 - 17, 240, 2, min(ap.ah, 1), ap.adv and st.lite, ap.ah_set, "Off", "Always", "")
+            }
         }
 
         // -- Dock (Dash to Dock's; Top Bar & Dock, Ubuntu)
@@ -1518,15 +1559,18 @@ part SettingsAppearance {
             SText(ad.cx + 12, v2 + ad.sr, ad.R, ad.cw - 24 - 240 - 12, "Running Indicator", "", false)
             SToggles(ad.cx + ad.cw - 12 - 240, v2 + ad.sr + ad.R / 2 - 17, 240, 3, ap.ind, ap.adv, ap.ind_set, "Default", "Dots", "Line")
             SHead(ad.cx, u3, "Behavior")
-            SCard(ad.cx, v3, ad.cw, 3 * ad.R)
-            SSep(ad.cx, v3 + 2 * ad.R - 1, ad.cw)
-            SText(ad.cx + 12, v3 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
-            SSwitch(ad.swx, v3 + 2 * ad.R + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
+            SCard(ad.cx, v3, ad.cw, 2 * ad.R + ad.pvh)
+            SSep(ad.cx, v3 + 2 * ad.R - 1, ad.cw) { show: not st.lite }
+            SText(ad.cx + 12, v3 + ad.R + ad.pvh, ad.R, ad.cw - 24 - 46 - 12, "Notification Badges", "How many an app has waiting, on its icon", true)
+            SSwitch(ad.swx, v3 + ad.R + ad.pvh + ad.R / 2 - 13, ap.bdg, ap.adv, ap.bdg_tog, "Notification Badges")
             SSep(ad.cx, v3 + ad.R - 1, ad.cw)
             SText(ad.cx + 12, v3, ad.R, ad.cw - 24 - 46 - 12, "Show Apps Button", "At the end of the dock", true)
             SSwitch(ad.swx, v3 + ad.R / 2 - 13, ap.sab, ap.adv, ap.sab_tog, "Show Apps Button")
-            SText(ad.cx + 12, v3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
-            SSwitch(ad.swx, v3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv, ap.prev_tog, "Window Previews")
+            group {
+                show: not st.lite
+                SText(ad.cx + 12, v3 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Window Previews", "Resting on an app shows its windows", true)
+                SSwitch(ad.swx, v3 + ad.R + ad.R / 2 - 13, ap.prev, ap.adv and not st.lite, ap.prev_tog, "Window Previews")
+            }
         }
 
         // -- Panel Items (Dash to Panel's Position tab; Taskbar): in their
@@ -1586,8 +1630,17 @@ part SettingsAppearance {
             show: ad.pg == 3
             let g1 = ad.y
             let f1 = g1 + ad.H
-            let g2 = f1 + 3 * ad.R + ad.gap
+            let g2 = g1 + ad.sbh
             let f2 = g2 + ad.H
+            group {
+                show: st.lite and ad.sn > 0
+                SHead(ad.cx, g1, "Behavior")
+                SCard(ad.cx, f1, ad.cw, ad.R)
+                SText(ad.cx + 12, f1, ad.R, ad.cw - 24 - 240 - 12, "Super Key Opens", "", false)
+                SToggles(ad.cx + ad.cw - 12 - 240, f1 + ad.R / 2 - 17, 240, 2, min(ap.msk, 1), ap.adv and st.lite and ad.sn > 0, ap.msk3_set, "Start Menu", "Search", "")
+            }
+            group {
+            show: not st.lite
             SHead(ad.cx, g1, "Behavior")
             SCard(ad.cx, f1, ad.cw, 3 * ad.R)
             SSep(ad.cx, f1 + ad.R - 1, ad.cw)
@@ -1597,20 +1650,21 @@ part SettingsAppearance {
             group {
                 show: ap.lay == 1
                 SText(ad.cx + 12, f1, ad.R, ad.cw - 24 - 360 - 12, "Super Key Opens", "", false)
-                SToggles(ad.cx + ad.cw - 12 - 360, f1 + ad.R / 2 - 17, 360, 3, ap.msk, ap.adv and ap.lay == 1, ap.msk_set, "Start Menu", "Overview", "Search")
+                SToggles(ad.cx + ad.cw - 12 - 360, f1 + ad.R / 2 - 17, 360, 3, ap.msk, ap.adv and ap.lay == 1 and not st.lite, ap.msk_set, "Start Menu", "Overview", "Search")
             }
             group {
                 show: ap.lay != 1
                 SText(ad.cx + 12, f1, ad.R, ad.cw - 24 - 240 - 12, "Super Key Opens", "", false)
-                SToggles(ad.cx + ad.cw - 12 - 240, f1 + ad.R / 2 - 17, 240, 2, max(ap.msk - 1, 0), ap.adv and ap.lay != 1, ap.msk2_set, "Overview", "Search", "")
+                SToggles(ad.cx + ad.cw - 12 - 240, f1 + ad.R / 2 - 17, 240, 2, max(ap.msk - 1, 0), ap.adv and ap.lay != 1 and not st.lite, ap.msk2_set, "Overview", "Search", "")
             }
             // Double Tap: a quick second Super goes on (the start menu to the
             // overview, the overview to the app grid), as GNOME's overview does
             SText(ad.cx + 12, f1 + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Double Tap", "A quick second press goes on to the overview or the app grid", true)
-            SSwitch(ad.swx, f1 + ad.R + ad.R / 2 - 13, ap.sdbl, ap.adv, ap.sdbl_tog, "Double Tap")
+            SSwitch(ad.swx, f1 + ad.R + ad.R / 2 - 13, ap.sdbl, ap.adv and not st.lite, ap.sdbl_tog, "Double Tap")
             // Show Overview on Login (overview.js runStartupAnimation)
             SText(ad.cx + 12, f1 + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Show Overview on Login", "The overview opens when the session starts, as in GNOME", true)
-            SSwitch(ad.swx, f1 + 2 * ad.R + ad.R / 2 - 13, ap.ovl, ap.adv, ap.ovl_tog, "Show Overview on Login")
+            SSwitch(ad.swx, f1 + 2 * ad.R + ad.R / 2 - 13, ap.ovl, ap.adv and not st.lite, ap.ovl_tog, "Show Overview on Login")
+            }
             // Media (the owner's, 2026-12-13): Media Player (settings.conf
             // media_player, lay.mpl) off is no player at all; Media on the Bar
             // moves Quick Settings' compact player left of the tray's icons

@@ -185,7 +185,7 @@ Item {
                     id: backdrop
                     anchors.fill: parent
                     visible: false
-                    live: true
+                    live: !preview.sv.glassStill
                     sourceItem: glass.on ? preview.backItem : null
                     // (where the preview is over its card's wallpaper)
                     sourceRect: {

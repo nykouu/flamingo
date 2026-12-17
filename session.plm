@@ -119,7 +119,7 @@ scene Flamingo {
     text tb.clock = ""
     fact clk.h24 = true                 // clock-format (logic/clock.luau): the lock screen's clock too
     event clock.reload ->               // Settings › Date & Time changed the clock's keys
-    let tb.ov = ov.t
+    let tb.ov = if(lay.keep, 0, ov.t)
     let tb.ov_open = ov.open
     let tb.ws_n = ws.n
     let tb.ws_pos = ws.pos
@@ -171,7 +171,8 @@ scene Flamingo {
     // Activities, clock and indicators): it fades out at the bottom over the
     // overview's first half and in at the top over the second (tb.tk: the
     // bar is the taskbar)
-    let tb.tk = lay.tb and ov.t < 0.5
+    // (Advanced Layout Settings › Taskbar in Overview: it stays one)
+    let tb.tk = lay.tb and (ov.t < 0.5 or lay.keep)
     let tb.dy = max(if(wm.fs_here > 0.5, 1, 0), tb.ahs) * if(tb.tk, if(lay.ttop, -lay.bar_h, lay.bar_h), -shell.panel_h) * (1 - max(tb.rev, ov.t)) + if(tb.tk, lay.bar_y, 0)
     // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
     let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)

@@ -47,4 +47,29 @@ part System {
     // icon is not shown yet. Gap noted in docs/fidelity.md.
     let sys.bat_full = 0
     let sys.has_audio = 1
+    // headphones and controllers with a battery (logic/devicebattery.luau),
+    // at most two: bd.k 1 headphones, 2 headset, 3 controller
+    fact bd.n = 0
+    fact bd.k.0 = 0
+    fact bd.k.1 = 0
+    fact bd.p.0 = 0
+    fact bd.p.1 = 0
+    fact bd.c.0 = false
+    fact bd.c.1 = false
+    text bd.name.0 = ""
+    text bd.name.1 = ""
+    // the bar's: in the battery's place (the power icon's) on a computer
+    // without one, both of them; Quick Settings': both there, one beside a
+    // laptop's battery
+    let bd.bar = if(sys.bat_present, 0, bd.n)
+    let bd.qs = if(sys.bat_present, min(bd.n, 1), bd.n)
+    // a device's picture in the battery's colours: red up to 10 %, yellow up
+    // to 20 %, while it does not charge
+    component DeviceIcon(x: number, y: number, kind: number, pct: number, charging: bool, fg: color) {
+        size: 16, 16
+        let dvi.fc = if(charging or pct > 20, fg, if(pct <= 10, adw.error_bg_color, adw.warning_bg_color))
+        image iw_audio_headphones { at: x, y; size: 16, 16; tint: dvi.fc; show: kind == 1 }
+        image iw_audio_headset { at: x, y; size: 16, 16; tint: dvi.fc; show: kind == 2 }
+        image iw_input_gaming { at: x, y; size: 16, 16; tint: dvi.fc; show: kind == 3 }
+    }
 }

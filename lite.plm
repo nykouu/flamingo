@@ -98,7 +98,7 @@ scene FlamingoLite {
     event clock.reload ->               // Settings › Date & Time changed the clock's keys
     // the overview: the app grid here, or KWin's (Flamingo Plasma)
     let lite.ovt = max(ov.t, lite.kovt)
-    let tb.ov = lite.ovt
+    let tb.ov = if(lay.keep, 0, lite.ovt)
     let tb.ov_open = ov.open or lite.kon
     let tb.ws_n = ws.n
     let tb.ws_pos = ws.pos
@@ -152,7 +152,8 @@ scene FlamingoLite {
     // Activities, clock and indicators): it fades out at the bottom over the
     // overview's first half and in at the top over the second (tb.tk: the
     // bar is the taskbar)
-    let tb.tk = lay.tb and lite.ovt < 0.5
+    // (Advanced Layout Settings › Taskbar in Overview: it stays one)
+    let tb.tk = lay.tb and (lite.ovt < 0.5 or lay.keep)
     let tb.dy = max(if(wm.fs_here > 0.5, 1, 0), tb.ahs) * if(tb.tk, if(lay.ttop, -lay.bar_h, lay.bar_h), -shell.panel_h) * (1 - max(tb.rev, lite.ovt)) + if(tb.tk, lay.bar_y, 0)
     // Above every window, except one that is fullscreen here (unless revealed, or in the overview).
     let tb.z = if(wm.fs_here > 0.5 and tb.rev < 0.001 and ov.t < 0.001, -1, 1000000)
@@ -170,7 +171,7 @@ scene FlamingoLite {
     fact cube.held = false
     on press tb.wz { cube.held = true }
     on release tb.wz { cube.held = false }
-    on drag tb.wz while cube.held and ui.cube == 1 and ui.cube_panel == 1 and tb.ov < 0.01 and abs(drag.dx) + abs(drag.dy) > 8 { cube.held = false; emit cube.turn }
+    on drag tb.wz while cube.held and ui.cube == 1 and ui.cube_panel == 1 and lite.ovt < 0.01 and abs(drag.dx) + abs(drag.dy) > 8 { cube.held = false; emit cube.turn }
     include "parts/topbar/activities.plm"
     include "parts/notifications/message.plm"
     include "parts/datemenu/datemenu.plm"
@@ -221,7 +222,7 @@ scene FlamingoLite {
     on tb.quicksettings { menu.open = if(menu.open == quick, none, quick) }
     // A press on the bar's picture in KWin's overview (Flamingo Plasma:
     // ScreenView.qml's barStrip, through the bridge's BarClick): KWin has the
-    // pointer, so the shell is told where (0..1 of the bar's width) and opens
+    // pointer, so the shell is told where (ten thousandths of the bar's width) and opens
     // what is there, as a press on it would; Activities, the tray and the
     // bar's empty part only leave the overview. Set, never toggled, and only in the
     // first monitor's copy (the one that draws the bar: tb.show): an event
@@ -229,13 +230,15 @@ scene FlamingoLite {
     event lite.bc
     fact lbc.f = 0
     fact lbc.n = 0
-    on lite.bc(f) while screen.index == mon.main { lbc.f = f; lbc.n = lbc.n + 1 }
-    let lbc.x = lbc.f * tb.W
+    on lite.bc while screen.index == mon.main { lbc.n = lbc.n + 1 }
+    let lbc.x = lbc.f / 10000 * tb.W
     let lbc.go = screen.index == mon.main
     on change lbc.n while lbc.go and lbc.x >= tb.qs_x and lbc.x < tb.qs_x + tb.qs_w { menu.open = quick }
     on change lbc.n while lbc.go and lbc.x >= tb.clock_x and lbc.x < tb.clock_x + tb.clock_w { menu.open = date }
     on change lbc.n while lbc.go and kb.vis > 0.5 and lbc.x >= kb.x and lbc.x < kb.x + kb.w { menu.open = kbd }
     on change lbc.n while lbc.go and ax.vis > 0.5 and lbc.x >= ax.x and lbc.x < ax.x + ax.w { menu.open = a11y }
+    // (Taskbar in Overview: its items too, parts/taskbar/taskbar.plm)
+    on change lbc.n while lbc.go and lay.keep { tkh.x = lbc.x; tkh.n = tkh.n + 1 }
     on change lbc.n while lbc.go and bp.has > 0.5 and lbc.x >= bp.x0 and lbc.x < bp.x0 + bp.mw { menu.open = media }
     // Dark Style's change (parts/wm/transition.plm waits for a picture of
     // the screen that nobody takes here: a theme's toggle goes at once)

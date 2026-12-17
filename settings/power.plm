@@ -59,7 +59,9 @@ part SettingsPower {
     let pw.g3 = if(pw.ppd, pw.c2 + pw.nm * sx.row2 + 24, pw.g2)
     // Power Saving Options: Screen Blank, Automatic Suspend
     let pw.c3 = pw.g3 + pw.th
-    let pw.g4 = pw.c3 + sx.row + sx.row2 + 24
+    // (Screen Blank is pleamar-wm's: not in Flamingo Lite)
+    let pw.sbh = if(st.lite, 0, sx.row)
+    let pw.g4 = pw.c3 + pw.sbh + sx.row2 + 24
     // General: Power Button Behavior, (laptops) Show Battery Percentage
     let pw.c4 = pw.g4 + pw.th
     let pw.n4 = if(pw.bat, 2, 1)
@@ -134,18 +136,21 @@ part SettingsPower {
 
             // ---- Power Saving Options
             SHead(st.px, pw.g3, "Power Saving Options")
-            SCard(st.px, pw.c3, st.pw, sx.row + sx.row2)
+            SCard(st.px, pw.c3, st.pw, pw.sbh + sx.row2)
+            group {
+            show: not st.lite
             text "Screen Blank" { at: st.px + 12, pw.c3 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             PDrop(pw.c3 + 8, 1, "Screen Blank")
             text pick(pw.blank_k, "1 minute", "2 minutes", "3 minutes", "4 minutes", "5 minutes", "8 minutes", "10 minutes", "12 minutes", "15 minutes", "Never") {
                  at: pw.dx + 10, pw.c3 + sx.row / 2; anchor: left center; width: pw.dw - 36; lines: 1; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             SSep(st.px, pw.c3 + sx.row - 1, st.pw)
+            }
             // Automatic Suspend: a row that opens its page; the subtitle says what is on
-            SPress(st.px, pw.c3 + sx.row, st.pw, sx.row2, false, true, pw.main, pw.susp_open, 0, "Automatic Suspend")
-            SText(st.px + 12, pw.c3 + sx.row, sx.row2, st.pw - 60, "Automatic Suspend", "", true)
+            SPress(st.px, pw.c3 + pw.sbh, st.pw, sx.row2, st.lite, true, pw.main, pw.susp_open, 0, "Automatic Suspend")
+            SText(st.px + 12, pw.c3 + pw.sbh, sx.row2, st.pw - 60, "Automatic Suspend", "", true)
             text pick(if(pw.sb_on and pw.bat and pw.sa_on, 3, if(pw.sb_on and pw.bat, 1, if(pw.sa_on, 2, 0))), "Off", "When on battery power", "When plugged in", "On") {
-                 at: st.px + 12, pw.c3 + sx.row + sx.row2 / 2 + 10; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
-            image iw_go_next { at: st.px + st.pw - 12 - 16, pw.c3 + sx.row + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
+                 at: st.px + 12, pw.c3 + pw.sbh + sx.row2 / 2 + 10; anchor: left center; size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            image iw_go_next { at: st.px + st.pw - 12 - 16, pw.c3 + pw.sbh + sx.row2 / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a }
 
             // ---- General
             SHead(st.px, pw.g4, "General")

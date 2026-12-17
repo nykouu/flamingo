@@ -73,8 +73,15 @@ told them (KWin only, so far).
 - No window picker, window effects, lock screen (Lock asks the desktop's:
   `loginctl lock-session`) or Alt+Tab: the desktop's own (on Flamingo
   Plasma, Alt+Tab is KWin's in Flamingo's look: docs/plasma.md).
-- Settings panels that write pleamar-wm's files (Displays, Keyboard, Mouse,
-  Multitasking, shortcuts) change nothing on another desktop.
+- Settings leaves out what only pleamar-wm or KWin carries out
+  (settings/edition.luau says which edition it is; the scene reads
+  `st.lite`): the Displays, Multitasking, Mouse & Touchpad and Keyboard
+  panels (in the search too); Power's Screen Blank; Privacy's Screen Lock;
+  Accessibility's Typing Assist; in Appearance the Lock Screen group, Static
+  Workspace, Desktop Cube and Jelly Mode, Effect's Blur Windows Behind and
+  Blurred Overview Background, and in Advanced Layout Settings whatever is
+  the overview's (Super Key Opens › Overview, Double Tap, Show Overview on
+  Login, Taskbar in Overview), Window Previews and Dodge Windows.
 - Choosing Flamingo Plasma or Flamingo Lite without Flamingo Desktop in the
   installer still runs the whole desktop's steps (pleamar-wm's session, the
   login screen question).

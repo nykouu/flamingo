@@ -163,10 +163,56 @@ FocusScope {
             pitchBack.stop();
             jump = true;
         }
+        // (once a frame at most: a mouse says where it is up to a thousand
+        // times a second, and each time every side and window was turned)
+        turnTo = p;
+        if (!turnPace.running) {
+            turnNow();
+            turnPace.start();
+        } else {
+            turnPace.late = true;
+        }
+    }
+    property point turnTo: Qt.point(0, 0)
+    function turnNow() {
         // (mouse-rotation-speed 2)
-        wsPos = Math.max(0, Math.min(desks.length - 1, turnFrom - 2 * dx / Math.max(width, 1)));
-        pitch = Math.max(-1, Math.min(1, 2 * dy / Math.max(height, 1)));
-        fx.turned(view, wsPos, pitch, false);
+        const pos = Math.max(0, Math.min(desks.length - 1, turnFrom - 2 * (turnTo.x - turnAt.x) / Math.max(width, 1)));
+        const tilt = Math.max(-1, Math.min(1, 2 * (turnTo.y - turnAt.y) / Math.max(height, 1)));
+        wsPos = pos;
+        pitch = tilt;
+        fx.turned(view, pos, tilt, false);
+    }
+    Timer {
+        id: turnPace
+        property bool late: false
+        // (a little less than a frame at 165 Hz, so that none goes without)
+        interval: 5
+        onTriggered: {
+            if (late && view.turning) {
+                late = false;
+                view.turnNow();
+                start();
+            }
+        }
+    }
+    // while the cube is turned, what is behind the windows (their glass) stays
+    // as it was: the wallpaper was blurred again for every window each frame,
+    // at the windows' full size when turned from the desktop
+    readonly property bool turningCube: cube && (turning || fx.turnDrag || turnedBy)
+    property bool turnedBy: false       // (by another monitor's view)
+    readonly property bool glassStill: turningCube && glassSettled
+    property bool glassSettled: false
+    onTurningCubeChanged: {
+        glassSettled = false;
+        if (turningCube) {
+            glassTimer.restart();
+        }
+    }
+    // (a picture made just now is empty for its first frames)
+    Timer {
+        id: glassTimer
+        interval: 150
+        onTriggered: view.glassSettled = true
     }
     Connections {
         target: view.fx
@@ -176,6 +222,7 @@ FocusScope {
             }
             pitchBack.stop();
             view.jump = !over;
+            view.turnedBy = !over;
             if (over) {
                 view.wsPos = Qt.binding(() => view.curIndex);
                 pitchBack.restart();
@@ -226,6 +273,10 @@ FocusScope {
         if (!turning) {
             return false;
         }
+        if (turnPace.late) {
+            turnPace.late = false;
+            turnNow();
+        }
         turning = false;
         jump = false;
         // (the next one from a quarter of the way)
@@ -254,7 +305,10 @@ FocusScope {
     readonly property real panelH: Math.round(th.fontBase * 2.2)
     readonly property var shellBar: shell.bar || ({ h: 32, bottom: false })
     // (with workspaces per monitor, the others have no bar's room to leave)
-    readonly property var bar: fx.perMonitor && !barHere ? ({ h: 0, bottom: false }) : layoutMode === 1 ? ({ h: panelH, bottom: false }) : shellBar
+    readonly property var bar: fx.perMonitor && !barHere ? ({ h: 0, bottom: false }) : layoutMode === 1 && !keepBar ? ({ h: panelH, bottom: false }) : shellBar
+    // Advanced Layout Settings › Taskbar in Overview: the taskbar stays where
+    // it is, instead of the top bar and, on its monitor, the dash
+    readonly property bool keepBar: layoutMode === 1 && barHere && shellBar.keep === true
     readonly property bool dockLeft: layoutMode === 3
     readonly property bool dockAlways: layoutMode === 2 || layoutMode === 3
     readonly property int dockIcon: dockAlways && shell.dock_icon ? shell.dock_icon : th.icon
@@ -265,7 +319,7 @@ FocusScope {
     readonly property real spacing: Math.round(boxH * 0.02)                         // VERTICAL_SPACING_RATIO
     readonly property real entryH: 2 * th.padding * 1.5 + Math.round(th.fontBase * 1.25)
     readonly property real searchH: th.padding * 2 + entryH + th.padding
-    readonly property real dashH: 2 * th.padding * 2 + th.icon + 2 * th.padding + th.margin * 3
+    readonly property real dashH: keepBar ? 0 : 2 * th.padding * 2 + th.icon + 2 * th.padding + th.margin * 3
     readonly property real dashW: dockLeft && primary ? dockIcon + 2 * th.padding + 2 * th.padding : 0
     readonly property bool thumbs: primary && desks.length > 2                      // NUM_WORKSPACES_THRESHOLD
     property real expand: thumbs ? 1 : 0
@@ -327,12 +381,15 @@ FocusScope {
     // KWin's stacking order, read when the windows change (its property says
     // nothing when it changes: read in a binding, KWin warns at each open)
     property var stack: []
+    // (the stack read: until then no shell's wallpaper surface is found)
+    property bool ready: false
     function restack() {
         stack = KWin.Workspace.stackingOrder;
     }
     onRevChanged: restack()
     Component.onCompleted: {
         restack();
+        ready = true;
         if (here) {
             fx.hereView = view;
         }
@@ -742,7 +799,9 @@ FocusScope {
                     Image {
                         anchors.fill: parent
                         visible: view.wallWindow === null && !card.imm
-                        source: Layout.fileUrl(view.shell.wall)
+                        // (read only where it is drawn: decoding it held the
+                        // whole desktop still for 90 ms each time the effect came up)
+                        source: visible && view.ready ? Layout.fileUrl(view.shell.wall) : ""
                         fillMode: view.shell.wall_fit === 1 ? Image.PreserveAspectFit : (view.shell.wall_fit === 2 ? Image.Stretch : Image.PreserveAspectCrop)
                         asynchronous: false
                         cache: true
@@ -998,16 +1057,16 @@ FocusScope {
     // (the Taskbar layout's taskbar, at the bottom, while it fades out)
     Item {
         x: 0
-        y: view.height - view.shellBar.h
+        y: view.shellBar.bottom ? view.height - view.shellBar.h : 0
         width: view.width
         height: view.shellBar.h
         clip: true
-        visible: view.shellWindow !== null && view.layoutMode === 1 && view.barHere && !view.asDesktop
+        visible: view.shellWindow !== null && view.layoutMode === 1 && view.barHere && !view.keepBar && !view.asDesktop
         Loader {
             active: parent.visible
             sourceComponent: KWin.WindowThumbnail {
                 x: view.shellWindow.x - view.sx0
-                y: view.shellWindow.y - view.sy0 - (view.height - view.shellBar.h)
+                y: view.shellWindow.y - view.sy0 - (view.shellBar.bottom ? view.height - view.shellBar.h : 0)
                 width: view.shellWindow.width
                 height: view.shellWindow.height
                 wId: view.shellWindow.internalId
@@ -1137,6 +1196,8 @@ FocusScope {
                     anchors.fill: parent
                     source: Layout.fileUrl(view.shell.wall)
                     fillMode: Image.PreserveAspectCrop
+                    // (off the compositor's thread: the decoding held it still)
+                    asynchronous: true
                     sourceSize.width: 256
                 }
                 Repeater {
@@ -1197,7 +1258,7 @@ FocusScope {
     // ---- the dash (dash.js, _dash.scss), or the layout's dock where it has one
     Dash {
         id: dashView
-        visible: view.primary && !(view.fx.sliding && view.t < 0.01)
+        visible: view.primary && !view.keepBar && !(view.fx.sliding && view.t < 0.01)
         sv: view
         // (where the layout has a dock of its own it stays put)
         opacity: view.dockAlways && view.barHere ? 1 : view.t

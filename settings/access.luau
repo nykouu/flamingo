@@ -25,6 +25,8 @@ return function()
 
 	local v = {}            -- the values read
 	local has_orca = false
+	local lite = false
+	require("settings/edition").lite(function(x) lite = x end)
 	local page = 0          -- 0 the panel, 1 Seeing, 2 Hearing, 3 Typing, 4 Pointing & Clicking, 5 Cursor Size
 	local rows = {}         -- what is on the page now, each with its action
 
@@ -126,13 +128,14 @@ return function()
 			-- (session.conf, at the next login); GNOME's own keys too, for apps
 			local rate = num(v.rate)
 			local on = rate > 0
-			add({ kind = 5, group = true, head = "Typing Assist", title = "Repeat Keys", sub = "Key presses repeat when the key is held down",
+			-- (not in Flamingo Lite: the desktop's own)
+			if not lite then add({ kind = 5, group = true, head = "Typing Assist", title = "Repeat Keys", sub = "Key presses repeat when the key is held down",
 				on = on, act = function()
 					local r = on and 0 or 25
 					run("python3", { TOOLS .. "session-conf.py", "set", "keyboard", "repeat", tostring(r) }, function() fact["st.relogin"] = true end)
 					gset("org.gnome.desktop.peripherals.keyboard", "repeat", tostring(not on))
-				end })
-			if on then
+				end }) end
+			if on and not lite then
 				-- the speed is GNOME's repeat-interval, 0.5 (fast) to 110 ms (slow)
 				local interval = 1000 / rate
 				add({ kind = 2, title = "Speed", lo = "Fast", hi = "Slow", val = frac(interval, 0.5, 110), dflt = frac(30, 0.5, 110), set = function(f)

@@ -282,15 +282,22 @@ part QuickSettings {
     // one button in an empty row, so the button goes to the right of the
     // volume slider and the row with it (the owner's, 2026-12-16); compact,
     // which has no sliders, to the right of Expand Settings
-    let qs.solo = tb.tk and sm.super == 0 and not sys.bat_present and not ui.legacy and not qs.edit
+    let qs.solo = tb.tk and sm.super == 0 and not sys.bat_present and bd.qs == 0 and not ui.legacy and not qs.edit
+    // The batteries (parts/system.plm bd.qs): at the left of the system row.
+    // Two of them leave no room there for its four buttons: they then have a
+    // row of their own under it, with the device's name
+    let qs.trim = tb.tk and sm.super == 0
+    let qs.two = bd.qs + if(sys.bat_present, 1, 0) >= 2 and not qs.trim and not qs.edit
+    let qs.by = qs.r1 + if(qs.two, qs.ib + qs.gap + qs.dy_top, 0)
+    let qs.th2 = if(qs.two, qs.ib + qs.gap, 0)
     let qs.edw = if(qs.solo, qs.sb + qs.gap, 0)           // what the volume slider leaves it
-    let qs.r2 = qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.dy_top        // volume
+    let qs.r2 = qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.th2 + qs.dy_top        // volume
     // the microphone, under the volume while something records (volume.js
     // InputStreamSlider: _maybeShowInput)
     let qs.has_mic = if(mic.rec, 1, 0)
     let qs.rm = qs.r2 + qs.sb + qs.gap + qs.dy_sv
     let qs.r3 = qs.rm + qs.has_mic * (qs.sb + qs.gap) + qs.dy_sm      // brightness (when there is a backlight)
-    let qs.r4 = if(qs.cmp, qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.dy_top, qs.r3 + qs.has_bri * (qs.sb + qs.gap))     // the toggles (qs.r3 already carries the submenu)
+    let qs.r4 = if(qs.cmp, qs.r1 + if(qs.solo, 0, qs.ib + qs.gap) + qs.th2 + qs.dy_top, qs.r3 + qs.has_bri * (qs.sb + qs.gap))     // the toggles (qs.r3 already carries the submenu)
     // Toggles in GNOME's order (panel.js: network, bluetooth, power mode, night
     // light, dark style, do not disturb, keyboard, airplane mode; auto rotate:
     // no sensor here), then Tiling (Flamingo's) and, redesigned, Screenshot.
@@ -665,52 +672,79 @@ part QuickSettings {
             let qs.bat = sys.bat_present
             measure qs.batm
             let qs.bx = if(ui.legacy, 0, 8)                       // (redesigned) the 24 px battery
-            let qs.bat_w = shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5 + qs.batm.width + shell.padding * 2
+            let qs.bat_w = if(qs.two, qs.tw, shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5 + qs.batm.width + shell.padding * 2)
             // (over a taskbar whose start menu Super opens: that menu has
             // Settings, Lock and Power Off, so the row keeps the battery and the
             // edit button, at the right end; with Super on the overview or the
             // search, the whole row, as on the top bar: the owner's, 2026-12-12)
-            let qs.trim = tb.tk and sm.super == 0
+            // (qs.trim, above)
             let qs.shr = if(qs.solo, qs.sb, qs.ib) / 2
             let qs.shy = if(qs.solo, if(qs.cmp, qs.ext_y + qs.has_mp * (qs.gap + qs.mp_h) + qs.gap + qs.xb_h / 2, qs.r2 + qs.shr), qs.r1 + qs.shr)
-            let qs.sx_shot = if(qs.trim, qs.cx + qs.cw - 2 * qs.shr, if(qs.bat, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
+            let qs.sx_shot = if(qs.trim, qs.cx + qs.cw - 2 * qs.shr, if((qs.bat or bd.qs > 0) and not qs.two, qs.cx + qs.cw - 4 * qs.ib - 3 * qs.gap, qs.cx))
             let qs.sx_set = qs.sx_shot + qs.ib + qs.gap
             let qs.sx_lock = qs.cx + qs.cw - 2 * qs.ib - qs.gap
             let qs.sx_pow = qs.cx + qs.cw - qs.ib
 
             group {
                 show: qs.bat > 0.5 and not qs.ed
-                box { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.batz.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.batz.hover, sh.ov) }
+                box { from: qs.cx, qs.by; size: qs.bat_w, qs.ib; corner: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.batz.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.batz.hover, sh.ov) }
                 group {
                     show: not ui.legacy
-                    BatteryGlyph(qs.cx + shell.padding * 2.5, round(qs.r1 + qs.ib / 2 - 6), sys.bat_percent, sys.bat_charging, shell.fg_color)
+                    BatteryGlyph(qs.cx + shell.padding * 2.5, round(qs.by + qs.ib / 2 - 6), sys.bat_percent, sys.bat_charging, shell.fg_color)
                 }
-                text number(sys.bat_percent, 0, " %") { at: qs.cx + shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5, qs.r1 + qs.ib / 2; anchor: left center
+                text number(sys.bat_percent, 0, " %") { at: qs.cx + shell.padding * 2.5 + shell.icon + qs.bx + shell.padding * 1.5, qs.by + qs.ib / 2; anchor: left center
                      size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qs.batm }
-                image iw_battery_level_0 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 0) }
-                image iw_battery_level_0_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 0) }
-                image iw_battery_level_10 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 10) }
-                image iw_battery_level_10_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 10) }
-                image iw_battery_level_20 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 20) }
-                image iw_battery_level_20_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 20) }
-                image iw_battery_level_30 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 30) }
-                image iw_battery_level_30_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 30) }
-                image iw_battery_level_40 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 40) }
-                image iw_battery_level_40_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 40) }
-                image iw_battery_level_50 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 50) }
-                image iw_battery_level_50_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 50) }
-                image iw_battery_level_60 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 60) }
-                image iw_battery_level_60_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 60) }
-                image iw_battery_level_70 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 70) }
-                image iw_battery_level_70_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 70) }
-                image iw_battery_level_80 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 80) }
-                image iw_battery_level_80_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 80) }
-                image iw_battery_level_90 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 90) }
-                image iw_battery_level_90_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 90) }
-                image iw_battery_level_100 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 100) }
-                image iw_battery_level_100_charged { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.r1 + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
+                image iw_battery_level_0 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 0) }
+                image iw_battery_level_0_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 0) }
+                image iw_battery_level_10 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 10) }
+                image iw_battery_level_10_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 10) }
+                image iw_battery_level_20 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 20) }
+                image iw_battery_level_20_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 20) }
+                image iw_battery_level_30 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 30) }
+                image iw_battery_level_30_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 30) }
+                image iw_battery_level_40 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 40) }
+                image iw_battery_level_40_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 40) }
+                image iw_battery_level_50 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 50) }
+                image iw_battery_level_50_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 50) }
+                image iw_battery_level_60 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 60) }
+                image iw_battery_level_60_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 60) }
+                image iw_battery_level_70 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 70) }
+                image iw_battery_level_70_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 70) }
+                image iw_battery_level_80 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 80) }
+                image iw_battery_level_80_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 80) }
+                image iw_battery_level_90 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 90) }
+                image iw_battery_level_90_charging { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 1 and tb.bat_level == 90) }
+                image iw_battery_level_100 { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 0 and tb.bat_level == 100) }
+                image iw_battery_level_100_charged { at: qs.cx + shell.padding * 2.5 + shell.icon / 2 - shell.icon / 2, qs.by + qs.ib / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: shell.fg_color; show: ui.legacy and (tb.bat_state == 2 or (tb.bat_state == 1 and tb.bat_level == 100)) }
             }
-            zone box qs.batz { from: qs.cx, qs.r1; size: qs.bat_w, qs.ib; corner: qs.ib / 2; active: qs.bat > 0.5 and not qs.ed; label: "Power"; role: button }
+            zone box qs.batz { from: qs.cx, qs.by; size: qs.bat_w, qs.ib; corner: qs.ib / 2; active: qs.bat > 0.5 and not qs.ed; label: "Power"; role: button }
+            // the headphones' and the controller's, after it
+            measure qs.bdm0
+            measure qs.bdm1
+            let qs.bd_w0 = if(qs.two, qs.tw, shell.padding * 2.5 + shell.icon + shell.padding * 1.5 + qs.bdm0.width + shell.padding * 2)
+            let qs.bd_w1 = if(qs.two, qs.tw, shell.padding * 2.5 + shell.icon + shell.padding * 1.5 + qs.bdm1.width + shell.padding * 2)
+            let qs.bd_x0 = qs.cx + if(qs.bat, qs.bat_w + qs.gap, 0)
+            let qs.bd_x1 = qs.bd_x0 + qs.bd_w0 + qs.gap
+            group {
+                show: bd.qs > 0 and not qs.ed
+                box { from: qs.bd_x0, qs.by; size: qs.bd_w0, qs.ib; corner: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.bdz0.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.bdz0.hover, sh.ov) }
+                DeviceIcon(qs.bd_x0 + shell.padding * 2.5, round(qs.by + qs.ib / 2 - shell.icon / 2), bd.k.0, bd.p.0, bd.c.0, shell.fg_color)
+                text number(bd.p.0, 0, " %") { at: qs.bd_x0 + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, qs.by + qs.ib / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qs.bdm0 }
+                text bd.name.0 { at: qs.bd_x0 + shell.padding * 2.5 + shell.icon + shell.padding * 2.5 + qs.bdm0.width, qs.by + qs.ib / 2; anchor: left center
+                     width: max(qs.tw - shell.padding * 7 - shell.icon - qs.bdm0.width, 1); lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7; show: qs.two }
+                zone box qs.bdz0 { from: qs.bd_x0, qs.by; size: qs.bd_w0, qs.ib; corner: qs.ib / 2; active: bd.qs > 0 and not qs.ed; label: "Device Battery"; role: button }
+            }
+            group {
+                show: bd.qs > 1 and not qs.ed
+                box { from: qs.bd_x1, qs.by; size: qs.bd_w1, qs.ib; corner: qs.ib / 2; color: mix(mix(shell.button, shell.button_hover, qs.bdz1.hover), shell.fg_color, sh.ov); opacity: mix(1, 0.12 + 0.05 * qs.bdz1.hover, sh.ov) }
+                DeviceIcon(qs.bd_x1 + shell.padding * 2.5, round(qs.by + qs.ib / 2 - shell.icon / 2), bd.k.1, bd.p.1, bd.c.1, shell.fg_color)
+                text number(bd.p.1, 0, " %") { at: qs.bd_x1 + shell.padding * 2.5 + shell.icon + shell.padding * 1.5, qs.by + qs.ib / 2; anchor: left center
+                     size: font.base; weight: 700; family: font.ui; color: shell.fg_color; measure: qs.bdm1 }
+                text bd.name.1 { at: qs.bd_x1 + shell.padding * 2.5 + shell.icon + shell.padding * 2.5 + qs.bdm1.width, qs.by + qs.ib / 2; anchor: left center
+                     width: max(qs.tw - shell.padding * 7 - shell.icon - qs.bdm1.width, 1); lines: 1; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.7; show: qs.two }
+                zone box qs.bdz1 { from: qs.bd_x1, qs.by; size: qs.bd_w1, qs.ib; corner: qs.ib / 2; active: bd.qs > 1 and not qs.ed; label: "Device Battery"; role: button }
+            }
             group {
                 show: qs.ed
                 text "Quick Settings" { at: qs.cx + shell.padding, qs.r1 + qs.ib / 2; anchor: left center; size: font.base + 2; weight: 700; family: font.ui; color: shell.fg_color }
@@ -1718,6 +1752,8 @@ part QuickSettings {
     on press qs.z_done { qs.edit = false }
     on press qs.z_set { menu.open = none; emit st.open(-1) }
     on press qs.batz { menu.open = none; emit st.open(3) }
+    on press qs.bdz0 { menu.open = none; emit st.open(1) }
+    on press qs.bdz1 { menu.open = none; emit st.open(1) }
     on press qs.z_lock { menu.open = none; emit lock }
     on press qs.z_pow { qs.sub = if(qs.sub == power, qs.sub.none, qs.sub.power) }
     on press qs.undim { qs.sub = none }
