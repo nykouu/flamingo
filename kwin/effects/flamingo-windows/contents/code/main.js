@@ -157,6 +157,14 @@ class FlamingoWindows {
 
     // the window's picture as it is, before a change of size: faded into the new one
     before(window) {
+        // (only with a title bar of KWin's. A program that draws its own, GTK's,
+        // Firefox's, Electron's, is rounded by flamingo_glass from a picture
+        // of it (glass.cpp updateCorners): the fade's old picture got into
+        // that one and stayed, stretched, until the program drew again,
+        // 2026-12-17)
+        if (!window.hasDecoration) {
+            return;
+        }
         if (this.live(window, "flamingoFade") || window.move || window.resize || window.minimized || this.live(window, "flamingoIn") || window.flamingoOut
                 || this.live(window, "flamingoUnmin") || this.stretching || this.still() || effects.hasActiveFullScreenEffect
                 || !this.ours(window) || !window.visible) {

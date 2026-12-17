@@ -1116,3 +1116,8 @@ Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
   the border, the split, and pictures of the animations (slowed down).
   Not there: the three-finger swipe between columns; columns past the edge
   still show on a monitor beside.
+
+- A window that draws its own title bar does not fade while it is stretched:
+  flamingo_glass keeps a picture of it for its corners, and the old frame
+  stayed in it until the program drew again (2026-12-17, checked with Files
+  and Zen in the private KWin: tiling on and off, maximize and restore).
