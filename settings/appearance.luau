@@ -1049,6 +1049,7 @@ return function()
 		fact["ap.bmp"] = c["bar_media"] == "1"
 		fact["ap.sdbl"] = c["super_double"] ~= "0"
 		fact["ap.bdg"] = c["dock_badges"] ~= "0"
+		fact["ap.clk2"] = c["clock_two_lines"] == "1"
 		-- (each of the bar's playback buttons; bar_media_buttons, the one
 		-- switch they had before, gives the ones not set yet)
 		local all = c["bar_media_buttons"] ~= "0"
@@ -1158,6 +1159,7 @@ return function()
 	on("ap.ext_tog", function() adv_pick("ap.ext", "dock_extend", "lay.ext") end)
 	on("ap.sab_tog", function() adv_pick("ap.sab", "show_apps_button", "lay.sab") end)
 	on("ap.bdg_tog", function() adv_pick("ap.bdg", "dock_badges", "ui.badges") end)
+	on("ap.clk2_tog", function() adv_pick("ap.clk2", "clock_two_lines", "lay.clk2") end)
 	on("ap.sdbl_tog", function() adv_pick("ap.sdbl", "super_double", "sup.dbl_on") end)
 	on("ap.bmp_tog", function() adv_pick("ap.bmp", "bar_media", "lay.bmp") end)
 	on("ap.bmbp_tog", function() adv_pick("ap.bmb_p", "bar_media_prev", "lay.bmb_p") end)

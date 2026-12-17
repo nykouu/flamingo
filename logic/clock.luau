@@ -15,7 +15,7 @@ local function two(n)
 	return string.format("%02d", n)
 end
 
-local function format(c, opt)
+local function clock(c, opt)
 	local time
 	if opt.h24 then
 		time = two(c.hour) .. ":" .. two(c.minute)
@@ -28,7 +28,25 @@ local function format(c, opt)
 		if opt.seconds then time = time .. ":" .. two(c.second or 0) end
 		time = time .. " " .. (c.hour < 12 and "AM" or "PM")
 	end
+	return time
+end
 
+-- The taskbar's two-line clock's date: the locale's own short date (LC_TIME
+-- d_fmt: "%m/%d/%Y" in the US, "%d.%m.%Y" in Germany), as Windows 11's
+local function short_date(c, fmt, weekday)
+	local y = c.year or 0
+	local v = { d = two(c.day), e = tostring(c.day), m = two(c.month), Y = tostring(y), y = two(y % 100),
+		b = MONTHS[c.month] or "", a = DAYS[(c.weekday % 7) + 1] }
+	v.h, v.B, v.A = v.b, v.b, v.a
+	v.F = v.Y .. "-" .. v.m .. "-" .. v.d
+	v.D = v.m .. "/" .. v.d .. "/" .. v.y
+	local out = fmt:gsub("%%[%-_0EO]?(%a)", function(k) return v[k] or "" end)
+	if weekday and not fmt:find("%%[aA]") then out = v.a .. " " .. out end
+	return out
+end
+
+local function format(c, opt)
+	local time = clock(c, opt)
 	local day = DAYS[(c.weekday % 7) + 1]
 	local month = MONTHS[c.month] or "?"
 	if opt.date then
@@ -50,8 +68,15 @@ return function(opt)
 	opt = opt or {}
 	if opt.h24 == nil then opt.h24 = true end
 	if opt.date == nil then opt.date = true end
-	local now = { hour = 0, minute = 0, second = 0, day = 1, month = 1, weekday = 0 }
-	local function show() text["tb.clock"] = format(now, opt) end
+	local now = { hour = 0, minute = 0, second = 0, day = 1, month = 1, weekday = 0, year = 0 }
+	local dfmt = "%F"                   -- (until the locale's is read)
+	local function show()
+		text["tb.clock"] = format(now, opt)
+		pcall(function()
+			text["tb.c2t"] = clock(now, opt):gsub("^%s+", "")
+			text["tb.c2d"] = short_date(now, dfmt, opt.weekday)
+		end)
+	end
 	local function report(c)
 		for k, v in pairs(c) do now[k] = v end   -- a report may carry only what changed
 		show()
@@ -77,6 +102,10 @@ return function(opt)
 		run("gsettings", { "get", IF, "clock-show-weekday" }, function(out, code) if code == 0 then opt.weekday = (out or ""):match("true") ~= nil end; done() end)
 		run("gsettings", { "get", IF, "clock-show-date" }, function(out, code) if code == 0 then opt.date = (out or ""):match("true") ~= nil end; done() end)
 		run("gsettings", { "get", IF, "clock-show-seconds" }, function(out, code) if code == 0 then opt.seconds = (out or ""):match("true") ~= nil end; done() end)
+		run("python3", { "-c", "import locale as l;l.setlocale(l.LC_TIME,'');print(l.nl_langinfo(l.D_FMT))" }, function(out, code)
+			local f = (out or ""):match("%S[^\n]*")
+			if code == 0 and f and f:find("%%") then dfmt = f; show() end
+		end)
 	end
 	-- the calendar's week: its first day and the week numbers
 	local function read_calendar()

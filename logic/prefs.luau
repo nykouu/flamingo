@@ -240,6 +240,7 @@ return function(b)
 		fact["ui.vsound"] = c["volume_sound"] ~= "0"
 		-- Settings › Advanced Layout › Notification Badges
 		fact["ui.badges"] = c["dock_badges"] ~= "0"
+		fact["lay.clk2"] = c["clock_two_lines"] == "1"
 		if tonumber(c["fx_blur"]) then fact["ui.fx_blur"] = tonumber(c["fx_blur"]) end
 		if tonumber(c["fx_alpha"]) then fact["ui.fx_alpha"] = tonumber(c["fx_alpha"]) end
 		if tonumber(c["fx_tint"]) then fact["ui.fx_tint"] = tonumber(c["fx_tint"]) end
