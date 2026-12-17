@@ -2,6 +2,8 @@
 // panels/notifications/cc-notifications-panel.blp, cc-app-notifications-page.blp).
 //   Do Not Disturb (org.gnome.desktop.notifications show-banners, inverted:
 //     the shell's Quick Settings toggle is the same thing);
+//   Other Notifications (Flamingo's own): the shell's tools' (a screenshot
+//     taken, a color copied, a recording saved, the Pomodoro);
 //   App Notifications: every app that has sent one or says it will
 //     (tools/notif-apps.py), its icon and name, and whether it may; each
 //     opens its page: Notifications ("Show in notifications list"), then
@@ -20,11 +22,13 @@
 
 part SettingsNotifications {
     event nt.dnd_ev ->
+    event nt.oth_ev ->
     event nt.open ->
     event nt.enable ->
     event nt.banners ->
     event nt.content ->
     fact nt.dnd = false
+    fact nt.oth = true                  // Other Notifications (settings.conf other_notifications; tools/notify.py)
     model nt.apps max 64 { name: text; icon: image 32, 32; on: bool }
     fact nt.a_enable = true
     fact nt.a_banners = true
@@ -36,7 +40,8 @@ part SettingsNotifications {
     let nt.th = round(font.base * 1.25) + 12
     let nt.n = nt.apps.count
     let nt.y0 = st.hb + 24 - nt.scroll
-    let nt.g2 = nt.y0 + sx.row + 24
+    let nt.y1 = nt.y0 + sx.row
+    let nt.g2 = nt.y1 + sx.row2 + 24
     let nt.c2 = nt.g2 + nt.th
     let nt.max = max(nt.c2 + max(nt.n, 1) * sx.row + 24 + nt.scroll - st.H, 0)
 
@@ -47,9 +52,13 @@ part SettingsNotifications {
             show: not st.sub
             clip box { from: st.cx, st.hb; size: st.cw, st.H - st.hb }
             zone box nt.sz { from: st.cx, st.hb; size: st.cw, st.H - st.hb; label: "Notifications"; role: region }
-            SCard(st.px, nt.y0, st.pw, sx.row)
+            SCard(st.px, nt.y0, st.pw, sx.row + sx.row2)
+            SSep(st.px, nt.y1 - 1, st.pw)
             text "Do Not Disturb" { at: st.px + 12, nt.y0 + sx.row / 2; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
             SSwitch(st.px + st.pw - 12 - 46, nt.y0 + sx.row / 2 - 13, nt.dnd, nt.act and not st.sub, nt.dnd_ev, "Do Not Disturb")
+            // Flamingo's own: what the shell's tools say when they are done
+            SText(st.px + 12, nt.y1, sx.row2, st.pw - 90, "Other Notifications", "From screenshots, the color picker and other quick settings", true)
+            SSwitch(st.px + st.pw - 12 - 46, nt.y1 + sx.row2 / 2 - 13, nt.oth, nt.act and not st.sub, nt.oth_ev, "Other Notifications")
 
             SHead(st.px, nt.g2, "App Notifications")
             SCard(st.px, nt.c2, st.pw, max(nt.n, 1) * sx.row)
@@ -94,6 +103,7 @@ part SettingsNotifications {
         }
     }
     on nt.dnd_ev { nt.dnd = not nt.dnd }
+    on nt.oth_ev { nt.oth = not nt.oth }
     on nt.enable { nt.a_enable = not nt.a_enable }
     on nt.banners { nt.a_banners = not nt.a_banners }
     on nt.content { nt.a_content = not nt.a_content }

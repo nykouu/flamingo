@@ -27,6 +27,8 @@ beside it by ffmpeg and mixed in when it stops.
 """
 import datetime, json, os, re, shutil, signal, subprocess, sys, time
 
+import notify
+
 DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "screenrec")
 STATE = os.path.join(DIR, "state.json")
 
@@ -382,9 +384,7 @@ def stop():
     for f in (video, mic):
         if os.path.exists(f):
             os.remove(f)
-    if shutil.which("notify-send"):
-        subprocess.Popen(["notify-send", "--app-name=Screen Recording", "--icon=media-record-symbolic",
-                          "Screencast recorded", "Saved in Videos › Screencasts."], start_new_session=True)
+    notify.send("Screen Recording", "media-record-symbolic", "Screencast recorded", "Saved in Videos › Screencasts.")
     print(out)
 
 def cancel():
@@ -444,9 +444,7 @@ def stop_gif(video, mic, out_dir, st, crop):
     if shutil.which("wl-copy"):
         subprocess.Popen(["wl-copy", "-t", "text/uri-list", "file://" + out], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    if shutil.which("notify-send"):
-        subprocess.Popen(["notify-send", "--app-name=Screen Recording", "--icon=media-record-symbolic",
-                          "GIF recorded", "Saved in Videos › Screencasts."], start_new_session=True)
+    notify.send("Screen Recording", "media-record-symbolic", "GIF recorded", "Saved in Videos › Screencasts.")
     print(out)
 
 

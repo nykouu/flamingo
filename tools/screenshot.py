@@ -464,8 +464,8 @@ def notify(path):
     body = "You can paste the image from the clipboard."
     if path:
         body += " Saved in Pictures › Screenshots."
-    if shutil.which("notify-send"):
-        subprocess.run(["notify-send", "--app-name=Screenshot", "--icon=" + (path or OUT), "Screenshot captured", body])
+    import notify as note
+    note.send("Screenshot", path or OUT, "Screenshot captured", body)
 
 
 def finish(save, annotations=None, replace=""):
@@ -522,10 +522,10 @@ def pick(x, y):
         # (it stays to serve the clipboard: on its own, not holding our output open)
         subprocess.Popen(["wl-copy", hexc], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if shutil.which("notify-send"):
-        icon = swatch(im.getpixel((px, py)), hexc) or "color-select-symbolic"
-        subprocess.run(["notify-send", "--app-name=Color Picker", "--icon=" + icon,
-                        "Color copied", hexc + " is on the clipboard."])
+    import notify as note
+    if note.wanted():
+        note.send("Color Picker", swatch(im.getpixel((px, py)), hexc) or "color-select-symbolic",
+                  "Color copied", hexc + " is on the clipboard.")
     print(hexc)
 
 

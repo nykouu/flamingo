@@ -42,6 +42,7 @@ return function()
 		if c["dynamic_workspaces"] then fact["mt.dynamic"] = c["dynamic_workspaces"] == "1" end
 		if c["app_switch_current_workspace"] then fact["mt.sw_here"] = c["app_switch_current_workspace"] == "1" end
 		fact["mt.per_on"] = c["workspaces_per_monitor"] == "1"
+		fact["nt.oth"] = c["other_notifications"] ~= "0"
 		if c["tile_border"] then fact["mt.tb_on"] = c["tile_border"] == "1" end
 		fact["mt.tpw_on"] = c["tiling_per_workspace"] == "1"
 		if tonumber(c["tile_border_width"]) then fact["mt.tbw_n"] = tonumber(c["tile_border_width"]) end
@@ -180,6 +181,10 @@ return function()
 			gset(SCHEMA, "show-banners", tostring(not dnd))
 			call("say", "wm", "fact dnd " .. tostring(dnd))
 		end)
+	end)
+	-- (tools/notify.py reads it each time)
+	on("nt.oth_ev", function()
+		later(function() conf("other_notifications", fact["nt.oth"] == true and "1" or "0") end)
 	end)
 	local apps = {}
 	local function read_apps()
