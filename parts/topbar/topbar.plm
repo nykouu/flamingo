@@ -155,6 +155,10 @@ part TopBar {
         on scroll tb.wz while tb.wheel_ok and wheel <= -0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         on scroll tb.wz while tb.wheel_ok and wheel >= 0.5 and not trm.open and not (tr.w > 0 and pointer.x >= tr.x0 and pointer.x < tr.x0 + tr.w) { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
 
+        // a middle click where the taskbar is empty: the overview, as the
+        // start menu's Overview button (its own buttons take their presses)
+        on press middle tb.wz while tb.tk { emit sm.overview }
+
         // (the Activities button is drawn by parts/topbar/activities.plm,
         // after the tray: on a taskbar it sits left of the tray's icons)
 

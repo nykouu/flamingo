@@ -1,7 +1,7 @@
 -- The taskbar's start menu (parts/taskbar/startmenu.plm; Zorin Menu, which
 -- is ArcMenu's Zorin layout): the categories (the icon theme's own colour
 -- icons, applications-games…), a category's apps, a search over the apps;
--- the user, the places (xdg-user-dir), Software, Settings, Appearance.
+-- the user, the places (xdg-user-dir), Store, Settings, Appearance.
 return function()
 	local home = sys.ask("env", "HOME") or ""
 	local TOOLS = home .. "/.config/pleamar/wm/tools/"
@@ -112,7 +112,7 @@ return function()
 	on("icons.reload", function() icon_file = {}; refresh() end)
 	require("logic/applist")(function(l)
 		apps = l or {}
-		-- Software: the chosen app store (Settings › Apps › Default Apps › Store)
+		-- Store: the chosen app store (Settings › Apps › Default Apps › Store)
 		run("python3", { home .. "/.config/pleamar/wm/tools/store.py", "current" }, function(out, code)
 			local ok, v = pcall(json.decode, out or "{}")
 			software = (code == 0 and ok and type(v) == "table" and v.id) and v or nil
@@ -296,7 +296,7 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 		local a = list[(tonumber(j) or -1) + 1]
 		if a and a.exec then pcall(sys.call, "apps.launch", a.exec) end
 	end)
-	-- 0..6 the places (in the file manager), 7 Software, 8 Settings, 9 Appearance
+	-- 0..6 the places (in the file manager), 7 Store, 8 Settings, 9 Appearance
 	on("sm.place", function(k)
 		k = tonumber(k) or -1
 		if k >= 0 and k <= 6 then

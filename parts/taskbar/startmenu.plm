@@ -2,7 +2,7 @@
 // start button: at the left the categories, each with its colour icon (the
 // icon theme's applications-*) and an arrow, a category's apps (with Back),
 // or what the search finds; at the right the user, the places (Home,
-// Desktop, Documents, Downloads, Music, Pictures, Videos), then Software,
+// Desktop, Documents, Downloads, Music, Pictures, Videos), then Store,
 // Settings and Appearance; along the bottom the search entry and Log Out,
 // Lock, Restart and Power Off. Typing searches as it opens; Enter opens the
 // first app found. It opens like GNOME's popovers (150 ms, scaled from 0.96).
@@ -13,7 +13,8 @@ part StartMenu {
     model smcats max 12 { name: text; icon: image 32, 32 }
     model smapps max 200 { name: text; icon: image 32, 32 }
     event sm.cat ->
-    // its Overview button: the includer opens its overview (session.plm:
+    // its Overview button (and a middle click on the empty taskbar,
+    // parts/topbar/topbar.plm): the includer opens its overview (session.plm:
     // mainline's; lite.plm: KWin's on Flamingo Plasma)
     event sm.overview
     event sm.launch ->
@@ -25,7 +26,7 @@ part StartMenu {
     // a category's apps: 0 is Back), and the category it came from
     fact sm.kf = -1
     fact sm.kcat = 0
-    fact sm.sw = false                // Software is installed
+    fact sm.sw = false                // an app store is installed
     fact sm.has_avatar = false
     fact sm.has_start = false           // the theme has a start-here icon
     text sm.title = ""
@@ -280,17 +281,17 @@ part StartMenu {
                            size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
             box { from: sm.rx, sm.uy + 52; size: sm.rw, 1; color: shell.fg_color; opacity: shell.borders_a }
             repeat k in 0..10 {
-                // 0..6 the places, then (after a line) Software, Settings, the overview
+                // 0..6 the places, then (after a line) Store, Settings, the overview
                 let y = sm.uy + 60 + k * sm.prow + if(k >= 7, 13, 0) - if(k >= 8 and not sm.sw, sm.prow, 0)
                 group {
                     show: k != 7 or sm.sw
                     box { from: sm.rx, y; size: sm.rw, sm.prow; corner: shell.radius * 1.5; color: shell.menuitem_hover; opacity: smpl.$k.hover }
                     image smi.$k { at: sm.rx + 10, y + sm.prow / 2 - 8; size: 16, 16; tint: shell.fg_color }
-                    text pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Software", "Settings", "Overview") {
+                    text pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Store", "Settings", "Overview") {
                          at: sm.rx + 10 + 16 + 12, y + sm.prow / 2; anchor: left center; width: sm.rw - 50; lines: 1
                          size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
                     zone box smpl.$k { from: sm.rx, y; size: sm.rw, sm.prow; corner: shell.radius * 1.5; cursor: pointer; active: sm.open and (k != 7 or sm.sw)
-                                       label: pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Software", "Settings", "Overview"); role: button }
+                                       label: pick(k, "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Store", "Settings", "Overview"); role: button }
                 }
                 on press smpl.$k while k < 8 { emit sm.place(k); menu.open = none }
             }

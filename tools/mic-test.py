@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Flamingo Settings › Sound › Input › Test Microphone: records the input
-device in use and plays it back.
+"""Flamingo Settings › Sound › Input › Test Microphone: the input device in
+use, heard live through the output in use.
 
-  mic-test.py     lines on its output: "rec", then "l 0.42" (how loud it is now,
-                  0 to 1, 20 a second), "play" when it plays what it recorded,
-                  "done"; "fail …" when it cannot. A line on its input (or
-                  MAX s) ends the recording; "quit", or its input closed, all.
+  mic-test.py     lines on its output: "on" once it is heard, then "l 0.42"
+                  (how loud it is now, 0 to 1, 20 a second); "fail …" when it
+                  cannot. Any line on its input, or its input closed (Settings
+                  has gone), ends it.
 
-parec and paplay (PulseAudio's or PipeWire's, as the rest of Sound uses). The
-recording stays in memory: nothing is written to disk.
+parec into paplay (PulseAudio's or PipeWire's, as the rest of Sound uses),
+10 ms at a time: what the output cannot take at once is dropped, so that the
+delay stays short however long it is on. Nothing is kept or written to disk.
 """
-import array, ctypes, math, os, select, signal, subprocess, sys, time
+import array, ctypes, fcntl, math, os, select, signal, subprocess, sys
 
-RATE, MAX, STEP = 48000, 10, 0.05
-RAW = ["--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1", "--client-name=Flamingo"]
+RATE, STEP, METER = 48000, 0.01, 5         # (a level every METER steps)
+F_SETPIPE_SZ = 1031
+RAW = ["--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1", "--client-name=Flamingo",
+       "--stream-name=Microphone Test", "--latency-msec=20"]
 
 
 def tied():
@@ -37,58 +40,63 @@ def loud(chunk):
     return 0.0 if peak < 0.001 else min(1.0, 1 + math.log10(peak) / 3)
 
 
-def asked():
-    """What was said on our input, without waiting: None nothing, "" closed."""
-    if select.select([sys.stdin], [], [], 0)[0]:
-        return sys.stdin.readline()
-    return None
+def monitor(rec, play):
+    n = int(RATE * STEP) * 2
+    heard, on, odd = bytearray(), False, b""
+    src, out = rec.stdout.fileno(), play.stdin.fileno()
+    os.set_blocking(out, False)
+    try:
+        # (a page: 43 ms, the most that waits between the two)
+        fcntl.fcntl(out, F_SETPIPE_SZ, 4096)
+    except OSError:
+        pass
+    while True:
+        ready = select.select([src, sys.stdin], [], [], 3)[0]
+        if sys.stdin in ready:
+            return None
+        if not ready:
+            return "no sound comes from the microphone"
+        chunk = os.read(src, n)
+        if not chunk:
+            return "the microphone could not be read"
+        # (whole samples only: half of one would shift all that follow)
+        chunk = odd + chunk
+        cut = len(chunk) // 2 * 2
+        chunk, odd = chunk[:cut], chunk[cut:]
+        if not chunk:
+            continue
+        try:
+            # (up to a page, a pipe takes all of it or nothing)
+            os.write(out, chunk)
+        except BlockingIOError:
+            pass
+        except BrokenPipeError:
+            return "the output could not be played to"
+        if not on:
+            on = True
+            say("on")
+        heard += chunk
+        if len(heard) >= n * METER:
+            say("l", "%.3f" % loud(bytes(heard)))
+            heard.clear()
 
 
 def main():
+    started = []
     try:
-        rec = subprocess.Popen(["parec", "--latency-msec=50", "--stream-name=Microphone Test"] + RAW,
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=tied)
+        rec = subprocess.Popen(["parec"] + RAW, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=tied)
+        started.append(rec)
+        play = subprocess.Popen(["paplay"] + RAW, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=tied)
+        started.append(play)
+        failed = monitor(rec, play)
     except OSError:
-        say("fail", "parec is not installed")
+        failed = "parec or paplay is not installed"
+    finally:
+        for p in started:
+            p.kill()
+    if failed:
+        say("fail", failed)
         return 1
-    n, sound, t0 = int(RATE * STEP) * 2, bytearray(), time.monotonic()
-    say("rec")
-    while time.monotonic() - t0 < MAX:
-        line = asked()
-        if line is not None:
-            if line.strip() == "quit" or line == "":
-                rec.kill()
-                return 0
-            break
-        if not select.select([rec.stdout], [], [], 2)[0]:
-            rec.kill()
-            say("fail", "no sound comes from the microphone")
-            return 1
-        chunk = rec.stdout.read(n)
-        if not chunk:
-            say("fail", "the microphone could not be read")
-            return 1
-        sound += chunk
-        say("l", "%.3f" % loud(chunk))
-    rec.kill()
-    say("play")
-    play = subprocess.Popen(["paplay", "--stream-name=Microphone Test"] + RAW, stdin=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, preexec_fn=tied)
-    try:
-        for i in range(0, len(sound), n):
-            line = asked()
-            if line is not None:
-                play.kill()
-                return 0
-            play.stdin.write(sound[i:i + n])
-            play.stdin.flush()
-            say("l", "%.3f" % loud(sound[i:i + n]))
-            time.sleep(STEP * 0.96)
-        play.stdin.close()
-        play.wait(5)
-    except (BrokenPipeError, subprocess.TimeoutExpired):
-        play.kill()
-    say("done")
     return 0
 
 

@@ -376,9 +376,10 @@ Settings › Appearance › Layout (Zorin Appearance › Layout), parts/layout.p
   hover previews, drag-to-reorder.
 - Start menu (Zorin Menu / ArcMenu Zorin layout): categories with the icon
   theme's colour category icons, a category's apps with Back, search (Enter
-  opens the first), the user, places, Software (when Discover / GNOME
-  Software is installed), Settings, Appearance; Log Out, Lock, Restart, Power
+  opens the first), the user, places, Store (the chosen app store,
+  when there is one), Settings, Appearance; Log Out, Lock, Restart, Power
   Off. Keyboard navigation of the list is not there yet.
+- A middle click where the taskbar is empty opens the overview (Flamingo's).
 - Top Bar & Dock: the dash, always shown and fixed at the bottom (48 px icons);
   windows keep its room.
 - Ubuntu: a dock as tall as the screen along the left, Show Apps at its end,

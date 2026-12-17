@@ -450,24 +450,23 @@ return function()
 			run("pleamar", { "--say", "wm", "fact ui.vsound " .. tostring(v) }, function() end)
 		end)
 	end)
-	-- Input › Test Microphone: tools/mic-test.py records, a line to it ends
-	-- that and it plays the recording back
+	-- Input › Test Microphone: tools/mic-test.py lets it be heard live, a
+	-- line to it ends that
 	local mic
 	local function mic_end(id, failed)
 		if mic ~= id then return end
 		mic = nil
 		fact["sn.ml"] = 0
-		fact["sn.mt"] = failed and 3 or 0
+		fact["sn.mt"] = failed and 2 or 0
 	end
 	on("sn.mictest", function()
-		if mic then write(mic, "next\n") return end
+		if mic then write(mic, "quit\n") return end
 		local id, failed
 		id = spawn("python3", { TOOLS .. "mic-test.py" }, function(line)
 			line = line or ""
 			local l = line:match("^l ([%d.]+)")
 			if l then fact["sn.ml"] = tonumber(l) or 0
-			elseif line == "rec" then fact["sn.mt"] = 1
-			elseif line == "play" then fact["sn.mt"] = 2
+			elseif line == "on" then fact["sn.mt"] = 1
 			elseif line:match("^fail") then failed = true; log("settings: microphone:", line) end
 		end, function() mic_end(id, failed) end, { stdin = "open" })
 		mic = id
