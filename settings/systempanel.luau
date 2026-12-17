@@ -154,6 +154,18 @@ return function()
 			rows[n + 1].head = "Clock & Calendar"
 			rows[n + 1].desc = "Control how the time and date is shown in the top bar"
 			sw("Date", "clock-show-date", IF)
+			-- Flamingo's own (settings.conf clock_short_date), in Advanced
+			-- Layout Settings under Two-Line Clock too: one fact for both
+			add({ kind = 0, title = "Short Date", sub = "In numbers, as your region writes it", on = fact["ap.sdt"] == true, act = function()
+				local on = fact["ap.sdt"] ~= true
+				fact["ap.sdt"] = on
+				fact["ap.sdx"] = true
+				run("python3", { TOOLS .. "flamingo-conf.py", "set", "clock_short_date", on and "1" or "0" }, function(out, code)
+					if code ~= 0 then log("system: settings.conf:", out) end
+					shell_clock()
+				end)
+				after(30, function() build() end)
+			end })
 			sw("Seconds", "clock-show-seconds", IF)
 			sw("Week Numbers", "show-weekdate", CAL, "Shown in the dropdown calendar")
 		elseif page == 4 then

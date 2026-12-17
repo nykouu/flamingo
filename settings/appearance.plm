@@ -244,6 +244,10 @@ part SettingsAppearance {
     fact ap.clk2 = false                // Two-Line Clock (settings.conf clock_two_lines): the Taskbar's
     event ap.clk2_tog ->
     on ap.clk2_tog { ap.clk2 = not ap.clk2 }
+    fact ap.sdt = false                 // Short Date (settings.conf clock_short_date), System › Date & Time's too
+    fact ap.sdx = false                 // chosen (else it goes with the two-line clock)
+    event ap.sdt_tog ->
+    on ap.sdt_tog { ap.sdt = not ap.sdt }
     on ap.sdbl_tog { ap.sdbl = not ap.sdbl }
     fact ap.bmb_p = true                // the bar's player: Previous, Play/Pause, Next
     fact ap.bmb_t = true
@@ -1298,12 +1302,13 @@ part SettingsAppearance {
         // -- each page's rows, and how tall it is
         // Panel (Taskbar): Position (Panel Position, Panel Length unless
         // dynamic, Dynamic Length, Anchor when shorter than the edge), Style
-        // (Thickness, Background Opacity, Running Indicator, Two-Line Clock), Behavior
+        // (Thickness, Background Opacity, Running Indicator, Two-Line Clock and with it Short Date), Behavior
         // (Autohide, Window Previews)
         let ad.tlen_on = not ap.tdyn
         let ad.tanc_on = ap.tdyn or ap.tlen < 100
         let ad.tpc = ad.R + if(ad.tlen_on, ad.sr, 0) + ad.R + if(ad.tanc_on, ad.R, 0)
-        let ad.h0t = 3 * ad.H + ad.tpc + (2 * ad.sr + 2 * ad.R) + 3 * ad.R + 2 * ad.gap
+        let ad.tsc = 2 * ad.sr + 2 * ad.R + if(ap.clk2, ad.R, 0)
+        let ad.h0t = 3 * ad.H + ad.tpc + ad.tsc + 3 * ad.R + 2 * ad.gap
         // Dock: Size (Icon Size, Extend to Screen Edge with the Top Bar &
         // Dock), Style (Background Opacity, Running Indicator), Behavior (Show
         // Apps Button, Window Previews)
@@ -1348,7 +1353,7 @@ part SettingsAppearance {
             let e1 = t1 + ad.H
             let t2 = e1 + ad.tpc + ad.gap
             let e2 = t2 + ad.H
-            let t3 = e2 + 2 * ad.sr + 2 * ad.R + ad.gap
+            let t3 = e2 + ad.tsc + ad.gap
             let e3 = t3 + ad.H
             // (Position's rows, each under the last shown)
             let y_len = e1 + ad.R
@@ -1375,7 +1380,7 @@ part SettingsAppearance {
                 SToggles(ad.cx + ad.cw - 12 - 300, y_anc + ad.R / 2 - 17, 300, 3, ap.tanc, ap.adv and ad.tanc_on, ap.tanc_set, "Start", "Middle", "End")
             }
             SHead(ad.cx, t2, "Style")
-            SCard(ad.cx, e2, ad.cw, 2 * ad.sr + 2 * ad.R)
+            SCard(ad.cx, e2, ad.cw, ad.tsc)
             SSep(ad.cx, e2 + ad.sr - 1, ad.cw)
             SSep(ad.cx, e2 + 2 * ad.sr - 1, ad.cw)
             SText(ad.cx + 12, e2 + 4, 36, ad.cw - 24 - 80, "Thickness", "How tall the panel is", true)
@@ -1389,6 +1394,12 @@ part SettingsAppearance {
             SSep(ad.cx, e2 + 2 * ad.sr + ad.R - 1, ad.cw)
             SText(ad.cx + 12, e2 + 2 * ad.sr + ad.R, ad.R, ad.cw - 24 - 46 - 12, "Two-Line Clock", "The time over the date", true)
             SSwitch(ad.swx, e2 + 2 * ad.sr + ad.R + ad.R / 2 - 13, ap.clk2, ap.adv, ap.clk2_tog, "Two-Line Clock")
+            group {
+                show: ap.clk2
+                SSep(ad.cx, e2 + 2 * ad.sr + 2 * ad.R - 1, ad.cw)
+                SText(ad.cx + 12, e2 + 2 * ad.sr + 2 * ad.R, ad.R, ad.cw - 24 - 46 - 12, "Short Date", "In numbers, as your region writes it", true)
+                SSwitch(ad.swx, e2 + 2 * ad.sr + 2 * ad.R + ad.R / 2 - 13, ap.sdt, ap.adv and ap.clk2, ap.sdt_tog, "Short Date")
+            }
             SHead(ad.cx, t3, "Behavior")
             SCard(ad.cx, e3, ad.cw, 3 * ad.R)
             SSep(ad.cx, e3 + 2 * ad.R - 1, ad.cw)
@@ -1622,6 +1633,7 @@ part SettingsAppearance {
     on change ap.adv { ap.adsc = 0 }
     on change ap.advp { ap.adsc = 0 }
     on still ap.mxo for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
+    on still ap.clk2 for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
     on ap.mat_ok { ap.need_mat = false; st.modal = false }
     on key Escape while ap.need_mat { ap.need_mat = false; st.modal = false }
     on change ap.need_mat while ap.need_mat { st.modal = true }

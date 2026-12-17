@@ -84,15 +84,20 @@ part TopBar {
     measure tb.clockm
     // Two-Line Clock (Advanced Layout Settings › Panel; settings.conf
     // clock_two_lines): on a taskbar, the time over the date, at their end,
-    // in regular 12 px lines 16 px apart, as Windows 11's; logic/clock.luau
-    // writes the two texts
+    // as Windows 11's; logic/clock.luau writes the two texts. 13 px lines,
+    // 17 px apart (smaller and closer on a taskbar under 40 px); the pill reaches the
+    // button's ends, as the system menu's does, 11 px around the texts
     fact lay.clk2 = false
     text tb.c2t = ""
     text tb.c2d = ""
     measure tb.c2tm
     measure tb.c2dm
     let tb.c2 = tb.tk and lay.clk2
-    let tb.clock_w = if(tb.c2, max(tb.c2tm.width, tb.c2dm.width), tb.clockm.width) + 2 * tb.hpad + 6 + 2 * tb.hpad
+    let tb.c2in = 3                      // its pill's inset (the system menu's)
+    let tb.c2pad = tb.c2in + 11
+    let tb.c2sz = if(tb.h < 36, 11, if(tb.h < 40, 12, 13))
+    let tb.c2lh = if(tb.h < 36, 12, if(tb.h < 40, 15, 17))
+    let tb.clock_w = if(tb.c2, max(tb.c2tm.width, tb.c2dm.width) + 2 * tb.c2pad, tb.clockm.width + 2 * tb.hpad + 6 + 2 * tb.hpad)
     // in the middle; on a taskbar, where its elements put it (parts/taskbar/panel.plm)
     let tb.clock_x = if(tb.tk, pn.x.6, round(tb.W / 2 - tb.clock_w / 2))
     let tb.net_vis = if(tb.net_kind == 1 or tb.net_kind == 2, 1, 0)
@@ -177,10 +182,10 @@ part TopBar {
         // padding each side inside a 3 px border, inside the button's 12 px.
         group {
             show: tb.e6
-            PanelButton(tb.clock_x, tb.clock_w, tb.h, tb.hpad + 3, tb.dm_open, tb.datemenu, "Date and time", tb.fg, tb.menu_any) {
+            PanelButton(tb.clock_x, tb.clock_w, tb.h, if(tb.c2, tb.c2in, tb.hpad + 3), tb.dm_open, tb.datemenu, "Date and time", tb.fg, tb.menu_any) {
                 text tb.clock { at: tb.clock_x + tb.clock_w / 2, tb.h / 2; anchor: center; size: shell.font; weight: 700; family: font.ui; color: tb.fg; measure: tb.clockm; show: not tb.c2 }
-                text tb.c2t { at: tb.clock_x + tb.clock_w - 2 * tb.hpad - 3, tb.h / 2 - 8; anchor: right center; size: 12; weight: 400; family: font.ui; color: tb.fg; measure: tb.c2tm; show: tb.c2 }
-                text tb.c2d { at: tb.clock_x + tb.clock_w - 2 * tb.hpad - 3, tb.h / 2 + 8; anchor: right center; size: 12; weight: 400; family: font.ui; color: tb.fg; measure: tb.c2dm; show: tb.c2 }
+                text tb.c2t { at: tb.clock_x + tb.clock_w - tb.c2pad, tb.h / 2 - tb.c2lh / 2; anchor: right center; size: tb.c2sz; weight: 500; family: font.ui; color: tb.fg; measure: tb.c2tm; show: tb.c2 }
+                text tb.c2d { at: tb.clock_x + tb.clock_w - tb.c2pad, tb.h / 2 + tb.c2lh / 2; anchor: right center; size: tb.c2sz; weight: 500; family: font.ui; color: tb.fg; measure: tb.c2dm; show: tb.c2 }
             }
         }
 
