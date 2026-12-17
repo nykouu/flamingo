@@ -8,7 +8,8 @@ draws no cover from the web (Spotify's are https URLs). This watches the
 same players over D-Bus and prints a JSON line now and on every change:
 
   {"ok": true, "art": "/home/…/.cache/flamingo/media-art/<sha1>.jpg",
-   "shuffle": false, "loop": "None", "vol": 0.8, "names": ["spotify"]}
+   "shuffle": false, "loop": "None", "vol": 0.8, "names": ["spotify"],
+   "choose": ""}
 
   ok       a player has something to show (a title); the card hides without
   art      the cover of the player shown (the one playing, else the first with
@@ -19,6 +20,12 @@ same players over D-Bus and prints a JSON line now and on every change:
   vol      its own Volume (0 to 1), null likewise
   names    the names it goes by (its DesktopEntry, its bus name, its
            Identity), lower case: for the shell to find its sound stream
+  choose   the player (its bus name, less MPRIS's prefix) the shell has pleamar's service stay on, "" to let it
+           pick: only while a program left out (below) has a player
+
+Programs left out (Settings › Advanced Layout Settings › Excluded Programs,
+settings.conf media_exclude: names as key_of gives them, commas between)
+count for nothing here.
 
 And, for the card's progress and its cover's press, a line on its input:
 
@@ -33,13 +40,19 @@ And, for the card's progress and its cover's press, a line on its input:
   loop     its LoopStatus to the next: None → Playlist → Track → None
   volume F its own Volume to F (0 to 1), when it has no sound stream of its
            own the shell can set
+  exclude a,b  the programs left out from now on ("-" for none)
 
   python3 media-watch.py     until it is stopped (or the shell that started it goes)
+  python3 media-watch.py players    for Settings: every program that has had a
+             player (or is left out), [{"key", "name", "excluded"}], by name
+  python3 media-watch.py excluded   all the names of those left out, as a list
+             (tools/plasma-lock.py: the lock screen's card)
 """
 import ctypes
 import hashlib
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -50,6 +63,8 @@ from gi.repository import Gio, GLib
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "media-art")
 PREFIX = "org.mpris.MediaPlayer2."
 KEEP = 64  # covers kept in the cache
+SEEN = os.path.join(os.path.dirname(CACHE), "media-players.json")   # the programs that have had a player
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "settings.conf")
 
 
 def die_with_parent():
@@ -68,6 +83,49 @@ def call(name, path, iface, method, args=None, rtype=None):
                          Gio.DBusCallFlags.NONE, 2000, None)
 
 
+def keys(v):
+    return {k.strip().lower() for k in (v or "").split(",") if k.strip() and k.strip() != "-"}
+
+
+def left_out():
+    """settings.conf's media_exclude"""
+    try:
+        with open(CONF) as f:
+            for line in f:
+                if line.startswith("media_exclude="):
+                    return keys(line.split("=", 1)[1])
+    except OSError:
+        pass
+    return set()
+
+
+def seen():
+    try:
+        with open(SEEN) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def meet(p):
+    """A program's player, kept for Settings' list the first time"""
+    k, known = key_of(p["name"]), state.setdefault("seen", None)
+    if known is None:
+        known = state["seen"] = seen()
+    names = names_of(p["name"])
+    if known.get(k, {}).get("names") == names:
+        return
+    known[k] = {"name": title_of(p["name"]), "names": names}
+    try:
+        os.makedirs(os.path.dirname(SEEN), exist_ok=True)
+        with open(SEEN + ".part", "w") as f:
+            json.dump(known, f, indent=1)
+        os.replace(SEEN + ".part", SEEN)
+    except OSError as e:
+        print("media-watch: " + str(e), file=sys.stderr)
+
+
 def players():
     try:
         names = call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
@@ -75,7 +133,8 @@ def players():
     except GLib.Error:
         return []
     out = []
-    for n in sorted(x for x in names if x.startswith(PREFIX)):
+    # (playerctld only mirrors another player)
+    for n in sorted(x for x in names if x.startswith(PREFIX) and x != PREFIX + "playerctld"):
         try:
             props = call(n, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
                          GLib.Variant("(s)", ("org.mpris.MediaPlayer2.Player",)), "(a{sv})").unpack()[0]
@@ -144,8 +203,52 @@ def art_of(url):
 
 
 def shown_player(ps=None):
-    with_title = [p for p in (ps if ps is not None else players()) if p["title"]]
-    return next((p for p in with_title if p["status"] == "Playing"), None) or (with_title[0] if with_title else None)
+    """The one playing, else the one that played last, else the first, as
+    pleamar's media service: of those with something to show, not left out"""
+    out = state.get("out") or set()
+    ok = [p for p in (ps if ps is not None else players()) if p["title"] and key_of(p["name"]) not in out]
+    last = state.get("played")
+    on = [p for p in ok if p["status"] == "Playing"]
+    p = (next((p for p in on if p["name"] == last), None) or (on[0] if on else None)
+         or next((p for p in ok if p["name"] == last), None) or (ok[0] if ok else None))
+    if on:
+        state["played"] = p["name"]
+    return p
+
+
+def root_of(name):
+    known = state.setdefault("roots", {})
+    if name not in known:
+        try:
+            known[name] = call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
+                               GLib.Variant("(s)", ("org.mpris.MediaPlayer2",)), "(a{sv})").unpack()[0]
+        except GLib.Error:
+            return {}
+    return known[name]
+
+
+def key_of(name):
+    """What a program's players are told by, whichever instance: its
+    DesktopEntry, else its bus name without the instance's number"""
+    k = root_of(name).get("DesktopEntry") or re.sub(r"\.(instance|mpris)_?\d.*$", "", name[len(PREFIX):])
+    return k.replace(",", "_").lower()
+
+
+def title_of(name):
+    """What to call it: its .desktop file's name, else what it calls itself"""
+    r = root_of(name)
+    if r.get("DesktopEntry"):
+        try:
+            try:
+                from gi.repository import GioUnix
+                info = GioUnix.DesktopAppInfo.new(r["DesktopEntry"] + ".desktop")
+            except (ImportError, AttributeError):
+                info = Gio.DesktopAppInfo.new(r["DesktopEntry"] + ".desktop")
+            if info:
+                return info.get_display_name()
+        except TypeError:
+            pass        # (no such file)
+    return r.get("Identity") or key_of(name)
 
 
 def names_of(name):
@@ -153,11 +256,7 @@ def names_of(name):
     Identity), lower case: asked once per player"""
     known = state.setdefault("names", {})
     if name not in known:
-        try:
-            root = call(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "GetAll",
-                        GLib.Variant("(s)", ("org.mpris.MediaPlayer2",)), "(a{sv})").unpack()[0]
-        except GLib.Error:
-            root = {}
+        root = root_of(name)
         ns = [root.get("DesktopEntry") or "", name[len(PREFIX):].split(".instance")[0], root.get("Identity") or ""]
         known[name] = [n.lower() for n in dict.fromkeys(ns) if n]
     return known[name]
@@ -165,8 +264,12 @@ def names_of(name):
 
 def update(*_):
     ps = players()
+    for p in ps:
+        meet(p)
     shown = shown_player(ps)
-    out = {"ok": shown is not None, "art": art_of(shown["art"]) if shown else ""}
+    out = {"ok": shown is not None, "art": art_of(shown["art"]) if shown else "", "choose": ""}
+    if shown and any(key_of(p["name"]) in state["out"] for p in ps):
+        out["choose"] = shown["name"][len(PREFIX):]       # (its id there)
     if shown:
         # (what the bar's music player can turn: only what the player has
         # and lets be set)
@@ -234,6 +337,9 @@ def on_input(src, cond):
         raise_player()
     elif cmd.startswith("seek "):
         seek(cmd[5:])
+    elif cmd.startswith("exclude "):
+        state["out"] = keys(cmd[8:])
+        update()
     elif cmd in ("shuffle", "loop") or cmd.startswith("volume "):
         setting(cmd)
     return True
@@ -305,8 +411,26 @@ def changed(*_):
         state["soon"] = GLib.timeout_add(150, soon)
 
 
+def listed():
+    """Settings' list"""
+    state["out"] = left_out()
+    for p in players():
+        meet(p)
+    known = state.get("seen") or seen()
+    rows = [{"key": k, "name": known.get(k, {}).get("name") or k, "excluded": k in state["out"]}
+            for k in set(known) | state["out"]]
+    print(json.dumps(sorted(rows, key=lambda r: (r["name"].casefold(), r["key"]))))
+
+
 def main():
+    if sys.argv[1:] == ["players"]:
+        return listed()
+    if sys.argv[1:] == ["excluded"]:
+        known = seen()
+        print(json.dumps(sorted({n for k in left_out() for n in [k] + known.get(k, {}).get("names", [])})))
+        return
     die_with_parent()
+    state["out"] = left_out()
     bus.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged", "/org/mpris/MediaPlayer2",
                          None, Gio.DBusSignalFlags.NONE, changed)
     bus.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus",

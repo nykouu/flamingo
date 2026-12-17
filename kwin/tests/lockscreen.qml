@@ -49,8 +49,27 @@ Window {
             check(ld.item.mediaCard !== null && ld.item.mediaCard.visible, "the media card is shown")
             win.shot("lock-clock", function () {})
         } }
-        PauseAnimation { duration: 4200 }
+        // (programs left out of the card: Excluded Programs)
+        PauseAnimation { duration: 700 }
+        ScriptAction { script: { ld.item.mediaCard.without = ["zen"] } }
+        PauseAnimation { duration: 300 }
         ScriptAction { script: {
+            check(ld.item.mediaCard.shown.track === "Playing", "left out: the one playing of the rest")
+            ld.item.mediaCard.without = ["zen", "radio"]
+        } }
+        PauseAnimation { duration: 300 }
+        ScriptAction { script: {
+            check(ld.item.mediaCard.shown.track === "Paused", "left out by its name: the paused one")
+            ld.item.mediaCard.without = ["zen", "radio", "org.test.music"]
+        } }
+        PauseAnimation { duration: 300 }
+        ScriptAction { script: {
+            check(!ld.item.mediaCard.visible, "all left out: no card")
+            ld.item.mediaCard.without = []
+        } }
+        PauseAnimation { duration: 2600 }
+        ScriptAction { script: {
+            check(ld.item.mediaCard.visible, "none left out: the card again")
             check(ld.item.hint, "the hint after 4 s")
             ld.item.showPrompt()
         } }

@@ -507,6 +507,7 @@ part QuickSettings {
     fact qs.scrub = false
     fact qs.sfrac = 0
     event qs.mp_seek ->                     // thousandths of the song
+    text qs.mexcl = ""                      // the programs left out, as Settings says them (tools/media-watch.py)
     text qs.mraise = ""                     // (Flamingo Lite: the player's names, for logic/litewin.luau)
     // (logic/qsmore.luau, tools/media-watch.py: a player with something to
     // show, and a cover from the web, which the media service does not draw)

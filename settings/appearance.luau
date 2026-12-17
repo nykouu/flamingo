@@ -1166,6 +1166,32 @@ return function()
 	on("ap.bms_tog", function() adv_pick("ap.bmsc", "bar_media_scroll", "lay.bms") end)
 	on("ap.bm2_tog", function() adv_pick("ap.bm2", "bar_media_two_lines", "lay.bm2") end)
 	on("ap.mpl_tog", function() adv_pick("ap.mpl", "media_player", "lay.mpl") end)
+	-- Excluded Programs: asked when its rows open, kept and told at once
+	local MWATCH = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/media-watch.py"
+	local mx = {}
+	local function mx_rows()
+		local rows = {}
+		for i, p in ipairs(mx) do if i <= 24 then rows[i] = { name = p.name, out = p.excluded == true } end end
+		model["apmx"] = rows
+	end
+	on("ap.mx_open", function()
+		run("python3", { MWATCH, "players" }, function(out, code)
+			local ok, l = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(l) ~= "table" then log("appearance: media players:", out) return end
+			mx = l
+			mx_rows()
+		end)
+	end)
+	on("ap.mx_tog", function(i)
+		local p = mx[(tonumber(i) or -1) + 1]
+		if not p then return end
+		p.excluded = not p.excluded
+		mx_rows()
+		local l = {}
+		for _, x in ipairs(mx) do if x.excluded then l[#l + 1] = x.key end end
+		local v = #l > 0 and table.concat(l, ",") or "-"
+		keep("media_exclude", v, function() tell_shell("text qs.mexcl " .. v) end)
+	end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
 	-- the Taskbar page

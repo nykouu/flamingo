@@ -34,19 +34,61 @@ Item {
     visible: players.count > 0 && shown !== null && shown.track !== ""
     property var shown: null
 
+    // programs left out (Appearance › Advanced Layout › Excluded Programs):
+    // their desktop entries and names, lower case. With any, Plasma's list of
+    // every player is gone through here; its multiplexer knows nothing of them
+    property var without: []
+    readonly property bool choosing: without.length > 0
+    function pick() {
+        let first = null
+        for (let i = 0; i < players.count; i++) {
+            const p = players.itemAt(i)
+            if (!p)
+                continue
+            if (!choosing)
+                return p
+            if (p.mux || p.track === "" || without.indexOf(p.entry) !== -1 || without.indexOf(p.who) !== -1)
+                continue
+            if (p.playbackStatus === Mpris.PlaybackStatus.Playing)
+                return p
+            if (first === null || p === card.shown)
+                first = p
+        }
+        return first
+    }
+    function repick() { card.shown = card.pick() }
+    onWithoutChanged: Qt.callLater(repick)
+    onChoosingChanged: source()
+
     // the player (Plasma's multiplexer: the one playing, else the last used)
+    Component { id: multiplexer; Mpris.MultiplexerModel { } }
+    Component { id: everyPlayer; Mpris.Mpris2Model { } }
+    property var mux: null
+    property var every: null
+    function source() {
+        if (choosing)
+            players.model = every || (every = everyPlayer.createObject(card))
+        else
+            players.model = mux || (mux = multiplexer.createObject(card))
+        repick()
+    }
+    Component.onCompleted: source()
     Repeater {
         id: players
-        model: Mpris.MultiplexerModel { }
         delegate: Item {
             property string track: model.track || ""
             property string artist: model.artist || model.identity || ""
             property url artUrl: model.artUrl || ""
             property int playbackStatus: model.playbackStatus
             property var container: model.container
+            property bool mux: model.isMultiplexer === true
+            property string entry: String(model.desktopEntry || "").toLowerCase()
+            property string who: String(model.identity || "").toLowerCase()
+            onPlaybackStatusChanged: if (card.choosing) Qt.callLater(card.repick)
+            onTrackChanged: if (card.choosing) Qt.callLater(card.repick)
         }
-        onItemAdded: card.shown = players.itemAt(0)
-        onItemRemoved: card.shown = players.count > 0 ? players.itemAt(0) : null
+        onItemAdded: Qt.callLater(card.repick)
+        onItemRemoved: (i, item) => { if (card.shown === item) card.shown = null; Qt.callLater(card.repick) }
     }
     readonly property var player: shown && shown.container ? shown.container : null
     readonly property bool playing: shown !== null && shown.playbackStatus === Mpris.PlaybackStatus.Playing

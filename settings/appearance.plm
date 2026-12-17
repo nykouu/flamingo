@@ -294,6 +294,14 @@ part SettingsAppearance {
     on ap.tdyn_tog { ap.tdyn = not ap.tdyn }
     on ap.tanc_set(k) { ap.tanc = k }
     on ap.ah_set(k) { ap.ah = k }
+    // Excluded Programs (settings.conf media_exclude): the programs that have
+    // had a player (tools/media-watch.py players), each left out or not
+    model apmx max 24 { name: text; out: bool }
+    fact ap.mxo = false                 // its rows shown
+    event ap.mx_open ->
+    event ap.mx_tog ->
+    on ap.mx_open { ap.mxo = not ap.mxo }
+    on change ap.adv { ap.mxo = false }
     fact ap.mpl = true                  // Media Player (settings.conf media_player): every one of them
     event ap.mpl_tog ->
     on ap.mpl_tog { ap.mpl = not ap.mpl }
@@ -1302,12 +1310,14 @@ part SettingsAppearance {
         let ad.h1 = ad.H + 9 * sx.row
         let ad.h2 = 2 * ad.H + ad.R + ad.sr + ad.gap
         // General: Behavior (Super Key Opens, Double Tap, Show Overview on
-        // Login), Media (Media Player; with it Media on the Bar; with that
+        // Login), Media (Media Player; with it Excluded Programs, whose rows
+        // open under it, and Media on the Bar; with that
         // the bar player's buttons, Scrolling Text, Two Lines on a Taskbar
         // and its Width)
         let ad.bmp_on = ap.mpl
         let ad.bmo = ap.mpl and ap.bmp
-        let ad.mc = ad.R + if(ad.bmp_on, ad.R, 0) + if(ad.bmo, 2 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
+        let ad.mxh = if(ap.mxo, max(apmx.count, 1) * sx.row, 0)
+        let ad.mc = ad.R + if(ad.bmp_on, 2 * ad.R + ad.mxh, 0) + if(ad.bmo, 2 * ad.R + if(ap.lay == 1, ad.R, 0) + ad.sr, 0)
         let ad.h3 = 2 * ad.H + 3 * ad.R + ad.mc + ad.gap
         let ad.ch = pick(ad.pg, if(ap.lay == 1, ad.h0t, ad.h0d), ad.h1, ad.h2, ad.h3)
         let ad.full = 47 + 12 + ad.ch + 18
@@ -1511,7 +1521,8 @@ part SettingsAppearance {
             // media_player, lay.mpl) off is no player at all; Media on the Bar
             // moves Quick Settings' compact player left of the tray's icons
             // (parts/topbar/barplayer.plm); with it, its own options
-            let y_bar = f2 + ad.R
+            let y_mx = f2 + ad.R
+            let y_bar = y_mx + ad.R + ad.mxh
             let y_b1 = y_bar + ad.R
             let y_two = y_b1 + 2 * ad.R
             let y_w = y_two + if(ap.lay == 1, ad.R, 0)
@@ -1521,6 +1532,28 @@ part SettingsAppearance {
             SSwitch(ad.swx, f2 + ad.R / 2 - 13, ap.mpl, ap.adv, ap.mpl_tog, "Media Player")
             group {
                 show: ad.bmp_on
+                // (an AdwExpanderRow: the programs under it, a switch each)
+                SSep(ad.cx, y_mx - 1, ad.cw)
+                SPress(ad.cx, y_mx, ad.cw, ad.R, false, false, ap.adv and ad.bmp_on, ap.mx_open, 0, "Excluded Programs")
+                SText(ad.cx + 12, y_mx, ad.R, ad.cw - 24 - 28, "Excluded Programs", "Never shown in the media player", true)
+                image iw_pan_down { at: ad.cx + ad.cw - 12 - 16, y_mx + ad.R / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: not ap.mxo }
+                image iw_pan_up { at: ad.cx + ad.cw - 12 - 16, y_mx + ad.R / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.mxo }
+                group {
+                    show: ap.mxo
+                    box { from: ad.cx, y_mx + ad.R; size: ad.cw, ad.mxh; color: st.fg; opacity: 0.03 }
+                    SSep(ad.cx, y_mx + ad.R - 1, ad.cw)
+                    text "Programs appear here once they have played something" { at: ad.cx + 12, y_mx + ad.R + sx.row / 2; anchor: left center; show: apmx.count == 0
+                         size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                    for m in apmx {
+                        let ry = y_mx + ad.R + m.index * sx.row
+                        SPress(ad.cx, ry, ad.cw, sx.row, false, false, ap.adv and ad.bmp_on and ap.mxo and ad.pg == 3, ap.mx_tog, m.index, m.name)
+                        SText(ad.cx + 24, ry, sx.row, ad.cw - 36 - 46 - 12, m.name, "", false)
+                        box { from: ad.swx, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(m.out, accent_bg_color, st.fg); opacity: if(m.out, 1, 0.15) }
+                        ellipse { at: ad.swx + if(m.out, 33, 13), ry + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+                        ellipse { at: ad.swx + if(m.out, 33, 13), ry + sx.row / 2; radius: 10; color: #ffffff }
+                        SSep(ad.cx, ry + sx.row - 1, ad.cw)
+                    }
+                }
                 SSep(ad.cx, y_bar - 1, ad.cw)
                 SText(ad.cx + 12, y_bar, ad.R, ad.cw - 24 - 46 - 12, "Media on the Bar", "Left of the app indicators, instead of in Quick Settings", true)
                 SSwitch(ad.swx, y_bar + ad.R / 2 - 13, ap.bmp, ap.adv and ad.bmp_on, ap.bmp_tog, "Media on the Bar")
@@ -1582,6 +1615,7 @@ part SettingsAppearance {
     on scroll adsz { ap.adsc = clamp(ap.adsc - wheel * 48, 0, max(ad.fullp - ad.h, 0)) }
     on change ap.adv { ap.adsc = 0 }
     on change ap.advp { ap.adsc = 0 }
+    on still ap.mxo for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
     on ap.mat_ok { ap.need_mat = false; st.modal = false }
     on key Escape while ap.need_mat { ap.need_mat = false; st.modal = false }
     on change ap.need_mat while ap.need_mat { st.modal = true }

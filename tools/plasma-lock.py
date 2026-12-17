@@ -247,6 +247,12 @@ def sync(a):
     st["primary"] = monitors.primary() or (was if monitors.real(was) else "")
     # (Appearance › Advanced Layout › Media Player: the card on the lock screen too)
     media = conf_get("media_player", "1") != "0"
+    # (and its Excluded Programs: every name each goes by)
+    try:
+        without = json.loads(subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "media-watch.py"), "excluded"],
+                                            capture_output=True, text=True, timeout=10).stdout)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        without = []
     h24 = gget("org.gnome.desktop.interface", "clock-format") != "12h"
     fc = face()
     rnd = os.path.join(LS, "face.png")
@@ -268,6 +274,7 @@ def sync(a):
             "    readonly property bool primaryOnly: %s\n"
             "    readonly property string primary: %s\n"
             "    readonly property bool mediaPlayer: %s\n"
+            "    readonly property var mediaExclude: [%s]\n"
             "    readonly property string picture: %s\n"
             "    readonly property string face: %s\n"
             "    readonly property string faceRound: %s\n"
@@ -276,7 +283,7 @@ def sync(a):
             "    readonly property color accent: %s\n"
             "    readonly property bool h24: %s\n"
             "    readonly property string family: \"Adwaita Sans\"\n}\n") % (
-        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", qml_str(st["primary"]), "true" if media else "false", qml_str(out if have else ""),
+        time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", qml_str(st["primary"]), "true" if media else "false", ", ".join(qml_str(n) for n in without), qml_str(out if have else ""),
         qml_str(fc), qml_str(rnd if have_rnd else ""), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
     sp = os.path.join(LS, "Style.qml")
     try:

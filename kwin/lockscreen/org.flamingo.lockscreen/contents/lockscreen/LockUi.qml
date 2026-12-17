@@ -170,6 +170,7 @@ Item {
         onLoaded: {
             item.fg = Qt.binding(() => ui.fg)
             item.accent = Qt.binding(() => ui.style.accent)
+            item.without = ui.style.mediaExclude || []
             item.family = Qt.binding(() => ui.family)
             item.em = ui.em
         }

@@ -233,6 +233,9 @@ return function(bus)
 	-- has anything to show (Spotify open and stopped has no title: the card
 	-- hides), and a cover from the web (Spotify's), fetched into the cache
 	local MW = home .. "/.config/pleamar/wm/tools/media-watch.py"
+	-- Settings › Advanced Layout Settings › Excluded Programs
+	on("text:qs.mexcl", function() mw_say("exclude " .. (text["qs.mexcl"] or "-")) end)
+	local chosen = ""
 	local function mw_line(line)
 		local ok, v = pcall(json.decode, line or "")
 		if not ok or type(v) ~= "table" then return end
@@ -249,6 +252,12 @@ return function(bus)
 			return
 		end
 		fact["qs.mok"] = v.ok == true
+		-- (while a program left out has a player too, pleamar's service is
+		-- kept on the one shown, which it would not pick by itself)
+		if type(v.choose) == "string" and v.choose ~= chosen then
+			chosen = v.choose
+			call("media.choose", chosen)
+		end
 		local art = type(v.art) == "string" and v.art or ""
 		if art ~= "" then text["qs.mart"] = art end
 		fact["qs.mart_ok"] = art ~= ""

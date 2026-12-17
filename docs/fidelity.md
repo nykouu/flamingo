@@ -1462,6 +1462,12 @@ and this does not show (there is no window picker under it).
 
 ## Media on the Bar, Super › Search, Wine (2026-12-08, evening)
 
+- **Excluded Programs** (Advanced Layout Settings › General › Media; settings.conf
+  `media_exclude`): programs whose players the media player passes over, in
+  Quick Settings, on the bar and on Plasma's lock screen (the media keys too,
+  while another program has a player). tools/media-watch.py keeps the list of
+  those that have had one (`~/.cache/flamingo/media-players.json`) and has
+  pleamar's service stay on the right one (`media.choose`).
 - **Media on the Bar** (parts/topbar/barplayer.plm, Flamingo's own; Settings ›
   Appearance › Advanced Layout › Panel & Dock › Media). Quick Settings'
   compact player made small, left of the app indicators: the cover (rounded,
