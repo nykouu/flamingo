@@ -153,6 +153,7 @@ private:
     std::unique_ptr<GLShader> m_cornerShader;
     QSet<EffectWindow *> m_rounded;     // the ones KWin rounds because we said so
     QSet<EffectWindow *> m_redirected;  // the ones the shader does
+    QSet<EffectWindow *> m_wobbling;    // of those, the ones Wobbly Windows bends (Jelly Mode)
     bool m_setting = false;             // (borderRadius is being set by us)
     // Settings › Multitasking › Tiling › Focused Window Border
     float m_outlineWidth = 0;

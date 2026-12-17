@@ -13,6 +13,7 @@ Window {
     property var up: null
     property var down: null
     property var failures: []
+    property int turnedTo: -1
     function check(what, ok) { console.log(ok ? "ok  " : "FAIL", what); if (!ok) failures.push(what); }
     function near(a, b) { return Math.abs(a - b) < 0.02; }
     function dashOf() { for (let i = 0; i < view.item.children.length; i++) { const c = view.item.children[i]; if (c.pickRow !== undefined) return c; } return null; }
@@ -350,6 +351,31 @@ Window {
                 break;
             case 36:
                 check("per monitor: that slide over, gone", !fx.sliding && !fx.visible);
+                // Desktop Cube (ScreenView face), where a drag turns it
+                KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { cube: true });
+                KWin.Workspace.cursorPos = Qt.point(2500, 500);
+                fx.open();
+                break;
+            case 37: {
+                const v = view.item, i = v.curIndex;
+                const flat = v.face(0, 0, 10, 20), side = v.face(1, 0, 0, 0);
+                check("cube: the front side as it is, the next one turned away", v.cube && v.fold === 1 && flat.m11 === 1 && flat.m41 === 0 && flat.m14 === 0 && Math.abs(side.m41) > 0.0001);
+                v.turnPress(Qt.point(900, 500));
+                v.turnMove(Qt.point(903, 500));
+                check("cube: a few pixels are a click", !v.turning && !v.turnEnd());
+                v.turnPress(Qt.point(900, 500));
+                v.turnMove(Qt.point(900 + (i > 0 ? 1 : -1) * v.width * 0.2, 700));
+                check("cube: a drag turns and tilts it, its windows off it", v.turning && near(Math.abs(v.wsPos - i), 0.4) && v.pitch > 0.3 && v.explode > 100);
+                win.turnedTo = i + (i > 0 ? -1 : 1);
+                check("cube: let go past a quarter: the next one", v.turnEnd() && v.curIndex === win.turnedTo);
+                break;
+            }
+            case 38:
+                check("cube: level again, on that side", near(view.item.pitch, 0) && near(view.item.wsPos, win.turnedTo));
+                fx.showGrid(true);
+                break;
+            case 39:
+                check("cube: unfolded in the app grid", near(view.item.fold, 0));
                 console.log(win.failures.length === 0 ? "ALL OK" : "FAILED: " + win.failures.join("; "));
                 Qt.quit();
             }

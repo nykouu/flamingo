@@ -796,6 +796,8 @@ return function()
 		fact["ap.adapt"] = c["adapt_wall"] == "1"
 		fact["ap.legacy"] = c["legacy_flyouts"] == "1"
 		fact["ap.static"] = c["static_workspace"] == "1"
+		fact["ap.cube"] = c["desktop_cube"] == "1"
+		fact["ap.jelly"] = c["jelly_mode"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
 		fact["ap.lockprim"] = c["lock_primary"] == "1"
 		fact["ap.autostyle"] = c["auto_style"] == "1"
@@ -868,6 +870,17 @@ return function()
 			tell_shell("fact ui.static " .. tostring(v))
 		end)
 	end)
+	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" } }) do
+		on(ev .. "_tog", function()
+			after(30, function()   -- (the scene has flipped it)
+				local v = fact[ev] == true
+				run("python3", { CONFPY, "set", k[1], v and "1" or "0" }, function(out, code)
+					if code ~= 0 then log("appearance: settings.conf:", out) end
+				end)
+				tell_shell("fact " .. k[2] .. " " .. (v and "1" or "0"))
+			end)
+		end)
+	end
 	on("ap.lockwall_tog", function()
 		after(30, function()   -- (the scene has flipped it)
 			local v = fact["ap.lockwall"] == true

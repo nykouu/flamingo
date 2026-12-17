@@ -1092,7 +1092,7 @@ def watch_kwin():
     # (an effect's own reconfigure is reconfigureEffect), so the overview's
     # hot corner and hot edge stayed as they were at login
     EFFECT_OF = {"Effect-flamingo-overview": "flamingo-overview", "Effect-flamingo-windows": "flamingo-windows",
-                 "Effect-flamingo_glass": "flamingo_glass"}
+                 "Effect-flamingo_glass": "flamingo_glass", "Effect-wobblywindows": "wobblywindows"}
 
     def reconfigure():
         pending["reconf"] = 0
@@ -1220,13 +1220,20 @@ def watch_kwin():
             if tool:
                 subprocess.run([tool, "--file", "kwinrc", "--group", f[1], "--key", f[2], f[3]],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-                if f[1:] == ["Plugins", "maximizeEnabled", "false"]:
+                if f[1:] in (["Plugins", "maximizeEnabled", "false"], ["Plugins", "wobblywindowsEnabled", "false"]):
                     # (KWin's reconfigure takes no effect out: two would
-                    # animate each maximize until the next login)
+                    # animate each maximize until the next login; and Jelly
+                    # Mode would stay)
                     try:
-                        kwin("/Effects", "org.kde.kwin.Effects", "unloadEffect", ("maximize",), "(s)")
+                        kwin("/Effects", "org.kde.kwin.Effects", "unloadEffect", (f[2][:-len("Enabled")],), "(s)")
                     except GLib.Error:
                         pass
+                if f[1:] == ["Plugins", "wobblywindowsEnabled", "true"]:
+                    # (nor does it bring one in)
+                    try:
+                        kwin("/Effects", "org.kde.kwin.Effects", "loadEffect", ("wobblywindows",), "(s)")
+                    except GLib.Error as e:
+                        print("lite-windows: wobblywindows:", e.message, file=sys.stderr)
                 if f[1] in EFFECT_OF:
                     pending["effects"].add(EFFECT_OF[f[1]])
                 # (once for a burst of keys)

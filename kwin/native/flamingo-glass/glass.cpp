@@ -402,6 +402,11 @@ void GlassEffect::slotWindowAdded(EffectWindow *w)
             }
         };
         connect(win, &Window::maximizedChanged, this, state);
+        connect(w, &EffectWindow::windowStartUserMovedResized, this, [this](EffectWindow *moved) {
+            if (m_redirected.contains(moved) && effects->isEffectLoaded(QStringLiteral("wobblywindows"))) {
+                m_wobbling.insert(moved);
+            }
+        });
         connect(win, &Window::quickTileModeChanged, this, state);
         // (KWin sets it again with the title bar's)
         connect(win, &Window::borderRadiusChanged, this, [this, guard]() {
@@ -547,6 +552,7 @@ void GlassEffect::slotWindowDeleted(EffectWindow *w)
     }
     m_rounded.remove(w);
     m_redirected.remove(w);     // (OffscreenEffect lets go of it itself)
+    m_wobbling.remove(w);
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         effects->makeOpenGLContextCurrent();
         m_windows.erase(it);
@@ -690,6 +696,19 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
         updateSoon(w);
     }
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
+    // Jelly Mode (KWin's Wobbly Windows, Settings › Appearance › More): it
+    // bends the window further down the chain, into the picture kept here for
+    // the corners, which is only drawn again when the program draws: the
+    // window stayed stiff. Left to it, from its first bent frame to its last
+    // (the program's own corners meanwhile).
+    if (m_wobbling.contains(w)) {
+        if (mask & PAINT_WINDOW_TRANSFORMED) {
+            return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+        }
+        if (!w->isUserMove() && !w->isUserResize()) {
+            m_wobbling.remove(w);
+        }
+    }
     if (m_redirected.contains(w)) {
         // the frame, in device pixels from its own corner (as
         // OffscreenEffect's vertices are)

@@ -26,6 +26,12 @@ Item {
     property int cardIndex: 0
     property real deskDelta: 0      // its workspace's distance from the one shown
     property real deskScale: 1
+    // Desktop Cube (ScreenView face): the side it is on, how far it comes off
+    // it as the cube turns (0 to 1), and whether that side is seen from behind
+    property real faceD: 0
+    property real faceRank: 0
+    property bool under: false
+    transform: Matrix4x4 { matrix: preview.sv.face(preview.faceD, preview.sv.explode * preview.faceRank, preview.x, preview.y) }
     property var slot               // { x, y, width, height } in the shown workspace's card
     property bool current: true
     // Static Workspace (or the Immersive Workspace): not laid out; where it
@@ -99,7 +105,7 @@ Item {
     x: sv.mix(rx, ox, t) + dragX
     y: sv.mix(ry, oy, t) + dragY
     // (hovered, over its neighbours: its close button and title with it)
-    z: carried ? 100000 : (hov > 0.01 ? 50000 : window.stackingOrder)
+    z: carried ? 100000 : (hov > 0.01 ? 50000 : under ? -window.stackingOrder : window.stackingOrder)
     width: Math.max(sv.mix(window.width, ow, t), 1)
     height: Math.max(sv.mix(window.height, oh, t), 1)
     visible: wanted
@@ -251,7 +257,8 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         // (under the app grid the workspace is one small card: a press on it is the card's)
-        enabled: preview.t > 0.5 && preview.sv.at < 0.5
+        // (on the Desktop Cube's other sides, the side's: it turns to it)
+        enabled: preview.t > 0.5 && preview.sv.at < 0.5 && (preview.current || !preview.sv.cube)
         property real px: 0
         property real py: 0
         onPressed: (mouse) => {

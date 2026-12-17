@@ -82,6 +82,96 @@ FocusScope {
             fx.slideDone();
         }
     }
+
+    // ---- Settings › Appearance › More › Desktop Cube: the workspaces are
+    // the sides of a cube, which turns while they change and stands in the
+    // overview; in the app grid it unfolds (the row as it is without it).
+    // The geometry is the Desktop Cube extension's (Simon Schneegans,
+    // extension.js: _getFaceAngle, _getCenterDist, _getExplodeFactors and its
+    // defaults), in GNOME's perspective (Clutter's: 60° from top to bottom).
+    readonly property bool cube: shell.cube === true && desks.length > 1
+    readonly property real fold: cube ? 1 - at : 0
+    readonly property real faceAngle: (desks.length === 2 ? 90 : 180 / Math.max(desks.length - 1, 1)) * Math.PI / 180   // last-first-gap
+    readonly property real faceW: mix(width, cw + 2 * 80, t)                        // workpace-separation 80
+    readonly property real cubeD: faceW / 2 / Math.tan(faceAngle / 2)               // the sides' distance from its middle
+    readonly property real camD: height / 2 / Math.tan(Math.PI / 6)
+    // dragged on the empty overview it turns, up and down too (pitch −1 to 1:
+    // 50°, MAX_VERTICAL_ROTATION), moves back and its windows come off it
+    property real pitch: 0
+    property bool turning: false
+    NumberAnimation on pitch {
+        id: pitchBack
+        running: false
+        to: 0
+        duration: view.th.time
+        easing.type: Easing.OutCubic
+    }
+    readonly property real turnH: cube ? 1 - 2 * Math.abs(Math.abs(wsPos % 1) - 0.5) : 0
+    readonly property real cornerOut: 0.5 * (Math.sqrt(cubeD * cubeD + width * width / 4) - cubeD)      // window-parallax 0.5
+    readonly property real pitchOut: Math.max(width, height) / 2                    // do-explode
+    readonly property real cubeBack: Math.max(turnH * cornerOut, Math.abs(pitch) * (1.2 * 2 * (pitchOut + cubeD) * camD / Math.max(width, 1) - cubeD)) * fold   // PADDING_V_ROTATION 0.2
+    readonly property real explode: Math.max(turnH * cornerOut, Math.abs(pitch) * pitchOut) * fold
+    // where a point of the side d steps from the shown one, e px off it, is
+    // seen: the matrix for an item at (ix, iy) laid out as on the front side
+    function face(d, e, ix, iy) {
+        if (!cube || (Math.abs(d) < 0.00001 && cubeBack < 0.001 && pitch === 0)) {
+            return Qt.matrix4x4();
+        }
+        const a = Math.pow(fold, 1.5) * d * faceAngle, c = Math.cos(a), s = Math.sin(a);
+        const f = -pitch * 50 * Math.PI / 180, cf = Math.cos(f), sf = Math.sin(f);
+        const px = mix(width / 2, ccx, t), py = mix(height / 2, ccy, t), vx = width / 2, vy = height / 2;
+        // (horizontal-stretch 80, with four workspaces or fewer: the sides beside it seen)
+        const tx = desks.length <= 4 ? Math.max(-1, Math.min(1, d)) * t * 80 * fold : 0;
+        // each as [of x, of y, constant], in the item's own coordinates
+        const zc = [-s, 0, -s * (ix - px) + (cubeD + e) * c - cubeBack];
+        const xr = [c, 0, c * (ix - px) + (cubeD + e) * s + tx + px - vx];
+        const yr = [-sf * zc[0], cf, cf * (iy - py) - sf * zc[2] + py - vy];
+        const w = [-cf * zc[0] / camD, -sf / camD, 1 - (sf * (iy - py) + cf * zc[2] - cubeD) / camD];
+        const x = k => xr[k] + (vx - ix) * w[k], y = k => yr[k] + (vy - iy) * w[k];
+        return Qt.matrix4x4(x(0), x(1), 0, x(2),
+                            y(0), y(1), 0, y(2),
+                            0, 0, 1, 0,
+                            w[0], w[1], 0, w[2]);
+    }
+    // seen from behind: what is off the side is then under it
+    function facesAway(d) {
+        const c = Math.cos(d * faceAngle) * Math.cos(pitch * 50 * Math.PI / 180);
+        return cube && c * (camD + cubeD + cubeBack) < cubeD;
+    }
+    property real turnFrom: 0
+    property point turnAt: Qt.point(0, 0)
+    function turnPress(p) {
+        turnAt = p;
+        turnFrom = wsPos;
+    }
+    // (said as it moves with the button down: true once it is a turn, not a click)
+    function turnMove(p) {
+        const dx = p.x - turnAt.x, dy = p.y - turnAt.y;
+        if (!turning) {
+            if (!cube || t < 0.999 || at > 0.001 || Math.max(Math.abs(dx), Math.abs(dy)) < 8) {
+                return;
+            }
+            turning = true;
+            pitchBack.stop();
+            jump = true;
+        }
+        // (mouse-rotation-speed 2)
+        wsPos = Math.max(0, Math.min(desks.length - 1, turnFrom - 2 * dx / Math.max(width, 1)));
+        pitch = Math.max(-1, Math.min(1, 2 * dy / Math.max(height, 1)));
+    }
+    function turnEnd() {
+        if (!turning) {
+            return false;
+        }
+        turning = false;
+        jump = false;
+        // (the next one from a quarter of the way)
+        const moved = wsPos - turnFrom;
+        go(Math.abs(moved) < 0.25 ? Math.round(turnFrom) : Math.round(wsPos + (moved > 0 ? 0.25 : -0.25)));
+        wsPos = Qt.binding(() => view.curIndex);
+        pitchBack.restart();
+        return true;
+    }
     function go(i) {
         if (i >= 0 && i < view.desks.length) {
             if (view.fx.perMonitor) {
@@ -316,7 +406,9 @@ FocusScope {
     }
 
     // #overviewGroup
+    // (under the cards, whose z goes below 0 on the Desktop Cube)
     Rectangle {
+        z: -1000
         anchors.fill: parent
         color: view.th.systemBase
     }
@@ -324,6 +416,7 @@ FocusScope {
     // parts/background/background.plm): the wallpaper blurred once
     // (tools/lens-wall.py's lock-blur.png, the shell's bpic), dimmed 35 %
     Item {
+        z: -1000
         anchors.fill: parent
         visible: view.shell.ovblur === true && String(view.shell.bpic || "") !== "" && view.t > 0.001
         opacity: view.t
@@ -343,8 +436,14 @@ FocusScope {
     }
     // the empty overview: a click leaves it; the wheel changes workspace
     MouseArea {
+        z: -1000
         anchors.fill: parent
-        onClicked: view.fx.close()
+        property bool turned: false
+        onPressed: (mouse) => { turned = false; view.turnPress(mapToItem(view, mouse.x, mouse.y)); }
+        onPositionChanged: (mouse) => view.turnMove(mapToItem(view, mouse.x, mouse.y))
+        onReleased: turned = view.turnEnd()
+        onCanceled: view.turnEnd()
+        onClicked: if (!turned) view.fx.close()
         onWheel: (wheel) => {
             if (wheel.angleDelta.y > 0 || wheel.angleDelta.x > 0) {
                 view.go(view.curIndex - 1);
@@ -363,11 +462,13 @@ FocusScope {
         model: view.desks.length
         delegate: Item {
             id: glowCard
+            z: -900
             required property int index
             anchors.fill: parent
             readonly property var c: cardRepeater.count > index ? cardRepeater.itemAt(index) : null
             opacity: c ? c.opacity : 0
             visible: c !== null && c.visible
+            transform: Matrix4x4 { matrix: glowCard.c ? view.face(glowCard.c.d, 0, 0, 0) : Qt.matrix4x4() }
         // the Immersive Workspace's glow (mainline's ambilight,
         // parts/background/background.plm): its window's picture, made
         // small and blurred (only its broad colours), a still of it taken
@@ -484,8 +585,12 @@ FocusScope {
             required property int index
             readonly property var desk: view.desks[index]
             readonly property real d: index - view.wsPos
-            readonly property real k: 1 - 0.06 * Math.min(Math.abs(d), 1)
-            readonly property real cardX: view.mix(d * (view.width + view.th.wsSpacing), view.ccx + d * view.step - view.cw * k / 2, view.t)
+            // (its place in the row: on the cube, every side is laid out as
+            // the front one and turned from there, view.face)
+            readonly property real dr: d * (1 - view.fold)
+            readonly property bool away: view.explode > 1 && view.facesAway(d)
+            readonly property real k: 1 - 0.06 * Math.min(Math.abs(dr), 1)
+            readonly property real cardX: view.mix(dr * (view.width + view.th.wsSpacing), view.ccx + dr * view.step - view.cw * k / 2, view.t)
             readonly property real cardY: view.mix(0, view.ccy - view.ch * k / 2, view.t)
             readonly property real cardW: view.mix(view.width, view.cw * k, view.t)
             readonly property real cardH: view.mix(view.height, view.ch * k, view.t)
@@ -494,7 +599,9 @@ FocusScope {
             // (a neighbour already there at the slide's first frame, one
             // monitor away: made visible only once it moved in, its windows'
             // pictures came a frame late, a flicker)
-            readonly property bool seen: desk !== undefined && Math.abs(d) < (view.t > 0.001 ? 1.6 : 1.01)
+            readonly property bool seen: desk !== undefined && Math.abs(d) < (view.pitch !== 0 ? 99 : view.t > 0.001 ? (view.cube ? 2.6 : 1.6) : 1.01)
+            // (its windows in their order, how far each comes off the cube's side)
+            readonly property var order: view.cube && seen ? (view.rev, view.winsOn(desk).map(w => w.id)) : []
             // the Immersive Workspace: no wallpaper, a glow of what it shows;
             // its windows, and every window with Static Workspace on, stay as
             // they are, scaled into the card (no slots), cut at its edge
@@ -520,9 +627,12 @@ FocusScope {
             // (the card a preview is being carried from, over the others)
             // (the card a window carried to it by a key slides in with, over
             // the one it leaves: that window stays still, drawn over both)
-            z: view.dragCard === index || (view.fx.sliding && view.fx.carried && view.t < 0.01 && card.desk === view.curDesk) ? 1 : 0
+            // (the cube's sides: the more turned away, the further under)
+            z: view.dragCard === index || (!view.cube && view.fx.sliding && view.fx.carried && view.t < 0.01 && card.desk === view.curDesk) ? 1 : view.cube ? -Math.abs(d) : 0
 
             Item {
+                transform: Matrix4x4 { matrix: view.face(card.d, 0, card.cardX, card.cardY) }
+                z: card.away ? 70000 : 0
                 x: card.cardX
                 y: card.cardY
                 width: card.cardW
@@ -552,6 +662,8 @@ FocusScope {
                     id: cardBack
                     anchors.fill: parent
                     clip: true
+                    // (the cube's other sides in the overview: inactive-workpace-opacity 200)
+                    opacity: view.cube ? 1 - (1 - 200 / 255) * Math.min(Math.abs(card.d), 1) * view.t * view.fold : 1
                     // (the Immersive Workspace's, under its game: round as the
                     // card, as nothing covers its corners over the glow)
                     Rectangle {
@@ -622,7 +734,15 @@ FocusScope {
                 // a workspace beside: a click goes there; the shown one: back to it
                 MouseArea {
                     anchors.fill: parent
+                    property bool turned: false
+                    onPressed: (mouse) => { turned = false; view.turnPress(mapToItem(view, mouse.x, mouse.y)); }
+                    onPositionChanged: (mouse) => view.turnMove(mapToItem(view, mouse.x, mouse.y))
+                    onReleased: turned = view.turnEnd()
+                    onCanceled: view.turnEnd()
                     onClicked: {
+                        if (turned) {
+                            return;
+                        }
                         if (card.index === view.curIndex) {
                             view.fx.close();
                         } else {
@@ -649,8 +769,11 @@ FocusScope {
                     // (carried by a key: it stays where it is while the workspaces
                     // slide, drawn once, with the card it goes to: it is on both
                     // for that moment, kwin/scripts/flamingo-wm carryTo)
-                    deskDelta: view.fx.sliding && view.t < 0.001 && view.fx.carried === window ? 0 : card.d
-                    visible: wanted && !(view.fx.sliding && view.fx.carried === window && card.desk !== view.curDesk)
+                    deskDelta: view.fx.sliding && view.t < 0.001 && view.fx.carried === window ? 0 : card.dr
+                    faceD: card.d
+                    faceRank: view.cube ? (card.order.indexOf(String(window.internalId)) + 1) / Math.max(card.order.length, 1) : 0
+                    under: card.away
+                    visible: wanted && !(view.fx.sliding && view.fx.carried === window && (view.cube || card.desk !== view.curDesk))
                     deskScale: card.k
                     slot: card.slots[String(window.internalId)]
                     current: card.index === view.curIndex
@@ -668,6 +791,7 @@ FocusScope {
                 y: card.cardY
                 width: card.cardW
                 height: card.cardH
+                transform: Matrix4x4 { matrix: view.face(card.d, 0, card.cardX, card.cardY) }
                 z: 60000
                 // (not the Immersive Workspace's: its game is masked round,
                 // WindowPreview cornerR, and the glow is round it)
@@ -761,6 +885,19 @@ FocusScope {
             }
         }
         return found;
+    }
+    // ---- the window a key carries to the workspace beside, still over the
+    // turning cube (without it, its card draws it: WindowPreview deskDelta)
+    Loader {
+        active: view.cube && view.fx.sliding && view.fx.carried !== null && view.fx.carried.output === view.screen
+        z: 1
+        sourceComponent: KWin.WindowThumbnail {
+            x: view.fx.carried.x - view.sx0
+            y: view.fx.carried.y - view.sy0
+            width: view.fx.carried.width
+            height: view.fx.carried.height
+            wId: view.fx.carried.internalId
+        }
     }
     // ---- the shell's own surface whole, over the sliding workspaces (its
     // bar, dock, notifications and popups stay where they are, as mainline's)

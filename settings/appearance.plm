@@ -162,6 +162,14 @@ part SettingsAppearance {
     fact ap.legacy = false
     event ap.legacy_tog ->
     on ap.legacy_tog { ap.legacy = not ap.legacy }
+    // More › Desktop Cube and Jelly Mode (settings.conf desktop_cube and
+    // jelly_mode), on Plasma: KWin's effects (logic/litewin.luau)
+    fact ap.cube = false
+    fact ap.jelly = false
+    event ap.cube_tog ->
+    event ap.jelly_tog ->
+    on ap.cube_tog { ap.cube = not ap.cube }
+    on ap.jelly_tog { ap.jelly = not ap.jelly }
     // More › Static Workspace (settings.conf static_workspace; the shell's ui.static)
     fact ap.static = false
     event ap.static_tog ->
@@ -498,7 +506,8 @@ part SettingsAppearance {
     // (and Select Random on Login, its second row)
     let ap.g11y = ap.c6y + 2 * sx.row2 + 24
     let ap.c11y = ap.g11y + ap.title_h
-    // -- More: one row, Legacy Flyouts
+    // -- More: Legacy Flyouts, Static Workspace, and on Plasma Desktop Cube and Jelly Mode
+    let ap.c7n = if(st.plasma, 4, 2)
     let ap.g7y = ap.c11y + 2 * sx.row2 + 24
     let ap.c7y = ap.g7y + ap.title_h
     let ap.fx = ap.px + round((ap.pw - (ap.cols * 144 + (ap.cols - 1) * 12)) / 2)
@@ -513,7 +522,7 @@ part SettingsAppearance {
     // page's bottom margin: worked out from the cards' places, so a row
     // added to one is counted. The sum it was missed Lock Screen's second
     // row, and the page's end could not be scrolled to: 2026-12-13)
-    let ap.total = ap.c7y + 2 * sx.row2 + 24 - ap.ly0 + 24
+    let ap.total = ap.c7y + ap.c7n * sx.row2 + 24 - ap.ly0 + 24
     let ap.view = st.H - st.hb
     let ap.max = max(ap.total - ap.view, 0)
 
@@ -779,12 +788,21 @@ part SettingsAppearance {
 
         // ---- More
         text "More" { at: ap.px, ap.g7y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
-        SCard(ap.px, ap.c7y, ap.pw, 2 * sx.row2)
+        SCard(ap.px, ap.c7y, ap.pw, ap.c7n * sx.row2)
         SText(ap.px + 12, ap.c7y, sx.row2, ap.pw - 24 - 46 - 12, "Legacy Flyouts", "GNOME 51's own Quick Settings, calendar and search", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 / 2 - 13, ap.legacy, ap.on, ap.legacy_tog, "Legacy Flyouts")
         SSep(ap.px, ap.c7y + sx.row2 - 1, ap.pw)
         SText(ap.px + 12, ap.c7y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Static Workspace", "Windows keep their places in the overview, inside the workspace", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + sx.row2 + sx.row2 / 2 - 13, ap.static, ap.on, ap.static_tog, "Static Workspace")
+        group {
+            show: st.plasma
+            SSep(ap.px, ap.c7y + 2 * sx.row2 - 1, ap.pw)
+            SText(ap.px + 12, ap.c7y + 2 * sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Desktop Cube", "Workspaces turn as the sides of a cube", true)
+            SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + 2 * sx.row2 + sx.row2 / 2 - 13, ap.cube, ap.on and st.plasma, ap.cube_tog, "Desktop Cube")
+            SSep(ap.px, ap.c7y + 3 * sx.row2 - 1, ap.pw)
+            SText(ap.px + 12, ap.c7y + 3 * sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Jelly Mode", "Windows wobble as they are moved", true)
+            SSwitch(ap.px + ap.pw - 12 - 46, ap.c7y + 3 * sx.row2 + sx.row2 / 2 - 13, ap.jelly, ap.on and st.plasma, ap.jelly_tog, "Jelly Mode")
+        }
 
         // ---- Theme
         text "Styles" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }

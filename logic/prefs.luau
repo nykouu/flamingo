@@ -233,6 +233,8 @@ return function(b)
 		local FX = { none = 0, blur = 1, glass = 2 }
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
+		fact["ui.cube"] = tonumber(c["desktop_cube"]) or -1
+		fact["ui.jelly"] = tonumber(c["jelly_mode"]) or -1
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
 		fact["ui.lockprim"] = c["lock_primary"] == "1"
 		fact["mic.ind"] = c["mic_indicator"] ~= "0"

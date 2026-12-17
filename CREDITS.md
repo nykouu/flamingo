@@ -90,6 +90,7 @@ libraries, which its binary includes:
 | What | From | Licence |
 | --- | --- | --- |
 | `kwin/effects/flamingo-overview/contents/ui/layout.js`: the overview's window layout, reimplemented from gnome-shell's `js/ui/workspace.js` (UnalignedLayoutStrategy) | [GNOME/gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) | GPL-2.0-or-later |
+| `kwin/effects/flamingo-overview/contents/ui/ScreenView.qml`, Desktop Cube: the cube's geometry (its angles, distances and defaults), reimplemented from `extension.js` | [Desktop Cube](https://github.com/Schneegans/Desktop-Cube) by Simon Schneegans | GPL-3.0-or-later |
 | `kwin/effects/flamingo-windows`: shaped after KWin's own scale and squash effects (the same calls, GNOME's numbers) | [KDE/kwin](https://invent.kde.org/plasma/kwin) `src/plugins/scale`, `src/plugins/squash` | GPL-2.0-or-later |
 | `kwin/effects/flamingo-overview`, `kwin/scripts/flamingo-wm`: written against KWin's scripting and effect API, read from its source and its `examples/quick-effect` | [KDE/kwin](https://invent.kde.org/plasma/kwin) | API of a GPL-2.0-or-later program; the example is MIT |
 

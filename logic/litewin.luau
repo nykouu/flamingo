@@ -207,6 +207,8 @@ return function(bus)
 			-- Settings › Appearance › More › Static Workspace: the overview's
 			-- windows stay where they are, scaled into their card
 			static = fact["ui.static"] == true,
+			-- (and Desktop Cube: ScreenView face)
+			cube = fact["ui.cube"] == 1,
 			-- Settings › Appearance › More › Legacy Flyouts: GNOME 51's search
 			-- results, else the redesigned one-panel ones (Search.qml)
 			legacy = fact["ui.legacy"] == true,
@@ -298,6 +300,18 @@ return function(bus)
 		-- (nor the pointer growing when it is shaken: KWin's Shake Cursor,
 		-- which GNOME 51 has not got either; the owner's, 2026-12-13)
 		conf("Plugins", "shakecursorEnabled", "false")
+		-- Settings › Appearance › More › Jelly Mode: KWin's own Wobbly Windows
+		-- (a port of Compiz's, as the Compiz windows effect extension is):
+		-- moving only, as that one does by default. Left alone until the
+		-- switch is used once: it is in System Settings too.
+		local jelly = tonumber(fact["ui.jelly"]) or -1
+		if jelly >= 0 then
+			if jelly == 1 then
+				conf("Effect-wobblywindows", "WobblynessLevel", "2")
+				conf("Effect-wobblywindows", "ResizeWobble", "false")
+			end
+			conf("Plugins", "wobblywindowsEnabled", tostring(jelly == 1))
+		end
 		-- where a minimized window goes: the taskbar or dock's edge, or GNOME's corner
 		conf("Effect-flamingo-windows", "Target", mode == 3 and "left" or (mode == 0 and "corner" or "bottom"))
 		-- Settings › Multitasking › App Switching: KWin's Alt+Tab (Flamingo's
@@ -982,7 +996,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.jelly", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

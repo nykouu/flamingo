@@ -488,6 +488,22 @@ real press is the owner's to try.
 - **Static Workspace** (Appearance › More): the cards' windows are not laid
   out, each where it is on the monitor, scaled into the card and cut at its
   edge (a square cut, not the card's rounded one).
+- **Desktop Cube** (Appearance › More; settings.conf `desktop_cube`, off):
+  the overview effect's cards are the sides of a cube, after the Desktop
+  Cube extension (ScreenView `face`: its angles, distances, the cube moving
+  back as it turns and the windows coming off it, GNOME's 60° perspective).
+  It turns as workspaces change and stands in the overview; a drag on the
+  empty overview turns and tilts it; the app grid unfolds it. Not taken over:
+  the panorama behind it, dragging it on the desktop and the panel, and
+  carrying a window past the screen's edge.
+- **Jelly Mode** (Appearance › More; settings.conf `jelly_mode`, off): KWin's
+  own Wobbly Windows, a port of Compiz's as the Compiz windows effect
+  extension is, at WobblynessLevel 2, for moving only (that extension's
+  default). Its jiggle on maximizing has no counterpart in KWin's. While a
+  window wobbles it has no blur behind it (KWin's blur does the same), and
+  Flamingo Glass leaves a window that draws its own shadow to it
+  (glass.cpp m_wobbling): its picture for the round corners stayed stiff.
+  Neither is on Flamingo Desktop or Lite: Settings shows them on Plasma only.
 - **Immersive Workspace** (Multitasking › More; kwin/scripts/flamingo-wm):
   a game, or a program with no .desktop file, fullscreen in its first 10 s
   (another program only when it opens fullscreen; never a terminal: the

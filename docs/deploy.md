@@ -1444,6 +1444,11 @@ menu_button_icon=custom, menu_button_icon_path).
   a change of style or theme until a named accent is chosen. The login
   screen, Plasma's lock screen, Tint Icons and Style Applications read it
   from theme.json. Nothing outside Flamingo's folder.
+- **Jelly Mode on Plasma** (Settings › Appearance › More): kwinrc
+  [Plugins] wobblywindowsEnabled and [Effect-wobblywindows] WobblynessLevel,
+  ResizeWobble, written by the shell once the switch is used, the effect
+  loaded or unloaded at once (tools/lite-windows.py); the uninstaller deletes
+  the three. Desktop Cube writes nothing outside settings.conf.
 - **Focused Window Border on Plasma** (Settings › Multitasking › Tiling):
   Flamingo Glass draws it (kwinrc [Effect-flamingo_glass] OutlineWidth,
   OutlineColor), written by the shell (logic/litewin.luau) while Tiling is
