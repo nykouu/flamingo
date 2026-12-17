@@ -377,6 +377,16 @@ def find(app):
     return None
 
 
+def readable(app):
+    """A name for a program no .desktop file names: an app id written as a
+    domain backwards (com.mojang.minecraft) by its last part, Minecraft;
+    anything else as it is."""
+    if not re.fullmatch(r"[A-Za-z][\w-]*(\.[\w-]+){2,}", app) or app.lower().endswith((".exe", ".sh", ".py", ".x86_64")):
+        return app
+    last = re.sub(r"[-_]+", " ", app.rsplit(".", 1)[1]).strip()
+    return " ".join(w[:1].upper() + w[1:] for w in last.split()) or app
+
+
 def steam_name(appid):
     """A Steam game's name from its library's appmanifest_<id>.acf (a game
     Steam made no shortcut for)."""
@@ -459,7 +469,7 @@ def resolve(apps):
         if did:
             _, name, icon, _, ex = entries()[did]
         else:
-            name, icon, ex = app, app, ""
+            name, icon, ex = readable(app), app, ""
             if game:
                 name = steam_name(game.group(1)) or name
         out.append({"app": app, "id": did or "", "name": name, "icon": "", "exec": ex})

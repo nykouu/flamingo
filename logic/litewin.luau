@@ -360,11 +360,12 @@ return function(bus)
 		local i = info[app]
 		return (i and i.id ~= "" and i.id) or app
 	end
-	local show
-	local function resolve()
+	local show, resolve
+	local late, again = {}, {}
+	resolve = function()
 		local list = {}
 		for _, w in ipairs(wins) do
-			if w.app ~= "" and not info[w.app] and not asked[w.app] then asked[w.app] = true; list[#list + 1] = w.app end
+			if w.app ~= "" and (again[w.app] or not info[w.app]) and not asked[w.app] then asked[w.app] = true; again[w.app] = nil; list[#list + 1] = w.app end
 		end
 		for _, p in ipairs(pins) do
 			if not info[p] and not asked[p] then asked[p] = true; list[#list + 1] = p end
@@ -375,7 +376,15 @@ return function(bus)
 		run("python3", args, function(out, code)
 			local ok, v = pcall(json.decode, out or "")
 			if code == 0 and ok and type(v) == "table" then
-				for _, r in ipairs(v) do info[r.app] = { id = r.id or "", name = r.name or r.app, icon = r.icon or "" } end
+				for _, r in ipairs(v) do
+					info[r.app] = { id = r.id or "", name = r.name or r.app, icon = r.icon or "" }
+					-- (no .desktop file and no icon: one that gives its window
+					-- an icon a moment after opening it is asked again, twice)
+					if r.icon == "" and r.id == "" and (late[r.app] or 0) < 2 then
+						late[r.app] = (late[r.app] or 0) + 1
+						after(2500, function() again[r.app] = true; asked[r.app] = nil; resolve() end)
+					end
+				end
 			end
 			show()
 		end)

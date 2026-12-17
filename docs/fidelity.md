@@ -1565,6 +1565,11 @@ and this does not show (there is no window picker under it).
 - **Windows no .desktop file names on Flamingo Plasma** (the Unity editor):
   their own icon (_NET_WM_ICON), the X window found by its class in the
   window manager's list, as on Flamingo Desktop. Not yet seen with Unity.
+  A Wayland window's (xdg-toplevel-icon) comes from KWin, through its KRunner
+  search (tools/window-icon.py `kwin_icon`; KWin's krunner-integration
+  plugin), and a program known only by an app id like com.mojang.minecraft is
+  called by its last part. Seen with Minecraft 26.4 from Prism Launcher
+  (2026-12-16). Flamingo Plasma only: not done or checked on Flamingo Desktop.
 
 ## Taskbar position, length, items and autohide (2026-12-14)
 

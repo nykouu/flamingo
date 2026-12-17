@@ -8,7 +8,11 @@ window) with a generic icon. Flamingo looks harder, in this order:
      steam_icon_<id> in ~/.local/share/icons/hicolor (the largest);
   2. the window's own picture, _NET_WM_ICON (what Wine/Proton set from the
      .exe, and most X11 programs), the largest one, saved as a PNG;
-  3. Steam games again: the small icon in Steam's library cache
+  3. KWin only: the icon a Wayland window gave the compositor itself
+     (xdg-toplevel-icon: SDL's and Qt's programs, so Minecraft), which KWin
+     hands to KRunner's search (org.kde.krunner1 on /WindowsRunner: Match, it
+     changes nothing), 64 px, or the name of one in the icon theme;
+  4. Steam games again: the small icon in Steam's library cache
      (appcache/librarycache/<id>/<sha1>.jpg).
 
   python3 window-icon.py DISPLAY XID CLASS   prints a path, or nothing
@@ -87,9 +91,11 @@ def window_icon(display, xid, key):
         i += 2 + w * h
     if not best:
         return None
+    return save(key, *best)
+
+def save(key, w, h, px):
     cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "icons")
     os.makedirs(cache, exist_ok=True)
-    w, h, px = best
     path = os.path.join(cache, f"{re.sub(r'[^A-Za-z0-9_.-]', '_', key)}-{zlib.crc32(bytes(str(px[:64]), 'ascii')):08x}-{w}.png")
     if not os.path.isfile(path):
         tmp = path + ".tmp"
@@ -97,6 +103,52 @@ def window_icon(display, xid, key):
             f.write(png(w, h, px))
         os.replace(tmp, path)
     return path
+
+def kwin_icon(cls):
+    """The icon KWin has for a window of that class (RemoteMatches:
+    a(sssida{sv}): id, text, icon name, …, properties with icon-data,
+    (iiibiiay), RGBA rows, when the icon has no name), or None."""
+    if not cls:
+        return None
+    try:
+        from gi.repository import Gio, GLib
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        found = bus.call_sync("org.kde.KWin", "/WindowsRunner", "org.kde.krunner1", "Match",
+                              GLib.Variant("(s)", (cls,)), None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None).get_child_value(0)
+    except Exception:
+        return None
+    for i in range(found.n_children()):
+        m = found.get_child_value(i)
+        # (0.8: the class or the title starts with what was asked; less: only
+        # holds it, or is on a workspace of that name)
+        if m.get_child_value(4).get_double() < 0.79:
+            continue
+        name = m.get_child_value(2).get_string()
+        if name in ("wayland", "xorg", "application-x-executable"):     # (KWin's own, for none)
+            continue
+        if name:
+            try:
+                got = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon-path.py"), "64", name],
+                                     capture_output=True, text=True, timeout=10).stdout.strip()
+            except Exception:
+                got = ""
+            if got:
+                return got
+            continue
+        data = m.get_child_value(5).lookup_value("icon-data", None)
+        if data is None:
+            continue
+        w, h, stride = (data.get_child_value(k).get_int32() for k in range(3))
+        raw = bytes(data.get_child_value(6).get_data_as_bytes().get_data())
+        if not (0 < w <= 1024 and 0 < h <= 1024 and stride >= 4 * w and len(raw) >= stride * h):
+            continue
+        px = []
+        for y in range(h):
+            for r, g, b, a in struct.iter_unpack("4B", raw[y * stride:y * stride + 4 * w]):
+                px.append(a << 24 | r << 16 | g << 8 | b)
+        if any(v >> 24 for v in px):
+            return save(cls, w, h, px)
+    return None
 
 def session_display():
     """The session's X display, and its XAUTHORITY when this has none (KWin's
@@ -140,6 +192,7 @@ def main():
     appid = m.group(1) if m else None
     for found in ((themed_steam_icon(appid) if appid else None),
                   (window_icon(display, xid, cls) if xid not in ("", "-") else None),
+                  (kwin_icon(cls) if xid in ("", "-") else None),
                   (library_cache_icon(appid) if appid else None)):
         if found:
             print(found)
