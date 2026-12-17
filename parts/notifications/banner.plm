@@ -41,6 +41,11 @@ part Banner {
     let bn.x = if(lay.tb, screen.width - bn.w - shell.margin * 3, round(screen.width / 2 - bn.w / 2))
     let bn.y = if(lay.tb and not lay.ttop, lay.bar_y - shell.margin * 3 - bn.h, if(lay.ttop, lay.bar_h, lay.reserve_top) + shell.margin)
 
+    // how far the taskbar has slid off its place (autohide, a fullscreen
+    // window): the banner goes with it, down to the screen's edge while the
+    // bar is away, pushed back as it comes (tb.dy: session.plm, lite.plm)
+    let bn.slid = if(lay.tb, tb.dy - lay.bar_y, 0)
+
     // a new notification arrives (the newest is notes.0)
     on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
     on change notes.count while notes.count < 0.5 { bn.show = false }
@@ -60,7 +65,7 @@ part Banner {
         group {
             pivot: bn.x + bn.w / 2, bn.y + bn.h / 2
             scale: mix(0.9, 1, bn.t)
-            move: if(lay.tb, (bn.w + shell.margin * 3) * (1 - bn.t), 0), if(lay.tb, 0, -(bn.h + bn.y) * (1 - bn.t))
+            move: if(lay.tb, (bn.w + shell.margin * 3) * (1 - bn.t), 0), if(lay.tb, bn.slid, -(bn.h + bn.y) * (1 - bn.t))
             opacity: bn.t
             NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, nt.0.icon, nt.0.pic, bn.pic, nt.0.app, nt.0.title, nt.0.body, nt.0.ago,
                      bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, nt.0.id, nt.0.na, nt.0.a0, nt.0.a1, nt.0.a2)

@@ -698,7 +698,8 @@ machine is not confirmed.
   is saved/copied straight away. Ctrl+C in the editor finishes (copies, and
   saves if Save to File is on).
 - **Taskbar layout:** notification banners come from the bottom right above
-  the taskbar; Super opens the start menu and Super again closes it, while
+  the taskbar (at the screen's edge while it is hidden, pushed back with it as
+  it comes); Super opens the start menu and Super again closes it, while
   a quick double tap (within 400 ms, GTK's double-click time) goes on to the
   overview; the start menu's Appearance item is now Overview. The taskbar
   (bar, start button, apps, clock and status area) fades out with the
