@@ -722,7 +722,7 @@ FocusScope {
             // pictures came a frame late, a flicker)
             readonly property bool seen: desk !== undefined && Math.abs(d) < (view.pitch !== 0 ? 99 : view.t > 0.001 ? (view.cube ? 2.6 : 1.6) : 1.01)
             // (its windows in their order, how far each comes off the cube's side)
-            readonly property var order: view.cube && seen ? (view.rev, view.winsOn(desk).map(w => w.id)) : []
+            readonly property var order: view.cube && seen && !imm ? (view.rev, view.winsOn(desk).map(w => w.id)) : []
             // the Immersive Workspace: no wallpaper, a glow of what it shows;
             // its windows, and every window with Static Workspace on, stay as
             // they are, scaled into the card (no slots), cut at its edge
@@ -895,7 +895,9 @@ FocusScope {
                     // for that moment, kwin/scripts/flamingo-wm carryTo)
                     deskDelta: view.fx.sliding && view.t < 0.001 && view.fx.carried === window ? 0 : card.dr
                     faceD: card.d
-                    faceRank: view.cube ? (card.order.indexOf(String(window.internalId)) + 1) / Math.max(card.order.length, 1) : 0
+                    // (the Immersive Workspace's stay on its side: one
+                    // program filling it, never lifted off as a desktop's are)
+                    faceRank: view.cube && !card.imm ? (card.order.indexOf(String(window.internalId)) + 1) / Math.max(card.order.length, 1) : 0
                     under: card.away
                     visible: wanted && !(view.fx.sliding && view.fx.carried === window && (view.cube || card.desk !== view.curDesk))
                     deskScale: card.k
