@@ -44,6 +44,15 @@ Plasma their sidebar rows open KDE's own modules in System Settings
 settings/panels.luau). Multitasking's fixed workspace count reaches KWin
 through the flamingo-wm script (docs/plasma.md).
 
+Added 2026-12-18: Appearance › Window Controls gains **Compact Window
+Decorations** (Flamingo's: settings.conf `window_controls_compact`):
+libadwaita's own smaller header bar, `headerbar.default-decoration`
+(_header-bar.scss: 37 px, 22 px window buttons 30 px apart), for GTK and
+libadwaita programs' header bars (tools/gtk-extras.py: their buttons and
+entries a little shorter to fit), KWin's title bars on Flamingo Plasma
+(tools/plasma-deco.py) and Flamingo Desktop's own (parts/wm/geometry.plm).
+Qt programs' own toolbars and Flamingo Settings' header bars are not changed.
+
 Added 2026-12-18: Appearance › Background gains **Slideshow** (Off, 5 min,
 30 min, 1 hour; Flamingo's: settings.conf `wall_slideshow`, minutes): the
 shell (logic/prefs.luau) changes GNOME's `picture-uri` to the next picture of

@@ -17,7 +17,16 @@ part WmGeometry {
     let wm.y0 = max(wm.top, win.reserved[screen.index].top)
     let wm.aw = wm.W - wm.x0 - win.reserved[screen.index].right
     let wm.ah = wm.H - wm.y0 - max(lay.reserve_bottom, win.reserved[screen.index].bottom)
-    let wm.tbh = 46                                    // headerbar.titlebar min-height
+    let wm.tbh = if(ui.wcc, 37, 46)                    // headerbar.titlebar min-height
+    // the title bar's buttons (windowcontrols > button): their step, the room
+    // from the window's sides, the middle of the bar and the round button's
+    // radius. Compact Window Decorations (ui.wcc): libadwaita's own
+    // headerbar.default-decoration (_header-bar.scss: 37 px, padding 3 4 4 4,
+    // 22 px buttons with 4 px padding, 3 px round the icon)
+    let wm.bstep = if(ui.wcc, 30, 34)
+    let wm.bedge = if(ui.wcc, 4, 7)
+    let wm.bcy = if(ui.wcc, 18, 23)
+    let wm.brad = if(ui.wcc, 11, 12)
     // Window Controls' colours (Rewaita's --yellow-1, --green-1, --red-1 as
     // the theme has them; libadwaita's palette otherwise)
     let wm.wc_y = if(th.on, th.yellow, #f5c211)

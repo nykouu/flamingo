@@ -28,19 +28,19 @@
 
 part Windows {
     // A title-bar button (windowcontrols > button: 24 px circles, a 16 px icon,
-    // 34 apart; fg at 10 / 15 / 30 %), in the Window Controls style chosen
+    // 34 apart; fg at 10 / 15 / 30 %; compact: 22 px, 30 apart, wm.bstep), in the Window Controls style chosen
     // (ui.wc: 0 Default, 1 Colored, 2 MacOS, 3 Breeze, 4 Mint, 5 Hidden).
     // kind: 0 none, 1 minimize, 2 maximize, 3 close. Pressed, it says
     // press(arg · 4 + kind).
     component WinBtn(cx: number, cy: number, kind: number, bd: number, maxed: bool, on: bool, press: event, arg: number) {
-        size: 34, 34
+        size: wm.bstep, wm.bstep
         let col = pick(max(kind - 1, 0), wm.wc_y, wm.wc_g, wm.wc_r)
         let hp = max(z.hover, z.pressed)
         group {
             show: kind > 0 and ui.wc != 5
             opacity: mix(1, 0.5, bd)                  // :backdrop > windowhandle: opacity(.5)
             // Default and Colored: GNOME's round button
-            ellipse { at: cx, cy; radius: 12; color: adw.headerbar_fg_color; show: ui.wc <= 1
+            ellipse { at: cx, cy; radius: wm.brad; color: adw.headerbar_fg_color; show: ui.wc <= 1
                       opacity: adw.headerbar_fg_a * (0.10 + 0.05 * z.hover + 0.15 * z.pressed) }
             // MacOS: a coloured dot (the card's colour while the window is in the back)
             ellipse { at: cx, cy; radius: 8.5; color: if(bd > 0.5, adw.headerbar_fg_color, col); show: ui.wc == 2
@@ -59,7 +59,7 @@ part Windows {
             image iw_window_restore { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 2 and maxed }
             image iw_window_close { at: cx - isz / 2, cy - isz / 2; size: isz, isz; tint: ic; opacity: ia; show: kind == 3 }
         }
-        zone box z { at: cx, cy; size: 34, 34; corner: 17; active: on and kind > 0 and ui.wc != 5
+        zone box z { at: cx, cy; size: wm.bstep, wm.bstep; corner: wm.bstep / 2; active: on and kind > 0 and ui.wc != 5
                      label: pick(kind, "", "Minimize", "Maximize", "Close"); role: button }
         on press z { emit press(arg * 4 + kind) }
     }
@@ -366,7 +366,7 @@ part Windows {
                 box { from: x, y + tbh - 1; size: w, 1; color: #000006; opacity: adw.headerbar_shade_a }
                 group {
                     opacity: mix(1, 0.5, bd)              // :backdrop > windowhandle: opacity(.5)
-                    text win.$i.title { at: x + w / 2, y + 23; anchor: center; width: max(w - 2 * (14 + max(max(wl.n, wr.n), 1) * 34), 40); lines: 1; align: center
+                    text win.$i.title { at: x + w / 2, y + wm.bcy; anchor: center; width: max(w - 2 * (2 * wm.bedge + max(max(wl.n, wr.n), 1) * wm.bstep), 40); lines: 1; align: center
                                        size: font.base; weight: 700; family: font.ui; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a }
                 }
             }
@@ -436,17 +436,17 @@ part Windows {
             // Carried from its own header bar (the program asks, held 1:
             // this zone is pressed for it) or from ours.
             zone box move.$i { from: x, y; size: w, h; cursor: grabbing; active: win.$i.held > 0.5 and win.$i.held < 1.5 and not ov.open and not wm.rtiled[i]; label: "Move {win.$i.title}"; role: region; handle: i }
-            zone box tbar.$i { from: x + 7 + wl.n * 34, y; size: max(w - 14 - (wl.n + wr.n) * 34, 0), tbh; active: tbh > 0 and not ov.open; label: "{win.$i.title}"; role: region }
+            zone box tbar.$i { from: x + wm.bedge + wl.n * wm.bstep, y; size: max(w - 2 * wm.bedge - (wl.n + wr.n) * wm.bstep, 0), tbh; active: tbh > 0 and not ov.open; label: "{win.$i.title}"; role: region }
             // the title bar's buttons (WinBtn): where button-layout puts them
             group {
                 show: tbh > 0
                 clip box { from: cx0, cx0; size: cw0, ch0; corner: cr0 }
-                WinBtn(x + 7 + 17, y + 23, wl.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
-                WinBtn(x + 7 + 17 + 34, y + 23, wl.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
-                WinBtn(x + 7 + 17 + 2 * 34, y + 23, wl.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
-                WinBtn(x + w - 7 - 17 - (wr.n - 1) * 34, y + 23, wr.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
-                WinBtn(x + w - 7 - 17 - (wr.n - 2) * 34, y + 23, wr.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
-                WinBtn(x + w - 7 - 17 - (wr.n - 3) * 34, y + 23, wr.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + wm.bedge + wm.bstep / 2, y + wm.bcy, wl.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + wm.bedge + wm.bstep / 2 + wm.bstep, y + wm.bcy, wl.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + wm.bedge + wm.bstep / 2 + 2 * wm.bstep, y + wm.bcy, wl.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - wm.bedge - wm.bstep / 2 - (wr.n - 1) * wm.bstep, y + wm.bcy, wr.0, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - wm.bedge - wm.bstep / 2 - (wr.n - 2) * wm.bstep, y + wm.bcy, wr.1, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
+                WinBtn(x + w - wm.bedge - wm.bstep / 2 - (wr.n - 3) * wm.bstep, y + wm.bcy, wr.2, bd, wm.maxed.$i, tbh > 0 and not ov.open, wm.btn, i)
             }
             // Stretched from its edges: mutter's invisible borders, 8 px just
             // outside every window (and 16 px corners), with the resize

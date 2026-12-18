@@ -9,6 +9,8 @@ the theme (tools/theme.py writes the theme itself).
     title bar buttons (themes/window-controls/, from
     https://github.com/SwordPuffin/Rewaita, GPL-3.0): default, colored,
     macos, breeze, mint, hidden. Breeze needs its two arrows beside gtk.css.
+  - Compact Window Decorations (window_controls_compact=1): libadwaita's
+    smaller .default-decoration header bar for every header bar (COMPACT).
   - Window Effect (window_effect: none, blur, glass): the windows' own
     backgrounds made partly transparent (the theme's colours, or Adwaita's),
     so what the shell draws behind them (a blur or a glass) shows through,
@@ -122,6 +124,33 @@ def controls(version, style):
     if style not in STYLES or style == "default":
         return ""
     return "/* Window Controls: %s (Rewaita's, GPL-3.0) */\n%s\n" % (style, read("themes", "window-controls", version, style + ".css"))
+
+
+# Compact Window Decorations (settings.conf window_controls_compact):
+# libadwaita's own smaller header bar, .default-decoration (_header-bar.scss:
+# 37 px, padding 3 4 4 4, window buttons 22 px with 4 px padding and 3 px
+# round the icon), for every header bar; its buttons and entries a little
+# shorter to fit, and back to their own sizes in the popovers they open.
+COMPACT = {
+    "gtk4": """/* Compact Window Decorations: libadwaita's .default-decoration sizes */
+headerbar { min-height: 37px; }
+headerbar > windowhandle > box { padding: 3px 4px 4px 4px; }
+headerbar button { padding-top: 2px; padding-bottom: 2px; }
+headerbar entry, headerbar spinbutton { min-height: 28px; }
+headerbar popover button { padding-top: 5px; padding-bottom: 5px; }
+headerbar popover entry, headerbar popover spinbutton { min-height: 34px; }
+windowcontrols > button { min-height: 22px; min-width: 22px; padding: 4px; }
+windowcontrols > button > image { padding: 3px; }
+""",
+    "gtk3": """/* Compact Window Decorations: libadwaita's .default-decoration sizes */
+headerbar, .titlebar { min-height: 37px; padding-top: 0; padding-bottom: 0; }
+headerbar button, .titlebar button { min-height: 24px; padding-top: 2px; padding-bottom: 2px; }
+headerbar entry, .titlebar entry { min-height: 28px; }
+headerbar popover button, .titlebar popover button { padding-top: 5px; padding-bottom: 5px; }
+headerbar popover entry, .titlebar popover entry { min-height: 34px; }
+headerbar button.titlebutton, .titlebar button.titlebutton { min-height: 22px; min-width: 22px; padding: 0; }
+""",
+}
 
 
 def transparent(version, c, alpha=ALPHA):
@@ -337,6 +366,9 @@ def apply(everything=True):
     c, themed = colours()
     css4 = controls("gtk4", style)
     css3 = controls("gtk3", style)
+    if s.get("window_controls_compact") == "1":
+        css4 += COMPACT["gtk4"]
+        css3 += COMPACT["gtk3"]
     if css3 and not themed:
         css3 = gtk3_names(c) + css3
     if effect in ("blur", "glass"):

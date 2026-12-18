@@ -83,7 +83,8 @@ return function(bus)
 	end
 	-- KWin's title bars (Flamingo Plasma): GNOME's, in theme/palette.plm's
 	-- colours (adw.sidebar_bg_color, its backdrop colour, headerbar_fg,
-	-- headerbar_shade_a), the Window Controls style (ui.wc) and button-layout
+	-- headerbar_shade_a), the Window Controls style (ui.wc), Compact Window
+	-- Decorations (ui.wcc) and button-layout
 	-- (wl / wr): tools/plasma-deco.py writes them as KWin's Aurorae theme.
 	-- Said again only when something in it changed.
 	local DECO = HOME .. "/.config/pleamar/wm/tools/plasma-deco.py"
@@ -104,7 +105,7 @@ return function(bus)
 			end
 			return table.concat(out, ",")
 		end
-		local d = { dark = dk, wc = tonumber(fact["ui.wc"]) or 0, left = side("wl."), right = side("wr.") }
+		local d = { dark = dk, wc = tonumber(fact["ui.wc"]) or 0, compact = fact["ui.wcc"] == true, left = side("wl."), right = side("wr.") }
 		if th then
 			d.bg, d.bg_b = hex(col("side")), hex(col("side"))
 			d.fg, d.fg_a = hex(col("hbfg")), 1
@@ -1056,6 +1057,7 @@ return function(bus)
 	-- (Settings: the Window Controls style; button-layout, read again by
 	-- logic/prefs.luau after bl.reload)
 	on("fact:ui.wc", deco)
+	on("fact:ui.wcc", deco)       -- (Compact Window Decorations)
 	on("bl.reload", function() after(1500, deco) end)
 	-- (what the logic's own files set at start, the layout and the tiling
 	-- from settings.conf, is not told: once they have)

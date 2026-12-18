@@ -1063,6 +1063,7 @@ return function()
 		local c = {}
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		fact["ap.wc"] = WCK[c["window_controls"] or "default"] or 0
+		fact["ap.wcc"] = c["window_controls_compact"] == "1"
 		fact["ap.wfx"] = FXK[c["window_effect"] or "none"] or 0
 		fact["ui.fx"] = fact["ap.wfx"]
 		text["ap.t_fx"] = EFFECTS[(tonumber(fact["ap.wfx"]) or 0) + 1]
@@ -1130,6 +1131,15 @@ return function()
 		if not WC[k] then return end
 		keep("window_controls", WC[k], extras)
 		tell_shell("fact ui.wc " .. k)
+	end)
+	-- Compact Window Decorations: the programs' header bars (gtk-extras),
+	-- the shell's title bars and KWin's (told ui.wcc)
+	on("ap.wcc_tog", function()
+		after(30, function()   -- (the scene has flipped it)
+			local v = fact["ap.wcc"] == true
+			keep("window_controls_compact", v and "1" or "0", extras)
+			tell_shell("fact ui.wcc " .. tostring(v))
+		end)
 	end)
 	-- (Flamingo Plasma: Effect's cog opens the same dialog as on Flamingo
 	-- Desktop; its settings reach KWin's Flamingo Glass through the shell,

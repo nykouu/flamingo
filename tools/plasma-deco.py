@@ -26,7 +26,8 @@ Breeze, Mint, Hidden), and title and buttons at half opacity in the back
 The shell's JSON (logic/litewin.luau, from theme/palette.plm's roles):
   dark, bg, bg_b (backdrop), fg, fg_a, shade_a, accent, accent_fg, red,
   yellow, green (the Colored style's), wc (0 Default … 5 Hidden), left,
-  right (button-layout's sides: "minimize,maximize,close").
+  right (button-layout's sides: "minimize,maximize,close"), compact (true:
+  Compact Window Decorations, the smaller title bar).
 
 Aurorae keeps a theme while any window uses it, so a change is written to the
 other of two folders (Flamingo-A, Flamingo-B), KWin is switched to it, and
@@ -49,6 +50,12 @@ TBH = 46          # headerbar.titlebar min-height
 RADIUS = 15       # $window_radius (the top corners)
 BTN = 34          # a button's box (windowcontrols > button, 34 apart)
 EDGE = 7          # from the sides
+ROUND = 12        # the Default and Colored styles' round button (24 px)
+# Compact Window Decorations (the shell's "compact": true; ui.wcc):
+# libadwaita's headerbar.default-decoration (_header-bar.scss: 37 px,
+# padding 3 4 4 4, buttons 22 px + 4 px padding, 3 px round the icon), as
+# parts/wm/geometry.plm draws them
+COMPACT = {"TBH": 37, "BTN": 30, "EDGE": 4, "ROUND": 11}
 # the shadow: room around the window, and its strength
 PL = PR = 14
 PT = 12
@@ -111,6 +118,8 @@ def settings(given):
                 pass
         elif k in ("left", "right", "dark"):
             st[k] = v
+        elif k == "compact":
+            st[k] = v is True
     return st
 
 
@@ -270,7 +279,7 @@ def button_svg(st, kind, restore=False):
     def face(hover, pressed, back):
         hp = 1 if (hover or pressed) else 0
         if wc in (0, 1):
-            out = circle(12, fg, fa * (0.10 + 0.05 * hover + 0.15 * pressed))
+            out = circle(ROUND, fg, fa * (0.10 + 0.05 * hover + 0.15 * pressed))
             out += icon(col, 1) if wc == 1 else icon(fg, fa)
         elif wc == 2:
             out = circle(8.5, fg if back else col, (0.2 if back else 1) * (1 - 0.2 * pressed))
@@ -401,6 +410,8 @@ def apply(argv):
                 print("plasma-deco: what was said is not JSON", file=sys.stderr)
                 return 2
     st = settings(given)
+    if st.get("compact"):
+        globals().update(COMPACT)
     theme = kread(GROUP, "theme") or ""
     ours = theme in (PREFIX + "Flamingo-A", PREFIX + "Flamingo-B")
     # the other folder than the one in use (Aurorae keeps that one while windows use it)

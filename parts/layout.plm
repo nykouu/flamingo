@@ -25,6 +25,7 @@ part Layout {
     // 5 Hidden) and the windows' effect (0 none, 1 Blur, 2 Liquid Glass)
     event icons.reload ->               // the icon theme changed (Settings): the apps' icons are found again
     fact ui.wc = 0
+    fact ui.wcc = false                // Window Controls › Compact Window Decorations (settings.conf window_controls_compact): libadwaita's .default-decoration sizes
     fact ui.fx = 0
     // its fine tuning (Settings › Appearance › Theme, the cog by Window
     // Effect; settings.conf fx_blur, fx_alpha, fx_tint, fx_behind): how

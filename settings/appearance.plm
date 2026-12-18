@@ -447,6 +447,13 @@ part SettingsAppearance {
     fact ap.wc = 0
     event ap.wc_set ->
     on ap.wc_set(k) { ap.wc = k }
+    // and under them, Compact Window Decorations: libadwaita's smaller
+    // .default-decoration header bar for every title bar (settings.conf
+    // window_controls_compact; programs: tools/gtk-extras.py, KWin's:
+    // tools/plasma-deco.py, Flamingo's own: parts/wm/geometry.plm)
+    fact ap.wcc = false
+    event ap.wcc_tog ->
+    on ap.wcc_tog { ap.wcc = not ap.wcc }
     event ap.ind_set ->
     event ap.mono_tog ->
 
@@ -519,8 +526,10 @@ part SettingsAppearance {
     let ap.wtw = round((ap.pw - 24 - 2 * 12) / 3)
     let ap.wth = 10 + 40 + 6 + round(font.base * 1.25) + 10
     let ap.c10h = 12 + 2 * ap.wth + 12 + 12
+    // (and a boxed list of one row under it: Compact Window Decorations)
+    let ap.c10ry = ap.c10y + ap.c10h + 12
     // -- App Indicators: a boxed list of two rows (no title of its own)
-    let ap.g5y = ap.c10y + ap.c10h + 24
+    let ap.g5y = ap.c10ry + sx.row2 + 24
     let ap.c5y = ap.g5y + ap.title_h
     let ap.c5h = sx.row + sx.row2
     let ap.ddw = 180
@@ -942,6 +951,9 @@ part SettingsAppearance {
                                label: pick(t, "Default", "Colored", "MacOS", "Breeze", "Mint", "Hidden"); role: toggle; checked: ap.wc == t }
             on press apwc.$t { emit ap.wc_set(t) }
         }
+        SCard(ap.px, ap.c10ry, ap.pw, sx.row2)
+        SText(ap.px + 12, ap.c10ry, sx.row2, ap.pw - 24 - 46 - 12, "Compact Window Decorations", "Shorter title bars with smaller buttons", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c10ry + sx.row2 / 2 - 13, ap.wcc, ap.on and ap.tk < 0, ap.wcc_tog, "Compact Window Decorations")
 
         // ---- Window Button Layout
         text "Window Button Layout" { at: ap.px, ap.g4y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }

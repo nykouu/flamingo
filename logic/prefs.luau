@@ -235,6 +235,7 @@ return function(b)
 		fact["ui.legacy"] = c["legacy_flyouts"] == "1"
 		local WC = { default = 0, colored = 1, macos = 2, breeze = 3, mint = 4, hidden = 5 }
 		fact["ui.wc"] = WC[c["window_controls"] or "default"] or 0
+		fact["ui.wcc"] = c["window_controls_compact"] == "1"
 		local FX = { none = 0, blur = 1, glass = 2 }
 		fact["ui.fx"] = FX[c["window_effect"] or "none"] or 0
 		fact["ui.static"] = c["static_workspace"] == "1"
