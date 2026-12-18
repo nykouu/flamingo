@@ -906,7 +906,10 @@ part SettingsAppearance {
             box { from: tx + 10.5, ty + 10.5; size: ap.wtw - 21, 39; corner: 8; stroke: 1; color: #000006; opacity: sx.shade_a }
             repeat b in 0..3 {
                 let kind = 3 - b                          // close outermost, then maximize, minimize
-                let cx = tx + ap.wtw - 10 - 8 - 12 - b * if(t == 2, 22, 30)
+                // (MacOS, as its CSS lays them out: 17 px dots, each button
+                // 21 wide with 6 between, 6 + 6 in from the header bar's end;
+                // the others' 24 px round buttons, 30 apart, 8 in)
+                let cx = tx + ap.wtw - 10 - if(t == 2, 22.5, 20) - b * if(t == 2, 27, 30)
                 let cy = ty + 30
                 let kc = pick(kind - 1, st.wc_y, st.wc_g, st.wc_r)
                 ellipse { at: cx, cy; radius: 12; color: adw.headerbar_fg_color; opacity: adw.headerbar_fg_a * 0.10; show: t <= 1 }
