@@ -1553,6 +1553,12 @@ menu_button_icon=custom, menu_button_icon_path).
   (pacman, dnf, zypper, apt; Fedora's encoder is OpenH264), installed with
   Flamingo Plasma. All there on this machine already. Its restore token in
   `~/.cache/flamingo/screenrec/restore-token`.
+- **All Displays in the screen-share dialog** (tools/share-stitch.py, run by
+  tools/share-portal.py, 2026-12-18): GStreamer's `pipewiresrc`,
+  `compositor` (gst-plugins-base), `videoscale` and `pipewiresink` through
+  PyGObject, and `pw-dump` (pipewire) to find its node: the same packages
+  as Screen recording above (`pkgsPlasmaRecord`). Nothing more to install;
+  all there on this machine.
 
 ## Default file manager and file dialogs (2026-12-08)
 

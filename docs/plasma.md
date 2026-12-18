@@ -938,6 +938,27 @@ xdg-desktop-portal: the second monitor and a window each gave a stream,
 Cancel gave the app "cancelled", a remembered choice started by itself. Not
 yet with a browser or OBS in a real session.
 
+**All Displays, stitched** (2026-12-18). KDE's own All Displays is KWin's
+workspace stream, which draws the desktop as it is laid out in logical
+pixels: monitors with different scales or heights left black steps and
+bands in it (the owner's: a 2560 × 1440 monitor at 130 % beside one at
+100 %, the smaller one 332 px lower). Now KDE's portal is asked for every
+monitor's own stream instead (its restore data with all of them,
+`multiple`), and tools/share-stitch.py puts them side by side, left to right
+by their place, each scaled to the tallest one's height (KWin streams each
+at the size asked for), in GStreamer's compositor at 30 frames a second,
+out through a `pipewiresink` that provides a video source; the app is given
+that one node. It is remembered as KDE's "Workspace" choice, so a
+remembered All Displays is stitched again. With one monitor, or if the
+stitching fails, the app gets what KDE gives. The stitcher ends with the
+session (its log: `$XDG_RUNTIME_DIR/flamingo-share-stitch.log`).
+Checked in a private KWin with PipeWire and WirePlumber, two monitors at
+100 % and 130 %, through the real xdg-desktop-portal: one 2562 × 800 stream,
+both monitors full height, read back with GStreamer. Not yet with a browser,
+Discord or OBS in a real session, nor its cost measured there (CPU
+compositing). A changed share-portal.py is used once the backend starts
+again (the next login, or once it is ended).
+
 ## OSDs over fullscreen windows (2026-12-07)
 
 The volume, microphone and brightness OSD and the workspace switcher popup are

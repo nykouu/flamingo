@@ -25,6 +25,7 @@ import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
+HERE = os.path.dirname(os.path.realpath(__file__))
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
 CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 NAME = "org.freedesktop.impl.portal.desktop.flamingo"
@@ -180,6 +181,8 @@ def serve():
         s = sessions.pop(handle, None)
         if not s:
             return
+        if s.get("stitch"):
+            s["stitch"].force_exit()     # (the stitched All Displays: share-stitch.py)
         if tell:
             try:
                 bus.emit_signal(None, handle, SESSION, "Closed", None)
@@ -262,6 +265,81 @@ def serve():
                 call(KDE, PATH, CAST, "Start", params, started)
             call(KDE, PATH, CAST, "SelectSources", V("(oosa{sv})", (handle, session, app, options)), selected, 10000)
 
+        def stitched(remember):
+            """All Displays: KDE's portal streams each monitor (not its
+            workspace stream, laid out in logical pixels: steps and bands
+            where the monitors' scales or heights differ), and
+            tools/share-stitch.py puts them side by side at one height, the
+            app given that one source. Kept as the Workspace choice, so asked
+            again it is done the same way."""
+            keep = V("(suv)", ("KDE", 1, V("ay", choice(["Workspace"]))))
+
+            def as_kde():
+                go(dict(opts, restore_data=keep, persist_mode=V("u", persist if remember else 0)), remember)
+
+            def got(d):
+                outs = [o for o in (d or {}).get("outputs", []) if o != "Workspace"]
+                if len(outs) < 2:
+                    as_kde()            # (one monitor: KDE's own is the same)
+                    return
+                o2 = dict(opts, restore_data=V("(suv)", ("KDE", 1, V("ay", choice(outs)))), persist_mode=V("u", 0), multiple=V("b", True))
+
+                def started(r, err):
+                    if err or r.get_child_value(0).get_uint32() != OK:
+                        say("Start (each monitor):", err.message if err else "refused")
+                        answer(V("(ua{sv})", (FAILED, {})))
+                        return
+                    res = entries(r.get_child_value(1))
+                    streams = res["streams"].unpack() if "streams" in res else []
+                    if len(streams) < 2:
+                        say("each monitor: %d streams" % len(streams))
+                        answer(r)
+                        return
+                    # (each one's place across the desktop and its size in pixels, as KDE's portal says them)
+                    args = ["%d:%d:%d:%d" % ((n, (p.get("position") or (0, 0))[0]) + tuple(p.get("size") or (0, 0))) for n, p in streams]
+                    try:
+                        # (what it says goes to $XDG_RUNTIME_DIR/flamingo-share-stitch.log)
+                        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE)
+                        launcher.set_stderr_file_path(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-share-stitch.log"))
+                        proc = launcher.spawnv([sys.executable, os.path.join(HERE, "share-stitch.py")] + args)
+                    except GLib.Error as e:
+                        say("share-stitch:", e.message)
+                        answer(r)
+                        return
+                    if session in sessions:
+                        sessions[session]["stitch"] = proc
+                    lines = Gio.DataInputStream.new(proc.get_stdout_pipe())
+
+                    def line(src, res2):
+                        try:
+                            text = (src.read_line_finish_utf8(res2)[0] or "").split()
+                        except GLib.Error as e:
+                            say("share-stitch: its answer:", e.message)
+                            text = []
+                        if len(text) == 4 and text[0] == "node":
+                            node, w, h = int(text[1]), int(text[2]), int(text[3])
+                            out = {k: v for k, v in res.items() if k not in ("streams", "restore_data", "persist_mode")}
+                            out["streams"] = V("a(ua{sv})", [(node, {"position": V("(ii)", (0, 0)), "size": V("(ii)", (w, h)),
+                                                                     "source_type": V("u", 1)})])
+                            if remember:
+                                out["restore_data"] = keep
+                                out["persist_mode"] = V("u", persist)
+                            answer(V("(ua{sv})", (OK, out)))
+                        else:
+                            say("share-stitch:", " ".join(text) or "nothing")
+                            proc.wait_async(None, lambda p, res3: say("share-stitch ended:", p.get_status()))
+                            answer(r)       # (each monitor apart, as KDE gave them: better than none)
+                    lines.read_line_async(GLib.PRIORITY_DEFAULT, None, line)
+
+                def selected(r, err):
+                    if err or r.get_child_value(0).get_uint32() != OK:
+                        say("SelectSources (each monitor):", err.message if err else "refused")
+                        as_kde()
+                        return
+                    call(KDE, PATH, CAST, "Start", params, started)
+                call(KDE, PATH, CAST, "SelectSources", V("(oosa{sv})", (handle, session, app, o2)), selected, 10000)
+            desktop(got)
+
         def asked(r, err):
             state["asking"] = False
             if state["over"]:
@@ -273,6 +351,8 @@ def serve():
             if not isinstance(a, dict) or not a:
                 say("the shell did not ask" + (": " + err.message if err else "") + "; KDE's own prompt instead")
                 go(opts)
+            elif a.get("output") == "Workspace":
+                stitched(bool(persist and a.get("remember")))
             elif a.get("output") or a.get("window"):
                 data = choice([a["output"]] if a.get("output") else [], [tuple(a["window"])] if a.get("window") else [])
                 remember = bool(persist and a.get("remember"))
@@ -304,6 +384,9 @@ def serve():
             outs, wins = [], []
         if not outs and not wins:
             ask()
+            return
+        if outs == ["Workspace"] and not wins:
+            stitched(True)
             return
 
         def known(d):
