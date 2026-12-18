@@ -1115,7 +1115,10 @@ Corrections to the round above:
   native and Flatpak: `chrome/flamingo-colors.css` imported first in
   userChrome.css, and the userChrome pref in user.js; the browser reads it
   when it starts, not live; Zen's --zen-colors-* too); Blender (a startup
-  script in each `~/.config/blender/X.Y/scripts/startup` that sets the
+  script in each `~/.config/blender/X.Y/scripts/startup`, Bforartists'
+  `~/.config/bforartists/X.Y` and each Blendhub instance with settings of
+  its own (`~/Blender/Instances/ID/settings/scripts/startup`; one made
+  since is given it by the hourly `mend`, so from its second start), that sets the
   theme's widget, editor and selection colours from a JSON beside it and
   again whenever it changes, every 2 s, without marking the preferences
   changed; Blender 5's own places too: theme.regions (sidebars, channels, scrubbing, asset shelf), user_interface's panel and editor-outline colours, common.anim's channels; grids, alternate rows, outliner and node selection, the text editor's syntax in the style's terminal colours; meaning-carrying colours (axes, gizmos, keyframe types, strip and node kinds, mesh overlays) are left as Blender has them, 330 of the 518 colours of Blender's 5.x preset are set, checked against it with a stand-in theme; turned off, a running Blender keeps them until it starts again;

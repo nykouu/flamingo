@@ -566,6 +566,8 @@ return function(bus)
 		end
 		text["ss.heading"] = (type(q.name) == "string" and q.name ~= "" and q.name or "An app") .. " wants to share your screen. Choose what you'd like to share."
 		fact["ss.canrem"] = q.persist == true
+		-- (All Displays: KDE's portal's whole workspace; Plasma only)
+		fact["ss.canall"] = plasma == true
 		fact["ss.rem"] = true
 		fact["menu.open"] = "none"
 		fact["win.picking"] = math.max(1, math.min(3, math.floor(tonumber(q.types) or 1)))
@@ -577,6 +579,7 @@ return function(bus)
 		local a = { none = true }
 		local remember = fact["ss.canrem"] ~= true or fact["ss.rem"] == true
 		if k >= 100 then a = { output = mon_id(k - 100), remember = remember }
+		elseif k == 99 then a = { output = "Workspace", remember = remember }
 		elseif k >= 0 and share_wins[k + 1] then a = { window = { share_wins[k + 1].app, share_wins[k + 1].title }, remember = remember } end
 		share_close()
 		if helper then write(helper, "share " .. json.encode(a) .. "\n") end

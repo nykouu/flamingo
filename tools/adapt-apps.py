@@ -1245,10 +1245,26 @@ def unregister():
 
 class Blender(App):
     id, name, cmd = "blender", "Blender", "blender"
-    ROOTS = [os.path.join(CONF, "blender"), os.path.join(HOME, ".var", "app", "org.blender.Blender", "config", "blender")]
+    # (Bforartists, a fork Blendhub installs, keeps its own; UPBGE uses Blender's)
+    ROOTS = [os.path.join(CONF, "blender"), os.path.join(CONF, "bforartists"),
+             os.path.join(HOME, ".var", "app", "org.blender.Blender", "config", "blender")]
+    # Blendhub (github.com/nykouu/blendhub): an instance with settings of its
+    # own keeps Blender's user folder in <library>/Instances/<id>/settings
+    # (BLENDER_USER_RESOURCES; before 4.2 BLENDER_USER_SCRIPTS is its
+    # scripts/), the library ~/Blender unless BLENDHUB_LIBRARY says otherwise
+    BLENDHUB = os.path.join(os.environ.get("BLENDHUB_LIBRARY") or os.path.join(HOME, "Blender"), "Instances")
 
     def installed(self):
-        return has(self.cmd, "org.blender.Blender")
+        return has(self.cmd, "org.blender.Blender") or bool(self.instances())
+
+    def instances(self):
+        try:
+            names = sorted(os.listdir(self.BLENDHUB))
+        except OSError:
+            return []
+        return [os.path.join(self.BLENDHUB, n, "settings") for n in names
+                if os.path.isfile(os.path.join(self.BLENDHUB, n, "instance.json"))
+                and os.path.isdir(os.path.join(self.BLENDHUB, n, "settings"))]
 
     def versions(self):
         out = []
@@ -1258,7 +1274,12 @@ class Blender(App):
             except OSError:
                 continue
             out += [os.path.join(root, n) for n in names if re.fullmatch(r"\d+\.\d+", n)]
-        return out
+        return out + self.instances()
+
+    def lost(self, state):
+        """A Blendhub instance made since the colours were written (its
+        first start has Blender's own; mend gives it them for the next)."""
+        return any(not os.path.isfile(os.path.join(d, "scripts", "startup", "flamingo_theme.py")) for d in self.instances())
 
     def apply(self, p, state):
         bg, fg, dark = p["bg"], p["fg"], p["dark"]
@@ -5512,6 +5533,9 @@ def main(a):
         on, off = conf_get()
         if on and "steam" not in off and next(x for x in APPS if x.id == "steam").lost(load_state()):
             return apply_all({"steam"})
+        # (and a Blendhub instance made since: Blender's colours for it)
+        if on and "blender" not in off and next(x for x in APPS if x.id == "blender").lost(load_state()):
+            return apply_all({"blender"})
         return 0
     if cmd == "set" and len(a) > 1:
         conf_set("adapt_apps", "1" if a[1] == "on" else "0")

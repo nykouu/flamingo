@@ -30,7 +30,8 @@ part ScreenShare {
     fact ss.rem = true
     fact ss.page = 0                     // 0 windows, 1 displays
     fact ss.selw = -1
-    fact ss.selm = -1
+    fact ss.selm = -1                    // a display, or 9: all of them
+    fact ss.canall = false
     fact ss.scroll = 0
     prop ss.t = 0 ~150ms
     follow ss.t = if(ss.on, 1, 0)
@@ -40,7 +41,11 @@ part ScreenShare {
         ss.selm = if(win.picking == 1 and screens.count == 1, 0, -1)
         ss.scroll = 0
     }
-    // a single display is chosen as its page shows (auto_select_singular_monitor)
+    // on Flamingo Plasma (logic/litewin.luau says so, ss.canall) the Display
+// page also has "All Displays": every monitor as one stream, as they lie
+// (KDE's portal's "Share full Workspace"); not GNOME's, the owner's
+// (2026-12-18). pleamar-wm's portal shares one monitor, so not there.
+// a single display is chosen as its page shows (auto_select_singular_monitor)
     on change ss.page while ss.page == 1 and screens.count == 1 { ss.selm = 0 }
 
     let ss.both = win.picking == 3
@@ -69,7 +74,9 @@ part ScreenShare {
     let ss.mpb = if(ss.single, 50, 5.5)
     // a monitor's height, so they fill the box's width (minus their margins)
     let ss.mh = (ss.cw - 2 * ss.mpx - ss.mc * 14) / max(ss.mw_sum, 0.1)
-    let ss.disp_h = ss.mpt + ss.mh + 7 + ss.mpb
+    let ss.all = ss.canall and ss.mc > 1
+    let ss.all_h = 48
+    let ss.disp_h = ss.mpt + ss.mh + 7 + ss.mpb + if(ss.all, ss.all_h + 7, 0)
     let ss.page_h = if(ss.page == 0, ss.list_h, ss.disp_h)
     let ss.rem_h = if(ss.canrem, 20 + 17, 0)
     let ss.content = 32 + ss.head_h + 17 + ss.rem_h + if(ss.both, 5 + ss.sw_h + 17, 0) + ss.page_h + if(ss.both, 5, 0) + 32
@@ -248,6 +255,26 @@ part ScreenShare {
                     ss.mx += if(s < ss.mc, mwid + 14, 0)
                     on press ssm.$s { ss.selm = if(ss.selm == s and screens.count > 1, -1, s) }
                 }
+                // All Displays: a button as wide as the monitors, in their look
+                let ax = ss.ccx + ss.mpx + 7
+                let ay = ss.py + ss.mpt + 3.5 + ss.mh + 7
+                let aw = ss.cw - 2 * ss.mpx - 14
+                group {
+                    show: ss.all
+                    box { from: ax, ay; size: aw, ss.all_h; corner: 12; color: mix(adw.view_bg_color, #000000, 0.2) }
+                    box { from: ax + 1.5, ay + 1.5; size: aw - 3, ss.all_h - 3; corner: 10.5; stroke: 3; color: accent_bg_color; show: ss.selm == 9 }
+                    box { from: ax + 5, ay + 5; size: aw - 10, ss.all_h - 10; corner: 7
+                          color: mix(mix(adw.window_bg_color, mix(adw.window_bg_color, adw.window_fg_color, 0.15), dk), adw.window_fg_color, 0.04 * ssall.hover + 0.04 * ssall.pressed) }
+                    measure ss.alm
+                    text "All Displays" { at: -4000, -4000; size: font.base; weight: 400; family: font.ui; color: #000000; measure: ss.alm }
+                    let agx = ax + aw / 2 - (16 + 8 + ss.alm.width) / 2
+                    image iw_video_display { at: agx, ay + ss.all_h / 2 - 8; size: 16, 16; tint: adw.window_fg_color; opacity: adw.window_fg_a }
+                    text "All Displays" { at: agx + 24, ay + ss.all_h / 2; anchor: left center; size: font.base; weight: 400; family: font.ui
+                                          color: adw.window_fg_color; opacity: adw.window_fg_a }
+                    zone box ssall { from: ax, ay; size: aw, ss.all_h; corner: 12; cursor: pointer; active: ss.on and ss.page == 1 and ss.all
+                                     label: "All Displays"; role: toggle; checked: ss.selm == 9 }
+                }
+                on press ssall { ss.selm = if(ss.selm == 9, -1, 9) }
             }
         }
     }
@@ -261,4 +288,5 @@ part ScreenShare {
     repeat s in 0..4 {
         on press sss while ss.page == 1 and ss.selm == s and screen.index == mon.main { emit ss.answer(100 + s) }
     }
+    on press sss while ss.page == 1 and ss.selm == 9 and screen.index == mon.main { emit ss.answer(99) }
 }
