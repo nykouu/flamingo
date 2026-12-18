@@ -94,6 +94,18 @@ func (x *Install) Steps() []Step {
 		return st
 	}
 
+	// --apps: the apps installed (or one that could not be installed then)
+	// to their newer releases, and nothing else: `flamingo update` when the
+	// copy of Flamingo has changes of its own, so it is not pulled
+	if x.Mode == "apps" {
+		for _, a := range flamingoApps {
+			if kind, _ := installedApp(x.Sys, a); kind != "" || x.appPending(a.Key) {
+				add("Flamingo's apps", stepAppUpdates)
+				break
+			}
+		}
+		return st
+	}
 	// --app files, --app store: that app alone
 	if k, ok := strings.CutPrefix(x.Mode, "app-"); ok {
 		add(appByKey(k).Name, stepFlamingoApp(k))
@@ -1151,6 +1163,9 @@ func sudoKeepAlive(ctx context.Context) {
 func (x *Install) NeedsSudo() bool {
 	if x.Sys.Family == "" || strings.HasPrefix(x.Mode, "uninstall-") {
 		return false
+	}
+	if x.Mode == "apps" {
+		return x.appsDue()
 	}
 	if x.Mode != "update" {
 		return true

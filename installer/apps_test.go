@@ -74,6 +74,16 @@ func TestAppPendingAndAlone(t *testing.T) {
 	if st := x.Steps(); len(st) != 1 || st[0].Title != "Flamingo Store" {
 		t.Errorf("--app store: %d steps", len(st))
 	}
+	// --apps (flamingo update with local changes): the apps' step alone, and
+	// nothing at all when none is installed or pending
+	x.Mode = "apps"
+	if st := x.Steps(); len(st) != 0 {
+		t.Errorf("--apps with no app: %d steps", len(st))
+	}
+	x.setAppPending("files", true)
+	if st := x.Steps(); len(st) != 1 || st[0].Title != "Flamingo's apps" {
+		t.Errorf("--apps: %d steps", len(st))
+	}
 }
 
 func TestAppDue(t *testing.T) {

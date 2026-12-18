@@ -8,6 +8,8 @@
 #                          then what the new version needs (installer.sh
 #                          --update: new packages, config lines), and Flamingo
 #                          Files and Flamingo Store to their latest releases
+#                          (with local changes in your copy of Flamingo: only
+#                          Flamingo Files and Flamingo Store)
 #   flamingo update --flamingo-only   without updating pleamar
 #   flamingo settings      opens Flamingo Settings
 #   flamingo version       the version in use
@@ -36,7 +38,13 @@ update)
     [ "${2:-}" = "--flamingo-only" ] && pleamar=false
     [ -d "$src/.git" ] || fail "$src is not a git checkout: there is nothing to pull"
     if [ -n "$(git -C "$src" status --porcelain --untracked-files=no)" ]; then
-        fail "your copy has local changes (git -C $src status): commit or stash them, then update again"
+        # (Flamingo itself is left as it is, and pleamar with it, which goes
+        # by the version pulled; Flamingo Files and Flamingo Store are still
+        # brought to their newer releases)
+        say "your copy has local changes (git -C $src status): Flamingo is left as it is; commit or stash them to update it"
+        say "Flamingo Files and Flamingo Store: looking for newer releases…"
+        bash "$src/installer.sh" --apps || fail "installer.sh --apps did not finish (see above)"
+        exit 0
     fi
     before=$(version)
     say "Flamingo: getting the latest version…"
@@ -61,7 +69,7 @@ version|--version)
     command -v pleamar > /dev/null 2>&1 && pleamar --version
     ;;
 help|--help|-h)
-    sed -n '6,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '6,17p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 *)
     fail "I don't know «$1» (update, settings, version, help)"

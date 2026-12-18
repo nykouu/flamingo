@@ -28,6 +28,7 @@ func main() {
 	uninstallLite := flag.Bool("uninstall-lite", false, "removes Flamingo Lite (its autostart entry)")
 	uninstallPlasma := flag.Bool("uninstall-plasma", false, "removes Flamingo Plasma and puts KDE Plasma's own shell and KWin's settings back")
 	app := flag.String("app", "", "installs one of Flamingo's apps, `files` or `store`, or its newer release")
+	apps := flag.Bool("apps", false, "Flamingo's apps alone to their newer releases (what `flamingo update` does when your copy of Flamingo has changes of its own)")
 	plain := flag.Bool("plain", false, "plain lines instead of the screens")
 	source := flag.String("source", "", "a checkout of Flamingo to use (installer.sh passes it)")
 	flag.Usage = func() {
@@ -38,6 +39,8 @@ func main() {
   bash installer.sh --update      what 'flamingo update' runs
   bash installer.sh --app store   Flamingo Store alone, or its newer release
                                   (--app files: Flamingo Files)
+  bash installer.sh --apps        the apps installed to their newer releases,
+                                  Flamingo itself left as it is
 
 Supported: systemd distributions with pacman (Arch, CachyOS, EndeavourOS,
 Manjaro…), dnf (Fedora), zypper (openSUSE Tumbleweed) or apt (Debian 13+,
@@ -118,6 +121,9 @@ Ubuntu 24.04+ and their derivatives). See docs/deploy.md.
 		os.Exit(runPlain(x))
 	case *app != "":
 		x.Mode = "app-" + *app
+		os.Exit(runPlain(x))
+	case *apps:
+		x.Mode = "apps"
 		os.Exit(runPlain(x))
 	}
 
@@ -213,7 +219,7 @@ func runPlain(x *Install) int {
 		if c.Run() != nil {
 			// (an unattended update, Settings' Install Updates Daily, has no
 			// one to ask: what needs no password is still done)
-			if x.Mode != "update" || isTerminal(os.Stdin) {
+			if (x.Mode != "update" && x.Mode != "apps") || isTerminal(os.Stdin) {
 				fmt.Println("✗ sudo is needed")
 				return 1
 			}
@@ -245,7 +251,7 @@ func runPlain(x *Install) int {
 	}
 	if x.Mode == "update" {
 		fmt.Println("Updated.")
-	} else if uninstall || strings.HasPrefix(x.Mode, "app-") {
+	} else if uninstall || strings.HasPrefix(x.Mode, "app-") || x.Mode == "apps" {
 		fmt.Println("Done.")
 	} else {
 		fmt.Println("Flamingo is installed. " + loginHint(x))
