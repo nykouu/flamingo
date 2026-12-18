@@ -36,9 +36,11 @@ part QuickSettings {
     event qs.bt_pick ->
     // what the Wi-Fi and Bluetooth menus list (the logic fills them):
     // network.js NMWirelessNetworkItem, at most MAX_VISIBLE_NETWORKS (8);
-    // bluetooth.js BluetoothDeviceItem, paired or trusted devices only
+    // bluetooth.js BluetoothDeviceItem, paired or trusted devices; and,
+    // Flamingo's own, those the adapter finds while the menu is open (state
+    // 2: set up in Settings; 0 Connect, 1 Disconnect)
     model qsnets max 8 { ssid: text; bucket: number; secure: bool; active: bool }
-    model qsbt max 8 { name: text; icon: number; connected: bool }
+    model qsbt max 8 { name: text; icon: number; connected: bool; state: number }
     text qs.bt_sub = ""
     // Flamingo Settings, its own program (settings.plm, beside this scene)
     text st.cmd = "pleamar --scene $HOME/.config/pleamar/wm/settings.plm --no-hud"
@@ -1725,10 +1727,10 @@ part QuickSettings {
                         text d.name { at: icx + shell.icon + shell.padding, y + qs.item_h / 2; anchor: left center
                                       width: iw - shell.padding * 4 - shell.icon - shell.padding * 2 - 80; lines: 1
                                       size: font.base; weight: 400; family: font.ui; color: shell.fg_color }
-                        text pick(if(d.connected, 1, 0), "Connect", "Disconnect") { at: ix + iw - shell.padding * 2, y + qs.item_h / 2; anchor: right center
+                        text pick(d.state, "Connect", "Disconnect", "Set Up…") { at: ix + iw - shell.padding * 2, y + qs.item_h / 2; anchor: right center
                              size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.5 }
                         zone box btz { from: ix, y; size: iw, qs.item_h; corner: shell.radius * 1.5; active: qs.sub == bt
-                                       label: pick(if(d.connected, 1, 0), "Connect to {d.name}", "Disconnect {d.name}"); role: item }
+                                       label: pick(d.state, "Connect to {d.name}", "Disconnect {d.name}", "Set Up {d.name}"); role: item }
                         on press btz { emit qs.bt_pick(k) }
                     }
                     text pick(if(sys.bt_powered, 0, 1), "No available or connected devices", "Turn on Bluetooth to connect to devices") {

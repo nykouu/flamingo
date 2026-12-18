@@ -34,6 +34,8 @@ part SettingsBluetooth {
     text bt.pk_name = ""
     text bt.pk_code = ""
     text bt.pk_entry = ""
+    text bt.pair_addr = ""              // a device to set up, from Quick Settings (tools/open-settings.py pair)
+    event bt.pair_go ->
     fact bt.on = false
     fact bt.present = false
     text bt.host = ""

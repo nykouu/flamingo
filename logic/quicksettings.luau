@@ -124,8 +124,13 @@ return function()
 
 	-- ---- The Bluetooth menu (bluetooth.js): paired devices, connected
 	-- first; the toggle's subtitle is the connected one's name, or
-	-- "N Connected".
+	-- "N Connected". While it is open the adapter looks for devices, as
+	-- Settings' Bluetooth page does, and those it finds (named, not paired)
+	-- follow the paired ones: one is set up in Settings, whose pairing
+	-- dialog asks what BlueZ asks (tools/open-settings.py pair).
 	local shown_bt = {}
+	local bt_scanning = false
+	local bt_discover            -- (below)
 	local icons = {
 		["audio-headphones"] = 1, ["audio-headset"] = 2, ["audio-speakers"] = 3, ["audio-card"] = 4,
 		["input-mouse"] = 5, ["input-keyboard"] = 6, ["input-gaming"] = 7, ["input-tablet"] = 8,
@@ -137,10 +142,12 @@ return function()
 		local list = {}
 		if bt then
 			for _, d in ipairs(devices) do
-				if d.paired then list[#list + 1] = d end
+				if d.paired or (bt_scanning and d.name and d.name ~= "") then list[#list + 1] = d end
 			end
 		end
 		table.sort(list, function(a, b)
+			local pa, pb = a.paired and 1 or 0, b.paired and 1 or 0
+			if pa ~= pb then return pa > pb end
 			local ca, cb = a.connected and 1 or 0, b.connected and 1 or 0
 			if ca ~= cb then return ca > cb end
 			return tostring(a.name) < tostring(b.name)
@@ -150,7 +157,8 @@ return function()
 		for i = 1, math.min(#list, 8) do
 			local d = list[i]
 			shown_bt[i] = d
-			rows[i] = { name = d.name or d.address or "", icon = icons[d.icon or ""] or 0, connected = d.connected and true or false }
+			rows[i] = { name = d.name or d.address or "", icon = icons[d.icon or ""] or 0, connected = d.connected and true or false,
+				state = (not d.paired) and 2 or (d.connected and 1 or 0) }
 		end
 		for _, d in ipairs(list) do
 			if d.connected then on_names[#on_names + 1] = d.name or "" end
@@ -165,6 +173,7 @@ return function()
 	sys.watch("bluetooth", function(b)
 		if b.powered ~= nil then bt = b.powered end
 		if b.devices ~= nil then devices = b.devices end
+		if bt_discover then bt_discover() end
 		show_bt()
 		devbat.bluetooth(bt and devices or {})
 	end)
@@ -172,8 +181,26 @@ return function()
 	on("qs.bt_pick", function(i)
 		local d = shown_bt[(tonumber(i) or -1) + 1]
 		if not d then return end
+		if not d.paired then
+			-- (set up in Settings: its pairing dialog shows the code to compare)
+			fact["menu.open"] = "none"
+			local home = sys.ask("env", "HOME") or ""
+			run("python3", { home .. "/.config/pleamar/wm/tools/open-settings.py", "pair", d.address or "" }, function() end)
+			return
+		end
 		call(d.connected and "bluetooth.disconnect" or "bluetooth.connect", d.address)
 	end)
+	-- (looking for devices while the menu is open, and only then)
+	bt_discover = function()
+		local want = bt and fact["qs.sub"] == "bt" and fact["menu.open"] == "quick"
+		if want ~= bt_scanning then
+			bt_scanning = want
+			pcall(sys.call, "bluetooth.scan", want)
+			show_bt()
+		end
+	end
+	on("fact:qs.sub", bt_discover)
+	on("fact:menu.open", bt_discover)
 
 	on("qs.volume", function(v) sys.call("audio.volume", (tonumber(v) or 0) * (tonumber(fact["au.vmax"]) or 1)) end)
 	on("qs.mute", function() sys.call("audio.mute") end)

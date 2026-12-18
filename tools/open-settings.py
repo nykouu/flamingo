@@ -10,8 +10,12 @@ on Plasma); otherwise one is started on it
   python3 open-settings.py               Settings as it opens
   python3 open-settings.py update        System › System Update
   python3 open-settings.py N             panel N (settings/frame.plm pg.*)
+  python3 open-settings.py pair ADDRESS  Bluetooth, setting up that device
+                                         (Quick Settings' menu: its pairing
+                                         dialog is Settings')
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -99,7 +103,11 @@ def raise_kwin():
 def main(a):
     page, sub, emit = PAGES.get(a[0] if a else "", (None, None, None))
     told = []
-    if a and a[0].isdigit():                 # a panel by its number (Flamingo Lite's logic)
+    pair = None
+    if len(a) >= 2 and a[0] == "pair" and re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", a[1]):
+        page, sub, pair = "1", "", a[1]
+        told = ["fact st.page 1", "fact st.sub false", "text bt.pair_addr " + pair, "emit bt.pair_go"]
+    elif a and a[0].isdigit():               # a panel by its number (Flamingo Lite's logic)
         page, sub = a[0], ""
         told = ["fact st.page " + page, "fact st.sub false"]
     elif page is not None:
@@ -115,6 +123,8 @@ def main(a):
         env["FLAMINGO_SETTINGS_PANEL"] = page
         if sub:
             env["FLAMINGO_SETTINGS_SUB"] = sub
+    if pair:
+        env["FLAMINGO_BT_PAIR"] = pair
     os.execvpe("pleamar", ["pleamar", "--scene", SCENE, "--no-hud", "--answer-as", "flamingo-settings"], env)
 
 

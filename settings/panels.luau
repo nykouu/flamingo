@@ -325,6 +325,19 @@ return function()
 			show_devs()
 		end
 	end)
+	-- set up from Quick Settings' menu (tools/open-settings.py pair): its
+	-- pairing asked here, where the dialog is
+	local function pair_with(addr)
+		if not addr or addr == "" then return end
+		pending = addr
+		call("bluetooth.connect", addr)
+		show_devs()
+	end
+	on("bt.pair_go", function() pair_with(text["bt.pair_addr"]) end)
+	do
+		local addr = sys.ask("env", "FLAMINGO_BT_PAIR") or ""
+		if addr ~= "" then after(500, function() pair_with(addr) end) end
+	end
 	on("bt.conn", function()
 		if not shown_dev then return end
 		for _, d in ipairs(btd.devices or {}) do
