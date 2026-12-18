@@ -204,7 +204,12 @@ goes back to the window picker.
   arrow keys (Left and Right turn its pages). Its icons are drawn by Kirigami
   from the files the shell found, an SVG as a PNG librsvg made of it
   (tools/lite-windows.py qt_icons: Qt's SVG renderer drew Adwair's Calendar
-  black).
+  black). The Immersive Workspace's own look (no wallpaper, the glow) is
+  drawn on the primary monitor only (the one with the bar); on the others it
+  is a workspace like any. The wheel over the empty overview turns one
+  workspace a notch (both axes added up, the larger deciding), then none for
+  250 ms: a touchpad's small steps, up one way and sideways the other, sent
+  it back and forth.
 - **The bar in the overview** is a picture: a press on it closes the
   overview and opens the clock's menu (middle) or Quick Settings (right end).
   With the Taskbar layout the taskbar stays at the bottom (mainline shows a

@@ -361,9 +361,12 @@ FocusScope {
     function mix(a, b, k) {
         return a + (b - a) * k;
     }
-    // the Immersive Workspace (kwin/scripts/flamingo-wm names it), and its window
+    // the Immersive Workspace (kwin/scripts/flamingo-wm names it), and its
+    // window. Its look (no wallpaper, its window as it is, the glow) is the
+    // primary monitor's only (the shell's bar's: barHere): on the others it
+    // is drawn as any workspace (the owner's choice, 2026-12-17)
     function immersive(desk) {
-        return !!desk && desk.name === "Immersive";
+        return !!desk && desk.name === "Immersive" && barHere;
     }
     function immWindow(desk) {
         view.rev;
@@ -557,6 +560,7 @@ FocusScope {
     }
     // the empty overview: a click leaves it; the wheel changes workspace
     MouseArea {
+        id: emptyArea
         z: -1000
         anchors.fill: parent
         property bool turned: false
@@ -565,11 +569,40 @@ FocusScope {
         onReleased: turned = view.turnEnd()
         onCanceled: view.turnEnd()
         onClicked: if (!turned) view.fx.close()
+        // (one workspace a notch, then none until the turn is over, as
+        // gnome-shell's _canScroll: a touchpad's or a free-spinning wheel's
+        // many small steps, whose sideways and upward parts disagree, sent
+        // it one way and back each event, a flicker between two sides)
+        // (each axis added up on its own, the larger deciding; forgotten
+        // after a pause)
+        property real wheelX: 0
+        property real wheelY: 0
         onWheel: (wheel) => {
-            if (wheel.angleDelta.y > 0 || wheel.angleDelta.x > 0) {
-                view.go(view.curIndex - 1);
-            } else if (wheel.angleDelta.y < 0 || wheel.angleDelta.x < 0) {
-                view.go(view.curIndex + 1);
+            wheelIdle.restart();
+            if (wheelRest.running) {
+                return;
+            }
+            wheelX += wheel.angleDelta.x;
+            wheelY += wheel.angleDelta.y;
+            const d = Math.abs(wheelX) > Math.abs(wheelY) ? wheelX : wheelY;
+            if (Math.abs(d) < 120) {
+                return;
+            }
+            view.go(view.curIndex + (d > 0 ? -1 : 1));
+            wheelX = 0;
+            wheelY = 0;
+            wheelRest.restart();
+        }
+        Timer {
+            id: wheelRest
+            interval: view.th.time
+        }
+        Timer {
+            id: wheelIdle
+            interval: 300
+            onTriggered: {
+                emptyArea.wheelX = 0;
+                emptyArea.wheelY = 0;
             }
         }
     }
