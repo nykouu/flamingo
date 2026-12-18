@@ -110,6 +110,7 @@ Checked against a headless screenshot with three windows, 2026-11-27.
 | Thing | GNOME 51 source | Status |
 | --- | --- | --- |
 | Layout of the controls: search, thumbnails, workspace, dash, spaced by 2 % of the height | `overviewControls.js` ControlsManagerLayout | ✅ |
+| A new wallpaper fades in over the old (2026-12-18; desktop and cards, Lite's wallpaper surface) | `background.js` FADE_ANIMATION_TIME 1000, EASE_OUT_QUAD | ≈ a spring that arrives in 1000 ms, not the quad curve (a `follow` on the slot shown); not measured |
 | The workspace card: the wallpaper shrinks from the whole monitor, radius 30 (scaled), shadow, over $system_base_color | `workspace.js` WorkspaceBackground, `_window-picker.scss` | ✅ |
 | Window layout: UnalignedLayoutStrategy (sort by centre y, greedy rows, best row count, per-row scale, compensation) | `workspace.js` | ✅ ported as written, up to six rows |
 | Windows move and scale from where they are into their slots, 250 ms | `workspace.js`, `overview.js` | 🟡 spring |

@@ -154,6 +154,9 @@ part SettingsAppearance {
     fact ap.adapt = false
     fact ap.fit = 0                     // 0 Fill (zoom), 1 Fit (scaled), 2 Stretch (stretched)
     event ap.fit_set ->
+    // Background › Slideshow: minutes between wallpapers, 0 off (settings.conf wall_slideshow)
+    fact ap.slide = 0
+    event ap.slide_set ->
     fact ap.adapt_ok = true             // not with GNOME's own styles or Adaptive (they are the wallpaper's already)
     fact ap.lutgen = true                 // lutgen is installed (the logic looks)
     event ap.adapt_tog ->
@@ -534,7 +537,8 @@ part SettingsAppearance {
     let ap.c6y = ap.c8y + sx.row2 + 12
     // -- Lock Screen: one row, Use Wallpaper
     // (and Select Random on Login, its second row)
-    let ap.g11y = ap.c6y + 2 * sx.row2 + 24
+    // (and Slideshow, its third)
+    let ap.g11y = ap.c6y + 3 * sx.row2 + 24
     let ap.c11y = ap.g11y + ap.title_h
     // -- More: Legacy Flyouts, Static Workspace, and on Plasma Desktop Cube and Jelly Mode
     // (Flamingo Lite: no lock screen of Flamingo's, no overview: Legacy Flyouts alone)
@@ -800,8 +804,17 @@ part SettingsAppearance {
         SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fit", false, ap.fit == 1, ap.on, ap.fit_set, 1)
         SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Stretch", false, ap.fit == 2, ap.on, ap.fit_set, 2)
         SButton(ap.px + ap.pw - 12 - 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Span", false, ap.fit == 3, ap.on, ap.fit_set, 3)
-        SCard(ap.px, ap.c6y, ap.pw, 2 * sx.row2)
+        SCard(ap.px, ap.c6y, ap.pw, 3 * sx.row2)
         SSep(ap.px, ap.c6y + sx.row2 - 1, ap.pw)
+        SSep(ap.px, ap.c6y + 2 * sx.row2 - 1, ap.pw)
+        // Slideshow: the next of the wallpapers above, faded in, every so often
+        // (logic/prefs.luau, tools/random-wall.py next)
+        let ap.s3y = ap.c6y + 2 * sx.row2
+        SText(ap.px + 12, ap.s3y, sx.row2, ap.pw - 24 - 4 * 84 - 12, "Slideshow", "Change to the next wallpaper above every so often", true)
+        SButton(ap.px + ap.pw - 12 - 4 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "Off", false, ap.slide == 0, ap.on, ap.slide_set, 0)
+        SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "5 min", false, ap.slide == 5, ap.on, ap.slide_set, 5)
+        SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "30 min", false, ap.slide == 30, ap.on, ap.slide_set, 30)
+        SButton(ap.px + ap.pw - 12 - 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "1 hour", false, ap.slide == 60, ap.on, ap.slide_set, 60)
         SText(ap.px + 12, ap.c6y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Select Random on Login", "A different wallpaper from the ones above each time you log in", true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 + sx.row2 / 2 - 13, ap.wrand, ap.on, ap.wrand_tog, "Select Random on Login")
         SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Style Colors",

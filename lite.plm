@@ -92,6 +92,14 @@ scene FlamingoLite {
     // the wallpaper's picture (the wallpaper surface below, and the small
     // workspace over the app grid: parts/lite/apps.plm)
     image lwp = from wall.shown, 0, 0
+    // the wallpaper surface's own: the two slots (parts/lite/compat.plm), the
+    // second over the first, faded to the slot shown (gnome-shell background.js
+    // FADE_ANIMATION_TIME 1000 ms, EASE_OUT_QUAD; here a spring that arrives in
+    // that long, no overshoot)
+    image lws0 = from wall.s0, 0, 0
+    image lws1 = from wall.s1, 0, 0
+    prop wall.k = 0 ~1000ms
+    follow wall.k = wall.slot
 
     text tb.clock = ""
     fact clk.h24 = true                 // clock-format (logic/clock.luau): the lock screen's clock too
@@ -336,16 +344,21 @@ scene FlamingoLite {
             let x = (floor(lw.p) + d - lw.p) * (lwall.width + shell.ws_spacing)
             group {
                 show: x < lwall.width and x > -lwall.width
-                image lwp { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wv.on and wall.cover }
+                image lws0 { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wv.on and wall.cover }
+                image lws1 { at: x, 0; size: lwall.width, lwall.height; fit: cover; show: not wv.on and wall.cover; opacity: wall.k }
                 // (Span: this monitor's part of the box round them all)
                 group {
                     show: not wv.on and wall.span
                     clip box { from: x, 0; size: lwall.width, lwall.height }
-                    image lwp { at: x + (mon.bx - mon.x) * lwall.width / screen.width, (mon.by - mon.y) * lwall.height / screen.height
+                    image lws0 { at: x + (mon.bx - mon.x) * lwall.width / screen.width, (mon.by - mon.y) * lwall.height / screen.height
                                 size: mon.bw * lwall.width / screen.width, mon.bh * lwall.height / screen.height; fit: cover }
+                    image lws1 { at: x + (mon.bx - mon.x) * lwall.width / screen.width, (mon.by - mon.y) * lwall.height / screen.height
+                                size: mon.bw * lwall.width / screen.width, mon.bh * lwall.height / screen.height; fit: cover; opacity: wall.k }
                 }
-                image lwp { at: x, 0; size: lwall.width, lwall.height; fit: contain; show: not wv.on and wall.fit == 1 }
-                image lwp { at: x, 0; size: lwall.width, lwall.height; fit: fill; show: not wv.on and wall.fit == 2 }
+                image lws0 { at: x, 0; size: lwall.width, lwall.height; fit: contain; show: not wv.on and wall.fit == 1 }
+                image lws1 { at: x, 0; size: lwall.width, lwall.height; fit: contain; show: not wv.on and wall.fit == 1; opacity: wall.k }
+                image lws0 { at: x, 0; size: lwall.width, lwall.height; fit: fill; show: not wv.on and wall.fit == 2 }
+                image lws1 { at: x, 0; size: lwall.width, lwall.height; fit: fill; show: not wv.on and wall.fit == 2; opacity: wall.k }
             }
             group {
                 show: wv.on and x < lwall.width and x > -lwall.width

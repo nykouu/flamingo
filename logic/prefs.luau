@@ -148,6 +148,7 @@ return function(b)
 	local home = sys.ask("env", "HOME") or ""
 	local gtk_look_fn
 	local keys_mode     -- (set below, with gtk_look)
+	local slide_restart -- (set below: Background › Slideshow)
 	local function gtk_look_later() after(50, function() if gtk_look_fn then gtk_look_fn() end end) end
 	run("python3", { home .. "/.config/pleamar/wm/tools/flamingo-conf.py", "get-all" }, function(out, code)
 		if code ~= 0 then return end
@@ -244,6 +245,8 @@ return function(b)
 		fact["ui.jelly_rs"] = tonumber(c["jelly_resize"]) or 0
 		fact["ui.jelly"] = tonumber(c["jelly_mode"]) or -1
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["ui.slide"] = tonumber(c["wall_slideshow"]) or 0
+		if slide_restart then slide_restart() end
 		fact["ui.lockprim"] = c["lock_primary"] == "1"
 		fact["mic.ind"] = c["mic_indicator"] ~= "0"
 		-- Settings › Sound › Sounds › Volume Change Sound (logic/osd.luau)
@@ -319,6 +322,26 @@ return function(b)
 		read_wall()
 		if (out or ""):match("%S") then bus.changed("wall.reload") end
 	end)
+	-- Settings › Appearance › Background › Slideshow: the next of those
+	-- wallpapers every ui.slide minutes (the shell fades it in:
+	-- logic/walladapt.luau's slots). One timer at a time: a newer one (the
+	-- setting changed) leaves the older to do nothing
+	local slide_gen = 0
+	slide_restart = function()
+		slide_gen = slide_gen + 1
+		local mine = slide_gen
+		local m = tonumber(fact["ui.slide"]) or 0
+		if m <= 0 then return end
+		after(math.floor(m * 60000), function()
+			if mine ~= slide_gen then return end
+			run("python3", { home .. "/.config/pleamar/wm/tools/random-wall.py", "next" }, function(out)
+				if (out or ""):match("%S") then read_wall(); bus.changed("wall.reload") end
+				if mine == slide_gen then slide_restart() end
+			end)
+		end)
+	end
+	on("fact:ui.slide", function() slide_restart() end)
+	slide_restart()
 	-- the terminal Super+Return / Super+T open: $TERMINAL, then the one chosen
 	-- in Settings › Apps › Default Apps (xdg-terminal-exec's list), then the
 	-- desktop's default and GNOME's Console and the usual ones (tools/terminal.py)

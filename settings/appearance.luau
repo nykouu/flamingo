@@ -807,6 +807,7 @@ return function()
 		fact["ap.lockprim"] = c["lock_primary"] == "1"
 		fact["ap.autostyle"] = c["auto_style"] == "1"
 		fact["ap.wrand"] = c["wall_random"] == "1"
+		fact["ap.slide"] = tonumber(c["wall_slideshow"]) or 0
 		local LK = { gnome = 0, taskbar = 1, dock = 2, ubuntu = 3 }
 		if c["desktop_layout"] and LK[c["desktop_layout"]] then fact["ap.lay"] = LK[c["desktop_layout"]] end
 	end)
@@ -823,6 +824,17 @@ return function()
 		fact["ap.fit"] = k
 		run("gsettings", { "set", "org.gnome.desktop.background", "picture-options", FIT[k] }, function() end)
 		tell_shell("fact wall.fit " .. k)
+	end)
+	-- Background › Slideshow: settings.conf wall_slideshow (minutes, 0 off),
+	-- and the shell told at once (logic/prefs.luau keeps the time)
+	on("ap.slide_set", function(k)
+		k = math.floor(tonumber(k) or 0)
+		if k < 0 then return end
+		fact["ap.slide"] = k
+		run("python3", { CONFPY, "set", "wall_slideshow", tostring(k) }, function(out, code)
+			if code ~= 0 then log("appearance: settings.conf:", out) end
+		end)
+		tell_shell("fact ui.slide " .. k)
 	end)
 	on("ap.ind_set", function(k)
 		k = tonumber(k) or 0

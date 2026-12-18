@@ -172,6 +172,12 @@ part LiteCompat {
     fact lk.bok = false
     text wall.path = ""
     text wall.shown = ""
+    // the picture in two slots, so a new one fades in over the old (gnome-shell
+    // background.js FADE_ANIMATION_TIME 1000, EASE_OUT_QUAD): the new one goes
+    // in the slot not shown, and wall.slot flips to it (logic/walladapt.luau)
+    text wall.s0 = ""
+    text wall.s1 = ""
+    fact wall.slot = 0
     event wall.adapt ->
     event wall.reload ->
     event greeter.sync ->

@@ -12,6 +12,12 @@ settings/appearance.luau lists them — other than the one in use becomes
 GNOME's background (picture-uri and picture-uri-dark).
 
   random-wall.py login    does it (prints the path chosen, or nothing)
+
+Background › Slideshow (settings.conf wall_slideshow, minutes; the shell
+keeps the time: logic/prefs.luau) takes the next picture of that list
+after the one in use, round to the first (videos left out):
+
+  random-wall.py next     does it (prints the path chosen, or nothing)
 """
 import os
 import random
@@ -65,22 +71,48 @@ def listing():
     return walls
 
 
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".apng")
+
+
+def current():
+    return subprocess.run(["gsettings", "get", "org.gnome.desktop.background", "picture-uri"],
+                          capture_output=True, text=True).stdout.strip().strip("'").replace("file://", "")
+
+
+def choose(p):
+    for key in ("picture-uri", "picture-uri-dark"):
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.background", key, "file://" + p], capture_output=True)
+    print(p)
+
+
+def following(walls, cur):
+    """The picture after cur in walls, round to the first (cur not in it: the first)."""
+    pics = [p for p in walls if p.lower().endswith(PICTURES)]
+    if not pics:
+        return None
+    if cur in pics:
+        nxt = pics[(pics.index(cur) + 1) % len(pics)]
+        return None if nxt == cur else nxt
+    return pics[0]
+
+
 def main(a):
+    if a and a[0] == "next":
+        p = following(listing(), current())
+        if p:
+            choose(p)
+        return
     if not a or a[0] != "login":
         sys.exit(__doc__)
     mark = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-random-wall")
     if os.path.exists(mark) or not on():
         return
     open(mark, "w").close()
-    cur = subprocess.run(["gsettings", "get", "org.gnome.desktop.background", "picture-uri"],
-                         capture_output=True, text=True).stdout.strip().strip("'").replace("file://", "")
+    cur = current()
     walls = [p for p in listing() if p != cur]
     if not walls:
         return
-    p = random.choice(walls)
-    for key in ("picture-uri", "picture-uri-dark"):
-        subprocess.run(["gsettings", "set", "org.gnome.desktop.background", key, "file://" + p], capture_output=True)
-    print(p)
+    choose(random.choice(walls))
 
 
 if __name__ == "__main__":

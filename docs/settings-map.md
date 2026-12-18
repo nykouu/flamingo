@@ -44,6 +44,14 @@ Plasma their sidebar rows open KDE's own modules in System Settings
 settings/panels.luau). Multitasking's fixed workspace count reaches KWin
 through the flamingo-wm script (docs/plasma.md).
 
+Added 2026-12-18: Appearance › Background gains **Slideshow** (Off, 5 min,
+30 min, 1 hour; Flamingo's: settings.conf `wall_slideshow`, minutes): the
+shell (logic/prefs.luau) changes GNOME's `picture-uri` to the next picture of
+the Background list every so often (tools/random-wall.py `next`, videos left
+out), and a new wallpaper fades in over the old one (gnome-shell's
+background.js, 1000 ms) on Flamingo Desktop's desktop and Flamingo
+Plasma's/Lite's wallpaper surface.
+
 Added 2026-12-08: Appearance › Background › Wallpaper Fit gains **Span**
 (GNOME's `picture-options` `spanned`, one picture across every monitor);
 Appearance › Lock Screen gains **Primary Monitor Only** (Flamingo's:

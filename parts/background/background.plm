@@ -82,6 +82,14 @@ part Background {
     let dsk.rok = screen.index == mon.main and not (imm.ws > 0 and win.shown.0 == imm.ws)
 
     image wall = from wall.shown, 0, 0             // wall.path, or its adapted copy (logic/walladapt.luau)
+    // the desktop's own: the two slots (session.plm wall.s0/s1), the second
+    // over the first, faded to the slot shown (gnome-shell background.js
+    // FADE_ANIMATION_TIME 1000 ms, EASE_OUT_QUAD; here a spring that arrives
+    // in that long, no overshoot)
+    image wall0 = from wall.s0, 0, 0
+    image wall1 = from wall.s1, 0, 0
+    prop wall.k = 0 ~1000ms
+    follow wall.k = wall.slot
 
     let bg.shown = win.shown[screen.index]
     let bg.pools = win.pools[screen.index]
@@ -199,12 +207,17 @@ part Background {
                     }
                     group {
                         clip box { from: x, y; size: w, h; corner: r }
-                        image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover and not imm0 }
+                        image wall0 { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover and not imm0 }
+                        image wall1 { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover and not imm0; opacity: wall.k }
                         // (Span: the box round every monitor, this monitor's part of it here)
-                        image wall { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                        image wall0 { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
                                      fit: cover; show: not wv.on and wall.span and not imm0 }
-                        image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 and not imm0 }
-                        image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 and not imm0 }
+                        image wall1 { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                     fit: cover; show: not wv.on and wall.span and not imm0; opacity: wall.k }
+                        image wall0 { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 and not imm0 }
+                        image wall1 { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 and not imm0; opacity: wall.k }
+                        image wall0 { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 and not imm0 }
+                        image wall1 { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 and not imm0; opacity: wall.k }
                     }
                     // a video wallpaper (session.plm wv.*): its picture in the
                     // card's clip, and with Adapt to Theme Colors the theme's
@@ -240,11 +253,16 @@ part Background {
                 show: ws.own and wm.ws_pos < -0.001
                 group {
                     clip box { from: x, y; size: w, h; corner: r }
-                    image wall { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover }
-                    image wall { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                    image wall0 { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover }
+                    image wall1 { at: x, y; size: w, h; fit: cover; show: not wv.on and wall.cover; opacity: wall.k }
+                    image wall0 { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
                                  fit: cover; show: not wv.on and wall.span }
-                    image wall { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 }
-                    image wall { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 }
+                    image wall1 { at: x + (mon.bx - mon.x) * w / screen.width, y + (mon.by - mon.y) * h / screen.height; size: mon.bw * w / screen.width, mon.bh * h / screen.height
+                                 fit: cover; show: not wv.on and wall.span; opacity: wall.k }
+                    image wall0 { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1 }
+                    image wall1 { at: x, y; size: w, h; fit: contain; show: not wv.on and wall.fit == 1; opacity: wall.k }
+                    image wall0 { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2 }
+                    image wall1 { at: x, y; size: w, h; fit: fill; show: not wv.on and wall.fit == 2; opacity: wall.k }
                 }
                 group {
                     show: wv.on

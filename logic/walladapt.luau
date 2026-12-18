@@ -13,6 +13,25 @@ return function(bus)
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/wall-adapt.py"
 	local last, gen = nil, 0
+	-- the slots (wall.s0, wall.s1): the first picture straight in, a later
+	-- one in the slot not shown and, once it has had time to be read, the
+	-- slot flipped to it (the scene fades); one asked for meanwhile wins
+	local sgen = 0
+	local function slot(p)
+		local cur = tonumber(fact["wall.slot"]) or 0
+		if text["wall.s" .. cur] == p then return end
+		sgen = sgen + 1
+		if (text["wall.s0"] or "") == "" and (text["wall.s1"] or "") == "" then
+			text["wall.s0"] = p; fact["wall.slot"] = 0
+			return
+		end
+		local mine, n = sgen, 1 - cur
+		text["wall.s" .. n] = p
+		after(400, function()
+			if mine ~= sgen then return end
+			fact["wall.slot"] = n
+		end)
+	end
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
 		return table.concat({ text["wall.path"] or "", f("th.on"), f("th.dark"), f("th.bg.r"), f("th.bg.g"), f("th.bg.b") }, "|")
@@ -29,7 +48,7 @@ return function(bus)
 		-- before it, 2026-12-08): after a moment, while a new copy is made
 		if (text["wall.shown"] or "") == "" and src ~= "" then
 			after(1500, function()
-				if mine == gen and (text["wall.shown"] or "") == "" then text["wall.shown"] = src; bus.changed("text:wall.shown") end
+				if mine == gen and (text["wall.shown"] or "") == "" then text["wall.shown"] = src; slot(src); bus.changed("text:wall.shown") end
 			end)
 		end
 		run("python3", { TOOL, "show", src }, function(out, code)
@@ -37,6 +56,7 @@ return function(bus)
 			local p = (out or ""):gsub("%s+$", "")
 			if code ~= 0 or p == "" then p = src end
 			if text["wall.shown"] ~= p then text["wall.shown"] = p; bus.changed("text:wall.shown") end
+			slot(p)
 		end)
 	end
 	update(true)
