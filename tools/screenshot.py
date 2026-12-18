@@ -24,6 +24,9 @@ shadow, and draws the annotations.
   screenshot.py notify [PATH]                 GNOME's "Screenshot captured"
   screenshot.py pick X Y                      the colour at (X, Y) of the frozen desktop (logical
                                               pixels): copied as #rrggbb, told, and printed
+  screenshot.py thumbs                        each monitor small (share-K.jpg, 360 px tall), for
+                                              the screen-share dialog's displays; prints "thumbs
+                                              JSON": their paths in the order of the shell's copies
   screenshot.py check                         "ok", or what is missing
 """
 import datetime, json, os, shutil, subprocess, sys
@@ -226,6 +229,47 @@ def kwin_grab():
     wins = [dict(w, s=place[w["on"]]) for w in rep.get("wins") or [] if w.get("on") in place]
     said(mons, cur)
     print("wins " + json.dumps(wins))
+
+
+def thumbs():
+    """The monitors as they are now, small: the screen-share dialog's
+    pictures of its displays (parts/modals/screenshare.plm), taken before
+    the dialog shows. Not the frozen screenshot's files."""
+    from PIL import Image
+    os.makedirs(DIR, exist_ok=True)
+    pics = []
+    if kwin_here():
+        rep = kwin_report()
+        mons = rep.get("mons") or []
+        try:
+            import monitors
+            o = monitors.Order().state()
+            by = {m["name"]: m for m in mons}
+            if o and all(n in by for n in o["names"]):
+                mons = [by[n] for n in o["names"]]
+        except Exception as e:
+            print("screenshot: the monitors' order:", e, file=sys.stderr)
+        pics = [kwin_capture(m["name"], False) for m in mons]
+    else:
+        need("grim")
+        names = []
+        try:
+            import displays
+            names = [d["name"] for d in displays.current() if d["enabled"]]
+        except (Exception, SystemExit) as e:
+            print("screenshot: the monitors:", e, file=sys.stderr)
+        for k, n in enumerate(names or [""]):
+            tmp = os.path.join(DIR, "share-raw-%d.ppm" % k)
+            if subprocess.run(["grim", "-t", "ppm"] + (["-o", n] if n else []) + [tmp]).returncode == 0:
+                pics.append(Image.open(tmp))
+    out = []
+    for k, im in enumerate(pics):
+        im = im.convert("RGB")
+        im.thumbnail((10000, 360), Image.BILINEAR)
+        p = os.path.join(DIR, "share-%d.jpg" % k)
+        im.save(p, quality=85)
+        out.append(p)
+    print("thumbs " + json.dumps(out))
 
 
 def said(mons, cur):
@@ -569,6 +613,8 @@ def main(a):
         print("missing: " + " ".join(miss) if miss else "ok")
     elif a[0] == "grab":
         grab()
+    elif a[0] == "thumbs":
+        thumbs()
     elif a[0] == "take":
         take(a[1], *(float(v) for v in a[2:7]), a[7] == "1", a[8] == "1", float(a[9]), len(a) > 10 and a[10] == "live",
              a[11] if len(a) > 11 else "")

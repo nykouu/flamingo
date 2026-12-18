@@ -543,6 +543,7 @@ return function(bus)
 	-- KDE's portal knows them by: a window's app id and title, a monitor's
 	-- place on the desktop.
 	local share_wins = {}
+	local share_gen = 0
 	local function mon_id(k)
 		return string.format("%dx%d", tonumber(fact["mon." .. k .. ".x"]) or 0, tonumber(fact["mon." .. k .. ".y"]) or 0)
 	end
@@ -569,9 +570,29 @@ return function(bus)
 		-- (All Displays: KDE's portal's whole workspace; Plasma only)
 		fact["ss.canall"] = plasma == true
 		fact["ss.rem"] = true
-		fact["menu.open"] = "none"
-		fact["win.picking"] = math.max(1, math.min(3, math.floor(tonumber(q.types) or 1)))
-		write(helper, "share up\n")
+		-- (the displays' pictures: taken first, so the dialog is not in
+		-- them; shown without them if that takes longer than 700 ms)
+		share_gen = share_gen + 1
+		local mine, shown = share_gen, false
+		local function show()
+			if shown or mine ~= share_gen then return end
+			shown = true
+			fact["menu.open"] = "none"
+			fact["win.picking"] = math.max(1, math.min(3, math.floor(tonumber(q.types) or 1)))
+			write(helper, "share up\n")
+		end
+		fact["ss.thumbs"] = false
+		run("python3", { HOME .. "/.config/pleamar/wm/tools/screenshot.py", "thumbs" }, function(out, code)
+			local ok, v = pcall(json.decode, (out or ""):match("thumbs ([^\n]*)") or "")
+			if mine == share_gen and code == 0 and ok and type(v) == "table" and #v > 0 then
+				for s = 0, 3 do text["ss.thumb." .. s] = v[s + 1] and (v[s + 1] .. "?" .. mine) or "" end
+				fact["ss.thumbs"] = true
+			elseif code ~= 0 then
+				log("screen share: the displays' pictures:", tostring(out))
+			end
+			show()
+		end)
+		after(700, show)
 	end
 	on("ss.answer", function(k)
 		k = tonumber(k) or -1

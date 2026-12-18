@@ -32,6 +32,13 @@ part ScreenShare {
     fact ss.selw = -1
     fact ss.selm = -1                    // a display, or 9: all of them
     fact ss.canall = false
+    // each display as it is (logic/litewin.luau, tools/screenshot.py thumbs:
+    // Flamingo Plasma); without them, GNOME's plain shapes
+    fact ss.thumbs = false
+    text ss.thumb.0 = ""
+    text ss.thumb.1 = ""
+    text ss.thumb.2 = ""
+    text ss.thumb.3 = ""
     fact ss.scroll = 0
     prop ss.t = 0 ~150ms
     follow ss.t = if(ss.on, 1, 0)
@@ -42,10 +49,10 @@ part ScreenShare {
         ss.scroll = 0
     }
     // on Flamingo Plasma (logic/litewin.luau says so, ss.canall) the Display
-// page also has "All Displays": every monitor as one stream, as they lie
-// (KDE's portal's "Share full Workspace"); not GNOME's, the owner's
-// (2026-12-18). pleamar-wm's portal shares one monitor, so not there.
-// a single display is chosen as its page shows (auto_select_singular_monitor)
+    // page also has "All Displays": every monitor as one stream, as they lie
+    // (KDE's portal's "Share full Workspace"); not GNOME's, the owner's
+    // (2026-12-18). pleamar-wm's portal shares one monitor, so not there.
+    // a single display is chosen as its page shows (auto_select_singular_monitor)
     on change ss.page while ss.page == 1 and screens.count == 1 { ss.selm = 0 }
 
     let ss.both = win.picking == 3
@@ -243,12 +250,24 @@ part ScreenShare {
                         box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7
                               color: mix(mix(adw.window_bg_color, mix(adw.window_bg_color, adw.window_fg_color, 0.15), dk), adw.window_fg_color, 0.04 * ssm.$s.hover + 0.04 * ssm.$s.pressed) }
                         group {
-                            show: s == mon.main
+                            show: s == mon.main and not ss.thumbs
                             clip box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7 }
                             box { from: bx + ip, by + ip; size: mwid - 2 * ip, 8.5; color: #000000 }
                         }
-                        text if(s == 0 and screens.count == 1, "Built-in Display", "Display {s + 1}") { at: bx + mwid / 2, by + ss.mh / 2 + if(s == mon.main, 4, 0); anchor: center
-                             width: mwid - 2 * ip - 16; lines: 1; align: center; size: font.base; weight: 400; family: font.ui; color: adw.window_fg_color; opacity: adw.window_fg_a }
+                        // the display itself (the owner's, 2026-12-18): its picture, cut to
+                        // the shape, the name on a shade at its foot
+                        image ss.th.$s = from ss.thumb.$s, 0, 0
+                        group {
+                            show: ss.thumbs
+                            clip box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; corner: 7 }
+                            image ss.th.$s { at: bx, by; size: mwid, ss.mh }
+                            box { from: bx + ip, by + ss.mh - ip - 30; size: mwid - 2 * ip, 30; color: adw.dark_5; opacity: 0.55 }
+                            box { from: bx + ip, by + ip; size: mwid - 2 * ip, ss.mh - 2 * ip; color: adw.light_1; opacity: 0.08 * ssm.$s.hover + 0.08 * ssm.$s.pressed }
+                        }
+                        text if(s == 0 and screens.count == 1, "Built-in Display", "Display {s + 1}") {
+                             at: bx + mwid / 2, if(ss.thumbs, by + ss.mh - ip - 15, by + ss.mh / 2 + if(s == mon.main, 4, 0)); anchor: center
+                             width: mwid - 2 * ip - 16; lines: 1; align: center; size: font.base; weight: 400; family: font.ui
+                             color: if(ss.thumbs, adw.light_1, adw.window_fg_color); opacity: if(ss.thumbs, 1, adw.window_fg_a) }
                         zone box ssm.$s { from: bx, by; size: mwid, ss.mh; corner: 12; cursor: pointer; active: ss.on and ss.page == 1 and s < ss.mc
                                           label: "Display {s + 1}"; role: toggle; checked: ss.selm == s }
                     }
