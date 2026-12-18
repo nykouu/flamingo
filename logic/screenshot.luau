@@ -58,6 +58,13 @@ return function(bus, opt)
 		fact["shot.busy"] = false
 		ann, strokes, last = {}, {}, nil
 		show_ann()
+		-- (the frozen pictures let go: one still held when the tool opens
+		-- again within a moment showed until the new one was read, the
+		-- screen as it was the time before)
+		for s = 0, 3 do
+			text["shot.img." .. s] = ""
+			text["shot.imgc." .. s] = ""
+		end
 	end
 	local covered = {}      -- slot -> the KWin id of a window something is over
 	-- KWin's windows (tools/screenshot.py grab's "wins" line), into the
@@ -95,12 +102,16 @@ return function(bus, opt)
 		local ok, v = pcall(json.decode, (out or ""):match("\nmons ([^\n]*)") or "")
 		if not ok or type(v) ~= "table" or type(v.mons) ~= "table" then return false end
 		mons = v.mons
+		-- (the version read again: never one used before, also after the
+		-- logic started again, when gen starts over and "?1" came back,
+		-- the picture of an earlier session's first screenshot)
+		local ver = string.format("%d%03d", os.time(), mine % 1000)
 		for s = 0, 3 do
 			local m = mons[s + 1]
 			fact["shot.m." .. s .. ".x"] = m and tonumber(m.x) or 0
 			fact["shot.m." .. s .. ".y"] = m and tonumber(m.y) or 0
-			text["shot.img." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.file .. "?" .. mine) or ""
-			text["shot.imgc." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.filec .. "?" .. mine) or ""
+			text["shot.img." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.file .. "?" .. ver) or ""
+			text["shot.imgc." .. s] = m and (home .. "/.cache/flamingo/screenshot/" .. m.filec .. "?" .. ver) or ""
 		end
 		-- (the pointer's monitor, where that is known)
 		fact["shot.mon"] = tonumber(v.cur) or math.floor(tonumber(fact["lite.rmain"]) or 0)
