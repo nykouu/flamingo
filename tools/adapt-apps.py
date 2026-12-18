@@ -2283,11 +2283,17 @@ class Limine(App):
         c = adw_roles(p)
         n, b = ansi(p)
         hx = lambda v: v.lstrip("#")[:6].lower()
-        vals = {"term_background": hx(p["bg"]), "term_foreground": hx(p["fg"]),
-                "term_background_bright": hx(c["head"]), "term_foreground_bright": hx(p["fg"]),
+        # (the owner's, 2026-12-18: no wallpaper; the style's darkest colour
+        # behind everything, no box of its own; its lightest for the text;
+        # the accent for the branding and the help's keys, "arrows",
+        # "enter"… — dark and light whatever the style is)
+        tones = sorted({c[k] for k in ("bg", "fg", "view", "head", "side", "card", "pop") if str(c[k]).startswith("#")}, key=lum)
+        dark, light = tones[0], tones[-1]
+        vals = {"term_background": hx(dark), "term_foreground": hx(light),
+                "term_background_bright": hx(mix(dark, light, 0.12)), "term_foreground_bright": hx(light),
                 "term_palette": ";".join(hx(v) for v in n), "term_palette_bright": ";".join(hx(v) for v in b),
-                "interface_branding_colour": hx(p["accent"]), "interface_help_colour": hx(pick(p, "green")),
-                "backdrop": hx(p["bg"])}
+                "interface_branding_colour": hx(p["accent"]), "interface_help_colour": hx(p["accent"]),
+                "backdrop": hx(dark), "wallpaper": "none"}
         key = hashlib.sha1(json.dumps(vals, sort_keys=True).encode()).hexdigest()
         if state.get("limine", {}).get("key") == key:
             return                              # (the same colours: no password prompt, no write)

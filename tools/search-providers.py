@@ -135,8 +135,13 @@ def load():
             on = (did in enabled) if dd else (did not in disabled)
             if not on:
                 continue
+            # (Flamingo's own apps by their plain name, as GNOME's are:
+            # Store and Files, not Flamingo Store and Flamingo Files)
+            name = info.get_display_name()
+            if did.startswith(("org.flamingo.", "io.github.nykouu.")) and name.startswith("Flamingo "):
+                name = name[len("Flamingo "):]
             found[did] = {"id": did, "bus": s.get("BusName", ""), "path": s.get("ObjectPath", ""),
-                          "name": info.get_display_name(), "icon": icon_file(info.get_icon(), 32),
+                          "name": name, "icon": icon_file(info.get_icon(), 32),
                           "autostart": s.get("AutoStart", "true").lower() != "false"}
     ids = sorted(found, key=lambda i: (order.index(i) if i in order else len(order), found[i]["name"].lower()))
     for k, i in enumerate(ids):

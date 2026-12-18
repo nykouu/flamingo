@@ -14,7 +14,9 @@ without a password, as the style changes.
 It only writes Limine's colour options (CONFIG.md: term_palette,
 term_palette_bright, term_background, term_foreground,
 term_background_bright, term_foreground_bright, interface_branding_colour,
-interface_help_colour, backdrop), each value checked as hexadecimal. They
+interface_help_colour, backdrop), each value checked as hexadecimal, and
+`wallpaper=none`, which takes the wallpaper lines out (kept, as the rest,
+for `restore`). They
 are global options: the lines before the first menu entry. Flamingo's go
 in one block there, after a comment that names it; what those keys said
 before is kept in /var/lib/flamingo/limine-theme.json and put back by
@@ -43,6 +45,8 @@ KEYS = {
     "interface_branding_colour": r"[0-9a-fA-F]{6}",
     "interface_help_colour": r"[0-9a-fA-F]{6}",
     "backdrop": r"[0-9a-fA-F]{6}",
+    # (none: the wallpaper lines taken out, kept for `restore`)
+    "wallpaper": r"none",
 }
 # (each key's alias, which is the same option)
 ALIAS = {"interface_branding_color": "interface_branding_colour", "interface_help_color": "interface_help_colour"}
@@ -205,14 +209,20 @@ def set_keys(values):
             if k in KEYS and k in values:
                 if k not in kept:
                     kept[k] = l
+                elif k == "wallpaper" and l not in (kept[k] or "").split("\n"):
+                    # (several wallpapers, Limine picking one: all kept)
+                    kept[k] = (kept[k] + "\n" + l) if kept[k] else l
                 continue
             out.append(l)
         for k in values:
             kept.setdefault(k, None)
         block = [MARK]
         for k, v in values.items():
+            if v == "none":
+                continue
             if k == "term_background":
-                v = (old_tt or ("80" if has_wall else "00")) + v
+                # (no wallpaper: no see-through box over the backdrop)
+                v = ("00" if values.get("wallpaper") == "none" else old_tt or ("80" if has_wall else "00")) + v
             block.append("%s: %s" % (k, v))
         # (after the file's leading comments and blank lines)
         at = 0

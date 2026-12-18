@@ -1425,7 +1425,9 @@ menu_button_icon=custom, menu_button_icon_path).
 - **Limine** (Style Applications): the boot menu's colours (`term_palette`,
   `term_palette_bright`, `term_background`/`_bright`, `term_foreground`/`_bright`,
   `interface_branding_colour`, `interface_help_colour`, `backdrop`) as one
-  block of global options in every limine.conf (ESP or /boot). Root's file:
+  block of global options in every limine.conf (ESP or /boot), and its
+  `wallpaper` lines taken out (2026-12-18: the style's darkest colour
+  behind it, the accent for the help's keys). Root's file:
   - `sudo install -D -o root -g root -m 755 tools/limine-theme.py /usr/local/libexec/flamingo-limine-theme`
   - `sudo install -D -o root -g root -m 644 tools/org.flamingo.limine-theme.policy /usr/share/polkit-1/actions/org.flamingo.limine-theme.policy`
     (polkit: the active user runs it through pkexec without a password)

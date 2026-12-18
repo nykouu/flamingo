@@ -276,11 +276,26 @@ return function(bus)
 	local function from_desktop(n)
 		return SYSTEM_DESKTOP[(n.desktop or ""):lower()] or SYSTEM_APP[(n.app or ""):lower()] or false
 	end
+	-- The session's own questions are never dismissed unseen: KWin's "these
+	-- apps did not close" at logout (Cancel Logout / Log Out Anyway) and
+	-- ksmserver's take a dismissal as Cancel, so a logout hidden that way
+	-- only stalled (2026-12-18). Kept whatever Other Notifications or the
+	-- app's switch say: a critical one, or one from KWin or the session
+	-- with buttons.
+	local SESSION = { kwin = true, kwin_wayland = true, ["org.kde.kwin"] = true, ksmserver = true, plasma_workspace = true,
+		["org.kde.plasma_workspace"] = true, ["org.kde.ksmserver"] = true }
+	local function asks(n)
+		if (n.urgency or 1) >= 2 then return true end
+		local who = SESSION[(n.desktop or ""):lower()] or SESSION[(n.app or ""):lower()]
+		return who and #(n.actions or {}) > 0 or false
+	end
 	local function apply()
 		local others = fact["nt.other"] ~= false
 		for _, n in ipairs(list) do
 			local a = apps[canon(n.app)]
-			if not others and from_desktop(n) then
+			if asks(n) then
+				-- (kept: see asks)
+			elseif not others and from_desktop(n) then
 				pcall(sys.call, "notifications.dismiss", n.id)
 			elseif a and not a.enable then
 				local ok, err = pcall(sys.call, "notifications.dismiss", n.id)
@@ -306,7 +321,7 @@ return function(bus)
 		if fact["nt.other"] == false then
 			local kept = {}
 			for _, n in ipairs(list) do
-				if from_desktop(n) then pcall(sys.call, "notifications.dismiss", n.id) else kept[#kept + 1] = n end
+				if from_desktop(n) and not asks(n) then pcall(sys.call, "notifications.dismiss", n.id) else kept[#kept + 1] = n end
 			end
 			list = kept
 		end
