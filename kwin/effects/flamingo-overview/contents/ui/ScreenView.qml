@@ -786,12 +786,12 @@ FocusScope {
                     // (the cube's other sides in the overview: inactive-workpace-opacity 200)
                     opacity: view.cube ? 1 - (1 - 200 / 255) * Math.min(Math.abs(card.d), 1) * view.t * view.fold
                                        - Math.abs(view.pitch) * (1 - view.t) : 1
-                    // (the Immersive Workspace's, under its game: round as the
-                    // card, as nothing covers its corners over the glow)
+                    // (none under the Immersive Workspace's game: the overview's
+                    // backdrop and the glow show round it, the owner's choice)
                     Rectangle {
                         anchors.fill: parent
-                        radius: card.imm ? card.r : 0
-                        color: card.imm ? view.th.systemBase : view.th.systemBg
+                        visible: !card.imm
+                        color: view.th.systemBg
                     }
                     // the shell's wallpaper surface as it is (its desktop icons,
                     // fading as the overview opens; a video wallpaper playing),
