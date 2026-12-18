@@ -1561,7 +1561,10 @@ default for `inode/directory`, and the desktop's file dialogs with it:
 `org.freedesktop.impl.portal.FileChooser` line changed, marked) name the
 file manager's own portal backend where there is one (Dolphin: kde;
 Nautilus: gnome; Tuck: tuck; Sonda: sonda; one named in the app's id),
-GTK's as the fallback; `systemctl --user try-restart xdg-desktop-portal`
+GTK's as the fallback; with a Flamingo Files whose
+flamingofiles.portal names AppChooser (after 0.2.9) an
+`org.freedesktop.impl.portal.AppChooser=flamingofiles;` line too, so the
+Open With dialog is its GNOME-style one instead of Plasma's (2026-12-18); `systemctl --user try-restart xdg-desktop-portal`
 so it reads it. Nothing written on this machine until a file manager is
 picked there.
 

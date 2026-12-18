@@ -393,7 +393,8 @@ def _capture(f, args):
 
 
 # The file dialogs (Open, Save As) of the file manager chosen, where the
-# desktop portal has them: its FileChooser in the user's portals.conf for
+# desktop portal has them, and its Open With dialog where its backend has
+# one (Flamingo Files'): its FileChooser and AppChooser in the user's portals.conf for
 # Plasma (kde) and pleamar-wm's session (pleamar), each copied from the
 # system's with that one line changed, GTK's as the fallback; the portal
 # started again so it reads it.
@@ -406,9 +407,9 @@ PORTAL_OF = {"org.kde.dolphin": "kde", "dolphin": "kde", "org.gnome.nautilus": "
              "flamingo-files": "flamingofiles"}
 
 
-def portal_backends():
+def portal_backends(iface="org.freedesktop.impl.portal.FileChooser"):
     """The portal backends that have file dialogs (their .portal names
-    org.freedesktop.impl.portal.FileChooser)."""
+    org.freedesktop.impl.portal.FileChooser), or another interface."""
     out = set()
     for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
         p = os.path.join(d, "xdg-desktop-portal", "portals")
@@ -418,7 +419,7 @@ def portal_backends():
             continue
         for f in names:
             try:
-                if "org.freedesktop.impl.portal.FileChooser" in open(os.path.join(p, f)).read():
+                if iface in open(os.path.join(p, f)).read():
                     out.add(f[:-7])
             except OSError:
                 pass
@@ -443,6 +444,10 @@ def file_picker(aid):
     if not chain:
         return
     line = "org.freedesktop.impl.portal.FileChooser=" + ";".join(chain) + ";"
+    # (Open With: Flamingo Files' own dialog; any other file manager leaves
+    # the desktop's, Plasma's or GNOME's)
+    apps = "org.freedesktop.impl.portal.AppChooser=flamingofiles;" if want == "flamingofiles" and want in portal_backends(
+        "org.freedesktop.impl.portal.AppChooser") else None
     changed = False
     for desk in ("kde", "pleamar"):
         mine = os.path.join(PORTALS, desk + "-portals.conf")
@@ -459,12 +464,13 @@ def file_picker(aid):
             if text is None:
                 continue
         note = "# Flamingo Settings › Apps › Default Apps › Files"
-        lines = [l for l in text.splitlines() if not l.startswith("org.freedesktop.impl.portal.FileChooser=") and l != note]
+        lines = [l for l in text.splitlines() if not l.startswith("org.freedesktop.impl.portal.FileChooser=") and l != note
+                 and l != "org.freedesktop.impl.portal.AppChooser=flamingofiles;"]
         at = next((i + 1 for i, l in enumerate(lines) if l.strip() == "[preferred]"), None)
         if at is None:
             lines += ["[preferred]"]
             at = len(lines)
-        lines[at:at] = [note, line]
+        lines[at:at] = [note, line] + ([apps] if apps else [])
         new = "\n".join(lines) + "\n"
         if new != text:
             os.makedirs(PORTALS, exist_ok=True)
