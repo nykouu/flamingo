@@ -456,6 +456,75 @@ def kind(app):
 GENERIC = {"", "application-x-executable", "application-default-icon", "wine", "steam_app", "xorg"}
 
 
+# Icons for KWin's overview (QML): Qt's own SVG renderer draws some
+# themes' icons wrongly (gradients black, `fill: url("#…")` in a style left
+# out: Adwair's org.gnome.Calendar comes out a black square), where GNOME's
+# librsvg, what GTK and the shell draw with, draws them right. So an icon
+# that is an SVG file reaches KWin as a PNG librsvg made of it, kept in
+# ~/.cache/flamingo/qt-icons by its path and its time (symbolic ones, which
+# QML recolours, stay as they are).
+QT_ICONS = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "flamingo", "qt-icons")
+QT_ICON_PX = 256
+_qt_icon = {}
+
+
+def qt_icon(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return path
+    key = (path, st.st_mtime_ns, st.st_size)
+    if key in _qt_icon:
+        return _qt_icon[key]
+    import hashlib
+    out = os.path.join(QT_ICONS, hashlib.sha1(("%s|%d|%d|%d" % (path, st.st_mtime_ns, st.st_size, QT_ICON_PX)).encode()).hexdigest() + ".png")
+    if not os.path.exists(out):
+        if not shutil.which("rsvg-convert"):
+            _qt_icon[key] = path
+            return path
+        os.makedirs(QT_ICONS, exist_ok=True)
+        tmp = out + ".tmp"
+        try:
+            r = subprocess.run(["rsvg-convert", "-w", str(QT_ICON_PX), "-h", str(QT_ICON_PX), "-a", "-o", tmp, path],
+                               capture_output=True, timeout=10)
+            ok = r.returncode == 0 and os.path.getsize(tmp) > 0
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+        if not ok:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            _qt_icon[key] = path
+            return path
+        os.replace(tmp, out)
+    _qt_icon[key] = out
+    return out
+
+
+def qt_icons(text):
+    """The shell's JSON for KWin, its SVG icons' paths made PNGs (qt_icon)"""
+    if ".svg" not in text:
+        return text
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return text
+
+    def walk(v):
+        if isinstance(v, str):
+            low = v.lower()
+            if v.startswith("/") and low.endswith(".svg") and not low.endswith("-symbolic.svg"):
+                return qt_icon(v)
+            return v
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, dict):
+            return {k: walk(x) for k, x in v.items()}
+        return v
+    return json.dumps(walk(obj))
+
+
 def resolve(apps):
     global _entries
     # (a program no .desktop file names: read them again, at most every 30 s,
@@ -1113,10 +1182,10 @@ def watch_kwin():
 
     def handle(line):
         if line.startswith("state "):
-            shell["json"] = line[6:].strip()
+            shell["json"] = qt_icons(line[6:].strip())
             return
         if line.startswith("apps "):
-            shell["apps"] = line[5:].strip()
+            shell["apps"] = qt_icons(line[5:].strip())
             return
         if line.startswith("sharelist "):
             shell["share"] = line[10:].strip()
@@ -1130,7 +1199,7 @@ def watch_kwin():
             share_answer(line[6:].strip())
             return
         if line.startswith("results "):
-            shell["results"] = line[8:].strip()
+            shell["results"] = qt_icons(line[8:].strip())
             return
         f = line.split()
         if len(f) == 2 and f[0] == "open" and f[1].isdigit():

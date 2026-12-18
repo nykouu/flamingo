@@ -849,6 +849,12 @@ missing ("Choose Flamingo again to show your colors").
 - `~/.cache/flamingo/symbolic/v2/COLOUR/`: apps' symbolic icons recoloured for
   the notification header (tools/symbolic-icons.py; a `symbolic/` folder
   without `v2` is from a first try and can go).
+- `~/.cache/flamingo/qt-icons/`: Flamingo Plasma only. The apps' SVG icons as
+  256 px PNGs made by librsvg (`rsvg-convert`, already a dependency) for
+  KWin's overview: Qt's own SVG renderer draws some themes' icons wrongly
+  (Adwair's org.gnome.Calendar: a black square). tools/lite-windows.py makes
+  them as the shell's state reaches KWin; one per icon file and its time, so
+  an old one can be left or the folder emptied at any time.
 
 ## 42. Quick Search, Color Picker, Pomodoro (2026-12-03)
 

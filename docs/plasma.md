@@ -202,7 +202,9 @@ goes back to the window picker.
   opened); not yet done by hand in KWin. Not there: reordering by dragging
   (the grid is alphabetical, as mainline's), moving between apps with the
   arrow keys (Left and Right turn its pages). Its icons are drawn by Kirigami
-  from the files the shell found.
+  from the files the shell found, an SVG as a PNG librsvg made of it
+  (tools/lite-windows.py qt_icons: Qt's SVG renderer drew Adwair's Calendar
+  black).
 - **The bar in the overview** is a picture: a press on it closes the
   overview and opens the clock's menu (middle) or Quick Settings (right end).
   With the Taskbar layout the taskbar stays at the bottom (mainline shows a
