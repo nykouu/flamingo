@@ -1222,6 +1222,16 @@ off puts back what it changed, from the state file):
   themes folder (Vesktop, Vencord, Equicord, Equibop: enabled in their
   settings.json; BetterDiscord: themes.json). **Plain Discord loads no
   themes**: with no mod it does nothing.
+  **Discord Phoenix with Sunbird** (`$XDG_DATA_HOME/discord-phoenix/sunbird`,
+  or `$LIBDISCORD_DATA_DIR/sunbird`): Midnight's own Sunbird port
+  (`phoenix/midnight.theme.css` in the same repository) as
+  `themes/flamingo-midnight.theme.css`, its colour parameters' defaults and
+  its written-out red, green, yellow and accent set to the style's, made
+  `active` in `themes.json` (the theme picked before comes back on Off), and
+  its Figtree fonts copied into `themes/fonts/` where missing. Sunbird shows
+  it while its **desktop-themes** plugin is on, which Flamingo leaves to the
+  owner, and reloads it live when the style changes. A copy of Midnight from
+  before its port is fetched again. Not run in a real Phoenix here.
 - **Steam**: tkashkin/adwaita-for-steam's own installer (`install.py -c
   flamingo -s dark|light -a ACCENT -t default flatpak`), with a colour theme
   written into Flamingo's copy (`adwaita/colorthemes/flamingo`); run again

@@ -2763,7 +2763,8 @@ class Discord(App):
     # it (catppuccin mocha, with the window controls, the DMs icon and its
     # background left to Discord). Discord loads a theme only through a
     # client mod, so it goes to each one there is (Vesktop, Vencord,
-    # Equicord, Equibop, BetterDiscord)
+    # Equicord, Equibop, BetterDiscord), and to Sunbird for Discord Phoenix
+    # (Discord's native client), with Midnight's own port to it
     id, name = "discord", "Discord"
     CREDIT = "Midnight Discord Theme by refact0r"
     REPO = "https://github.com/refact0r/midnight-discord"
@@ -2772,6 +2773,17 @@ class Discord(App):
     VENCORDS = [os.path.join(CONF, n) for n in ("vesktop", "Vencord", "Equicord", "equibop")] + [
         os.path.join(HOME, ".var", "app", "dev.vencord.Vesktop", "config", "vesktop")]
     BD = os.path.join(CONF, "BetterDiscord")
+    # Sunbird's folder (its loader: $XDG_DATA_HOME/discord-phoenix/sunbird,
+    # or LIBDISCORD_DATA_DIR/sunbird); themes in themes/, the one shown in
+    # themes.json's "active"
+    SUNBIRD = os.path.join(os.environ.get("LIBDISCORD_DATA_DIR") or os.path.join(DATA, "discord-phoenix"), "sunbird")
+    # (the Phoenix port's own default colours, which its rules also use
+    # written out: Midnight's red, green and yellow, lightest first, and
+    # its accent)
+    PHOENIX_HUES = {"red": ["#ec8dab", "#da7d9b", "#ca6e8c", "#b95f7d", "#a8506f"],
+                    "green": ["#5bc4a3", "#4ab494", None, "#37a585", None],
+                    "yellow": ["#d9bb66", "#c9ab56", None, "#b99b46", None],
+                    "accent": ["#58bed5", "#46aec5", "#339eb5", "#1b8fa5", "#008096"]}
     # (the theme's options, as the owner's flavour has them)
     OPTIONS = [("--font", "'figtree'"), ("--code-font", "''"), ("--gap", "12px"), ("--divider-thickness", "4px"),
                ("--border-thickness", "1px"), ("--animations", "on"), ("--list-item-transition", "0.2s ease"),
@@ -2787,7 +2799,7 @@ class Discord(App):
     def installed(self):
         return any(has(c) for c in ("discord", "vesktop", "equibop", "discord-canary", "discord-ptb")) \
             or has("discord", "com.discordapp.Discord") or has("vesktop", "dev.vencord.Vesktop") \
-            or any(os.path.isdir(d) for d in self.VENCORDS + [self.BD])
+            or any(os.path.isdir(d) for d in self.VENCORDS + [self.BD, self.SUNBIRD])
 
     @staticmethod
     def ramp(c, light):
@@ -2846,10 +2858,72 @@ class Discord(App):
         cols = "\n:root {\n" + "".join("    %s: %s;\n" % kv for kv in self.colors(p)) + "}\n"
         return head + body + opts + cols
 
+    def phoenix_css(self, p, src):
+        """Midnight's Sunbird port with the style's colours as its
+        parameters' defaults (Sunbird reads them from the header), and its
+        written-out hues swapped for the style's. None without the port."""
+        import re
+        base = read(os.path.join(src, "phoenix", "midnight.theme.css")) if src else None
+        if not base or "*/" not in base:
+            return None
+        head, body = base.split("*/", 1)
+        light = not p["dark"]
+        c = dict(self.colors(p))
+        ramps = {h: self.ramp(p["accent"] if h == "accent" else pick(p, h), light) for h in self.PHOENIX_HUES}
+        n = lambda x: hexc(rgb(x))
+        params = {"bg_%d" % i: c["--bg-%d" % i] for i in range(1, 5)}
+        params.update({"text_%d" % i: c["--text-%d" % i] for i in range(1, 6)})
+        params["border"] = mix(p["bg"], p["fg"], 0.55)
+        params.update({"accent_%d" % (i + 1): x for i, x in enumerate(ramps["accent"])})
+
+        def param(m):
+            v = params.get(m.group(2))
+            return m.group(1) + (n(v) if v else m.group(3)) + m.group(4)
+        head = re.sub(r"(@param (\w+) color )(#[0-9a-fA-F]{6})(\b)", param, head)
+        head = re.sub(r"@name .*", "@name Flamingo Midnight", head, count=1)
+        head = re.sub(r"@description .*", "@description Midnight in Flamingo's colours: written again when the "
+                      "style changes (%s)" % MARK, head, count=1)
+        head = re.sub(r"@author .*", "@author refact0r, Flamingo", head, count=1)
+        head = re.sub(r"@mode \w+", "@mode " + ("light" if light else "dark"), head, count=1)
+        swap = {old: n(new) for hue, olds in self.PHOENIX_HUES.items() for old, new in zip(olds, ramps[hue]) if old}
+        body = re.sub(r"#[0-9a-fA-F]{6}", lambda m: swap.get(m.group(0).lower(), m.group(0)), body)
+        return head + "*/" + body
+
+    def apply_phoenix(self, p, src, kept):
+        if not os.path.isdir(self.SUNBIRD):
+            return
+        # (a copy of Midnight from before its port came is fetched again)
+        if not (src and os.path.isfile(os.path.join(src, "phoenix", "midnight.theme.css"))):
+            src = theme_source("midnight-discord", self.REPO, check="phoenix/midnight.theme.css") or src
+        css = self.phoenix_css(p, src)
+        if not css:
+            return
+        themes = os.path.join(self.SUNBIRD, "themes")
+        write(os.path.join(themes, self.FILE), css)
+        # (Figtree, which the port loads from themes/fonts; files there
+        # already are left as they are)
+        fonts = os.path.join(src, "phoenix", "fonts")
+        for f in sorted(os.listdir(fonts)) if os.path.isdir(fonts) else []:
+            to = os.path.join(themes, "fonts", f)
+            if f.endswith(".ttf") and not os.path.exists(to):
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copyfile(os.path.join(fonts, f), to)
+                kept.setdefault("fonts", []).append(to)
+        # (shown once the desktop-themes plugin is on; a theme picked
+        # before comes back on revert)
+        tf = os.path.join(self.SUNBIRD, "themes.json")
+        s = json_load(tf)
+        s = s if isinstance(s, dict) else {}
+        if s.get("active") != self.FILE:
+            kept["sunbird_was"] = s.get("active")
+            s["active"] = self.FILE
+            json_save(tf, s)
+
     def apply(self, p, state):
         src = theme_source("midnight-discord", self.REPO, check="build/midnight.css")
         css = self.css(p, src)
         kept = state.setdefault("discord", {"enabled": []})
+        self.apply_phoenix(p, src, kept)
         for d in self.VENCORDS:
             if not os.path.isdir(d):
                 continue
@@ -2882,6 +2956,17 @@ class Discord(App):
                 json_save(f, s)
         for d in self.VENCORDS + [self.BD]:
             remove(os.path.join(d, "themes", self.FILE))
+        tf = os.path.join(self.SUNBIRD, "themes.json")
+        s = json_load(tf)
+        if isinstance(s, dict) and s.get("active") == self.FILE:
+            if kept.get("sunbird_was"):
+                s["active"] = kept["sunbird_was"]
+            else:
+                s.pop("active", None)
+            json_save(tf, s)
+        remove(os.path.join(self.SUNBIRD, "themes", self.FILE))
+        for f in kept.get("fonts", []):
+            remove(f)
 
 
 def glob_all(pattern):
