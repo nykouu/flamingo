@@ -265,10 +265,24 @@ return function(bus)
 	end
 	every(30000, draw)
 	redraw = draw
+	-- The desktop's own notifications (a USB device or a display plugged
+	-- in: Plasma's device notifier, which sends them as its "System
+	-- Notifications"; KDE's daemon): Other Notifications, as the shell's
+	-- tools' (tools/notify.py), so they go while it is off
+	local SYSTEM_DESKTOP = { ["org.kde.kded6"] = true, kded6 = true, ["org.kde.plasma_workspace"] = true, plasma_workspace = true,
+		["org.kde.plasmashell"] = true }
+	local SYSTEM_APP = { ["system notifications"] = true, plasma_workspace = true, ["plasma workspace"] = true, kded6 = true,
+		["device notifier"] = true }
+	local function from_desktop(n)
+		return SYSTEM_DESKTOP[(n.desktop or ""):lower()] or SYSTEM_APP[(n.app or ""):lower()] or false
+	end
 	local function apply()
+		local others = fact["nt.other"] ~= false
 		for _, n in ipairs(list) do
 			local a = apps[canon(n.app)]
-			if a and not a.enable then
+			if not others and from_desktop(n) then
+				pcall(sys.call, "notifications.dismiss", n.id)
+			elseif a and not a.enable then
 				local ok, err = pcall(sys.call, "notifications.dismiss", n.id)
 				if not ok then log("notifications: dismiss failed:", err) end
 			end
@@ -288,6 +302,14 @@ return function(bus)
 	local function feed(l)
 		-- (the service's value is { list = { … } }; a bare list is taken too)
 		list = (type(l) == "table" and (l.list or l)) or {}
+		-- (the desktop's own, while Other Notifications is off: never shown)
+		if fact["nt.other"] == false then
+			local kept = {}
+			for _, n in ipairs(list) do
+				if from_desktop(n) then pcall(sys.call, "notifications.dismiss", n.id) else kept[#kept + 1] = n end
+			end
+			list = kept
+		end
 		model["notes"] = list
 		for _, n in ipairs(list) do
 			if n.id and not seen[n.id] then
@@ -300,6 +322,9 @@ return function(bus)
 		apply()
 	end
 	sys.watch("notifications", feed)
+	-- (Other Notifications turned off: what is showing goes too)
+	on("fact:nt.other", function() apply() end)
+	if bus then bus.heard({ "fact:nt.other" }, function() apply() end) end
 	-- headless tests only: the notifications go to the running desktop's
 	-- shell, so a test hands its own list as JSON (say wm text nt.fake …)
 	on("text:nt.fake", function(v)

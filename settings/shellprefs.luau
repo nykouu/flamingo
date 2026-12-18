@@ -182,9 +182,14 @@ return function()
 			call("say", "wm", "fact dnd " .. tostring(dnd))
 		end)
 	end)
-	-- (tools/notify.py reads it each time)
+	-- (tools/notify.py reads it each time; the shell drops the desktop's
+	-- own notifications while it is off: logic/notifications.luau)
 	on("nt.oth_ev", function()
-		later(function() conf("other_notifications", fact["nt.oth"] == true and "1" or "0") end)
+		later(function()
+			local v = fact["nt.oth"] == true
+			conf("other_notifications", v and "1" or "0")
+			call("say", "wm", "fact nt.other " .. tostring(v))
+		end)
 	end)
 	local apps = {}
 	local function read_apps()

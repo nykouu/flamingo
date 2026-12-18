@@ -154,6 +154,9 @@ return function(b)
 		local c = {}
 		for k, v in (out or ""):gmatch("([%w_.]+)=([^\n]*)") do c[k] = v end
 		if c["edge_tiling"] then fact["wm.edge_tile"] = c["edge_tiling"] == "1" end
+		-- Settings › Notifications › Other Notifications (logic/notifications.luau)
+		fact["nt.other"] = c["other_notifications"] ~= "0"
+		bus.changed("fact:nt.other")
 		-- (on Flamingo Plasma KWin says it: logic/litewin.luau)
 		if c["workspaces_per_monitor"] and not bus.per_kwin then fact["ws.per"] = c["workspaces_per_monitor"] == "1" end
 		if c["dynamic_workspaces"] then fact["ws.dynamic"] = c["dynamic_workspaces"] == "1" end
