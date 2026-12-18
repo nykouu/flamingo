@@ -34,6 +34,10 @@ PATH = "/org/freedesktop/portal/desktop"
 CAST = "org.freedesktop.impl.portal.ScreenCast"
 SESSION, REQUEST = "org.freedesktop.impl.portal.Session", "org.freedesktop.impl.portal.Request"
 OK, CANCELLED, FAILED = 0, 1, 2
+# All Displays stitched by tools/share-stitch.py (each monitor at one height)
+# instead of KDE's own workspace stream: kept, but off for now (the owner's
+# choice, 2026-12-18). True turns it back on.
+STITCH = False
 
 
 # ---- KDE's restore data: a QVariantMap in a QDataStream (big-endian; a
@@ -279,7 +283,7 @@ def serve():
 
             def got(d):
                 outs = [o for o in (d or {}).get("outputs", []) if o != "Workspace"]
-                if len(outs) < 2:
+                if not STITCH or len(outs) < 2:
                     as_kde()            # (one monitor: KDE's own is the same)
                     return
                 o2 = dict(opts, restore_data=V("(suv)", ("KDE", 1, V("ay", choice(outs)))), persist_mode=V("u", 0), multiple=V("b", True))

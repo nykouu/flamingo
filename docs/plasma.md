@@ -938,7 +938,9 @@ xdg-desktop-portal: the second monitor and a window each gave a stream,
 Cancel gave the app "cancelled", a remembered choice started by itself. Not
 yet with a browser or OBS in a real session.
 
-**All Displays, stitched** (2026-12-18). KDE's own All Displays is KWin's
+**All Displays, stitched** (2026-12-18; **off for now**, the owner's
+choice: `STITCH = False` in tools/share-portal.py, so All Displays is KDE's
+own workspace stream again; the code below stays). KDE's own All Displays is KWin's
 workspace stream, which draws the desktop as it is laid out in logical
 pixels: monitors with different scales or heights left black steps and
 bands in it (the owner's: a 2560 × 1440 monitor at 130 % beside one at
