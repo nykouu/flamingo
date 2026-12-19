@@ -3020,6 +3020,16 @@ class Steam(App):
     # from a folder of its own, while the main branch cannot
     NEW = os.path.join("scripts", "installer", "utils", "patcher.py")      # (5.0's)
 
+    # Flamingo's own additions, loaded after the theme (its --custom-css):
+    # a game's page keeps the game's icon beside its name. Steam first draws
+    # the icon there, then covers it with the library's portrait art (the
+    # grid image, Adwaita for Steam's 64 px square: a poster cut to a
+    # square); that box hidden, the icon under it stays (the owner's
+    # choice, 2026-12-18; the art still shows in the library's grid)
+    CUSTOM = (
+        "/* %s: a game's page keeps its icon (the grid image over it hidden) */\n"
+        "body.DesktopUI div.l7lg4qCRHE8-\n{\n    display: none !important;\n}\n" % MARK)
+
     def dirs(self, targets):
         return [d for t, d in self.TARGETS if t in targets]
 
@@ -3160,6 +3170,8 @@ class Steam(App):
             return
         css = self.theme(p)
         write(os.path.join(src, "adwaita", "colorthemes", "flamingo", "flamingo.css"), css)
+        custom = os.path.join(THEMES, "steam-custom.css")
+        write(custom, self.CUSTOM)
         import hashlib
         # (GNOME's window buttons, in GNOME's order as the user has it: its
         # "auto" would pick Breeze's under Plasma)
@@ -3170,12 +3182,13 @@ class Steam(App):
         except Exception:
             pass
         layout = layout if ":" in layout else ":close"
-        key = hashlib.sha1((css + theme_version(src) + ",".join(targets) + "|adwaita|" + layout).encode()).hexdigest()
+        key = hashlib.sha1((css + self.CUSTOM + theme_version(src) + ",".join(targets) + "|adwaita|" + layout).encode()).hexdigest()
         kept = state.setdefault("steam", {})
         if kept.get("applied") == key and all(self.patched(d) for d in dirs):
             return
         args = [sys.executable, os.path.join(src, "install.py"), "-c", "flamingo", "-s", "dark" if p["dark"] else "light",
-                "-a", p["accent"], "--windowcontrols-theme", "adwaita", "--windowcontrols-layout", layout, "-t"] + dirs
+                "-a", p["accent"], "--windowcontrols-theme", "adwaita", "--windowcontrols-layout", layout,
+                "--custom-css", custom, "-t"] + dirs
         r = subprocess.run(args, cwd=src, capture_output=True, text=True, timeout=300)
         # (it ends with 0 when it could not, too: Steam's files are asked)
         if r.returncode == 0 and all(self.patched(d) for d in dirs):
