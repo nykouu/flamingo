@@ -3492,7 +3492,17 @@ class Obsidian(App):
                   ("--adwaita-dialog-bg-color", c["pop"]), ("--adwaita-dialog-fg-color", fg),
                   ("--adwaita-popover-bg-color", c["pop"]), ("--adwaita-popover-fg-color", fg),
                   ("--adwaita-destructive-bg-color", c["red"]), ("--adwaita-success-bg-color", c["green"]),
-                  ("--adwaita-warning-bg-color", c["yellow"]), ("--adwaita-error-bg-color", c["red"])]
+                  ("--adwaita-warning-bg-color", c["yellow"]), ("--adwaita-error-bg-color", c["red"]),
+                  # (its 1.1.0, 2026-12-18: the side panels drawn from
+                  # libadwaita's sidebar colours, which it sets itself)
+                  ("--adwaita-sidebar-bg-color", c["side"]), ("--adwaita-sidebar-backdrop-color", c["side"]),
+                  ("--adwaita-sidebar-fg-color", fg), ("--adwaita-sidebar-border-color", mix(c["side"], fg, 0.12)),
+                  ("--adwaita-sidebar-shade-color", mix(c["side"], "#000000", 0.25)),
+                  ("--adwaita-secondary-sidebar-bg-color", mix(c["side"], bg, 0.5)),
+                  ("--adwaita-secondary-sidebar-backdrop-color", mix(c["side"], bg, 0.5)),
+                  ("--adwaita-secondary-sidebar-fg-color", fg),
+                  ("--adwaita-secondary-sidebar-border-color", mix(c["side"], fg, 0.12)),
+                  ("--adwaita-thumbnail-bg-color", c["pop"]), ("--adwaita-thumbnail-fg-color", fg)]
         # (the Adwaita theme gives Adwaita's colours to the title bar and the
         # text only: Obsidian's own scale of greys, which every surface is
         # drawn from, and its accent, are set here too)
