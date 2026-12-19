@@ -272,6 +272,11 @@ Item {
             if (!(pressedButtons & Qt.LeftButton)) {
                 return;
             }
+            // (the Immersive Workspace's game is never carried off: a press
+            // on it only opens it, the owner's, 2026-12-18)
+            if (preview.sv.immersive(preview.desk)) {
+                return;
+            }
             const p = mapToItem(preview.sv, mouse.x, mouse.y);
             if (!preview.carried && Math.abs(p.x - px) + Math.abs(p.y - py) > 8) {         // the drag threshold
                 preview.carried = true;

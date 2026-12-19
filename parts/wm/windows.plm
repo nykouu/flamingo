@@ -519,9 +519,10 @@ part Windows {
         follow ovhov.$i = if((ovz.$i.hover > 0.5 or ovx.$i.hover > 0.5) and not (wm.od.moved and wm.odrag >= 0), 1, 0)
         // a click opens it; a drag (8 px: DND drag threshold) carries it to
         // another workspace: a thumbnail, or the one beside (OverviewChrome
-        // finds where it was dropped)
+        // finds where it was dropped). Not the Immersive Workspace's game
+        // (imm.w): a press on it only opens it (the owner's, 2026-12-18)
         on press ovz.$i { wm.odrag = i; wm.od.moved = false; wm.od.x0 = pointer.x; wm.od.y0 = pointer.y; wm.od.x = pointer.x; wm.od.y = pointer.y }
-        on drag ovz.$i while wm.odrag == i and not wm.od.moved and abs(pointer.x - wm.od.x0) + abs(pointer.y - wm.od.y0) > 8 {
+        on drag ovz.$i while wm.odrag == i and not wm.od.moved and imm.w != i and abs(pointer.x - wm.od.x0) + abs(pointer.y - wm.od.y0) > 8 {
             wm.od.moved = true
             wm.od.who = i
             wm.odx: pointer.x - wm.od.x0 ~0ms
