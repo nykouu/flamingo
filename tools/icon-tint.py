@@ -13,7 +13,11 @@ kdeglobals [Icons]). The theme chosen in Settings is kept in settings.conf
 
 The tint is gentle: each icon's lightness mapped onto the accent (a dark
 shade of it to a pale one), then laid half over the icon as it was, so its
-own colours still show through. Folders (the theme's folder*,
+own colours still show through. An icon drawn for it (an SVG with KDE's
+colour-scheme stylesheet, <style id="current-color-scheme">, and its shapes'
+ColorScheme-* classes: docs/icon-packs.md) is not tinted but recoloured as
+KDE does it: the style's background, text and accent in place of the pack's
+own, written as an SVG. Folders (the theme's folder*,
 inode-directory, user-home and user-desktop) are recoloured entirely: every
 colour to the accent's hue, as far from it as from the folder's own main
 colour (its back), so a folder is drawn in the accent as Adwaita's is in its blue.
@@ -22,6 +26,7 @@ colour (its back), so a folder is drawn in the accent as Adwaita's is in its blu
                                  the folders, and the apps' icons with Tint Icons on
   python3 icon-tint.py off       Tint Icons off: the folders alone (the same as apply then)
   python3 icon-tint.py ensure    apply, unless the theme is already in use
+  python3 icon-tint.py restyle   apply, if any icon was drawn for it (the style changed)
   python3 icon-tint.py remove    back to the chosen theme, nothing recoloured
 """
 import configparser
@@ -235,6 +240,56 @@ def tint_grey(im, acc):
     return canvas
 
 
+SCHEME = re.compile(r"(<style\b[^>]*\bid\s*=\s*[\"']current-color-scheme[\"'][^>]*>)(.*?)(</style>)", re.S)
+
+
+def read_svg(path):
+    """An SVG's text (.svgz unpacked), or None for any other picture."""
+    if path.endswith(".svgz"):
+        import gzip
+        try:
+            return gzip.open(path).read().decode("utf-8", "replace")
+        except OSError:
+            return None
+    if path.endswith(".svg"):
+        try:
+            return open(path, encoding="utf-8", errors="replace").read()
+        except OSError:
+            return None
+    return None
+
+
+def scheme_colors(acc_hex):
+    """KDE's colour-scheme classes in the style's colours (as kiconthemes'
+    KIconColors::stylesheet names them): Background the window's, Text its
+    text, Highlight and Accent the accent."""
+    p = {}
+    try:
+        spec = importlib.util.spec_from_file_location("adapt_apps", os.path.join(HERE, "adapt-apps.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        p = m.palette()
+        hue = lambda h: m.pick(p, h)
+    except Exception:
+        hue = lambda h: {"green": "#2ec27e", "yellow": "#e5a50a", "red": "#e01b24"}[h]
+    dark = p.get("dark", gget("org.gnome.desktop.interface", "color-scheme") == "prefer-dark")
+    bg = p.get("bg") or ("#222226" if dark else "#fafafb")
+    fg = p.get("fg") or ("#ffffff" if dark else "#333338")
+    on_acc = p.get("accent_fg") or "#ffffff"
+    return {"Text": fg, "Background": bg, "Highlight": acc_hex, "HighlightedText": on_acc,
+            "PositiveText": hue("green"), "NeutralText": hue("yellow"), "NegativeText": hue("red"),
+            "Accent": acc_hex}
+
+
+def recolor_svg(text, colors):
+    """The SVG with its colour-scheme stylesheet replaced by the style's (as
+    KDE's KIconLoaderPrivate::processSvg does), or None if it has none."""
+    if not SCHEME.search(text):
+        return None
+    css = "".join(".ColorScheme-%s { color:%s; }\n" % kv for kv in colors.items())
+    return SCHEME.sub(lambda m: m.group(1) + css + m.group(3), text, count=1)
+
+
 FOLDER = re.compile(r"^(folder(-[a-z0-9_-]+)?|inode-directory|user-home|user-desktop)$")
 NETWORK = re.compile(r"^network(-[a-z0-9_-]+)?$")
 ALIAS = {}          # a name tinted from another's picture (folder_icons)
@@ -287,8 +342,10 @@ def apply():
     ip = icon_path()
     ip.theme_name = lambda: base
     themes = ip.chain()
+    colors = scheme_colors(acc_hex)
     for sub in ("apps", "places"):
         os.makedirs(os.path.join(DEST, "256x256", sub), exist_ok=True)
+        os.makedirs(os.path.join(DEST, "scalable", sub), exist_ok=True)
     # what was made, and from what: kept when nothing changed
     man_path = os.path.join(DEST, "manifest.json")
     try:
@@ -296,6 +353,7 @@ def apply():
     except (OSError, ValueError):
         old = {}
     man = {}
+    wrote = {}
     made = 0
     # (the apps' icons only with Tint Icons on; the folders always)
     apps = conf_get("icon_tint") == "1"
@@ -311,29 +369,45 @@ def apply():
         except OSError:
             continue
         full = sub == "places"
-        key = hashlib.sha1(("%s|%d|%s|%s|%s" % (src, st.st_mtime_ns, acc_hex, STRENGTH, "full4" if full else "")).encode()).hexdigest()
-        out = os.path.join(DEST, "256x256", sub, name + ".png")
+        # (drawn for it: recoloured, an SVG; else tinted, a PNG)
+        svg = read_svg(src)
+        svg = recolor_svg(svg, colors) if svg else None
+        how = "scheme:" + json.dumps(colors, sort_keys=True) if svg else ("full4" if full else "")
+        key = hashlib.sha1(("%s|%d|%s|%s|%s" % (src, st.st_mtime_ns, acc_hex, STRENGTH, how)).encode()).hexdigest()
+        out = os.path.join(DEST, "scalable", sub, name + ".svg") if svg else os.path.join(DEST, "256x256", sub, name + ".png")
         man[name] = key
+        wrote[(sub, name)] = out
         if old.get(name) == key and os.path.exists(out):
             continue
         try:
-            (tint_full if full else tint)(load(src), acc).save(out)
+            if svg:
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write(svg)
+            else:
+                (tint_full if full else tint)(load(src), acc).save(out)
             made += 1
         except Exception as e:
             print("skipped %s: %s" % (name, e), file=sys.stderr)
             man.pop(name, None)
-    for sub in ("apps", "places"):
-        for f in os.listdir(os.path.join(DEST, "256x256", sub)):
-            if f.endswith(".png") and (f[:-4] not in man or dict(jobs).get(f[:-4]) != sub):
-                os.remove(os.path.join(DEST, "256x256", sub, f))
+            wrote.pop((sub, name), None)
+    # (what is no longer made, and a name's other kind: drawn for it now or no longer)
+    for size, ext in (("256x256", ".png"), ("scalable", ".svg")):
+        for sub in ("apps", "places"):
+            folder = os.path.join(DEST, size, sub)
+            for f in os.listdir(folder):
+                if f.endswith(ext) and wrote.get((sub, f[:-len(ext)])) != os.path.join(folder, f):
+                    os.remove(os.path.join(folder, f))
     json.dump(man, open(man_path, "w"))
     cp = configparser.ConfigParser(interpolation=None)
     cp.optionxform = str
     cp["Icon Theme"] = {"Name": "Flamingo Tinted", "Comment": ("The apps' icons and folders of %s in the accent colour" if apps else "The folders of %s in the accent colour") % base,
                         "Inherits": ",".join(dict.fromkeys([base, "Adwaita", "hicolor", "breeze"])),
-                        "Hidden": "true", "Directories": "256x256/apps,256x256/places"}
+                        "Hidden": "true",
+                        "Directories": "256x256/apps,256x256/places,scalable/apps,scalable/places"}
     cp["256x256/apps"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Applications", "Type": "Scalable"}
     cp["256x256/places"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Places", "Type": "Scalable"}
+    cp["scalable/apps"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Applications", "Type": "Scalable"}
+    cp["scalable/places"] = {"Size": "256", "MinSize": "8", "MaxSize": "512", "Context": "Places", "Type": "Scalable"}
     with open(os.path.join(DEST, "index.theme"), "w") as f:
         cp.write(f, space_around_delimiters=False)
     # GTK caches what a theme holds: tell it the theme changed
@@ -368,6 +442,16 @@ def kde_reload():
         pass
 
 
+def restyle():
+    """The style changed (tools/theme.py): the icons drawn for it
+    (scalable/, recoloured) take its colours; nothing to do without any."""
+    for sub in ("apps", "places"):
+        d = os.path.join(DEST, "scalable", sub)
+        if os.path.isdir(d) and any(f.endswith(".svg") for f in os.listdir(d)):
+            return apply()
+    print("ok")
+
+
 def ensure():
     if gget("org.gnome.desktop.interface", "icon-theme") != NAME or not os.path.isfile(os.path.join(DEST, "index.theme")):
         apply()
@@ -388,4 +472,9 @@ def remove():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "apply"
-    {"apply": apply, "off": apply, "ensure": ensure, "remove": remove}.get(cmd, lambda: sys.exit("unknown: " + cmd))()
+    # one at a time: Settings' retint and theme.py's restyle can cross
+    import fcntl
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-icon-tint.lock"), "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    {"apply": apply, "off": apply, "ensure": ensure, "restyle": restyle,
+     "remove": remove}.get(cmd, lambda: sys.exit("unknown: " + cmd))()

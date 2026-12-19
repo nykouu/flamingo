@@ -893,6 +893,11 @@ def main(argv):
         kde_notify()
     else:
         print(json.dumps(current()))
+    if cmd in ("apply", "toggle", "live"):
+        # icons drawn to follow the style (docs/icon-packs.md) take its
+        # colours: in the background, after this has let go of its lock
+        subprocess.Popen([sys.executable, os.path.join(HERE, "icon-tint.py"), "restyle"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 
