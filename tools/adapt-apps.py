@@ -4332,7 +4332,7 @@ class Websites(App):
     # repository is pulled once a week (adapt-apps.py update, from the shell)
     # and on each `flamingo update`.
     id, name = "websites", "Websites"
-    CREDIT = "Catppuccin Userstyles by Catppuccin, YouTube DeepDark by RaitaroH"
+    CREDIT = "Catppuccin Userstyles by Catppuccin, YouTube DeepDark by RaitaroH, theme.park by GilbN"
     REPO = "https://github.com/catppuccin/userstyles"
     THEME = "catppuccin-userstyles"
     NODE = os.path.join(DATA, "flamingo", "node")
@@ -4401,6 +4401,42 @@ ytd-masthead,
 	color: var(--dimmer-text) !important;
 }
 """
+
+    # Plex (its web app: app.plex.tv, and a server's own page on port 32400),
+    # which Catppuccin has no style for: theme.park's Plex theme
+    # (themepark-dev/theme.park, css/base/plex/plex-base.css, with the two
+    # files it imports), its colours set from the style's palette as its
+    # Catppuccin Mocha options file sets them from Catppuccin's (the owner's,
+    # 2026-12-18)
+    PARK = "theme-park"
+    PARK_REPO = "https://github.com/themepark-dev/theme.park"
+    PARK_BASE = os.path.join("css", "base", "plex", "plex-base.css")
+    PLEX_SITES = 'domain("app.plex.tv"), url-prefix("https://plex.tv/web"), regexp("https?://[^/]+:32400/web/.*")'
+
+    def plex(self, p):
+        """theme.park's Plex theme in the style's colours, under its sites'
+        @-moz-document: the block, or "" (and what changes it, for the key)."""
+        d = theme_source(self.PARK, self.PARK_REPO, check=self.PARK_BASE, sparse="css")
+        if not d:
+            return ""
+        part = lambda *f: read(os.path.join(d, "css", *f)) or ""
+        base = re.sub(r"^\s*@import[^;]*;\s*$", "", part("base", "plex", "plex-base.css"), flags=re.M)
+        if not base.strip():
+            return ""
+        c = self.palette(p)
+        acc = p["accent"]
+        v = {"main-bg-color": c["base"], "modal-bg-color": c["mantle"], "modal-header-color": c["crust"],
+             "modal-footer-color": c["crust"], "drop-down-menu-bg": c["surface0"],
+             "button-color": c["surface0"], "button-color-hover": c["surface1"],
+             "button-text": "var(--text)", "button-text-hover": "var(--text-hover)",
+             "accent-color": "%d, %d, %d" % rgb(acc), "accent-color-hover": "rgb(var(--accent-color), 0.8)",
+             "link-color": "var(--text)", "link-color-hover": acc, "label-text-color": "#fff",
+             "text": c["text"], "text-hover": "var(--text)", "text-muted": c["subtext0"],
+             "plex-poster-unwatched": c["peach"]}
+        root = ":root {\n" + "".join("  --%s: %s;\n" % kv for kv in v.items()) + "}\n"
+        return ("\n/* %s: Plex, theme.park's (MIT, GilbN) */\n@-moz-document %s {\n%s%s%s%s\n}\n"
+                % (MARK, self.PLEX_SITES, root, part("defaults", "transparent.css"),
+                   part("defaults", "placeholders.css"), base))
 
     def extras(self, p):
         """The other styles, for userstyles.cjs; and what changes them (for the key)."""
@@ -4480,7 +4516,8 @@ ytd-masthead,
         out = os.path.join(DATA, "flamingo", "websites", self.FILE)
         tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "userstyles.cjs")
         extras, ekey = self.extras(p)
-        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey).encode()).hexdigest()
+        plex = self.plex(p)
+        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex).encode()).hexdigest()
         if kept.get("built") == key and os.path.isfile(out):
             return out
         os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -4493,6 +4530,8 @@ ytd-masthead,
             return None
         if r.stderr.strip():
             print("adapt-apps: websites: left out: %s" % r.stderr.strip().replace("\n", "; ")[:400], file=sys.stderr)
+        if plex:
+            write(out, (read(out) or "") + plex)
         kept["built"] = key
         return out
 
@@ -4642,20 +4681,23 @@ ytd-masthead,
             Firefox.drop_lines(os.path.join(prof, "user.js"), [self.PREF] + self.PREFS_CLEAR + self.PREFS_CLEAR_ZEN)
 
     def update(self, state):
-        """Catppuccin's styles pulled once a week; True when they changed."""
+        """Catppuccin's styles (and the others) brought up to date once a
+        week; True when they changed. (Shallow copies: fetched and reset,
+        which a pull of them could not do.)"""
         import time
         d = os.path.join(THEMES, self.THEME)
         kept = state.setdefault("websites", {})
         if not os.path.isdir(os.path.join(d, ".git")) or time.time() - kept.get("pulled", 0) < self.WEEK:
             return False
         changed = False
-        for g in (d, os.path.join(THEMES, self.DEEPDARK)):
+        for g in (d, os.path.join(THEMES, self.DEEPDARK), os.path.join(THEMES, self.PARK)):
             if not os.path.isdir(os.path.join(g, ".git")):
                 continue
             before = theme_version(g)
+            q = {"capture_output": True, "timeout": 180, "env": dict(os.environ, GIT_TERMINAL_PROMPT="0")}
             try:
-                subprocess.run(["git", "-C", g, "pull", "--ff-only", "-q"], capture_output=True, timeout=180,
-                               env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+                if subprocess.run(["git", "-C", g, "fetch", "--depth", "1", "-q", "origin", "HEAD"], **q).returncode == 0:
+                    subprocess.run(["git", "-C", g, "reset", "--hard", "-q", "FETCH_HEAD"], **q)
             except Exception:
                 continue
             changed = changed or theme_version(g) != before
