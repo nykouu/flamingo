@@ -4412,6 +4412,10 @@ ytd-masthead,
     PARK_REPO = "https://github.com/themepark-dev/theme.park"
     PARK_BASE = os.path.join("css", "base", "plex", "plex-base.css")
     PLEX_SITES = 'domain("app.plex.tv"), url-prefix("https://plex.tv/web"), regexp("https?://[^/]+:32400/web/.*")'
+    # (its backgrounds stay solid: theme.park lays Plex's panels as dark
+    # veils over one page colour, which, see-through as clear_css makes the
+    # others, let the browser's own grey through: washed out, 2026-12-18)
+    PLEX_MARK = "/* %s: Plex, theme.park's (MIT, GilbN) */"
 
     def plex(self, p):
         """theme.park's Plex theme in the style's colours, under its sites'
@@ -4434,8 +4438,8 @@ ytd-masthead,
              "text": c["text"], "text-hover": "var(--text)", "text-muted": c["subtext0"],
              "plex-poster-unwatched": c["peach"]}
         root = ":root {\n" + "".join("  --%s: %s;\n" % kv for kv in v.items()) + "}\n"
-        return ("\n/* %s: Plex, theme.park's (MIT, GilbN) */\n@-moz-document %s {\n%s%s%s%s\n}\n"
-                % (MARK, self.PLEX_SITES, root, part("defaults", "transparent.css"),
+        return ("\n%s\n@-moz-document %s {\n%s%s%s%s\n}\n"
+                % (self.PLEX_MARK % MARK, self.PLEX_SITES, root, part("defaults", "transparent.css"),
                    part("defaults", "placeholders.css"), base))
 
     def extras(self, p):
@@ -4656,7 +4660,8 @@ ytd-masthead,
         for prof in self.profiles():
             # (both browsers: the pages' backgrounds see-through, clear_css)
             if zen_data is None:
-                zen_data = self.clear_css(plain, p)
+                cut = plain.find(self.PLEX_MARK % MARK)
+                zen_data = self.clear_css(plain, p) if cut < 0 else self.clear_css(plain[:cut], p) + plain[cut:]
             data = zen_data
             chrome = os.path.join(prof, "chrome")
             dst = os.path.join(chrome, self.FILE)
