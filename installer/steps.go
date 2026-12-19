@@ -1359,6 +1359,12 @@ func stepAppThemes(ctx context.Context, x *Install, r Reporter) error {
 		d := filepath.Join(root, t.name)
 		s := sub{r, float64(i) / float64(len(appThemes)), float64(i+1) / float64(len(appThemes))}
 		if exists(filepath.Join(d, ".git")) {
+			// (Adwaita for Steam is kept up to date by tools/adapt-apps.py:
+			// a shallow copy fetched and reset each week, which a pull of it
+			// could not do)
+			if t.name == "adwaita-for-steam" {
+				continue
+			}
 			before, _ := exec.Command("git", "-C", d, "rev-parse", "HEAD").Output()
 			if x.Sys.Run(ctx, s, parseGit, "git", "-C", d, "pull", "--ff-only", "-q") == nil {
 				after, _ := exec.Command("git", "-C", d, "rev-parse", "HEAD").Output()

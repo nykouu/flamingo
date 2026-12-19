@@ -3015,10 +3015,14 @@ class Steam(App):
 
     # Steam's interface is built in another way since December 2026: no
     # css/library.css, gamerecording.css and gamenotes.css, which 4.5
-    # patches, but files named by their contents. 5.0, its `beta` branch until
-    # it is released, patches index.html instead: used for such a Steam,
-    # from a folder of its own, while the main branch cannot
+    # patches, but files named by their contents. 5.0 patches index.html
+    # instead; it was the `beta` branch (app-themes/adwaita-for-steam-5)
+    # until the main branch took it (2026-12-18, `beta` deleted). The main
+    # branch's copy is brought up to date here (a shallow clone: fetched and
+    # reset, which a pull of it could not do), and the old one let go
     NEW = os.path.join("scripts", "installer", "utils", "patcher.py")      # (5.0's)
+    MAIN = os.path.join(THEMES, "adwaita-for-steam")
+    OLD5 = os.path.join(THEMES, "adwaita-for-steam-5")
 
     # Flamingo's own additions, loaded after the theme (its --custom-css):
     # a game's page keeps the game's icon beside its name. Steam first draws
@@ -3038,9 +3042,28 @@ class Steam(App):
 
     def source(self, dirs):
         src = theme_source("adwaita-for-steam", self.REPO, check="install.py")
+        # (an older copy, from before the main branch had 5.0, for a Steam
+        # that needs it: brought up to date now, not at the week's end)
         if src and not os.path.isfile(os.path.join(src, self.NEW)) and any(self.rebuilt(d) for d in dirs):
-            return theme_source("adwaita-for-steam-5", self.REPO, check=self.NEW, branch="beta")
+            self.refresh(src)
+            if not os.path.isfile(os.path.join(src, self.NEW)):
+                return None
+        if src and os.path.isfile(os.path.join(src, self.NEW)) and os.path.isdir(self.OLD5):
+            shutil.rmtree(self.OLD5, ignore_errors=True)
         return src
+
+    def refresh(self, d):
+        """The copy at the main branch's newest commit (its untracked files,
+        our colour theme among them, stay): True if it changed."""
+        was = theme_version(d)
+        q = {"timeout": 120, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
+             "env": dict(os.environ, GIT_TERMINAL_PROMPT="0")}
+        try:
+            if subprocess.run(["git", "-C", d, "fetch", "--depth", "1", "-q", "origin", "HEAD"], **q).returncode == 0:
+                subprocess.run(["git", "-C", d, "reset", "--hard", "-q", "FETCH_HEAD"], **q)
+        except Exception:
+            pass
+        return theme_version(d) != was
 
     def patched(self, d):
         """Steam's files in that folder have the theme."""
@@ -3061,22 +3084,12 @@ class Steam(App):
         return False
 
     def update(self, state):
-        """5.0's folder brought up to date once a week: True if it changed."""
-        d, kept = os.path.join(THEMES, "adwaita-for-steam-5"), state.setdefault("steam", {})
+        """The theme brought up to date once a week: True if it changed."""
+        d, kept = self.MAIN, state.setdefault("steam", {})
         if not os.path.isdir(os.path.join(d, ".git")) or time.time() - kept.get("pulled", 0) < 7 * 86400:
             return False
         kept["pulled"] = time.time()
-        was = theme_version(d)
-        q = {"timeout": 120, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
-             "env": dict(os.environ, GIT_TERMINAL_PROMPT="0")}
-        try:
-            # (the branch may be written over: what it is now is taken. Our
-            # colour theme, not one of its files, stays)
-            if subprocess.run(["git", "-C", d, "fetch", "--depth", "1", "-q", "origin", "beta"], **q).returncode == 0:
-                subprocess.run(["git", "-C", d, "reset", "--hard", "-q", "FETCH_HEAD"], **q)
-        except Exception:
-            pass
-        return theme_version(d) != was
+        return self.refresh(d)
 
     def installed(self):
         return has("steam", "com.valvesoftware.Steam") or any(os.path.isdir(d) for _, d in self.TARGETS)

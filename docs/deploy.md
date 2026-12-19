@@ -1244,8 +1244,14 @@ off puts back what it changed, from the state file):
   only when the colours or the theme's commit change, or when Steam's files
   no longer have it (an update of Steam: `adapt-apps.py mend`, every hour;
   seen when Steam next starts). Off runs `install.py --uninstall`. Steam as
-  it is built since December 2026 (no `css/library.css`) needs its 5.0: its
-  `beta` branch, in `app-themes/adwaita-for-steam-5`, until the main one has it.
+  it is built since December 2026 (no `css/library.css`) needs its 5.0, now
+  on the main branch (its `beta` branch, `app-themes/adwaita-for-steam-5`,
+  was deleted upstream; that copy is removed once the main one has 5.0).
+  `app-themes/adwaita-for-steam` is brought up to date by adapt-apps.py
+  (fetched and reset once a week, and at once when a Steam needs 5.0 that
+  it lacks), not by `flamingo update`'s pull. Flamingo's own CSS on top of
+  it (`--custom-css`, `app-themes/steam-custom.css`): a game's page keeps
+  the game's icon.
 - **Heroic**: `flamingo-themes/flamingo.css` in its config folder,
   `config.json` defaultSettings.customThemesPath and `store/config.json`
   theme.
