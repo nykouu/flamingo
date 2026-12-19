@@ -4438,9 +4438,24 @@ ytd-masthead,
              "text": c["text"], "text-hover": "var(--text)", "text-muted": c["subtext0"],
              "plex-poster-unwatched": c["peach"]}
         root = ":root {\n" + "".join("  --%s: %s;\n" % kv for kv in v.items()) + "}\n"
-        return ("\n%s\n@-moz-document %s {\n%s%s%s%s\n}\n"
-                % (self.PLEX_MARK % MARK, self.PLEX_SITES, root, part("defaults", "transparent.css"),
-                   part("defaults", "placeholders.css"), base))
+        body = root + part("defaults", "transparent.css") + part("defaults", "placeholders.css") + base
+        return "\n%s\n@-moz-document %s {\n%s\n}\n" % (self.PLEX_MARK % MARK, self.PLEX_SITES, self.important(body))
+
+    @staticmethod
+    def important(css):
+        """Every declaration !important: theme.park is written to be the
+        page's own CSS (a proxy, Stylus), and in userContent.css, a user
+        sheet, a plain declaration loses to the page's: Plex kept its own
+        greys (2026-12-18)."""
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        def leaf(m):
+            out = []
+            for d in m.group(1).split(";"):
+                if ":" in d and "!important" not in d:
+                    d = d.rstrip() + " !important"
+                out.append(d)
+            return "{" + ";".join(out) + "}"
+        return re.sub(r"\{([^{}]*)\}", leaf, css)
 
     def extras(self, p):
         """The other styles, for userstyles.cjs; and what changes them (for the key)."""
