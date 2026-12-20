@@ -69,6 +69,8 @@ return function(opt)
 		if region then
 			args = { TOOL, "start", region.gif and "0" or tostring(tonumber(fact["rec.audio"]) or 1),
 				region.geom, region.gif and "gif" or "video", tostring(region.float or 0) }
+			-- (a window: recorded alone, following it, tools/screenrec.py)
+			if region.win then args[#args + 1] = region.win[1]; args[#args + 1] = region.win[2] end
 		end
 		-- (the menu, or the screenshot tool, fades out of the picture first)
 		after(300, function()
@@ -86,6 +88,7 @@ return function(opt)
 					fact["shot.rec_mon"] = region.k
 					fact["shot.rec_x"], fact["shot.rec_y"] = region.x, region.y
 					fact["shot.rec_w"], fact["shot.rec_h"] = region.w, region.h
+					fact["shot.rec_follow"] = region.win ~= nil
 					fact["shot.rec"] = true
 				end
 				subtitle()
@@ -98,11 +101,12 @@ return function(opt)
 	end)
 	-- (float: a window's corner radius, for Floating Window: it is recorded
 	-- on nothing, with its corners and a shadow; 0 as it is)
-	require("logic/bus").rec_region = function(gif, x, y, w, h, m, k, float)
+	-- (win: { app id, title } of a window to record alone, following it)
+	require("logic/bus").rec_region = function(gif, x, y, w, h, m, k, float, win)
 		if fact["rec.on"] == true then return false end
 		local r = function(v) return tostring(math.floor((tonumber(v) or 0) + 0.5)) end
 		start({ gif = gif, geom = table.concat({ r(x), r(y), r(w), r(h), r(m.w), r(m.x), r(m.y), tostring(m.name) }, ","), k = k,
-			float = math.max(0, math.floor((tonumber(float) or 0) + 0.5)),
+			float = math.max(0, math.floor((tonumber(float) or 0) + 0.5)), win = type(win) == "table" and win or nil,
 			x = tonumber(x) or 0, y = tonumber(y) or 0, w = tonumber(w) or 0, h = tonumber(h) or 0 })
 		return true
 	end

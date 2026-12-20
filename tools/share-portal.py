@@ -23,6 +23,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -61,6 +62,26 @@ def choice(outputs=(), windows=()):
     wins = struct.pack(">IbI", T_USER, 0, len(WINDOWS)) + WINDOWS + struct.pack(">I", len(windows)) + b"".join(
         q_string(a) + q_string(t) for a, t in windows)
     return struct.pack(">I", 3) + q_string("outputs") + outs + q_string("region") + region + q_string("windows") + wins
+
+
+PRESELECT = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-share-preselect.json")
+
+
+def preselected():
+    """The window tools/screenrec.py named for its own request: (app id,
+    title), taken once (the file goes), or None (none, or too old)."""
+    try:
+        with open(PRESELECT) as f:
+            d = json.load(f)
+        os.remove(PRESELECT)
+    except (OSError, ValueError):
+        return None
+    w = d.get("window") if isinstance(d, dict) else None
+    if not (isinstance(w, list) and len(w) == 2 and all(isinstance(v, str) for v in w) and w[0]):
+        return None
+    if not isinstance(d.get("until"), (int, float)) or d["until"] < time.time():
+        return None
+    return (w[0], w[1])
 
 
 class Other(Exception):
@@ -390,6 +411,12 @@ def serve():
 
         if not types & 3:
             go(opts)                    # (a new virtual display alone: nothing to choose here)
+            return
+        # a window the screenshot tool records alone (tools/screenrec.py): it
+        # named it just before asking, for this one request, within seconds
+        pre = preselected() if types & 2 else None
+        if pre:
+            go(dict(opts, restore_data=V("(suv)", ("KDE", 1, V("ay", choice([], [pre])))), persist_mode=V("u", 0)), False)
             return
         if "restore_data" not in opts:
             ask()

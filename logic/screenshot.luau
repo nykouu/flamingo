@@ -67,6 +67,7 @@ return function(bus, opt)
 		end
 	end
 	local covered = {}      -- slot -> the KWin id of a window something is over
+	local named = {}        -- slot -> { app id, title } (KWin's)
 	-- KWin's windows (tools/screenshot.py grab's "wins" line), into the
 	-- slots the scene reads (Lite: parts/lite/shotwins.plm)
 	local function kwin_windows(out)
@@ -77,7 +78,7 @@ return function(bus, opt)
 		-- (the topmost first: sixteen slots at most)
 		table.sort(wins, function(a, b) return (tonumber(a.z) or 0) > (tonumber(b.z) or 0) end)
 		local focus = -1
-		covered = {}
+		covered, named = {}, {}
 		for i = 0, 15 do
 			local w = wins[i + 1]
 			local p = "win." .. i .. "."
@@ -93,6 +94,9 @@ return function(bus, opt)
 				if w.active == true then focus = i end
 				-- (with something over it: KWin gives its picture alone)
 				if w.over == true and type(w.id) == "string" then covered[i] = w.id end
+				-- (its app and title: a GIF or a video of it is of it alone,
+				-- KDE's portal following it, logic/screenrec.luau)
+				if type(w.app) == "string" and w.app ~= "" then named[i] = { w.app, tostring(w.title or "") } end
 			end
 		end
 		fact["lsw.focus"] = focus
@@ -215,7 +219,10 @@ return function(bus, opt)
 			if x1 - x0 < 2 or y1 - y0 < 2 then return end
 			-- (Floating Window: a window recorded on nothing, its corners and a shadow)
 			local float = (K == "window" and fact["shot.alpha"] == true) and math.max(n("shot.wr"), 1) or 0
-			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k, float) then log("screenshot: already recording") end
+			-- (a window: recorded alone, following it where it goes, where the
+			-- portal can: KDE's, told which by Flamingo's, tools/share-portal.py)
+			local alone = K == "window" and named[tonumber(fact["shot.wi"]) or -1] or nil
+			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k, float, alone) then log("screenshot: already recording") end
 			return
 		end
 		fact["shot.busy"] = true

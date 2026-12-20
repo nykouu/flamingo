@@ -697,8 +697,15 @@ sections stay hidden.
 - **Floating Window recordings** (the screenshot tool's switch, for a window
   recorded as a GIF or a video, 2026-12-20): ffmpeg's `alphamerge` and
   `overlay`, its `libvpx-vp9` and `libopus` encoders (a video is a WebM with
-  transparency), and Pillow for the corners and the shadow. All part of the
+  transparency) and `libwebp_anim` (a GIF is an animated WebP, which keeps
+  the shadow), and Pillow for the corners and the shadow. All part of the
   usual ffmpeg packages and python-pillow; there on this machine.
+- **A window recorded alone** (Plasma, GIF and Video of a window chosen,
+  2026-12-20): KDE's portal gives that window's own stream, which follows it.
+  tools/screenrec.py names the window for one request in
+  `$XDG_RUNTIME_DIR/flamingo-share-preselect.json` (10 seconds, taken once),
+  and tools/share-portal.py answers with it instead of asking; nothing to
+  install. A changed share-portal.py is used from the next login.
 - **Desktop icons** (`tools/desktop-icons.py`): reads the XDG Desktop folder
   (`xdg-user-dir DESKTOP`); "New Folder" creates folders there, "Move to
   Trash" uses `gio trash`. Needs python3-gobject (already a dependency).

@@ -21,12 +21,17 @@ beside it by ffmpeg and mixed in when it stops.
                               (15 frames a second, at most 960 wide, its own palette)
   screenrec.py start AUDIO GEOM gif|video RADIUS
                               the same, of a window, as Floating Window has it: on
-                              nothing, its corners (RADIUS, logical pixels) cut and,
-                              in a video, Adwaita's shadow under it, as the
-                              screenshot's (tools/screenshot.py take); a video with
-                              its transparency is a WebM (VP9), MP4 has none; a
-                              GIF's transparency is all or nothing: its corners,
-                              no shadow
+                              nothing, its corners (RADIUS, logical pixels) cut and
+                              Adwaita's shadow under it, as the screenshot's
+                              (tools/screenshot.py take); a video with its
+                              transparency is a WebM (VP9), MP4 has none; and as a
+                              GIF's transparency is all or nothing, a GIF's is an
+                              animated WebP
+  screenrec.py start AUDIO GEOM gif|video RADIUS APP TITLE
+                              a window alone (Plasma): KDE's portal records that
+                              window's own stream, following it where it goes and
+                              with nothing over it; Flamingo's portal is told which
+                              (PRESELECT, tools/share-portal.py) so nothing is asked
   screenrec.py stop           ends it; prints the file (~/Videos/Screencasts)
   screenrec.py cancel         ends it and keeps nothing (the screenshot tool's Cancel)
   screenrec.py check          "ok", or what is missing
@@ -82,7 +87,12 @@ def kde_here():
 
 
 STATUS = os.path.join(DIR, "portal.status")
-FLOAT = 0           # Floating Window: the window's corner radius (start's last argument)
+FLOAT = 0           # Floating Window: the window's corner radius (start's 5th argument)
+WINDOW = None       # a window recorded alone: (app id, title), start's 6th and 7th
+# Flamingo's portal (tools/share-portal.py) reads it once, within PRESELECT_SECS,
+# for the next request: that window, without asking
+PRESELECT = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-share-preselect.json")
+PRESELECT_SECS = 10
 
 
 def parse_geom(g):
@@ -109,8 +119,12 @@ def portal_start(audio, geom=None, kind="video"):
         if os.path.exists(f):
             os.remove(f)
     log = open(os.path.join(DIR, "portal.log"), "w")
-    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "portal", str(audio)]
-                         + ([geom["name"], str(geom["ox"]), str(geom["oy"])] if geom and geom["name"] else []), stdin=subprocess.DEVNULL,
+    if WINDOW:
+        # (the window alone: its own stream, any monitor)
+        extra = ["window", WINDOW[0], WINDOW[1]]
+    else:
+        extra = [geom["name"], str(geom["ox"]), str(geom["oy"])] if geom and geom["name"] else []
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "portal", str(audio)] + extra, stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, start_new_session=True)
     end = time.time() + 120
     while time.time() < end:
@@ -132,7 +146,7 @@ def portal_start(audio, geom=None, kind="video"):
         p.send_signal(signal.SIGINT)
         sys.exit("the portal did not answer")
     st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True, "geom": geom, "kind": kind,
-          "float": FLOAT}
+          "float": FLOAT, "window": bool(WINDOW)}
     if audio == 2 and shutil.which("ffmpeg"):
         src = default_node("source") or "@DEFAULT_SOURCE@"
         m = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "pulse", "-i", src, "-c:a", "libopus",
@@ -143,10 +157,13 @@ def portal_start(audio, geom=None, kind="video"):
     print("ok")
 
 
-def portal_record(audio, name="", at=None):
+def portal_record(audio, name="", at=None, window=None):
     """The portal's ScreenCast session and GStreamer, until SIGINT (stop).
     name, at: the monitor it has to be (a part of it was chosen): each has an
-    answer kept of its own, and another one chosen in the dialog is refused."""
+    answer kept of its own, and another one chosen in the dialog is refused.
+    window: (app id, title), a window's own stream instead, the window named
+    to Flamingo's portal beforehand (PRESELECT); kept at the size it starts
+    at (a window made bigger or smaller is fitted into it)."""
     TOKEN = os.path.join(DIR, "restore-token" + ("-" + name if name else ""))
     from gi.repository import Gio, GLib
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -191,13 +208,17 @@ def portal_record(audio, name="", at=None):
             return 1
         session = res["session_handle"]
         try:
-            token = open(TOKEN).read().strip()
+            token = "" if window else open(TOKEN).read().strip()
         except OSError:
             token = ""
-        opts = {"types": GLib.Variant("u", 1), "multiple": GLib.Variant("b", False),
-                "cursor_mode": GLib.Variant("u", 2), "persist_mode": GLib.Variant("u", 2)}
+        opts = {"types": GLib.Variant("u", 2 if window else 1), "multiple": GLib.Variant("b", False),
+                "cursor_mode": GLib.Variant("u", 2), "persist_mode": GLib.Variant("u", 0 if window else 2)}
         if token:
             opts["restore_token"] = GLib.Variant("s", token)
+        if window:
+            with open(PRESELECT + ".part", "w") as f:
+                json.dump({"window": list(window), "until": time.time() + PRESELECT_SECS}, f)
+            os.replace(PRESELECT + ".part", PRESELECT)
         code, _ = request("SelectSources", (session, opts), "(oa{sv})", 1)
         if code != 0:
             status("cancelled" if code == 1 else "failed: SelectSources")
@@ -206,8 +227,11 @@ def portal_record(audio, name="", at=None):
         if code != 0:
             status("cancelled" if code == 1 else "failed: Start")
             return 1
+        if window and os.path.exists(PRESELECT):
+            os.remove(PRESELECT)            # (not taken: no one else's to take)
         streams = res.get("streams") or []
         where = streams[0][1].get("position") if streams else None
+        size = streams[0][1].get("size") if streams else None
         if at and where and tuple(where) != tuple(at):
             status("other " + name)
             return 1
@@ -230,8 +254,14 @@ def portal_record(audio, name="", at=None):
     video = os.path.join(DIR, "video.mkv")
     src = "pipewiresrc fd=%d path=%d do-timestamp=true keepalive-time=1000 always-copy=true" % (fd, node)
 
+    # (a window's stream changes size with it: kept at the first, the new one fitted in)
+    fit = []
+    if window and size and size[0] > 1 and size[1] > 1:
+        fit = ["videoscale", "add-borders=true", "!", "video/x-raw,width=%d,height=%d,pixel-aspect-ratio=1/1"
+               % (size[0] - size[0] % 2, size[1] - size[1] % 2), "!"]
+
     def pipeline(enc):
-        p = [src, "!", "videoconvert", "!", "video/x-raw,format=NV12", "!", "queue", "max-size-buffers=0",
+        p = [src, "!", "videoconvert", "!"] + fit + ["video/x-raw,format=NV12", "!", "queue", "max-size-buffers=0",
              "max-size-time=0", "max-size-bytes=0", "!"] + enc + ["!", "h264parse", "!", "queue", "!",
              "matroskamux", "name=mux", "!", "filesink", "location=" + video]
         if audio >= 1:
@@ -364,12 +394,14 @@ def stop():
     os.makedirs(out_dir, exist_ok=True)
     geom = st.get("geom")
     # the portal's whole monitor, cut to the part chosen (wf-recorder's is already)
-    crop = crop_filter(video, geom) if (geom and st.get("portal")) else None
-    floating = floating_parts(video, geom, crop, st.get("float") or 0, st.get("kind") == "gif") if geom else None
-    if st.get("kind") == "gif":
-        return stop_gif(video, mic, out_dir, st, crop, floating)
+    # (a window's own stream is the window already)
+    crop = crop_filter(video, geom) if (geom and st.get("portal") and not st.get("window")) else None
+    # (Floating Window: a GIF of it is an animated WebP, which keeps the shadow)
+    floating = floating_parts(video, geom, crop, st.get("float") or 0, False) if geom else None
     if floating:
-        return stop_floating(video, mic, out_dir, st, crop, floating)
+        return stop_floating(video, mic, out_dir, st, crop, floating, st.get("kind") == "gif")
+    if st.get("kind") == "gif":
+        return stop_gif(video, mic, out_dir, st, crop)
     if crop:
         cut = os.path.join(DIR, "cut.mkv")
         r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-vf", crop, "-c:v", "libx264",
@@ -494,14 +526,29 @@ def floating_parts(video, geom, crop, radius, gif):
     return parts
 
 
-def stop_floating(video, mic, out_dir, st, crop, fl):
-    """Floating Window's video: the window on nothing, with its corners and
-    its shadow, kept transparent: a WebM (VP9 with an alpha channel; Opus
-    sound), beside the screencasts."""
-    out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.webm"))
+def stop_floating(video, mic, out_dir, st, crop, fl, anim=False):
+    """Floating Window's: the window on nothing, with its corners and its
+    shadow, kept transparent: a WebM (VP9 with an alpha channel; Opus sound),
+    or for a GIF (anim) an animated WebP (15 frames a second, at most 960 px
+    wide, as the GIF's), beside the screencasts."""
+    ext = "webp" if anim else "webm"
+    out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S." + ext))
     ins = ["-i", video, "-loop", "1", "-i", fl["shadow"], "-loop", "1", "-i", fl["mask"]]
     vf = "[0:v]setpts=PTS-STARTPTS,%sformat=rgba[v];[2:v]format=gray[m];[v][m]alphamerge=shortest=1[w];[1:v]format=rgba[s];" \
-         "[s][w]overlay=%d:%d:shortest=1,format=yuva420p[o]" % ((crop + ",") if crop else "", fl["pad"], fl["pad"])
+         "[s][w]overlay=%d:%d:shortest=1%s,format=yuva420p[o]" % ((crop + ",") if crop else "", fl["pad"], fl["pad"],
+                                                                   ",fps=15,scale='min(iw,960)':-2:flags=lanczos" if anim else "")
+    if anim:
+        dur = ["-t", "%.3f" % fl["secs"]] if fl["secs"] > 0 else ["-shortest"]
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *ins, "-an", "-filter_complex", vf, "-map", "[o]", *dur,
+                            "-c:v", "libwebp_anim", "-lossless", "0", "-quality", "80", "-loop", "0", out])
+        for f in (video, mic, fl["mask"], fl.get("shadow")):
+            if f and os.path.exists(f):
+                os.remove(f)
+        if r.returncode != 0:
+            sys.exit("the floating window's WebP could not be made")
+        notify.send("Screen Recording", "media-record-symbolic", "Screencast recorded", "Saved in Videos › Screencasts.")
+        print(out)
+        return
     maps = ["-map", "[o]"]
     has_mic = bool(st.get("mic")) and os.path.exists(mic)
     if has_mic:
@@ -529,7 +576,8 @@ def stop_floating(video, mic, out_dir, st, crop, fl):
 def stop_gif(video, mic, out_dir, st, crop, fl=None):
     """The recording as a GIF: 15 frames a second, at most 960 px wide, one
     palette made for it (palettegen / paletteuse), beside the screencasts;
-    Floating Window's (fl): the window's corners transparent."""
+    with fl (floating_parts with gif): the window's corners transparent,
+    all or nothing (Floating Window makes an animated WebP instead)."""
     out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.gif"))
     ins = ["-i", video]
     if fl:
@@ -566,13 +614,16 @@ def main(a):
     elif a[0] == "start":
         geom = parse_geom(a[2]) if len(a) > 2 else None
         kind = a[3] if len(a) > 3 and a[3] in ("gif", "video") else "video"
-        global FLOAT
+        global FLOAT, WINDOW
         FLOAT = int(a[4]) if len(a) > 4 and a[4].isdigit() else 0
+        WINDOW = (a[5], a[6] if len(a) > 6 else "") if len(a) > 5 and a[5] and kde_here() else None
         start(int(a[1]) if len(a) > 1 else 1, geom, kind)
     elif a[0] == "stop":
         stop()
     elif a[0] == "cancel":
         cancel()
+    elif a[0] == "portal" and len(a) > 2 and a[2] == "window":
+        sys.exit(portal_record(int(a[1]), window=(a[3] if len(a) > 3 else "", a[4] if len(a) > 4 else "")))
     elif a[0] == "portal":
         at = (int(a[3]), int(a[4])) if len(a) > 4 else None
         sys.exit(portal_record(int(a[1]) if len(a) > 1 else 1, a[2] if len(a) > 2 else "", at))

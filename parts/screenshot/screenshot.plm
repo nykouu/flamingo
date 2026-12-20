@@ -74,6 +74,7 @@ part Screenshot {
     fact shot.wi = -1
     fact shot.capt = false
     fact shot.rec = false
+    fact shot.rec_follow = false        // a window recorded alone, followed where it goes: no box to outline
     fact shot.rec_mon = 0               // the monitor it is of; its box in that monitor's own pixels
     fact shot.rec_x = 0
     fact shot.rec_y = 0
@@ -626,8 +627,11 @@ part Screenshot {
     let rp.below = shot.rec_y + shot.rec_h + 2 + rp.pad + rp.h <= screen.height - rp.pad
     let rp.above = shot.rec_y - 2 - rp.pad - rp.h >= rp.pad
     let rp.inside = not rp.below and not rp.above
-    let rp.x = round(clamp(shot.rec_x + shot.rec_w / 2 - rp.w / 2, rp.pad, screen.width - rp.pad - rp.w))
-    let rp.y = round(if(rp.below, shot.rec_y + shot.rec_h + 2 + rp.pad, if(rp.above, shot.rec_y - 2 - rp.pad - rp.h, shot.rec_y + shot.rec_h - rp.pad - rp.h)))
+    // (a window followed: at the bottom of its monitor, on the surface
+    // recordings leave out; its recording has only the window anyway)
+    let rp.x = round(if(shot.rec_follow, screen.width / 2 - rp.w / 2, clamp(shot.rec_x + shot.rec_w / 2 - rp.w / 2, rp.pad, screen.width - rp.pad - rp.w)))
+    let rp.y = round(if(shot.rec_follow, screen.height - rp.h - rp.pad * 6,
+                     if(rp.below, shot.rec_y + shot.rec_h + 2 + rp.pad, if(rp.above, shot.rec_y - 2 - rp.pad - rp.h, shot.rec_y + shot.rec_h - rp.pad - rp.h))))
     // the pill: the time (a red dot before it), Cancel (flat), Done (the accent)
     component ShotRecPill(x: number, y: number) {
         size: 300, 52
@@ -654,7 +658,7 @@ part Screenshot {
     // screen's edge), and the pill when it fits under or over the box
     group {
         z: 1000040
-        show: shot.rec and screen.index == shot.rec_mon
+        show: shot.rec and not shot.rec_follow and screen.index == shot.rec_mon
         let rb.x0 = shot.rec_x - 2
         let rb.y0 = shot.rec_y - 2
         let rb.x1 = shot.rec_x + shot.rec_w + 2
@@ -679,7 +683,7 @@ part Screenshot {
         captures: hidden
         keyboard: none
         screens: each max 4
-        open: shot.rec and rp.inside
+        open: shot.rec and (rp.inside or shot.rec_follow)
         group {
             show: screen.index == shot.rec_mon
             ShotRecPill(rp.x, rp.y)

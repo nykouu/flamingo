@@ -89,7 +89,8 @@ for (var i = 0; i < l.length; i++) {
         // (its shadow falls on it too)
         over = q.x - 24 < f.x + f.width && q.x + q.width + 24 > f.x && q.y - 24 < f.y + f.height && q.y + q.height + 24 > f.y;
     }
-    out.push({ id: String(w.internalId), over: over, on: String(w.output.name), x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a });
+    out.push({ id: String(w.internalId), over: over, on: String(w.output.name), x: f.x - g.x, y: f.y - g.y, w: f.width, h: f.height, fs: !!w.fullScreen, z: i, active: w === a,
+               app: String(w.desktopFileName || w.resourceClass || ""), title: String(w.caption || "") });
 }
 callDBus("org.flamingo.Shot", "/Shot", "org.flamingo.Shot", "Report", JSON.stringify({ mons: mons, cur: cur, wins: out }));
 """
