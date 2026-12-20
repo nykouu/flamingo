@@ -162,7 +162,7 @@ def main(a):
     cli = subprocess.Popen(["pw-cli"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            text=True, preexec_fn=pdeathsig)
     cli.stdin.write("create-node adapter { factory.name=support.null-audio-sink node.name=%s "
-                    "node.description=\"Screen Share (Other Apps Muted)\" media.class=Audio/Source/Virtual "
+                    "node.description=\"Screen Share (Exclusive Audio)\" media.class=Audio/Source/Virtual "
                     "audio.position=[ FL FR ] object.linger=false node.virtual=true priority.session=0 "
                     "priority.driver=0 }\n" % MUTED)
     cli.stdin.flush()

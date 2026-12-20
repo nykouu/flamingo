@@ -1571,7 +1571,7 @@ menu_button_icon=custom, menu_button_icon_path).
   and Ubuntu `pipewire-bin`, Fedora `pipewire-utils`, openSUSE `pipewire-tools`),
   and WirePlumber to follow `target.object`. Nothing to install or set up;
   there on this machine. While it runs, a silent virtual source, "Screen
-  Share (Other Apps Muted)", is listed among the inputs; it goes when the
+  Share (Exclusive Audio)", is listed among the inputs; it goes when the
   share ends. Its log: `$XDG_RUNTIME_DIR/flamingo-share-audio.log`.
 
 ## Default file manager and file dialogs (2026-12-08)
