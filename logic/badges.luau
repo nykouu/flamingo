@@ -7,6 +7,7 @@
 return function(bus)
 	local home = sys.ask("env", "HOME") or ""
 	local own = {}          -- canonical id -> what the program says
+	local pg = {}           -- canonical id -> its progress, 0 to 1
 	local shown = {}
 	local seen = {}         -- the notifications whose program had the keyboard since: not counted
 	local function key(s)
@@ -33,6 +34,12 @@ return function(bus)
 		return 0
 	end
 	bus.badge_of = of
+	local function progress_of(id, name)
+		for _, s in ipairs({ id or "", name or "" }) do
+			if s ~= "" and pg[key(s)] then return pg[key(s)] end
+		end
+		return -1
+	end
 	local function draw()
 		for k = 0, 11 do
 			if fact["win.dock.0." .. k .. ".focused"] == true then
@@ -43,10 +50,19 @@ return function(bus)
 		end
 		for k = 0, 11 do set("dk.bd." .. k, of(text["dk.id." .. k], text["dk.nm." .. k])) end
 		for j = 0, 9 do set("dk.xbd." .. j, of("", text["dk.xnm." .. j])) end
+		for k = 0, 11 do set("dk.pg." .. k, progress_of(text["dk.id." .. k], text["dk.nm." .. k])) end
+		for j = 0, 9 do set("dk.xpg." .. j, progress_of("", text["dk.xnm." .. j])) end
 		if bus.badges_drawn then bus.badges_drawn() end
 	end
 	bus.heard({ "badges", "dk.items", "fact:ui.badges", "fact:win.focus" }, draw)
 	spawn("python3", { home .. "/.config/pleamar/wm/tools/launcher-badges.py" }, function(line)
+		local f, pgid = (line or ""):match("^p (%-?[%d.]+) (.+)$")
+		if pgid then
+			f = tonumber(f) or -1
+			pg[key(pgid)] = f >= 0 and f or nil
+			draw()
+			return
+		end
 		local n, id = (line or ""):match("^(%d+) (.+)$")
 		if not id then return end
 		own[key(id)] = tonumber(n)

@@ -47,9 +47,10 @@ part LiteDock {
                 image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
                 AppBadge(ix + shell.padding, iy + shell.padding, dk.isz, dk.bd.$k) { show: dk.bd.$k > 0 }
                 ellipse { at: if(dk.vert, dk.bx + 4, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2); radius: 2.5
-                          color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: wn > 0 and not dk.line }
+                          color: if(dk.vert, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.pg.$k < 0 and not dk.line }
                 box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
-                      color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.line }
+                      color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.pg.$k < 0 and dk.line }
+                AppProgress(if(dk.vert, dk.bx + 3.5, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2.5), dk.isz * 3 / 4, dk.vert, dk.pg.$k, shell.system_fg_color) { show: dk.pg.$k >= 0 }
                 zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and k < dk.n
                                   label: "{dk.nm.$k}"; role: button }
                 group {

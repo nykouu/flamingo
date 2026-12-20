@@ -5,9 +5,24 @@
 part AppBadges {
     repeat k in 0..12 {
         fact dk.bd.$k = 0               // an item's own (win.dock.0.k)
+        fact dk.pg.$k = -1              // its progress, 0 to 1 (-1: none)
     }
     repeat j in 0..10 {
         fact dk.xbd.$j = 0              // a running one's without an item here (dk.xn)
+        fact dk.xpg.$j = -1
+    }
+    // What a program says it is doing, 0 to 1 (a copy, a conversion: the
+    // launcher entry's progress), in place of its running indicator: a
+    // track in the indicator's colour and the done part in the accent's, as
+    // long as the icon (cx, cy: its middle; len: its length; vert: along a
+    // left or right dock)
+    component AppProgress(cx: number, cy: number, len: number, vert: bool, p: number, fg: color) {
+        size: len, 4
+        let t = 4
+        let d = clamp(p, 0, 1)
+        box { from: if(vert, cx - t / 2, cx - len / 2), if(vert, cy - len / 2, cy - t / 2); size: if(vert, t, len), if(vert, len, t); corner: t / 2; color: fg; opacity: 0.3 }
+        box { from: if(vert, cx - t / 2, cx - len / 2), if(vert, cy + len / 2 - max(len * d, t), cy - t / 2); size: if(vert, t, max(len * d, t)), if(vert, max(len * d, t), t)
+              corner: t / 2; color: accent_bg_color }
     }
     // a pill over an icon's top right corner, a third of its height
     // (x, y: the icon's corner; s: its size; n: how many)

@@ -78,9 +78,10 @@ part Taskbar {
                 image dki.$k { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
                 AppBadge(x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2, tk.is, dk.bd.$k) { show: dk.bd.$k > 0 }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tk.iy - 1.5; size: if(foc, 18, 8), 3; corner: 1.5
-                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: run and not tk.dots }
+                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: run and not tk.dots and dk.pg.$k < 0 }
                 ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
-                          show: run and tk.dots }
+                          show: run and tk.dots and dk.pg.$k < 0 }
+                AppProgress(x + tk.bw / 2, tk.iy, tk.is, false, dk.pg.$k, tb.fg) { show: dk.pg.$k >= 0 }
                 zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and vis and pe.v.3; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
@@ -135,8 +136,9 @@ part Taskbar {
                 image dkxi.$j { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
                 AppBadge(x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2, tk.is, dk.xbd.$j) { show: dk.xbd.$j > 0 }
                 box { from: x + tk.bw / 2 - if(foc, 9, 4), tk.iy - 1.5; size: if(foc, 18, 8), 3; corner: 1.5
-                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: not tk.dots }
-                ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: tk.dots }
+                      color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: not tk.dots and dk.xpg.$j < 0 }
+                ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: tk.dots and dk.xpg.$j < 0 }
+                AppProgress(x + tk.bw / 2, tk.iy, tk.is, false, dk.xpg.$j, tb.fg) { show: dk.xpg.$j >= 0 }
                 zone box tkxz.$j { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and xv and pe.v.3; label: "{dk.xnm.$j}"; role: button }
                 group {
                     opacity: tkxz.$j.hover * (apm.open < 0) * (xk < 0 or hp.k != xk)
