@@ -1565,6 +1565,14 @@ menu_button_icon=custom, menu_button_icon_path).
   PyGObject, and `pw-dump` (pipewire) to find its node: the same packages
   as Screen recording above (`pkgsPlasmaRecord`). Nothing more to install;
   all there on this machine.
+- **A shared window's sound alone** (tools/share-audio.py, run by
+  tools/share-portal.py while a window is shared, 2026-12-19): `pw-dump`,
+  `pw-cli` and `pw-metadata`, PipeWire's own tools (Arch `pipewire`, Debian
+  and Ubuntu `pipewire-bin`, Fedora `pipewire-utils`, openSUSE `pipewire-tools`),
+  and WirePlumber to follow `target.object`. Nothing to install or set up;
+  there on this machine. While it runs, a silent virtual source, "Screen
+  Share (Other Apps Muted)", is listed among the inputs; it goes when the
+  share ends. Its log: `$XDG_RUNTIME_DIR/flamingo-share-audio.log`.
 
 ## Default file manager and file dialogs (2026-12-08)
 

@@ -961,6 +961,22 @@ Discord or OBS in a real session, nor its cost measured there (CPU
 compositing). A changed share-portal.py is used once the backend starts
 again (the next login, or once it is ended).
 
+A shared window's sound (2026-12-19): Discord on Linux records every program
+that plays sound, one `discord_capture` stream aimed at each, whatever was
+chosen (it is told only the picture). When a window is shared,
+share-portal.py runs tools/share-audio.py with the window's process (the
+shell's answer carries KWin's `pid`; a choice kept from before finds it by
+the window's app and title) and the portal's video nodes. It moves the
+captures of the programs taking that video, when aimed at another program's
+playback, to a silent source of its own (the default metadata's
+`target.object`); the window's program, with what it started and what its
+own program started (a browser's audio process), stays, and so do captures
+of a device (a microphone). A whole display shared is left as it is. Ended
+(the session closes: SIGTERM), it puts them back. Checked on this machine
+with silent `pw-play` and `pw-record` streams through the real PipeWire and
+WirePlumber: the other program's recorder moved to the silent source, the
+window's kept, both back afterwards. Not yet with Discord itself in a share.
+
 ## OSDs over fullscreen windows (2026-12-07)
 
 The volume, microphone and brightness OSD and the workspace switcher popup are

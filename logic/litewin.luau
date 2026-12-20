@@ -602,7 +602,7 @@ return function(bus)
 		local remember = fact["ss.canrem"] ~= true or fact["ss.rem"] == true
 		if k >= 100 then a = { output = mon_id(k - 100), remember = remember }
 		elseif k == 99 then a = { output = "Workspace", remember = remember }
-		elseif k >= 0 and share_wins[k + 1] then a = { window = { share_wins[k + 1].app, share_wins[k + 1].title }, remember = remember } end
+		elseif k >= 0 and share_wins[k + 1] then a = { window = { share_wins[k + 1].app, share_wins[k + 1].title }, pid = tonumber(share_wins[k + 1].pid) or 0, remember = remember } end
 		share_close()
 		if helper then write(helper, "share " .. json.encode(a) .. "\n") end
 	end)
@@ -612,7 +612,7 @@ return function(bus)
 		if not (helper and plasma) then return end
 		local outs, l = {}, {}
 		for k = 0, math.min(tonumber(fact["mon.n"]) or 0, 4) - 1 do outs[#outs + 1] = mon_id(k) end
-		for _, w in ipairs(wins) do l[#l + 1] = { w.app, w.title } end
+		for _, w in ipairs(wins) do l[#l + 1] = { w.app, w.title, tonumber(w.pid) or 0 } end
 		if #outs == 0 then return end
 		-- (an empty table is JSON's {} here: the first one always is a list)
 		local js = '{"outputs":' .. json.encode(outs) .. ',"windows":' .. (#l > 0 and json.encode(l) or "[]") .. "}"

@@ -187,6 +187,8 @@ def serve():
             return
         if s.get("stitch"):
             s["stitch"].force_exit()     # (the stitched All Displays: share-stitch.py)
+        if s.get("audio"):
+            s["audio"].send_signal(15)   # (a window's sound alone: share-audio.py puts things back)
         if tell:
             try:
                 bus.emit_signal(None, handle, SESSION, "Closed", None)
@@ -248,7 +250,20 @@ def serve():
         except GLib.Error:
             pass
 
-        def go(options, remember=True):
+        def window_sound(pid, res):
+            """A window shared: the app taking it hears that window's program
+            alone (Discord records every program: tools/share-audio.py)."""
+            nodes = [str(n) for n, _ in (res["streams"].unpack() if "streams" in res else [])]
+            if not pid or not nodes or session not in sessions:
+                return
+            try:
+                launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+                launcher.set_stderr_file_path(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-share-audio.log"))
+                sessions[session]["audio"] = launcher.spawnv([sys.executable, os.path.join(HERE, "share-audio.py"), str(pid)] + nodes)
+            except GLib.Error as e:
+                say("share-audio:", e.message)
+
+        def go(options, remember=True, pid=0):
             """KDE's portal: the sources (with a choice to restore, or not), then the start."""
             def started(r, err):
                 if err:
@@ -259,6 +274,8 @@ def serve():
                 if not remember and r.get_child_value(0).get_uint32() == OK:
                     res.pop("restore_data", None)
                     res["persist_mode"] = V("u", 0)
+                if r.get_child_value(0).get_uint32() == OK:
+                    window_sound(pid, res)
                 answer(V("(ua{sv})", (r.get_child_value(0).get_uint32(), res)))
 
             def selected(r, err):
@@ -361,7 +378,8 @@ def serve():
                 data = choice([a["output"]] if a.get("output") else [], [tuple(a["window"])] if a.get("window") else [])
                 remember = bool(persist and a.get("remember"))
                 go(dict(opts, restore_data=V("(suv)", ("KDE", 1, V("ay", data))),
-                        persist_mode=V("u", persist if remember else 0)), remember)
+                        persist_mode=V("u", persist if remember else 0)), remember,
+                   int(a.get("pid") or 0) if a.get("window") else 0)
             else:
                 answer(V("(ua{sv})", (CANCELLED, {})))
 
@@ -397,7 +415,13 @@ def serve():
             # (a window's title may have changed: KDE's portal finds the nearest)
             if d is None or (all(o in d["outputs"] or o == "Workspace" for o in outs)
                              and all(any(w[0] == x[0] for x in d["windows"]) for w in wins)):
-                go(opts)
+                # (the window's program: the one of that title, else of that app)
+                pid = 0
+                if d is not None and len(wins) == 1:
+                    same = [x for x in d["windows"] if x[0] == wins[0][0] and len(x) > 2]
+                    best = [x for x in same if x[1] == wins[0][1]] or same
+                    pid = int(best[0][2] or 0) if best else 0
+                go(opts, True, pid)
             else:
                 ask()
         desktop(known)
