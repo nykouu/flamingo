@@ -655,7 +655,7 @@ sections stay hidden.
 | grim, wl-clipboard, notify-send | `pacman -S grim wl-clipboard libnotify` (dnf: `grim wl-clipboard libnotify`; zypper: `grim wl-clipboard libnotify-tools`; apt: `grim wl-clipboard libnotify-bin`); in installer/system.go's core lists | grim takes the screen (wlr-screencopy, which pleamar-wm has), wl-copy puts the picture on the clipboard, notify-send says "Screenshot captured" | **no**: grim and wl-clipboard are not installed on this machine |
 | The screenshot keys | `PLEAMAR_CONFIG=~/.config/pleamar python3 tools/keys-conf.py sync` (installer: after Flamingo's keys.conf block, every run) | adds `bind Print screenshot_ui`, `Shift+Print screenshot_full`, `Alt+Print screenshot_window` once, after a `# flamingo-screenshot-keys` line; the user's own lines stay | yes |
 | Where pictures go | `~/Pictures/Screenshots` (xdg-user-dir PICTURES), made when the first one is saved; named as GNOME does, "Screenshot From YYYY-MM-DD HH-MM-SS.png" | Save to File | made on first use |
-| The switches | `shot_pointer`, `shot_save`, `shot_alpha` in ~/.config/flamingo/settings.conf | Show Pointer, Save to File, Transparent Window | made on first change |
+| The switches | `shot_pointer`, `shot_save`, `shot_alpha` in ~/.config/flamingo/settings.conf | Show Pointer, Save to File, Floating Window | made on first change |
 | Its working files | ~/.cache/flamingo/screenshot (the frozen screen, the picture) | | made on first use |
 
 ## 31. A round of options and fixes (2026-12-02)
@@ -694,6 +694,11 @@ sections stay hidden.
   by ffmpeg and mixed in with `amix` when it stops. Setting
   `screenrec_audio` (0 none, 1 system, 2 system and microphone) in
   `~/.config/flamingo/settings.conf`.
+- **Floating Window recordings** (the screenshot tool's switch, for a window
+  recorded as a GIF or a video, 2026-12-20): ffmpeg's `alphamerge` and
+  `overlay`, its `libvpx-vp9` and `libopus` encoders (a video is a WebM with
+  transparency), and Pillow for the corners and the shadow. All part of the
+  usual ffmpeg packages and python-pillow; there on this machine.
 - **Desktop icons** (`tools/desktop-icons.py`): reads the XDG Desktop folder
   (`xdg-user-dir DESKTOP`); "New Folder" creates folders there, "Move to
   Trash" uses `gio trash`. Needs python3-gobject (already a dependency).

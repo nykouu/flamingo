@@ -68,7 +68,7 @@ return function(opt)
 		local args = { TOOL, "start", tostring(tonumber(fact["rec.audio"]) or 1) }
 		if region then
 			args = { TOOL, "start", region.gif and "0" or tostring(tonumber(fact["rec.audio"]) or 1),
-				region.geom, region.gif and "gif" or "video" }
+				region.geom, region.gif and "gif" or "video", tostring(region.float or 0) }
 		end
 		-- (the menu, or the screenshot tool, fades out of the picture first)
 		after(300, function()
@@ -96,10 +96,13 @@ return function(opt)
 	on("qs.rec_toggle", function()
 		if fact["rec.on"] == true then stop() else start() end
 	end)
-	require("logic/bus").rec_region = function(gif, x, y, w, h, m, k)
+	-- (float: a window's corner radius, for Floating Window: it is recorded
+	-- on nothing, with its corners and a shadow; 0 as it is)
+	require("logic/bus").rec_region = function(gif, x, y, w, h, m, k, float)
 		if fact["rec.on"] == true then return false end
 		local r = function(v) return tostring(math.floor((tonumber(v) or 0) + 0.5)) end
 		start({ gif = gif, geom = table.concat({ r(x), r(y), r(w), r(h), r(m.w), r(m.x), r(m.y), tostring(m.name) }, ","), k = k,
+			float = math.max(0, math.floor((tonumber(float) or 0) + 0.5)),
 			x = tonumber(x) or 0, y = tonumber(y) or 0, w = tonumber(w) or 0, h = tonumber(h) or 0 })
 		return true
 	end

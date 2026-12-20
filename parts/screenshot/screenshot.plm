@@ -8,8 +8,8 @@
 //   - a drag draws a box: letting go takes it;
 //   - a click where there is no window takes the whole screen (and Enter);
 //   - the bar at the bottom: Show Pointer, Save to File (off: the clipboard
-//     only), Transparent Window (a window on nothing, its corners and a
-//     shadow), and Cancel.
+//     only), Floating Window (a window on nothing, its corners and a
+//     shadow; in a GIF its corners, in a video both, as a WebM), and Cancel.
 // The picture is copied (and saved) at once; then the editor opens on it:
 // Pen, Highlighter, Arrow, Box, Redact, six colours, Undo; Done copies (and
 // saves) it again with what was drawn on it, Close leaves it as it was.
@@ -25,7 +25,7 @@ part Screenshot {
     event shot.open ->
     event shot.cancel ->
     event shot.take ->                  // 0 a box, 1 a window, 2 the monitor (shot.mon), 3 all of them (the box in shot.rx … shot.rh)
-    event shot.opt ->                   // 0 Show Pointer, 1 Save to File, 2 Transparent Window, 3 Annotate
+    event shot.opt ->                   // 0 Show Pointer, 1 Save to File, 2 Floating Window, 3 Annotate
     event shot.p0 ->                    // the editor: a press, a move, a release (x·10⁵ + y, ten-thousandths of the picture)
     event shot.pt ->
     event shot.p1 ->
@@ -373,7 +373,8 @@ part Screenshot {
                                           label: pick(k, "Image", "GIF", "Video"); role: toggle; checked: shot.mode == k }
                     on press shot.mz.$k { shot.mode = k }
                 }
-                // (the switches are for pictures: dimmed and still while recording is chosen)
+                // (the switches are for pictures: dimmed and still while recording is
+                // chosen; Floating Window is for recordings of a window too)
                 group {
                 opacity: if(shot.mode == 0, 1, 0.5)
                 box { from: shot.t0x, shot.by0 + 8; size: shot.tw0, 36; corner: 18; color: if(shot.ptr, mix(accent_bg_color, shell.accent_hover, shot.tz0.hover), shell.system_fg_color)
@@ -390,13 +391,16 @@ part Screenshot {
                      color: if(shot.save, accent_fg_color, shell.system_fg_color); measure: shot.t1m }
                 zone box shot.tz1 { from: shot.t1x, shot.by0 + 8; size: shot.tw1, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Save to File"; role: toggle; checked: shot.save }
                 on press shot.tz1 { emit shot.opt(1) }
+                }
                 box { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; color: if(shot.alpha, mix(accent_bg_color, shell.accent_hover, shot.tz2.hover), shell.system_fg_color)
                       opacity: if(shot.alpha, 1, 0.08 + 0.06 * shot.tz2.hover) }
                 image iw_focus_windows { at: shot.t2x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.alpha, accent_fg_color, shell.system_fg_color) }
-                text "Transparent Window" { at: shot.t2x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
+                text "Floating Window" { at: shot.t2x + shell.padding * 3 + shell.icon, shot.by0 + 8 + 18; anchor: left center; size: font.base; weight: 700; family: font.ui
                      color: if(shot.alpha, accent_fg_color, shell.system_fg_color); measure: shot.t2m }
-                zone box shot.tz2 { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; cursor: pointer; active: shot.mode == 0; label: "Transparent Window"; role: toggle; checked: shot.alpha }
+                zone box shot.tz2 { from: shot.t2x, shot.by0 + 8; size: shot.tw2, 36; corner: 18; cursor: pointer; label: "Floating Window"; role: toggle; checked: shot.alpha }
                 on press shot.tz2 { emit shot.opt(2) }
+                group {
+                opacity: if(shot.mode == 0, 1, 0.5)
                 box { from: shot.t3x, shot.by0 + 8; size: shot.tw3, 36; corner: 18; color: if(shot.ann, mix(accent_bg_color, shell.accent_hover, shot.tz3.hover), shell.system_fg_color)
                       opacity: if(shot.ann, 1, 0.08 + 0.06 * shot.tz3.hover) }
                 image iw_document_edit { at: shot.t3x + shell.padding * 2, shot.by0 + 8 + 18 - shell.icon / 2; size: shell.icon, shell.icon; tint: if(shot.ann, accent_fg_color, shell.system_fg_color) }

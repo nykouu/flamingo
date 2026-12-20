@@ -19,6 +19,14 @@ beside it by ffmpeg and mixed in when it stops.
                               records just that, the portal's whole monitor is cut
                               to it when it stops; a GIF is made from it by ffmpeg
                               (15 frames a second, at most 960 wide, its own palette)
+  screenrec.py start AUDIO GEOM gif|video RADIUS
+                              the same, of a window, as Floating Window has it: on
+                              nothing, its corners (RADIUS, logical pixels) cut and,
+                              in a video, Adwaita's shadow under it, as the
+                              screenshot's (tools/screenshot.py take); a video with
+                              its transparency is a WebM (VP9), MP4 has none; a
+                              GIF's transparency is all or nothing: its corners,
+                              no shadow
   screenrec.py stop           ends it; prints the file (~/Videos/Screencasts)
   screenrec.py cancel         ends it and keeps nothing (the screenshot tool's Cancel)
   screenrec.py check          "ok", or what is missing
@@ -74,6 +82,7 @@ def kde_here():
 
 
 STATUS = os.path.join(DIR, "portal.status")
+FLOAT = 0           # Floating Window: the window's corner radius (start's last argument)
 
 
 def parse_geom(g):
@@ -122,7 +131,8 @@ def portal_start(audio, geom=None, kind="video"):
     else:
         p.send_signal(signal.SIGINT)
         sys.exit("the portal did not answer")
-    st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True, "geom": geom, "kind": kind}
+    st = {"rec": p.pid, "mic": None, "audio": audio, "t": time.time(), "portal": True, "geom": geom, "kind": kind,
+          "float": FLOAT}
     if audio == 2 and shutil.which("ffmpeg"):
         src = default_node("source") or "@DEFAULT_SOURCE@"
         m = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "pulse", "-i", src, "-c:a", "libopus",
@@ -306,7 +316,7 @@ def start(audio, geom=None, kind="video"):
     log = open(os.path.join(DIR, "wf-recorder.log"), "w")
     rec = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     st = {"rec": rec.pid, "mic": None, "audio": audio, "t": time.time(), "kind": kind,
-          "geom": geom}
+          "geom": geom, "float": FLOAT}
     if audio == 2 and shutil.which("ffmpeg"):
         src = default_node("source") or "@DEFAULT_SOURCE@"
         if src:
@@ -355,8 +365,11 @@ def stop():
     geom = st.get("geom")
     # the portal's whole monitor, cut to the part chosen (wf-recorder's is already)
     crop = crop_filter(video, geom) if (geom and st.get("portal")) else None
+    floating = floating_parts(video, geom, crop, st.get("float") or 0, st.get("kind") == "gif") if geom else None
     if st.get("kind") == "gif":
-        return stop_gif(video, mic, out_dir, st, crop)
+        return stop_gif(video, mic, out_dir, st, crop, floating)
+    if floating:
+        return stop_floating(video, mic, out_dir, st, crop, floating)
     if crop:
         cut = os.path.join(DIR, "cut.mkv")
         r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-vf", crop, "-c:v", "libx264",
@@ -428,13 +441,111 @@ def crop_filter(video, geom):
     return "crop=%d:%d:%d:%d" % (w, h, x, y)
 
 
-def stop_gif(video, mic, out_dir, st, crop):
+def video_size(video):
+    """(width, height, seconds) of a recording, or None"""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=width,height:format=duration", "-of", "json", video], capture_output=True,
+                             text=True, timeout=10).stdout
+        d = json.loads(out)
+        s = d["streams"][0]
+        return int(s["width"]), int(s["height"]), float(d.get("format", {}).get("duration") or 0)
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def floating_parts(video, geom, crop, radius, gif):
+    """Floating Window's pieces, drawn once (Pillow): the window's corners as a
+    mask, and for a video its shadow on a canvas with room for it (Adwaita's
+    0 2 14 at 32 %, as tools/screenshot.py draws a screenshot's). A dict with
+    the files, the margin and the length, or None (not floating, or no Pillow)."""
+    if radius <= 0 or not shutil.which("ffprobe"):
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageFilter
+    except ImportError:
+        return None
+    size = video_size(video)
+    if not size:
+        return None
+    w, h, secs = size
+    if crop:
+        w, h = [int(v) for v in crop[len("crop="):].split(":")[:2]]
+    k = w / float(max(geom["w"], 1))
+    r = round(radius * k)
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=255)
+    if gif:
+        # (all or nothing: its corners alone, as the picture's are)
+        mask = mask.point(lambda v: 255 if v >= 128 else 0)
+    mfile = os.path.join(DIR, "float-mask.png")
+    mask.save(mfile)
+    parts = {"mask": mfile, "pad": 0, "w": w, "h": h, "secs": secs}
+    if not gif:
+        pad = round(40 * k)
+        pad += pad % 2                       # (4:2:0 wants the canvas even)
+        canvas = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+        dark = Image.new("RGBA", (w, h), (0, 0, 0, round(255 * 0.32)))
+        canvas.paste(dark, (pad, pad + round(4 * k)), mask)
+        canvas = canvas.filter(ImageFilter.GaussianBlur(14 * k))
+        sfile = os.path.join(DIR, "float-shadow.png")
+        canvas.save(sfile)
+        parts.update(shadow=sfile, pad=pad)
+    return parts
+
+
+def stop_floating(video, mic, out_dir, st, crop, fl):
+    """Floating Window's video: the window on nothing, with its corners and
+    its shadow, kept transparent: a WebM (VP9 with an alpha channel; Opus
+    sound), beside the screencasts."""
+    out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.webm"))
+    ins = ["-i", video, "-loop", "1", "-i", fl["shadow"], "-loop", "1", "-i", fl["mask"]]
+    vf = "[0:v]setpts=PTS-STARTPTS,%sformat=rgba[v];[2:v]format=gray[m];[v][m]alphamerge=shortest=1[w];[1:v]format=rgba[s];" \
+         "[s][w]overlay=%d:%d:shortest=1,format=yuva420p[o]" % ((crop + ",") if crop else "", fl["pad"], fl["pad"])
+    maps = ["-map", "[o]"]
+    has_mic = bool(st.get("mic")) and os.path.exists(mic)
+    if has_mic:
+        ins += ["-i", mic]
+    if has_mic and st.get("audio", 0) >= 1:
+        vf += ";[0:a][3:a]amix=inputs=2:duration=first:dropout_transition=0[a]"
+        maps += ["-map", "[a]"]
+    elif has_mic:
+        maps += ["-map", "3:a"]
+    elif st.get("audio", 0) >= 1:
+        maps += ["-map", "0:a?"]
+    dur = ["-t", "%.3f" % fl["secs"]] if fl["secs"] > 0 else ["-shortest"]
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *ins, "-filter_complex", vf, *maps, *dur,
+                        "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30", "-deadline", "realtime",
+                        "-cpu-used", "8", "-row-mt", "1", "-auto-alt-ref", "0", "-c:a", "libopus", out])
+    for f in (video, mic, fl["mask"], fl.get("shadow")):
+        if f and os.path.exists(f):
+            os.remove(f)
+    if r.returncode != 0:
+        sys.exit("the floating window's video could not be made")
+    notify.send("Screen Recording", "media-record-symbolic", "Screencast recorded", "Saved in Videos › Screencasts.")
+    print(out)
+
+
+def stop_gif(video, mic, out_dir, st, crop, fl=None):
     """The recording as a GIF: 15 frames a second, at most 960 px wide, one
-    palette made for it (palettegen / paletteuse), beside the screencasts."""
+    palette made for it (palettegen / paletteuse), beside the screencasts;
+    Floating Window's (fl): the window's corners transparent."""
     out = os.path.join(out_dir, datetime.datetime.fromtimestamp(st.get("t", time.time())).strftime("Screencast From %Y-%m-%d %H-%M-%S.gif"))
-    vf = ((crop + ",") if crop else "") + "fps=15,scale='min(iw,960)':-2:flags=lanczos,split[a][b];" \
-         "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
-    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-an", "-filter_complex", vf, out])
+    ins = ["-i", video]
+    if fl:
+        ins += ["-loop", "1", "-i", fl["mask"]]
+        vf = "[0:v]setpts=PTS-STARTPTS,%sformat=rgba[v];[1:v]format=gray[m];[v][m]alphamerge=shortest=1," % ((crop + ",") if crop else "") + \
+             "fps=15,scale='min(iw,960)':-2:flags=lanczos,split[a][b];" \
+             "[a]palettegen=stats_mode=diff:reserve_transparent=1[p];" \
+             "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle:alpha_threshold=128"
+        dur = ["-t", "%.3f" % fl["secs"]] if fl["secs"] > 0 else ["-shortest"]
+    else:
+        vf = ((crop + ",") if crop else "") + "fps=15,scale='min(iw,960)':-2:flags=lanczos,split[a][b];" \
+             "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
+        dur = []
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *ins, "-an", "-filter_complex", vf, *dur, out])
+    if fl and os.path.exists(fl["mask"]):
+        os.remove(fl["mask"])
     for f in (video, mic):
         if os.path.exists(f):
             os.remove(f)
@@ -455,6 +566,8 @@ def main(a):
     elif a[0] == "start":
         geom = parse_geom(a[2]) if len(a) > 2 else None
         kind = a[3] if len(a) > 3 and a[3] in ("gif", "video") else "video"
+        global FLOAT
+        FLOAT = int(a[4]) if len(a) > 4 and a[4].isdigit() else 0
         start(int(a[1]) if len(a) > 1 else 1, geom, kind)
     elif a[0] == "stop":
         stop()

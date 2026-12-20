@@ -213,7 +213,9 @@ return function(bus, opt)
 			close()
 			if not rr then log("screenshot: no screen recording here") return end
 			if x1 - x0 < 2 or y1 - y0 < 2 then return end
-			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k) then log("screenshot: already recording") end
+			-- (Floating Window: a window recorded on nothing, its corners and a shadow)
+			local float = (K == "window" and fact["shot.alpha"] == true) and math.max(n("shot.wr"), 1) or 0
+			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k, float) then log("screenshot: already recording") end
 			return
 		end
 		fact["shot.busy"] = true
