@@ -32,6 +32,12 @@ beside it by ffmpeg and mixed in when it stops.
                               window's own stream, following it where it goes and
                               with nothing over it; Flamingo's portal is told which
                               (PRESELECT, tools/share-portal.py) so nothing is asked
+  screenrec.py follow ID      while a recording runs, where KWin's window ID is
+                              (its internalId), a line each time it moves or
+                              changes size: "X Y W H MONITOR", logical pixels from
+                              that monitor's corner; "gone" when it closes or is
+                              minimized (the outline the shell draws around it,
+                              logic/screenrec.luau)
   screenrec.py stop           ends it; prints the file (~/Videos/Screencasts)
   screenrec.py cancel         ends it and keeps nothing (the screenshot tool's Cancel)
   screenrec.py check          "ok", or what is missing
@@ -306,6 +312,90 @@ def portal_record(audio, name="", at=None, window=None):
     except GLib.Error:
         pass
     return 0
+
+
+# (KWin: the window's frame where it is now, each time it moves, to Follow)
+FOLLOW_JS = r"""
+var id = "%s", w = null, l = workspace.windowList ? workspace.windowList() : workspace.stackingOrder;
+for (var i = 0; i < l.length; i++) if (String(l[i].internalId) === id) w = l[i];
+function tell() {
+    if (!w || w.deleted || w.minimized) { callDBus("org.flamingo.RecFollow", "/Follow", "org.flamingo.RecFollow", "Report", "gone"); return; }
+    var f = w.frameGeometry, g = w.output ? w.output.geometry : { x: 0, y: 0 };
+    callDBus("org.flamingo.RecFollow", "/Follow", "org.flamingo.RecFollow", "Report",
+             [Math.round(f.x - g.x), Math.round(f.y - g.y), Math.round(f.width), Math.round(f.height), String(w.output ? w.output.name : "")].join(" "));
+}
+if (w) {
+    w.frameGeometryChanged.connect(tell);
+    if (w.outputChanged) w.outputChanged.connect(tell);
+    w.minimizedChanged.connect(tell);
+    w.closed.connect(function () { w = null; tell(); });
+}
+tell();
+"""
+
+
+def follow(wid):
+    """FOLLOW_JS in KWin for as long as the recording runs (state.json is
+    there), its reports printed; unloaded at the end."""
+    if not re.fullmatch(r"[\w{}-]+", wid or ""):
+        sys.exit("follow: a KWin window id")
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    loop = GLib.MainLoop()
+    node = Gio.DBusNodeInfo.new_for_xml("<node><interface name='org.flamingo.RecFollow'><method name='Report'>"
+                                        "<arg type='s' direction='in'/></method></interface></node>")
+    last = [None]
+
+    def called(conn, sender, path, iface, method, params, inv):
+        line = params.unpack()[0]
+        inv.return_value(None)
+        if line != last[0]:
+            last[0] = line
+            try:
+                print(line, flush=True)
+            except BrokenPipeError:
+                loop.quit()
+    reg = bus.register_object("/Follow", node.interfaces[0], called, None, None)
+    owner = Gio.bus_own_name_on_connection(bus, "org.flamingo.RecFollow", Gio.BusNameOwnerFlags.REPLACE, None, None)
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-recfollow-%d.js" % os.getpid())
+    name = "flamingo-recfollow-%d" % os.getpid()
+    with open(path, "w") as fh:
+        fh.write(FOLLOW_JS % wid)
+
+    def kwin(method, args=None, rtype=None):
+        return bus.call_sync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", method, args,
+                             GLib.VariantType(rtype) if rtype else None, Gio.DBusCallFlags.NONE, 3000, None)
+
+    def recording():
+        if not os.path.exists(STATE):
+            loop.quit()
+            return False
+        return True
+    try:
+        from gi.repository import GLibUnix
+        add_signal = GLibUnix.signal_add
+    except ImportError:                     # (PyGObject before 3.50)
+        add_signal = GLib.unix_signal_add
+    for s in (signal.SIGTERM, signal.SIGINT):
+        add_signal(GLib.PRIORITY_DEFAULT, s, lambda *_: (loop.quit(), False)[1])
+    try:
+        kwin("loadScript", GLib.Variant("(ss)", (path, name)), "(i)")
+        kwin("start")
+        GLib.timeout_add(500, recording)
+        loop.run()
+    except GLib.Error as e:
+        print("follow: " + e.message, file=sys.stderr)
+    finally:
+        try:
+            kwin("unloadScript", GLib.Variant("(s)", (name,)))
+        except GLib.Error:
+            pass
+        Gio.bus_unown_name(owner)
+        bus.unregister_object(reg)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def first_monitor():
@@ -620,6 +710,8 @@ def main(a):
         start(int(a[1]) if len(a) > 1 else 1, geom, kind)
     elif a[0] == "stop":
         stop()
+    elif a[0] == "follow":
+        follow(a[1] if len(a) > 1 else "")
     elif a[0] == "cancel":
         cancel()
     elif a[0] == "portal" and len(a) > 2 and a[2] == "window":

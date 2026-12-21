@@ -49,6 +49,25 @@ return function(opt)
 	local function untool()
 		if fact["shot.rec"] == true then fact["shot.rec"] = false end
 	end
+	local function mine_gen() return gen end
+	-- the window's place while it is recorded: "X Y W H MONITOR" lines from
+	-- tools/screenrec.py follow (it ends with the recording)
+	local function follow(id, names, g)
+		pcall(spawn, "python3", { TOOL, "follow", id }, function(line)
+			if g ~= gen or fact["rec.on"] ~= true then return end
+			local x, y, w, h, name = (line or ""):match("^(%-?%d+) (%-?%d+) (%d+) (%d+) (%S*)$")
+			local k = nil
+			for i, n in ipairs(names) do if n == name then k = i - 1 end end
+			if not x or not k then
+				fact["shot.rec_follow"] = true          -- (gone, minimized, or where no copy is)
+				return
+			end
+			fact["shot.rec_mon"] = k
+			fact["shot.rec_x"], fact["shot.rec_y"] = tonumber(x), tonumber(y)
+			fact["shot.rec_w"], fact["shot.rec_h"] = tonumber(w), tonumber(h)
+			fact["shot.rec_follow"] = false
+		end, function() end)
+	end
 	local function stop(discard)
 		if busy then return end
 		busy = true
@@ -70,7 +89,7 @@ return function(opt)
 			args = { TOOL, "start", region.gif and "0" or tostring(tonumber(fact["rec.audio"]) or 1),
 				region.geom, region.gif and "gif" or "video", tostring(region.float or 0) }
 			-- (a window: recorded alone, following it, tools/screenrec.py)
-			if region.win then args[#args + 1] = region.win[1]; args[#args + 1] = region.win[2] end
+			if region.win then args[#args + 1] = region.win[1]; args[#args + 1] = tostring(region.win[2] or "") end
 		end
 		-- (the menu, or the screenshot tool, fades out of the picture first)
 		after(300, function()
@@ -88,8 +107,11 @@ return function(opt)
 					fact["shot.rec_mon"] = region.k
 					fact["shot.rec_x"], fact["shot.rec_y"] = region.x, region.y
 					fact["shot.rec_w"], fact["shot.rec_h"] = region.w, region.h
-					fact["shot.rec_follow"] = region.win ~= nil
+					-- (a window recorded alone: its outline follows it, KWin telling
+					-- where it goes; hidden while it is minimized or gone)
+					fact["shot.rec_follow"] = false
 					fact["shot.rec"] = true
+					if region.win and (region.win[3] or "") ~= "" then follow(region.win[3], region.win[4] or {}, mine_gen()) end
 				end
 				subtitle()
 				tick(gen)

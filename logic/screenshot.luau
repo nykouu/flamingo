@@ -96,7 +96,7 @@ return function(bus, opt)
 				if w.over == true and type(w.id) == "string" then covered[i] = w.id end
 				-- (its app and title: a GIF or a video of it is of it alone,
 				-- KDE's portal following it, logic/screenrec.luau)
-				if type(w.app) == "string" and w.app ~= "" then named[i] = { w.app, tostring(w.title or "") } end
+				if type(w.app) == "string" and w.app ~= "" then named[i] = { w.app, tostring(w.title or ""), tostring(w.id or "") } end
 			end
 		end
 		fact["lsw.focus"] = focus
@@ -222,6 +222,12 @@ return function(bus, opt)
 			-- (a window: recorded alone, following it where it goes, where the
 			-- portal can: KDE's, told which by Flamingo's, tools/share-portal.py)
 			local alone = K == "window" and named[tonumber(fact["shot.wi"]) or -1] or nil
+			if alone then
+				-- (the monitors' names, in the copies' order: the outline goes where the window does)
+				local names = {}
+				for i, mm in ipairs(mons) do names[i] = mm.name end
+				alone = { alone[1], alone[2], alone[3], names }
+			end
 			if not rr(mode == 1, x0, y0, x1 - x0, y1 - y0, m, k, float, alone) then log("screenshot: already recording") end
 			return
 		end
