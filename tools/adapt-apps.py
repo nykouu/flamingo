@@ -4867,7 +4867,10 @@ class RetroArch(App):
 
 # Wine (and Bottles' bottles): Windows programs' system colours, the classic
 # "Control Panel\Colors" a Windows colour scheme sets, from the style, in each
-# prefix's user.reg (~/.wine, $WINEPREFIX, Bottles' bottles): the dialogs'
+# prefix's user.reg (~/.wine, $WINEPREFIX, Bottles' bottles, umu's prefixes in
+# ~/Games/umu, Faugus Launcher's in its default-prefix folder, Flamingo
+# Store's Wine containers; one made since is given them by mend, each hour,
+# and by Flamingo Store once it has made one: 2026-12-21): the dialogs'
 # background and text, the views', selections in the accent, 3D edges
 # lighter and darker than the face. Wine's own visual style (light.msstyles)
 # draws over those colours, so it is turned off ("(No theme)" in winecfg)
@@ -4882,12 +4885,35 @@ class Wine(App):
     THEME = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\ThemeManager"
     LIGHT = "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Themes\\\\Personalize"
 
+    FAUGUS = ("io.github.Faugus.faugus-launcher",)
+
+    def faugus_roots(self):
+        """Faugus Launcher's prefixes' folder: its config.json's
+        default-prefix (as installed, or its Flatpak's), else ~/Faugus."""
+        roots = []
+        for conf in (os.path.join(CONF, "faugus-launcher", "config.json"),
+                     *(os.path.join(HOME, ".var", "app", i, "config", "faugus-launcher", "config.json") for i in self.FAUGUS)):
+            try:
+                with open(conf) as f:
+                    d = json.load(f).get("default-prefix")
+                if d:
+                    roots.append(os.path.expanduser(d))
+            except (OSError, ValueError, AttributeError):
+                pass
+        return roots or [os.path.join(HOME, "Faugus")]
+
     def prefixes(self):
         out = [os.path.join(HOME, ".wine")]
         if os.environ.get("WINEPREFIX"):
             out.append(os.path.expanduser(os.environ["WINEPREFIX"]))
+        # (each a folder of prefixes, one a program: Bottles' bottles, umu's
+        # (umu-run's default, ~/Games/umu/GAMEID), Faugus Launcher's, and
+        # Flamingo Store's own Wine containers)
         for root in (os.path.join(DATA, "bottles", "bottles"),
-                     os.path.join(HOME, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles")):
+                     os.path.join(HOME, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles"),
+                     os.path.join(HOME, "Games", "umu"),
+                     *self.faugus_roots(),
+                     os.path.join(DATA, "flamingo-store", "wine")):
             try:
                 out += [os.path.join(root, d) for d in sorted(os.listdir(root))]
             except OSError:
@@ -4901,7 +4927,15 @@ class Wine(App):
         return regs
 
     def installed(self):
-        return has(self.cmd, "com.usebottles.bottles") or bool(self.prefixes())
+        return (has(self.cmd, "com.usebottles.bottles") or has("umu-run") or has("faugus-launcher", self.FAUGUS[0])
+                or bool(self.prefixes()))
+
+    def lost(self, state):
+        """A prefix made since the colours were written (a new bottle, a
+        game's umu or Faugus prefix, a Flamingo Store container): mend gives
+        it them."""
+        known = state.get("wine", {})
+        return any(r not in known for r in self.prefixes())
 
     @staticmethod
     def section(text, name):
@@ -5640,6 +5674,10 @@ def main(a):
         # (and a Blendhub instance made since: Blender's colours for it)
         if on and "blender" not in off and next(x for x in APPS if x.id == "blender").lost(load_state()):
             return apply_all({"blender"})
+        # (and a Wine prefix made since: a bottle, umu's, Faugus', Flamingo
+        # Store's; the Store runs this once it has made one)
+        if on and "wine" not in off and next(x for x in APPS if x.id == "wine").lost(load_state()):
+            return apply_all({"wine"})
         return 0
     if cmd == "set" and len(a) > 1:
         conf_set("adapt_apps", "1" if a[1] == "on" else "0")
