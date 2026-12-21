@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -5501,6 +5502,407 @@ class Kaint(App):
                     ini_set(c, "settings", k, v)
 
 
+
+
+class LevelStore:
+    """A Chromium (Electron) app's localStorage, a LevelDB folder, read and
+    written while the app is closed: its newest value of a key, from the
+    logs and the tables (Snappy-compressed blocks too), and a put or a
+    delete appended to its log as LevelDB writes one (a record of a write
+    batch, with the next sequence number, CRC32C). Keys are
+    `_ORIGIN\\x00\\x01NAME`; values a byte saying how the text is kept (1:
+    Latin-1, 0: UTF-16) and the text. Blockbench is the first to need it."""
+
+    BLOCK = 32768
+    _CRC = None
+
+    def __init__(self, folder, origin="file://"):
+        self.dir = folder
+        self.origin = origin
+
+    def key(self, name):
+        return b"_" + self.origin.encode() + b"\x00\x01" + name.encode()
+
+    @staticmethod
+    def text_of(raw):
+        if raw is None:
+            return None
+        if raw[:1] == b"\x01":
+            return raw[1:].decode("latin-1")
+        if raw[:1] == b"\x00":
+            return raw[1:].decode("utf-16-le", "replace")
+        return None
+
+    @staticmethod
+    def raw_of(text):
+        try:
+            return b"\x01" + text.encode("latin-1")
+        except UnicodeEncodeError:
+            return b"\x00" + text.encode("utf-16-le")
+
+    # -- its pieces
+
+    @staticmethod
+    def _varint(b, i):
+        r = s = 0
+        while True:
+            c = b[i]
+            i += 1
+            r |= (c & 0x7f) << s
+            s += 7
+            if c < 0x80:
+                return r, i
+
+    @staticmethod
+    def _put_varint(n):
+        out = bytearray()
+        while True:
+            c = n & 0x7f
+            n >>= 7
+            if n:
+                out.append(c | 0x80)
+            else:
+                out.append(c)
+                return bytes(out)
+
+    @classmethod
+    def _crc32c(cls, data):
+        if cls._CRC is None:
+            t = []
+            for i in range(256):
+                c = i
+                for _ in range(8):
+                    c = (c >> 1) ^ 0x82F63B78 if c & 1 else c >> 1
+                t.append(c)
+            cls._CRC = t
+        c = 0xFFFFFFFF
+        for b in data:
+            c = cls._CRC[(c ^ b) & 0xFF] ^ (c >> 8)
+        return c ^ 0xFFFFFFFF
+
+    @classmethod
+    def _masked(cls, data):
+        c = cls._crc32c(data)
+        return ((((c >> 15) | (c << 17)) & 0xFFFFFFFF) + 0xa282ead8) & 0xFFFFFFFF
+
+    @classmethod
+    def _records(cls, data):
+        """The records of a log-format file (a log or the manifest)."""
+        out, frag, pos = [], b"", 0
+        while pos + 7 <= len(data):
+            left = cls.BLOCK - pos % cls.BLOCK
+            if left < 7:
+                pos += left
+                continue
+            _, ln, t = struct.unpack("<IHB", data[pos:pos + 7])
+            if t == 0 and ln == 0:
+                pos += left
+                continue
+            payload = data[pos + 7:pos + 7 + ln]
+            pos += 7 + ln
+            if t == 1:
+                out.append(payload)
+            elif t == 2:
+                frag = payload
+            elif t == 3:
+                frag += payload
+            elif t == 4:
+                out.append(frag + payload)
+                frag = b""
+        return out
+
+    @staticmethod
+    def _snappy(src):
+        n, i = LevelStore._varint(src, 0)
+        out = bytearray()
+        while i < len(src):
+            tag = src[i]
+            i += 1
+            kind = tag & 3
+            if kind == 0:
+                ln = tag >> 2
+                if ln >= 60:
+                    nb = ln - 59
+                    ln = int.from_bytes(src[i:i + nb], "little")
+                    i += nb
+                ln += 1
+                out += src[i:i + ln]
+                i += ln
+                continue
+            if kind == 1:
+                ln = ((tag >> 2) & 7) + 4
+                off = ((tag >> 5) << 8) | src[i]
+                i += 1
+            elif kind == 2:
+                ln = (tag >> 2) + 1
+                off = int.from_bytes(src[i:i + 2], "little")
+                i += 2
+            else:
+                ln = (tag >> 2) + 1
+                off = int.from_bytes(src[i:i + 4], "little")
+                i += 4
+            for _ in range(ln):
+                out.append(out[-off])
+        return bytes(out[:n])
+
+    def _block(self, data, off, size):
+        raw, kind = data[off:off + size], data[off + size]
+        return self._snappy(raw) if kind == 1 else raw
+
+    def _block_entries(self, blk):
+        n = struct.unpack("<I", blk[-4:])[0]
+        end = len(blk) - 4 - 4 * n
+        i, last = 0, b""
+        while i < end:
+            shared, i = self._varint(blk, i)
+            ns, i = self._varint(blk, i)
+            vl, i = self._varint(blk, i)
+            k = last[:shared] + blk[i:i + ns]
+            i += ns
+            yield k, blk[i:i + vl]
+            i += vl
+            last = k
+
+    def _table(self, path, want):
+        """(sequence, value or None for a deletion) of the key in a table."""
+        best = None
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            foot = data[-48:]
+            _, i = self._varint(foot, 0)
+            _, i = self._varint(foot, i)
+            io, i = self._varint(foot, i)
+            isz, i = self._varint(foot, i)
+            for _, h in self._block_entries(self._block(data, io, isz)):
+                bo, j = self._varint(h, 0)
+                bs, j = self._varint(h, j)
+                for k, v in self._block_entries(self._block(data, bo, bs)):
+                    if k[:-8] == want:
+                        tag = struct.unpack("<Q", k[-8:])[0]
+                        if best is None or tag >> 8 > best[0]:
+                            best = (tag >> 8, v if tag & 0xff == 1 else None)
+        except (OSError, IndexError, struct.error, ValueError):
+            pass
+        return best
+
+    def _batches(self, data):
+        for r in self._records(data):
+            if len(r) < 12:
+                continue
+            seq, cnt = struct.unpack("<QI", r[:12])
+            i, ops = 12, []
+            try:
+                for n in range(cnt):
+                    tag = r[i]
+                    i += 1
+                    kl, i = self._varint(r, i)
+                    k = r[i:i + kl]
+                    i += kl
+                    v = None
+                    if tag == 1:
+                        vl, i = self._varint(r, i)
+                        v = r[i:i + vl]
+                        i += vl
+                    ops.append((seq + n, k, v))
+            except IndexError:
+                pass
+            yield seq, cnt, ops
+
+    def _files(self, ext):
+        try:
+            return sorted(os.path.join(self.dir, f) for f in os.listdir(self.dir) if f.endswith(ext))
+        except OSError:
+            return []
+
+    def _last_sequence(self):
+        last = 0
+        for m in self._files(""):
+            if not os.path.basename(m).startswith("MANIFEST-"):
+                continue
+            try:
+                data = open(m, "rb").read()
+            except OSError:
+                continue
+            for r in self._records(data):
+                i = 0
+                try:
+                    while i < len(r):
+                        tag, i = self._varint(r, i)
+                        if tag in (2, 3, 4, 9):
+                            v, i = self._varint(r, i)
+                            if tag == 4:
+                                last = max(last, v)
+                        elif tag == 1:
+                            n, i = self._varint(r, i)
+                            i += n
+                        elif tag == 5:
+                            _, i = self._varint(r, i)
+                            n, i = self._varint(r, i)
+                            i += n
+                        elif tag == 6:
+                            _, i = self._varint(r, i)
+                            _, i = self._varint(r, i)
+                        elif tag == 7:
+                            _, i = self._varint(r, i)
+                            _, i = self._varint(r, i)
+                            _, i = self._varint(r, i)
+                            for _ in range(2):
+                                n, i = self._varint(r, i)
+                                i += n
+                        else:
+                            break
+                except IndexError:
+                    pass
+        for lg in self._files(".log"):
+            try:
+                for seq, cnt, _ in self._batches(open(lg, "rb").read()):
+                    last = max(last, seq + cnt - 1)
+            except OSError:
+                pass
+        return last
+
+    # -- what it is for
+
+    def get(self, name):
+        """The value's text (None: not there)."""
+        want, best = self.key(name), None
+        for t in self._files(".ldb") + self._files(".sst"):
+            got = self._table(t, want)
+            if got and (best is None or got[0] > best[0]):
+                best = got
+        for lg in self._files(".log"):
+            try:
+                data = open(lg, "rb").read()
+            except OSError:
+                continue
+            for _, _, ops in self._batches(data):
+                for s, k, v in ops:
+                    if k == want and (best is None or s > best[0]):
+                        best = (s, v)
+        return self.text_of(best[1]) if best else None
+
+    def busy(self):
+        """Whether the app has it open (its LOCK held)."""
+        import fcntl
+        try:
+            fd = os.open(os.path.join(self.dir, "LOCK"), os.O_RDWR | os.O_CREAT, 0o644)
+        except OSError:
+            return True
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(fd, fcntl.LOCK_UN)
+            return False
+        except OSError:
+            return True
+        finally:
+            os.close(fd)
+
+    def write(self, values):
+        """Puts (a text) or deletes (None) these names in one batch, at the
+        end of the newest log. False when the app has it open, or there is
+        no log to add to."""
+        logs = self._files(".log")
+        if not logs or self.busy():
+            return False
+        ops = b""
+        for name, text in values.items():
+            k = self.key(name)
+            if text is None:
+                ops += b"\x00" + self._put_varint(len(k)) + k
+            else:
+                v = self.raw_of(text)
+                ops += b"\x01" + self._put_varint(len(k)) + k + self._put_varint(len(v)) + v
+        batch = struct.pack("<QI", self._last_sequence() + 1, len(values)) + ops
+        log = logs[-1]
+        pos = os.path.getsize(log)
+        out, first = bytearray(), True
+        while True:
+            left = self.BLOCK - pos % self.BLOCK
+            if left < 7:
+                out += b"\x00" * left
+                pos += left
+                continue
+            room = left - 7
+            piece, batch = batch[:room], batch[room:]
+            t = (1 if first else 4) if not batch else (2 if first else 3)
+            out += struct.pack("<IHB", self._masked(bytes([t]) + piece), len(piece), t) + piece
+            pos += 7 + len(piece)
+            first = False
+            if not batch:
+                break
+        with open(log, "ab") as f:
+            f.write(out)
+            f.flush()
+            os.fsync(f.fileno())
+        return True
+
+
+class Blockbench(App):
+    # Blockbench: a custom theme of its own (Settings › Theme's "custom"),
+    # every one of its colours from the style. It keeps the theme chosen in
+    # its localStorage (LevelStore above), read when it starts: written
+    # while it is closed, and once it is (later) when it is open
+    id, name, cmd = "blockbench", "Blockbench", "blockbench"
+    flatpak = "net.blockbench.Blockbench"
+    ROOTS = [os.path.join(CONF, "Blockbench"),
+             os.path.join(HOME, ".var", "app", "net.blockbench.Blockbench", "config", "Blockbench")]
+    RUNNING = ("blockbench",)
+
+    def installed(self):
+        return has(self.cmd, self.flatpak) or any(os.path.isdir(r) for r in self.ROOTS)
+
+    def stores(self):
+        return [LevelStore(os.path.join(r, "Local Storage", "leveldb")) for r in self.ROOTS
+                if os.path.isdir(os.path.join(r, "Local Storage", "leveldb"))]
+
+    def theme(self, p):
+        r = adw_roles(p)
+        bg, fg, dark = p["bg"], p["fg"], p["dark"]
+        k = (lambda d, l: d if dark else l)
+        # (its roles, from its own Dark and Light themes: ui the panels, back
+        # behind them, dark the fields and the deepest, frame round the 3D
+        # view, elevated menus and dialogs, bright_ui the tooltips)
+        colors = {"ui": bg, "back": k(mix(bg, "#000000", 0.18), mix(bg, fg, 0.05)),
+                  "dark": k(mix(bg, "#000000", 0.32), mix(bg, fg, 0.1)), "border": k(mix(bg, "#000000", 0.32), mix(bg, fg, 0.2)),
+                  "selected": mix(bg, fg, 0.14), "elevated": r["pop"], "button": mix(bg, fg, 0.12),
+                  "bright_ui": k(mix(fg, "#ffffff", 0.5), "#ffffff"), "accent": p["accent"],
+                  "frame": k(mix(bg, "#000000", 0.45), mix(bg, fg, 0.15)), "text": fg,
+                  "light": k("#ffffff", "#111111"), "accent_text": p["accent_fg"], "bright_ui_text": k(bg, fg),
+                  "subtle_text": r["muted"], "grid": mix(bg, fg, 0.18), "wireframe": mix(p["accent"], bg, 0.35),
+                  "checkerboard": k(mix(bg, "#000000", 0.25), mix(bg, fg, 0.06))}
+        return json.dumps({"name": "Flamingo", "author": "Flamingo", "id": "flamingo", "source": "custom",
+                           "borders": False, "css": "", "thumbnail": "", "main_font": "", "headline_font": "",
+                           "code_font": "", "colors": colors, "option_values": {}}, separators=(",", ":"))
+
+    def apply(self, p, state):
+        was = state.setdefault("blockbench", {})
+        want = self.theme(p)
+        for s in self.stores():
+            if s.get("theme") == want:
+                continue
+            # (its LOCK is not always held while it runs: its processes too)
+            if s.busy() or is_running(self.RUNNING):
+                later(self.id)
+                continue
+            if s.dir not in was:
+                was[s.dir] = s.get("theme")
+            s.write({"theme": want})
+
+    def revert(self, state):
+        kept = state.get("blockbench") or {}
+        for s in self.stores():
+            if s.dir in kept and (s.busy() or is_running(self.RUNNING)):
+                later("revert:" + self.id)
+                state.setdefault("applied", []).append(self.id)
+                return
+        for d, old in (state.pop("blockbench", None) or {}).items():
+            s = LevelStore(d)
+            cur = s.get("theme") or ""
+            # (only if it is still ours: one chosen since in Blockbench stays)
+            if '"id":"flamingo"' in cur and '"source":"custom"' in cur:
+                s.write({"theme": old})
+
 # ---- a program that writes its settings back when it quits: ours set then
 def is_running(names):
     for n in names:
@@ -5540,7 +5942,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Blockbench()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect

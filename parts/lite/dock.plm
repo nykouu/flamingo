@@ -14,7 +14,10 @@ part LiteDock {
     let dk.tile = dk.isz + 2 * shell.padding
     let dk.sa = not lay.dock or lay.sab
     let dk.line = lay.dock and lay.ind == 2
-    let dk.content = dk.n * dk.item + if(dk.sa, dk.item, 0)
+    // (its length glides as items come and go: dk.nn; parts/lite/windows.plm)
+    prop dk.nn = 0 ~200ms
+    follow dk.nn = dk.n
+    let dk.content = dk.nn * dk.item + if(dk.sa, dk.item, 0)
     let dk.bw = if(dk.vert, lay.dthick, dk.content + 2 * (shell.padding * 2 - shell.margin * 0.5))
     let dk.bh = if(dk.vert, ov.H - lay.reserve_top, 2 * shell.padding * 2 + dk.isz + 2 * shell.padding)
     let dk.bx = if(dk.vert, 0, round(ov.W / 2 - dk.bw / 2))
@@ -35,13 +38,15 @@ part LiteDock {
         on scroll ldk.wz while tb.wheel_ok and wheel >= 0.5 { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         repeat k in 0..12 {
             let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
-            let along = k * dk.item + off + shell.margin * 0.5
+            let along = k * dk.item + off + shell.margin * 0.5 + if(k >= dk.gat, dk.gof * dk.item, 0)
             let dpt = if(dk.vert, pointer.y, pointer.x)
             let ix = if(dk.vert, dk.vx, dk.x0 + along)
             let iy = if(dk.vert, dk.y0 + along, dk.ty)
             let wn = win.dock.0.$k.windows
             group {
                 show: k < dk.n
+                pivot: ix + dk.tile / 2, iy + dk.tile / 2
+                scale: max(dk.sc.$k, 0)
                 box { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2
                       color: if(ldz.$k.pressed > 0.5, shell.dash_active, shell.dash_hover); opacity: max(ldz.$k.hover * (apm.open < 0), apm.open == k) }
                 image dki.$k { at: ix + shell.padding, iy + shell.padding; size: dk.isz, dk.isz }
@@ -51,7 +56,7 @@ part LiteDock {
                 box { from: if(dk.vert, dk.bx + 2, ix + dk.tile / 2 - 8), if(dk.vert, iy + dk.tile / 2 - 8, iy + dk.tile + 1); size: if(dk.vert, 3, 16), if(dk.vert, 16, 3); corner: 1.5
                       color: if(win.dock.0.$k.focused, accent_bg_color, shell.system_fg_color); show: wn > 0 and dk.pg.$k < 0 and dk.line }
                 AppProgress(if(dk.vert, dk.bx + 3.5, ix + dk.tile / 2), if(dk.vert, iy + dk.tile / 2, iy + dk.tile + 2.5), dk.isz * 3 / 4, dk.vert, dk.pg.$k, shell.system_fg_color) { show: dk.pg.$k >= 0 }
-                zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and k < dk.n
+                zone box ldz.$k { from: ix, iy; size: dk.tile, dk.tile; corner: shell.radius * 2; cursor: pointer; active: (lay.dock or ov.open) and k < dk.n and not dk.lv.$k
                                   label: "{dk.nm.$k}"; role: button }
                 group {
                     opacity: ldz.$k.hover * (apm.open < 0) * (hp.k != k) * (not dk.drm)
@@ -97,7 +102,7 @@ part LiteDock {
         let hp.hot = hp.over or tb.inside or ldk.wz.hover > 0.3
         on still hp.hot for 300ms while not hp.hot and hp.k >= 0 { hp.k = -1 }
         // Show Apps: the app grid (parts/lite/apps.plm)
-        let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.n * dk.item + shell.margin * 0.5)
+        let sa.x = if(dk.vert, dk.vx, dk.x0 + dk.nn * dk.item + shell.margin * 0.5)
         let sa.y = if(dk.vert, dk.by + dk.bh - lay.dpad - dk.tile, dk.ty)
         group {
             show: dk.sa

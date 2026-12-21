@@ -404,6 +404,13 @@ return function(bus)
 	end
 	local show, resolve
 	local late, again = {}, {}
+	-- An item whose program closed stays where it was for a moment, empty
+	-- (dk.lv: the scene shrinks it away, parts/lite/windows.plm); then it
+	-- goes, and the scene is told where (dk.gat, dk.shift) so those after
+	-- it glide over instead of jumping. shown: the items as last shown;
+	-- gone[key]: true while one is leaving, false once its moment is over
+	local LEAVE_MS = 320
+	local shown, gone = nil, {}
 	resolve = function()
 		local list = {}
 		for _, w in ipairs(wins) do
@@ -445,6 +452,32 @@ return function(bus)
 			table.insert(by[k].wins, w)
 			if w.active then focus = 1 end
 		end
+		if shown then
+			local here = {}
+			for _, it in ipairs(items) do here[it.key] = true end
+			local gat = nil
+			for i, p in ipairs(shown) do
+				if here[p.key] then
+					gone[p.key] = nil
+				else
+					if gone[p.key] == nil then
+						gone[p.key] = true
+						local key = p.key
+						after(LEAVE_MS, function() if gone[key] then gone[key] = false; show() end end)
+					end
+					if gone[p.key] then
+						table.insert(items, math.min(i, #items + 1), { key = p.key, app = p.app, pinned = false, wins = {}, leaving = true })
+						here[p.key] = true
+					else
+						gone[p.key] = nil
+						gat = math.min(gat or (i - 1), i - 1)
+					end
+				end
+			end
+			if gat then fact["dk.gat"] = gat; emit("dk.shift") end
+		end
+		shown = {}
+		for i, it in ipairs(items) do shown[i] = { key = it.key, app = it.app } end
 		fact["win.focus"] = focus
 		fact["win.docks.0"] = math.min(#items, 12)
 		local np = 0
@@ -459,6 +492,7 @@ return function(bus)
 			fact["win.dock.0." .. k .. ".windows"] = it and #it.wins or 0
 			fact["win.dock.0." .. k .. ".focused"] = foc
 			fact["win.dock.0." .. k .. ".pinned"] = it and it.pinned or false
+			fact["dk.lv." .. k] = it ~= nil and it.leaving == true
 			text["dk.ic." .. k] = i and i.icon or ""
 			text["dk.nm." .. k] = (i and i.name) or (it and it.app) or ""
 			text["dk.id." .. k] = it and it.key or ""

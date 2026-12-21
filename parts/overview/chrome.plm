@@ -144,6 +144,32 @@ part OverviewChrome {
         image dkxi.$j = from dk.xic.$j, 64, 64
     }
     let dk.n = dk.nat + if(ui.sw_here, 0, min(dk.xn, 10))
+    // Items coming and going on the taskbar (parts/lite/windows.plm says
+    // how): one that appears grows in with a small bounce; a running one
+    // that is not pinned shrinks away in its place when its program closes
+    // (logic/dockfilter.luau keeps it a moment, dk.xlv) and those after it
+    // glide over (dk.xshift). pleamar-wm's own items go at once (dk.lv is
+    // never set here: they are the compositor's list)
+    fact dk.gat = 99
+    prop dk.gof = 0
+    repeat k in 0..12 {
+        prop dk.sc.$k = 1 ~spring(260, 20)
+        fact dk.lv.$k = false
+        let born = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))
+        on change born while born { dk.sc.$k: 0 ~0ms; dk.sc.$k: 1 after 16ms }
+    }
+    fact dk.xgat = 99
+    prop dk.xgof = 0 ~spring(300, 30)
+    event dk.xshift
+    on dk.xshift { dk.xgof: 1 ~0ms; dk.xgof: 0 after 16ms }
+    repeat j in 0..10 {
+        prop dk.xsc.$j = 1 ~spring(260, 20)
+        fact dk.xlv.$j = false
+        let born = not ui.sw_here and j < dk.xn
+        on change born while born { dk.xsc.$j: 0 ~0ms; dk.xsc.$j: 1 after 16ms }
+        on change dk.xlv.$j while dk.xlv.$j { dk.xsc.$j: 0 }
+        on change dk.xlv.$j while not dk.xlv.$j { dk.xsc.$j: 1 ~0ms }
+    }
     // a click on an item: that window, on its workspace (the dock and the taskbar)
     fact dk.goto = -1
     repeat i in 0..16 {

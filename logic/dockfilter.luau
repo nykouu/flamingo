@@ -31,6 +31,15 @@ return function()
 		return v == true or (type(v) == "number" and v ~= 0)
 	end
 	local last, lastt = {}, {}
+	-- A running program's item (the list below, dk.x*) whose program closed
+	-- stays where it was for a moment, empty (dk.xlv: the taskbar shrinks it
+	-- away, parts/overview/chrome.plm); then it goes, and the scene is told
+	-- where (dk.xgat, dk.xshift) so those after it glide over. xshown: the
+	-- list as last shown, with each one's icon and name; xgone[key]: true
+	-- while one is leaving, false once its moment is over
+	local LEAVE_MS = 320
+	local xshown, xgone = nil, {}
+	local count
 	local function set(n, v)
 		if last[n] ~= v then last[n] = v; pcall(function() fact[n] = v end) end
 	end
@@ -129,7 +138,7 @@ return function()
 		run("python3", args, function(out, code) if code ~= 0 then log("dock: the order not saved:", out) end end)
 	end
 	local pins_seen
-	local function count()
+	function count()
 		local here = num("win.shown.0")
 		local items = math.min(num("win.docks.0"), 12)
 		local hn, best, bst, turn = {}, {}, {}, {}
@@ -222,7 +231,7 @@ return function()
 						local key = app ~= "" and app or ("#" .. i)
 						if k then key = "item:" .. k end
 						local g = groups[key]
-						if not g then g = { w = i, s = -1, n = 0, k = -1, f = false }; groups[key] = g; order[#order + 1] = g end
+						if not g then g = { key = key, w = i, s = -1, n = 0, k = -1, f = false }; groups[key] = g; order[#order + 1] = g end
 						g.n = g.n + 1
 						if s > g.s then g.s = s; g.w = i end
 						if at >= 0 then g.k = at end
@@ -236,15 +245,43 @@ return function()
 			set("dk.ow." .. k, ow[k])
 			set("dk.tot." .. k, tot[k])
 		end
+		if xshown then
+			local here = {}
+			for _, g in ipairs(order) do here[g.key] = true end
+			local gat = nil
+			for i, p in ipairs(xshown) do
+				if here[p.key] then
+					xgone[p.key] = nil
+				else
+					if xgone[p.key] == nil then
+						xgone[p.key] = true
+						local key = p.key
+						after(LEAVE_MS, function() if xgone[key] then xgone[key] = false; count() end end)
+					end
+					if xgone[p.key] then
+						table.insert(order, math.min(i, #order + 1), { key = p.key, w = -1, n = 0, k = -1, f = false, leaving = true, ic = p.ic, nm = p.nm })
+						here[p.key] = true
+					else
+						xgone[p.key] = nil
+						gat = math.min(gat or (i - 1), i - 1)
+					end
+				end
+			end
+			if gat then set("dk.xgat", gat); emit("dk.xshift") end
+		end
 		set("dk.xn", math.min(#order, MAXX))
+		local now = {}
 		for j = 0, MAXX - 1 do
 			local g = order[j + 1]
+			set("dk.xlv." .. j, g ~= nil and g.leaving == true)
 			set("dk.xw." .. j, g and g.w or -1)
 			set("dk.xc." .. j, g and g.n or 0)
 			set("dk.xk." .. j, g and g.k or -1)
 			set("dk.xf." .. j, g ~= nil and g.f)
 			local ic, nm = "", ""
-			if g then
+			if g and g.leaving then
+				ic, nm = g.ic or "", g.nm or ""
+			elseif g then
 				local ok1, a = pcall(function() return text["wm.ic." .. g.w] end)
 				local ok2, b = pcall(function() return text["wm.nm." .. g.w] end)
 				local ok3, c = pcall(function() return text["win." .. g.w .. ".app"] end)
@@ -253,7 +290,9 @@ return function()
 			end
 			if lastt["dk.xic." .. j] ~= ic then lastt["dk.xic." .. j] = ic; pcall(function() text["dk.xic." .. j] = ic end) end
 			if lastt["dk.xnm." .. j] ~= nm then lastt["dk.xnm." .. j] = nm; pcall(function() text["dk.xnm." .. j] = nm end); require("logic/bus").changed("dk.items") end
+			if g then now[#now + 1] = { key = g.key, ic = ic, nm = nm } end
 		end
+		xshown = now
 	end
 	-- once a burst of changes is over (a window moving changes several at once)
 	local queued = false

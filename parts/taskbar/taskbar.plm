@@ -69,10 +69,13 @@ part Taskbar {
             let run = if(dk.allx, dk.tot.$k > 0, wn > 0 or oc > 0)
             let pl = if(ui.sw_here or dk.own, dk.hp.$k, k)
             let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
-            let x = tk.x0 + pl * tk.bw + off
+            // (an item that came or went: parts/lite/windows.plm, dk.sc)
+            let x = tk.x0 + pl * tk.bw + off + if(k >= dk.gat, dk.gof * tk.bw, 0)
             let foc = win.dock.0.$k.focused
             group {
                 show: vis and pe.v.3
+                pivot: x + tk.bw / 2, tb.h / 2
+                scale: max(dk.sc.$k, 0)
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkz.$k.hover + if(foc, 0.14, 0) + 0.06 * tkz.$k.pressed + if(apm.open == k, 0.2, 0) }
                 image dki.$k { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
@@ -82,7 +85,7 @@ part Taskbar {
                 ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6)
                           show: run and tk.dots and dk.pg.$k < 0 }
                 AppProgress(x + tk.bw / 2, tk.iy, tk.is, false, dk.pg.$k, tb.fg) { show: dk.pg.$k >= 0 }
-                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and vis and pe.v.3; label: "{dk.nm.$k}"; role: button }
+                zone box tkz.$k { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and vis and pe.v.3 and not dk.lv.$k; label: "{dk.nm.$k}"; role: button }
                 // its name above it while hovered
                 group {
                     opacity: tkz.$k.hover * (apm.open < 0) * (hp.k != k) * (not dk.drm)
@@ -125,12 +128,14 @@ part Taskbar {
         // rest: the logic's list, which does not change with the workspace
         // (parts/overview/chrome.plm, logic/dockfilter.luau)
         repeat j in 0..10 {
-            let x = tk.x0 + (dk.nat + j) * tk.bw
+            let x = tk.x0 + (dk.nat + j) * tk.bw + if(j >= dk.xgat, dk.xgof * tk.bw, 0)
             let xv = not ui.sw_here and j < dk.xn
             let xk = dk.xk.$j
             let foc = dk.xf.$j
             group {
                 show: xv and pe.v.3
+                pivot: x + tk.bw / 2, tb.h / 2
+                scale: max(dk.xsc.$j, 0)
                 box { from: x + 2, 4; size: tk.bw - 4, tb.h - 8; corner: shell.radius * 1.5; color: tb.fg
                       opacity: 0.10 * tkxz.$j.hover + if(foc, 0.14, 0) + 0.06 * tkxz.$j.pressed + if(xk >= 0 and apm.open == xk, 0.2, 0) }
                 image dkxi.$j { at: x + tk.bw / 2 - tk.is / 2, tb.h / 2 - tk.is / 2; size: tk.is, tk.is }
@@ -139,7 +144,7 @@ part Taskbar {
                       color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: not tk.dots and dk.xpg.$j < 0 }
                 ellipse { at: x + tk.bw / 2, tk.iy; radius: 2.5; color: if(foc, accent_bg_color, tb.fg); opacity: if(foc, 1, 0.6); show: tk.dots and dk.xpg.$j < 0 }
                 AppProgress(x + tk.bw / 2, tk.iy, tk.is, false, dk.xpg.$j, tb.fg) { show: dk.xpg.$j >= 0 }
-                zone box tkxz.$j { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and xv and pe.v.3; label: "{dk.xnm.$j}"; role: button }
+                zone box tkxz.$j { from: x, 0; size: tk.bw, tb.h; cursor: pointer; active: tb.tk and xv and pe.v.3 and not dk.xlv.$j; label: "{dk.xnm.$j}"; role: button }
                 group {
                     opacity: tkxz.$j.hover * (apm.open < 0) * (xk < 0 or hp.k != xk)
                     measure tkxl.$j

@@ -35,6 +35,31 @@ part LiteWindows {
     let dk.n = dk.all
     fact dk.xn = 0
     fact dk.goto = -1
+    // Items coming and going (the taskbar's and the dock's): one that
+    // appears grows in from nothing with a small bounce, one whose program
+    // closed shrinks away in its place (logic/litewin.luau keeps it there a
+    // moment, dk.lv), and once it is gone those after it glide over
+    // (dk.shift: those from dk.gat on start one item further, dk.gof, and
+    // come back to 0). dk.sc: each item's size, 0 to 1 (past 1 as it bounces)
+    fact dk.gat = 99
+    prop dk.gof = 0 ~spring(300, 30)
+    event dk.shift
+    on dk.shift { dk.gof: 1 ~0ms; dk.gof: 0 after 16ms }
+    repeat k in 0..12 {
+        prop dk.sc.$k = 1 ~spring(260, 20)
+        fact dk.lv.$k = false
+        let born = k < dk.all
+        on change born while born { dk.sc.$k: 0 ~0ms; dk.sc.$k: 1 after 16ms }
+        on change dk.lv.$k while dk.lv.$k { dk.sc.$k: 0 }
+        on change dk.lv.$k while not dk.lv.$k { dk.sc.$k: 1 ~0ms }
+    }
+    // (the window manager's running list, mainline's: none here)
+    fact dk.xgat = 99
+    prop dk.xgof = 0
+    repeat j in 0..10 {
+        prop dk.xsc.$j = 1
+        fact dk.xlv.$j = false
+    }
     repeat j in 0..10 {
         fact dk.xw.$j = -1
         fact dk.xc.$j = 0

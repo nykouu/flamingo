@@ -1845,7 +1845,7 @@ the portal waited for it, both for 25 s. Fixed in 0.2.3.
   --filter=blob:none --sparse https://github.com/Xtenso/qbittorrent-theme`
   with `git sparse-checkout set source` in
   `~/.local/share/flamingo/app-themes` (installer/steps.go appThemes; else
-  fetched the first time). Kaint needs nothing.
+  fetched the first time). Kaint and Blockbench need nothing (Blockbench's theme is written into its localStorage while it is closed).
 
 ## Tiling on Plasma: what it writes (2026-12-17)
 
