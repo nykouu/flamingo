@@ -961,7 +961,9 @@ Discord or OBS in a real session, nor its cost measured there (CPU
 compositing). A changed share-portal.py is used once the backend starts
 again (the next login, or once it is ended).
 
-A shared window's sound (2026-12-19): Discord on Linux records every program
+A shared window's sound (2026-12-19; off since 2026-12-20, the owner's call:
+`ENABLED` in tools/share-audio.py, which then ends at once and every
+program's sound is shared again): Discord on Linux records every program
 that plays sound, one `discord_capture` stream aimed at each, whatever was
 chosen (it is told only the picture). When a window is shared,
 share-portal.py runs tools/share-audio.py with the window's process (the

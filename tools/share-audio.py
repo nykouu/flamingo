@@ -31,6 +31,10 @@ import sys
 import time
 
 MUTED = "flamingo_share_muted"
+# Off for now (the owner's call, 2026-12-20): a window shared keeps every
+# program's sound, as Discord records it. True to turn it back on; the portal
+# runs this anew for each share, so it applies from the next one.
+ENABLED = False
 log = lambda *a: print("share-audio:", *a, file=sys.stderr, flush=True)
 
 
@@ -150,6 +154,8 @@ def main(a):
     if len(a) < 2 or not a[1].isdigit():
         print(__doc__)
         return 2
+    if not ENABLED and "--consumer" not in a:
+        return 0
     pdeathsig()
     window = int(a[1])
     sources, fixed = set(), set()
