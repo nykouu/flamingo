@@ -366,11 +366,17 @@ Window {
                 v.turnPress(Qt.point(900, 500));
                 v.turnMove(Qt.point(903, 500));
                 check("cube: a few pixels are a click", !v.turning && !v.turnEnd());
+                // (another monitor's view turning it already: this one does not)
+                fx.turnOwner = { screen: null };
+                v.turnPress(Qt.point(900, 500));
+                v.turnMove(Qt.point(900 + (i > 0 ? 1 : -1) * v.width * 0.2, 700));
+                check("cube: turned by one monitor's view at a time", !v.turning && near(v.wsPos, i));
+                fx.turnOwner = null;
                 v.turnPress(Qt.point(900, 500));
                 v.turnMove(Qt.point(900 + (i > 0 ? 1 : -1) * v.width * 0.2, 700));
                 check("cube: a drag turns and tilts it, its windows off it", v.turning && near(Math.abs(v.wsPos - i), 0.4) && v.pitch > 0.3 && v.explode > 100);
                 win.turnedTo = i + (i > 0 ? -1 : 1);
-                check("cube: let go past a quarter: the next one", v.turnEnd() && v.curIndex === win.turnedTo);
+                check("cube: let go past a quarter: the next one", v.turnEnd() && v.curIndex === win.turnedTo && fx.turnOwner === null);
                 break;
             }
             case 38:

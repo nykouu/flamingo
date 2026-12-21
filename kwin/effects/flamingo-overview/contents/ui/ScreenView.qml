@@ -159,6 +159,12 @@ FocusScope {
             if (!cube || (!fx.turnDrag && (t < 0.999 || at > 0.001 || Math.max(Math.abs(dx), Math.abs(dy)) < 8))) {
                 return;
             }
+            if (fx.turnOwner !== null && fx.turnOwner !== view) {
+                console.info("flamingo-overview: cube already turned from", fx.turnOwner.screen ? fx.turnOwner.screen.name : "?",
+                             "- not from", screen ? screen.name : "?");
+                return;
+            }
+            fx.turnOwner = view;
             turning = true;
             pitchBack.stop();
             jump = true;
@@ -217,7 +223,8 @@ FocusScope {
     Connections {
         target: view.fx
         function onTurned(by, pos, tilt, over) {
-            if (by === view || view.fx.perMonitor || !view.cube) {
+            // (not while this one turns it: fx.turnOwner)
+            if (by === view || view.turning || view.fx.perMonitor || !view.cube) {
                 return;
             }
             pitchBack.stop();
@@ -279,6 +286,9 @@ FocusScope {
         }
         turning = false;
         jump = false;
+        if (fx.turnOwner === view) {
+            fx.turnOwner = null;
+        }
         // (the next one from a quarter of the way)
         const moved = wsPos - turnFrom;
         go(Math.abs(moved) < 0.25 ? Math.round(turnFrom) : Math.round(wsPos + (moved > 0 ? 0.25 : -0.25)));

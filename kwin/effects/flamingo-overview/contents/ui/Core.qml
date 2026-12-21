@@ -118,7 +118,12 @@ Parts {
         }
     }
     onSwipeChanged: if (swipe === 1) tellOpen(true)
-    onVisibleChanged: if (!visible) tellOpen(false)
+    onVisibleChanged: {
+        if (!visible) {
+            tellOpen(false);
+            turnOwner = null;
+        }
+    }
     // 0: the window picker; 1: the app grid (SIDE_CONTROLS_ANIMATION_TIME 250 ms)
     property real at: 0
     property bool grid: false
@@ -268,6 +273,11 @@ Parts {
     property bool turnDrag: false
     property bool turnHeld: false
     property var turnScreen: null
+    // the one monitor's view that turns the cube: a second one turning from
+    // the same drag (each measures it against its own width: 1.3 times as
+    // far on a monitor scaled 1.3) and telling the first, which told it back,
+    // drew two cubes a side apart in turn, each frame (2026-12-21)
+    property var turnOwner: null
     // (what one monitor's view turns, the others' turn with, unless each has its own workspaces)
     signal turned(var by, real pos, real tilt, bool over)
     function startTurn() {
