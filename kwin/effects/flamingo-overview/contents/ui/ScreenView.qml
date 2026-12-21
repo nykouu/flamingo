@@ -145,16 +145,6 @@ FocusScope {
                             0, 0, 1, 0,
                             w[0], w[1], 0, w[2]);
     }
-    // (DEBUG 2026-12-21, the cube's flicker: each turn's writes, in KWin's
-    // log; taken out once it is found)
-    function trace(what) {
-        if (cube) {
-            console.warn("flamingo-cube", screen ? screen.name : "?", what, "pos", wsPos.toFixed(3), "tilt", pitch.toFixed(3),
-                         "turning", turning, "jump", jump, "drag", fx.turnDrag, "per", fx.perMonitor, "t", t.toFixed(2), Date.now() % 100000);
-        }
-    }
-    onWsPosChanged: if (cube && (turning || turnedBy || fx.turnDrag || Math.abs(pitch) > 0.001)) trace("wsPos")
-    onPitchChanged: if (cube && (turning || turnedBy || fx.turnDrag || Math.abs(pitch) > 0.001)) trace("pitch")
     // seen from behind: what is off the side is then under it
     function facesAway(d) {
         const c = Math.cos(d * faceAngle) * Math.cos(pitch * 50 * Math.PI / 180);
@@ -162,6 +152,11 @@ FocusScope {
     }
     property real turnFrom: 0
     property point turnAt: Qt.point(0, 0)
+    // the pointer where it is on this monitor, in the view's own coordinates
+    function pointerHere() {
+        const p = KWin.Workspace.cursorPos;
+        return Qt.point(p.x - sx0, p.y - sy0);
+    }
     function turnPress(p) {
         turnAt = p;
         turnFrom = wsPos;
@@ -200,7 +195,6 @@ FocusScope {
         const tilt = Math.max(-1, Math.min(1, 2 * (turnTo.y - turnAt.y) / Math.max(height, 1)));
         wsPos = pos;
         pitch = tilt;
-        trace("turnNow");
         fx.turned(view, pos, tilt, false);
     }
     Timer {
@@ -252,7 +246,6 @@ FocusScope {
                 view.wsPos = pos;
                 view.pitch = tilt;
             }
-            view.trace("onTurned by " + (by && by.screen ? by.screen.name : "?") + (over ? " over" : ""));
         }
     }
     // from the desktop (Core startTurn): the press was the shell's, so no
@@ -915,11 +908,16 @@ FocusScope {
                     }
                 }
                 // a workspace beside: a click goes there; the shown one: back to it
+                // (a turn from here reads the pointer on the monitor, not in
+                // the card: the card is the cube's side, which the turn turns,
+                // so where the pointer was in it changed with each step, and
+                // the next step with it, two turns a side apart in turn,
+                // each frame: the cube's flicker, 2026-12-21)
                 MouseArea {
                     anchors.fill: parent
                     property bool turned: false
-                    onPressed: (mouse) => { turned = false; view.turnPress(mapToItem(view, mouse.x, mouse.y)); }
-                    onPositionChanged: (mouse) => view.turnMove(mapToItem(view, mouse.x, mouse.y))
+                    onPressed: { turned = false; view.turnPress(view.pointerHere()); }
+                    onPositionChanged: view.turnMove(view.pointerHere())
                     onReleased: turned = view.turnEnd()
                     onCanceled: view.turnEnd()
                     onClicked: {

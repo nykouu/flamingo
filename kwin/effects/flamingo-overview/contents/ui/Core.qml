@@ -273,10 +273,8 @@ Parts {
     property bool turnDrag: false
     property bool turnHeld: false
     property var turnScreen: null
-    // the one monitor's view that turns the cube: a second one turning from
-    // the same drag (each measures it against its own width: 1.3 times as
-    // far on a monitor scaled 1.3) and telling the first, which told it back,
-    // drew two cubes a side apart in turn, each frame (2026-12-21)
+    // the one monitor's view that turns the cube: another one's drag waits
+    // till it is let go, and the views that follow it take no turn of their own
     property var turnOwner: null
     // (what one monitor's view turns, the others' turn with, unless each has its own workspaces)
     signal turned(var by, real pos, real tilt, bool over)
@@ -296,7 +294,6 @@ Parts {
             return;
         }
         turnScreen = KWin.Workspace.screenAt(KWin.Workspace.cursorPos) || mainScreen();
-        console.warn("flamingo-cube startTurn on", turnScreen ? turnScreen.name : "?", "cursor", KWin.Workspace.cursorPos);   // (DEBUG 2026-12-21)
         slideScreen = turnScreen;
         slideFrom = -1;
         t = 0;

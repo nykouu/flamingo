@@ -368,6 +368,13 @@ Window {
                 KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { cubeClosed: false });
                 check("cube: open, the workspaces over half a turn", near(v.faceAngle, (n === 2 ? 0.5 : 1 / (n - 1)) * Math.PI));
                 KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { cubeClosed: true });
+                // (a turn from a card reads the pointer on the monitor, not
+                // through the card the turn turns: the flicker of 2026-12-21)
+                const cur = KWin.Workspace.cursorPos;
+                KWin.Workspace.cursorPos = Qt.point(v.sx0 + 123, v.sy0 + 45);
+                const ph = v.pointerHere();
+                check("cube: the pointer read on the monitor", ph.x === 123 && ph.y === 45);
+                KWin.Workspace.cursorPos = cur;
                 v.turnPress(Qt.point(900, 500));
                 v.turnMove(Qt.point(903, 500));
                 check("cube: a few pixels are a click", !v.turning && !v.turnEnd());
