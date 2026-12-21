@@ -4868,7 +4868,8 @@ class RetroArch(App):
 # Wine (and Bottles' bottles): Windows programs' system colours, the classic
 # "Control Panel\Colors" a Windows colour scheme sets, from the style, in each
 # prefix's user.reg (~/.wine, $WINEPREFIX, Bottles' bottles, umu's prefixes in
-# ~/Games/umu, Faugus Launcher's in its default-prefix folder, Flamingo
+# ~/Games/umu, Faugus Launcher's in its default-prefix folder, Proton's in
+# every Steam library (compatdata/APPID/pfx; a game running waits), Flamingo
 # Store's Wine containers; one made since is given them by mend, each hour,
 # and by Flamingo Store once it has made one: 2026-12-21): the dialogs'
 # background and text, the views', selections in the accent, 3D edges
@@ -4907,8 +4908,11 @@ class Wine(App):
         if os.environ.get("WINEPREFIX"):
             out.append(os.path.expanduser(os.environ["WINEPREFIX"]))
         # (each a folder of prefixes, one a program: Bottles' bottles, umu's
-        # (umu-run's default, ~/Games/umu/GAMEID), Faugus Launcher's, and
-        # Flamingo Store's own Wine containers)
+        # (umu-run's default, ~/Games/umu/GAMEID), Faugus Launcher's,
+        # Flamingo Store's own Wine containers, and Proton's, one a game, in
+        # each Steam library: compatdata/APPID/pfx)
+        for d in self.proton():
+            out.append(d)
         for root in (os.path.join(DATA, "bottles", "bottles"),
                      os.path.join(HOME, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles"),
                      os.path.join(HOME, "Games", "umu"),
@@ -4926,6 +4930,43 @@ class Wine(App):
                 regs.append(r)
         return regs
 
+    def proton(self):
+        """Proton's prefixes: compatdata/APPID/pfx in every Steam library
+        (the ones steamapps/libraryfolders.vdf names, of Steam as installed
+        and its Flatpak's)."""
+        libs = []
+        for steam in (os.path.join(DATA, "Steam"), os.path.join(HOME, ".steam", "steam"),
+                      os.path.join(HOME, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+                      os.path.join(HOME, ".var", "app", "com.valvesoftware.Steam", "data", "Steam")):
+            libs.append(steam)
+            vdf = read(os.path.join(steam, "steamapps", "libraryfolders.vdf")) or ""
+            libs += [m.replace("\\\\", "\\") for m in re.findall(r'"path"\s+"([^"]+)"', vdf)]
+        out = []
+        for lib in libs:
+            out += glob.glob(os.path.join(lib, "steamapps", "compatdata", "*", "pfx"))
+        return out
+
+    @staticmethod
+    def busy():
+        """The prefixes a wineserver has open now (a game running): what is
+        written into their user.reg would be put back when it saves its own
+        copy, so they wait for the next mend."""
+        out = set()
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/comm" % pid) as f:
+                    if f.read().strip() != "wineserver":
+                        continue
+                with open("/proc/%s/environ" % pid, "rb") as f:
+                    env = dict(e.split(b"=", 1) for e in f.read().split(b"\0") if b"=" in e)
+            except OSError:
+                continue
+            pfx = env.get(b"WINEPREFIX", os.path.join(HOME, ".wine").encode())
+            out.add(os.path.realpath(os.path.join(os.fsdecode(pfx), "user.reg")))
+        return out
+
     def installed(self):
         return (has(self.cmd, "com.usebottles.bottles") or has("umu-run") or has("faugus-launcher", self.FAUGUS[0])
                 or bool(self.prefixes()))
@@ -4934,8 +4975,17 @@ class Wine(App):
         """A prefix made since the colours were written (a new bottle, a
         game's umu or Faugus prefix, a Flamingo Store container): mend gives
         it them."""
-        known = state.get("wine", {})
-        return any(r not in known for r in self.prefixes())
+        known, wrote = state.get("wine", {}), state.get("wine_wrote", {})
+        if any(r not in known for r in self.prefixes()):
+            return True
+        # (and one whose colours were put back since: Proton's update of
+        # a prefix, a wineserver that saved over them)
+        for reg, window in wrote.items():
+            text = read(reg) or ""
+            at = self.section(text, self.COLORS)
+            if text and (at is None or '"Window"=%s' % window not in text[at[0]:at[1]]):
+                return True
+        return False
 
     @staticmethod
     def section(text, name):
@@ -4998,11 +5048,14 @@ class Wine(App):
 
     def apply(self, p, state):
         mine = state.setdefault("wine", {})
+        wrote = state.setdefault("wine_wrote", {})
         light = "dword:%08x" % (0 if p["dark"] else 1)
+        busy = self.busy()
         for reg in self.prefixes():
             text = read(reg)
-            if text is None or not text.startswith("WINE REGISTRY"):
+            if text is None or not text.startswith("WINE REGISTRY") or reg in busy:
                 continue
+            wrote[reg] = self.colors(p)["Window"]
             kept = mine.setdefault(reg, {})
             for name, values in ((self.COLORS, self.colors(p)), (self.THEME, {"ThemeActive": '"0"'}),
                                  (self.LIGHT, {"AppsUseLightTheme": light, "SystemUsesLightTheme": light})):
@@ -5013,6 +5066,7 @@ class Wine(App):
             write(reg, text)
 
     def revert(self, state):
+        state.pop("wine_wrote", None)
         for reg, kept in state.pop("wine", {}).items():
             text = read(reg)
             if text is None:
