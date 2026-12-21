@@ -500,7 +500,11 @@ real press is the owner's to try.
   Cube extension (ScreenView `face`: its angles, distances, the cube moving
   back as it turns and the windows coming off it, GNOME's 60° perspective).
   It turns as workspaces change and stands in the overview; a drag on the
-  empty overview turns and tilts it; the app grid unfolds it. Its cog: Drag
+  empty overview turns and tilts it; the app grid unfolds it. Its cog: Closed
+  Cube (`cube_closed`, on): four sides a quarter turn apart, one a
+  workspace (with fewer, the rest are open), or one each past four; off,
+  the extension's `last-first-gap`, the workspaces over half a turn (a half
+  hexagon with four). Then Drag
   on the Desktop (`cube_drag_desktop`, in place of the icons' rubber band) and
   Drag on the Panel (`cube_drag_panel`), both off: an empty spot dragged 8 px
   (lite.plm, cube.turn) has the bridge call KWin's shortcut "Flamingo Turn

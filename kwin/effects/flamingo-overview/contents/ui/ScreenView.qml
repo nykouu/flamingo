@@ -99,7 +99,11 @@ FocusScope {
     // defaults), in GNOME's perspective (Clutter's: 60° from top to bottom).
     readonly property bool cube: shell.cube === true && desks.length > 1
     readonly property real fold: cube ? 1 - at : 0
-    readonly property real faceAngle: (desks.length === 2 ? 90 : 180 / Math.max(desks.length - 1, 1)) * Math.PI / 180   // last-first-gap
+    // (Desktop Cube › Closed Cube, the default: four sides, a quarter turn
+    // each, or one each past four; off, the extension's last-first-gap: the
+    // workspaces spread over half a turn)
+    readonly property real faceAngle: (shell.cubeClosed !== false ? 360 / Math.max(desks.length, 4)
+                                       : desks.length === 2 ? 90 : 180 / Math.max(desks.length - 1, 1)) * Math.PI / 180
     readonly property real faceW: mix(width, cw + 2 * 80, t)                        // workpace-separation 80
     readonly property real cubeD: faceW / 2 / Math.tan(faceAngle / 2)               // the sides' distance from its middle
     readonly property real camD: height / 2 / Math.tan(Math.PI / 6)
@@ -141,6 +145,16 @@ FocusScope {
                             0, 0, 1, 0,
                             w[0], w[1], 0, w[2]);
     }
+    // (DEBUG 2026-12-21, the cube's flicker: each turn's writes, in KWin's
+    // log; taken out once it is found)
+    function trace(what) {
+        if (cube) {
+            console.warn("flamingo-cube", screen ? screen.name : "?", what, "pos", wsPos.toFixed(3), "tilt", pitch.toFixed(3),
+                         "turning", turning, "jump", jump, "drag", fx.turnDrag, "per", fx.perMonitor, "t", t.toFixed(2), Date.now() % 100000);
+        }
+    }
+    onWsPosChanged: if (cube && (turning || turnedBy || fx.turnDrag || Math.abs(pitch) > 0.001)) trace("wsPos")
+    onPitchChanged: if (cube && (turning || turnedBy || fx.turnDrag || Math.abs(pitch) > 0.001)) trace("pitch")
     // seen from behind: what is off the side is then under it
     function facesAway(d) {
         const c = Math.cos(d * faceAngle) * Math.cos(pitch * 50 * Math.PI / 180);
@@ -160,7 +174,7 @@ FocusScope {
                 return;
             }
             if (fx.turnOwner !== null && fx.turnOwner !== view) {
-                console.info("flamingo-overview: cube already turned from", fx.turnOwner.screen ? fx.turnOwner.screen.name : "?",
+                console.warn("flamingo-overview: cube already turned from", fx.turnOwner.screen ? fx.turnOwner.screen.name : "?",
                              "- not from", screen ? screen.name : "?");
                 return;
             }
@@ -186,6 +200,7 @@ FocusScope {
         const tilt = Math.max(-1, Math.min(1, 2 * (turnTo.y - turnAt.y) / Math.max(height, 1)));
         wsPos = pos;
         pitch = tilt;
+        trace("turnNow");
         fx.turned(view, pos, tilt, false);
     }
     Timer {
@@ -237,6 +252,7 @@ FocusScope {
                 view.wsPos = pos;
                 view.pitch = tilt;
             }
+            view.trace("onTurned by " + (by && by.screen ? by.screen.name : "?") + (over ? " over" : ""));
         }
     }
     // from the desktop (Core startTurn): the press was the shell's, so no

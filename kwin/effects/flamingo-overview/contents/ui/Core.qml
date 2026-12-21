@@ -296,6 +296,7 @@ Parts {
             return;
         }
         turnScreen = KWin.Workspace.screenAt(KWin.Workspace.cursorPos) || mainScreen();
+        console.warn("flamingo-cube startTurn on", turnScreen ? turnScreen.name : "?", "cursor", KWin.Workspace.cursorPos);   // (DEBUG 2026-12-21)
         slideScreen = turnScreen;
         slideFrom = -1;
         t = 0;

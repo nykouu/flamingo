@@ -212,6 +212,9 @@ return function(bus)
 			static = fact["ui.static"] == true,
 			-- (and Desktop Cube: ScreenView face)
 			cube = fact["ui.cube"] == 1,
+			-- (Desktop Cube › Closed Cube: four sides, one a workspace, or
+			-- one each past four; off, the extension's half ring with a gap)
+			cubeClosed = fact["ui.cube_closed"] ~= 0,
 			-- Settings › Appearance › More › Legacy Flyouts: GNOME 51's search
 			-- results, else the redesigned one-panel ones (Search.qml)
 			legacy = fact["ui.legacy"] == true,
@@ -1031,7 +1034,7 @@ return function(bus)
 	end
 	on("workspace_next", function() step(1) end)
 	on("workspace_previous", function() step(-1) end)
-	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:lay.otb", "fact:lay.tpos", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
+	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.cube_closed", "fact:lay.otb", "fact:lay.tpos", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end

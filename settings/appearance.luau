@@ -801,6 +801,7 @@ return function()
 		fact["ap.otb"] = c["overview_taskbar"] == "1"
 		fact["ap.cubed"] = c["cube_drag_desktop"] == "1"
 		fact["ap.cubep"] = c["cube_drag_panel"] == "1"
+		fact["ap.cubec"] = c["cube_closed"] ~= "0"
 		fact["ap.jl"] = math.max(0, math.min(4, math.floor(tonumber(c["jelly_level"]) or 2)))
 		fact["ap.jlr"] = c["jelly_resize"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
@@ -891,6 +892,7 @@ return function()
 	-- longer than that and the old value was saved)
 	for ev, k in pairs({ ["ap.cube"] = { "desktop_cube", "ui.cube" }, ["ap.otb"] = { "overview_taskbar", "lay.otb" }, ["ap.jelly"] = { "jelly_mode", "ui.jelly" },
 		["ap.cubed"] = { "cube_drag_desktop", "ui.cube_desk" }, ["ap.cubep"] = { "cube_drag_panel", "ui.cube_panel" },
+		["ap.cubec"] = { "cube_closed", "ui.cube_closed" },
 		["ap.jlr"] = { "jelly_resize", "ui.jelly_rs" } }) do
 		on("fact:" .. ev, function()
 			local v = fact[ev] == true and "1" or "0"

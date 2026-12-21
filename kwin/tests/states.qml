@@ -363,6 +363,11 @@ Window {
                 const v = view.item, i = v.curIndex;
                 const flat = v.face(0, 0, 10, 20), side = v.face(1, 0, 0, 0);
                 check("cube: the front side as it is, the next one turned away", v.cube && v.fold === 1 && flat.m11 === 1 && flat.m41 === 0 && flat.m14 === 0 && Math.abs(side.m41) > 0.0001);
+                const n = v.desks.length;
+                check("cube: closed, four sides (one each past four)", near(v.faceAngle, 2 * Math.PI / Math.max(n, 4)));
+                KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { cubeClosed: false });
+                check("cube: open, the workspaces over half a turn", near(v.faceAngle, (n === 2 ? 0.5 : 1 / (n - 1)) * Math.PI));
+                KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { cubeClosed: true });
                 v.turnPress(Qt.point(900, 500));
                 v.turnMove(Qt.point(903, 500));
                 check("cube: a few pixels are a click", !v.turning && !v.turnEnd());

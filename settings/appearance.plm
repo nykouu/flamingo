@@ -174,7 +174,7 @@ part SettingsAppearance {
     on ap.cube_tog { ap.cube = not ap.cube }
     on ap.jelly_tog { ap.jelly = not ap.jelly }
     // their settings (a cog each, a dialog): 1 the cube's (settings.conf
-    // cube_drag_desktop, cube_drag_panel), 2 Jelly Mode's (jelly_level 0 to 4,
+    // cube_closed, cube_drag_desktop, cube_drag_panel), 2 Jelly Mode's (jelly_level 0 to 4,
     // KWin's WobblynessLevel; jelly_resize)
     fact ap.md = 0
     event ap.cube_open
@@ -182,10 +182,12 @@ part SettingsAppearance {
     event ap.md_done
     fact ap.cubed = false
     fact ap.cubep = false
+    fact ap.cubec = true                // Closed Cube (on unless set off)
     fact ap.jl = 2
     fact ap.jlr = false
     event ap.cubed_tog
     event ap.cubep_tog
+    event ap.cubec_tog
     event ap.jl_set
     event ap.jlr_tog
     on ap.cube_open { ap.md = 1 }
@@ -195,6 +197,7 @@ part SettingsAppearance {
     on change ap.md { st.modal = ap.md > 0 }
     on ap.cubed_tog { ap.cubed = not ap.cubed }
     on ap.cubep_tog { ap.cubep = not ap.cubep }
+    on ap.cubec_tog { ap.cubec = not ap.cubec }
     on ap.jl_set(v) { ap.jl = round(v * 4) }
     on ap.jlr_tog { ap.jlr = not ap.jlr }
     // More › Static Workspace (settings.conf static_workspace; the shell's ui.static)
@@ -1203,21 +1206,25 @@ part SettingsAppearance {
         show: ap.md > 0 and st.page == pg.appearance
         let md.w = 460
         let md.r1 = if(ap.md == 2, 64, sx.row2)        // (Intensity: a title over its slider)
-        let md.h = 47 + 12 + md.r1 + sx.row2 + 24
+        let md.rn = if(ap.md == 1, 2, 1)               // (rows after the first: the cube has three)
+        let md.h = 47 + 12 + md.r1 + md.rn * sx.row2 + 24
         let md.x = round(st.W / 2 - md.w / 2)
         let md.y = max(round(st.H / 2 - md.h / 2), st.hb + 6)
         let md.c = md.y + 47 + 12
         SDialogAt(md.w, md.h, md.y, ap.md > 0)
         text pick(ap.md - 1, "Desktop Cube", "Jelly Mode") { at: st.W / 2, md.y + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(md.x + md.w - 6 - 80, md.y + 6, 80, "Done", false, true, ap.md > 0, ap.md_done, 0)
-        SCard(md.x + 12, md.c, md.w - 24, md.r1 + sx.row2)
+        SCard(md.x + 12, md.c, md.w - 24, md.r1 + md.rn * sx.row2)
         SSep(md.x + 12, md.c + md.r1 - 1, md.w - 24)
         group {
             show: ap.md == 1
-            SText(md.x + 24, md.c, sx.row2, md.w - 48 - 46 - 12, "Drag on the Desktop", "An empty spot turns the cube instead of selecting icons", true)
-            SSwitch(md.x + md.w - 24 - 46, md.c + sx.row2 / 2 - 13, ap.cubed, ap.md == 1, ap.cubed_tog, "Drag on the Desktop")
-            SText(md.x + 24, md.c + sx.row2, sx.row2, md.w - 48 - 46 - 12, "Drag on the Panel", "An empty spot on the panel turns the cube", true)
-            SSwitch(md.x + md.w - 24 - 46, md.c + sx.row2 + sx.row2 / 2 - 13, ap.cubep, ap.md == 1, ap.cubep_tog, "Drag on the Panel")
+            SSep(md.x + 12, md.c + 2 * sx.row2 - 1, md.w - 24)
+            SText(md.x + 24, md.c, sx.row2, md.w - 48 - 46 - 12, "Closed Cube", "Four sides, or one for each workspace past four", true)
+            SSwitch(md.x + md.w - 24 - 46, md.c + sx.row2 / 2 - 13, ap.cubec, ap.md == 1, ap.cubec_tog, "Closed Cube")
+            SText(md.x + 24, md.c + sx.row2, sx.row2, md.w - 48 - 46 - 12, "Drag on the Desktop", "An empty spot turns the cube instead of selecting icons", true)
+            SSwitch(md.x + md.w - 24 - 46, md.c + sx.row2 + sx.row2 / 2 - 13, ap.cubed, ap.md == 1, ap.cubed_tog, "Drag on the Desktop")
+            SText(md.x + 24, md.c + 2 * sx.row2, sx.row2, md.w - 48 - 46 - 12, "Drag on the Panel", "An empty spot on the panel turns the cube", true)
+            SSwitch(md.x + md.w - 24 - 46, md.c + 2 * sx.row2 + sx.row2 / 2 - 13, ap.cubep, ap.md == 1, ap.cubep_tog, "Drag on the Panel")
         }
         group {
             show: ap.md == 2

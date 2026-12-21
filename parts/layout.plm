@@ -59,6 +59,7 @@ part Layout {
     fact ui.jelly = -1
     fact ui.cube_desk = 0               // their settings: cube_drag_desktop, cube_drag_panel,
     fact ui.cube_panel = 0
+    fact ui.cube_closed = 1             // cube_closed: four sides (one each past four); 0 the extension's open half ring
     fact ui.jelly_lv = 2                // jelly_level (0 to 4), jelly_resize
     fact ui.jelly_rs = 0
     // Appearance › Lock Screen › Use Wallpaper: the lock screen over the
