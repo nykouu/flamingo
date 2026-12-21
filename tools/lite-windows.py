@@ -153,16 +153,23 @@ function barHit(w) {
     var f = w.frameGeometry;
     return f.x < x0 + len && f.x + f.width > x0 && f.y < y0 + BAND.t && f.y + f.height > y0;
 }
+function shown(w) {
+    // (not the window previews, kwin/previews: a window of KWin's own,
+    // "normal" to it and not skipping the taskbar, which showed as an
+    // empty item. KWin's own windows skip the switcher; the previews'
+    // has its title. Nor its popups: the tooltips of its title bars'
+    // buttons, "normal" windows with no name)
+    return !w.popupWindow && !w.skipTaskbar && !(w.skipSwitcher && String(w.caption) === "Flamingo Window Previews");
+}
 function send() {
-    var out = [], l = all(), a = active();
+    var out = [], l = all(), a = active(), apps = {};
+    // (a dialog counts when its program has no window of its own listed, as
+    // KDE's task manager has it: DaVinci Resolve's Project Manager, its only
+    // window until a project is opened, is a dialog of a hidden one)
+    for (var i = 0; i < l.length; i++) if (l[i].normalWindow && shown(l[i])) apps[l[i].pid] = true;
     for (var i = 0; i < l.length; i++) {
         var w = l[i];
-        // (not the window previews, kwin/previews: a window of KWin's own,
-        // "normal" to it and not skipping the taskbar, which showed as an
-        // empty item. KWin's own windows skip the switcher; the previews'
-        // has its title. Nor its popups: the tooltips of its title bars'
-        // buttons, "normal" windows with no name)
-        if (!w.normalWindow || w.popupWindow || w.skipTaskbar || (w.skipSwitcher && String(w.caption) === "Flamingo Window Previews")) continue;
+        if (!shown(w) || !(w.normalWindow || (w.dialog && !apps[w.pid]))) continue;
         // (cover: maximized or fullscreen, on the workspace shown: it hides
         // the wallpaper, whose video then pauses)
         var here = w.onAllDesktops || !w.desktops || w.desktops.indexOf(deskOn(w.output)) !== -1;
