@@ -34,7 +34,7 @@ Item {
     readonly property int isz: sv.dockIcon
     readonly property real item: isz + 2 * th.padding + th.margin               // the tile and its margins
     readonly property real tile: isz + 2 * th.padding
-    readonly property int n: Math.min(items.length, 12)
+    readonly property int n: Math.min(items.length, 24)   // (lite.plm dk.max)
     readonly property real content: n * item + (showApps ? item : 0)
     readonly property int dpad: 8                                               // lay.dpad
     readonly property real thick: isz + 2 * dpad + 2 * th.padding               // lay.dthick

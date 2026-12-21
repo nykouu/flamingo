@@ -41,16 +41,18 @@ return function(bus)
 		return -1
 	end
 	local function draw()
-		for k = 0, 11 do
+		-- (the edition's items: Flamingo Lite's, logic/litewin.luau; else pleamar-wm's 12)
+		local last = (bus.dock_max or 12) - 1
+		for k = 0, last do
 			if fact["win.dock.0." .. k .. ".focused"] == true then
 				for _, s in ipairs({ text["dk.id." .. k] or "", text["dk.nm." .. k] or "" }) do
 					for _, nid in ipairs(s ~= "" and (bus.note_ids or {})[key(s)] or {}) do seen[nid] = true end
 				end
 			end
 		end
-		for k = 0, 11 do set("dk.bd." .. k, of(text["dk.id." .. k], text["dk.nm." .. k])) end
+		for k = 0, last do set("dk.bd." .. k, of(text["dk.id." .. k], text["dk.nm." .. k])) end
 		for j = 0, 9 do set("dk.xbd." .. j, of("", text["dk.xnm." .. j])) end
-		for k = 0, 11 do set("dk.pg." .. k, progress_of(text["dk.id." .. k], text["dk.nm." .. k])) end
+		for k = 0, last do set("dk.pg." .. k, progress_of(text["dk.id." .. k], text["dk.nm." .. k])) end
 		for j = 0, 9 do set("dk.xpg." .. j, progress_of("", text["dk.xnm." .. j])) end
 		if bus.badges_drawn then bus.badges_drawn() end
 	end

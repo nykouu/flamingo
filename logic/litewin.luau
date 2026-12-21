@@ -30,6 +30,20 @@ return function(bus)
 	local info = {}          -- app -> { id, name, icon } (asked once)
 	local asked = {}
 	local items = {}         -- what is shown: { key, pinned, wins = {} }
+	-- how many items the taskbar and the dock have room for (lite.plm's
+	-- dk.max); badges (logic/badges.luau) reads it from the bus too
+	local MAX = 24
+	if bus then bus.dock_max = MAX end
+	-- An item's name: its .desktop file's; for a window no .desktop file
+	-- names (a Windows program under Proton is steam_app_default, under Wine
+	-- PROGRAM.exe) its window's title, as a taskbar shows it
+	local function item_name(it, i)
+		if not it then return "" end
+		local named = i and i.id ~= "" and i.name
+		local title = (it.wins[1] and it.wins[1].title) or it.title or ""
+		if not named and title ~= "" then return title end
+		return (i and i.name) or it.app or ""
+	end
 	local helper = nil       -- tools/lite-windows.py watch (KWin)
 	local service = false    -- pleamar's `window` service answers
 	local plasma = false     -- KWin has Flamingo's overview: Flamingo Plasma
@@ -136,7 +150,7 @@ return function(bus)
 	local function minimize_targets()
 		if not (helper and plasma and geo) then return end
 		local apps = {}
-		for k = 1, math.min(#items, 12) do
+		for k = 1, math.min(#items, MAX) do
 			local it = items[k]
 			local i = info[it.app]
 			local names = {}
@@ -181,12 +195,12 @@ return function(bus)
 		if not (helper and plasma) then return end
 		local mode = tonumber(fact["lay.mode"]) or 0
 		local dock = {}
-		for k = 1, math.min(#items, 12) do
+		for k = 1, math.min(#items, MAX) do
 			local it = items[k]
 			local i = info[it.app]
 			local foc = false
 			for _, w in ipairs(it.wins) do if w.active then foc = true end end
-			dock[k] = { name = (i and i.name) or it.app, icon = (i and i.icon) or "", pinned = it.pinned == true, running = #it.wins, focused = foc,
+			dock[k] = { name = item_name(it, i), icon = (i and i.icon) or "", pinned = it.pinned == true, running = #it.wins, focused = foc,
 				badge = (bus and bus.badge_of) and bus.badge_of(it.key, i and i.name) or 0,
 				-- its right-click menu (logic/apps.luau's rows: Dash.qml draws them, DockMenu says the one chosen)
 				menu = (bus and bus.apps and bus.apps.menu) and bus.apps.menu(k - 1) or nil }
@@ -198,7 +212,7 @@ return function(bus)
 		for _, it in ipairs(items) do
 			local i = info[it.app]
 			for _, w in ipairs(it.wins) do
-				sw[string.lower((w.id or ""):gsub("[{}]", ""))] = { name = (i and i.name) or it.app, n = #it.wins }
+				sw[string.lower((w.id or ""):gsub("[{}]", ""))] = { name = item_name(it, i), n = #it.wins }
 			end
 		end
 		local wall = text["wall.shown"] or ""
@@ -466,7 +480,7 @@ return function(bus)
 						after(LEAVE_MS, function() if gone[key] then gone[key] = false; show() end end)
 					end
 					if gone[p.key] then
-						table.insert(items, math.min(i, #items + 1), { key = p.key, app = p.app, pinned = false, wins = {}, leaving = true })
+						table.insert(items, math.min(i, #items + 1), { key = p.key, app = p.app, title = p.title, pinned = false, wins = {}, leaving = true })
 						here[p.key] = true
 					else
 						gone[p.key] = nil
@@ -477,14 +491,14 @@ return function(bus)
 			if gat then fact["dk.gat"] = gat; emit("dk.shift") end
 		end
 		shown = {}
-		for i, it in ipairs(items) do shown[i] = { key = it.key, app = it.app } end
+		for i, it in ipairs(items) do shown[i] = { key = it.key, app = it.app, title = (it.wins[1] and it.wins[1].title) or it.title } end
 		fact["win.focus"] = focus
-		fact["win.docks.0"] = math.min(#items, 12)
+		fact["win.docks.0"] = math.min(#items, MAX)
 		local np = 0
 		for _, it in ipairs(items) do if it.pinned then np = np + 1 end end
-		fact["dk.np"] = math.min(np, 12)
+		fact["dk.np"] = math.min(np, MAX)
 		if minimize_targets then minimize_targets() end
-		for k = 0, 11 do
+		for k = 0, MAX - 1 do
 			local it = items[k + 1]
 			local i = it and info[it.app]
 			local foc = false
@@ -494,7 +508,7 @@ return function(bus)
 			fact["win.dock.0." .. k .. ".pinned"] = it and it.pinned or false
 			fact["dk.lv." .. k] = it ~= nil and it.leaving == true
 			text["dk.ic." .. k] = i and i.icon or ""
-			text["dk.nm." .. k] = (i and i.name) or (it and it.app) or ""
+			text["dk.nm." .. k] = item_name(it, i)
 			text["dk.id." .. k] = it and it.key or ""
 		end
 		if bus then bus.changed("dk.items") end
@@ -516,7 +530,7 @@ return function(bus)
 			if code == 0 and ok and type(v) == "table" then
 				for _, r in ipairs(v) do info[r.app] = { id = r.id or "", name = r.name or r.app, icon = r.icon or "" } end
 			end
-			for k = 0, 11 do text["dk.ic." .. k] = "" end
+			for k = 0, MAX - 1 do text["dk.ic." .. k] = "" end
 			after(150, show)
 		end)
 	end)

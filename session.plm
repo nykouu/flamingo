@@ -31,6 +31,9 @@ scene Flamingo {
     include "parts/wm/immersive.plm"
     include "parts/wm/state.plm"
     include "parts/layout.plm"
+    // how many items the dock has: pleamar-wm's own list of programs (the
+    // running ones that are not pinned are the logic's, dk.x*: chrome.plm)
+    let dk.max = 12
     include "parts/taskbar/badge.plm"
     include "parts/wm/monmove.plm"
 

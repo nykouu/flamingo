@@ -7,7 +7,7 @@ part LiteWindows {
     fact win.focus = -1
     fact win.shown.0 = 1                // the workspace shown, from 1 (KWin's: logic/litewin.luau)
     fact win.docks.0 = 0
-    repeat k in 0..12 {
+    repeat k in 0..dk.max {
         fact win.dock.0.$k.windows = 0
         fact win.dock.0.$k.focused = false
         fact win.dock.0.$k.pinned = false
@@ -30,7 +30,7 @@ part LiteWindows {
     fact dk.np = 0                       // how many are pinned (logic/litewin.luau): the places a pin can be dragged to
     let dk.allx = false
     let dk.pinned = 0
-    let dk.all = min(win.docks.0, 12)
+    let dk.all = min(win.docks.0, dk.max)
     let dk.nat = dk.all
     let dk.n = dk.all
     fact dk.xn = 0
@@ -45,7 +45,7 @@ part LiteWindows {
     prop dk.gof = 0 ~spring(300, 30)
     event dk.shift
     on dk.shift { dk.gof: 1 ~0ms; dk.gof: 0 after 16ms }
-    repeat k in 0..12 {
+    repeat k in 0..dk.max {
         prop dk.sc.$k = 1 ~spring(260, 20)
         fact dk.lv.$k = false
         let born = k < dk.all

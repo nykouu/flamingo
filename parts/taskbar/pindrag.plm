@@ -24,7 +24,7 @@ part PinDrag {
     // the dock line changed outside the shell (the installer pinned an app it
     // installed): `say wm "emit dk.reload"`, and the logic reads it again
     event dk.reload ->
-    repeat k in 0..12 {
+    repeat k in 0..dk.max {
         // the others' steps aside
         let pl = if(ui.sw_here or dk.own, dk.hp.$k, k)
         prop dk.sh.$k = 0 ~150ms

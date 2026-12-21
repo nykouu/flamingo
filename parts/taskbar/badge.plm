@@ -3,7 +3,7 @@
 // Notification Badges; GNOME has none, its extensions do: Dash to Dock's
 // notification badge, in the same place). logic/badges.luau counts.
 part AppBadges {
-    repeat k in 0..12 {
+    repeat k in 0..dk.max {
         fact dk.bd.$k = 0               // an item's own (win.dock.0.k)
         fact dk.pg.$k = -1              // its progress, 0 to 1 (-1: none)
     }

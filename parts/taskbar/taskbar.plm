@@ -28,7 +28,7 @@ part Taskbar {
     // how many buttons the apps take: the pinned and running ones, then the
     // running ones not pinned
     let tk.cnt = 0
-    repeat k in 0..12 {
+    repeat k in 0..dk.max {
         tk.cnt += if(ui.sw_here, dk.hv.$k, 0)
     }
     let tk.n = if(ui.sw_here, tk.cnt, dk.nat + dk.xn)
@@ -62,7 +62,7 @@ part Taskbar {
         fact tkh.x = 0
         fact tkh.n = 0
         on change tkh.n while pe.v.0 and tkh.x >= tk.sx and tkh.x < tk.sx + tk.bw { menu.open = start }
-        repeat k in 0..12 {
+        repeat k in 0..dk.max {
             let wn = if(ui.sw_here, dk.hn.$k, win.dock.0.$k.windows)
             let oc = if(ui.sw_here, 0, dk.oc.$k)
             let vis = if(ui.sw_here, dk.hv.$k, if(dk.allx, k < dk.pinned and k < dk.all, k < dk.all))

@@ -36,7 +36,7 @@ part LiteDock {
         zone box ldk.wz { from: dk.bx, dk.by; size: dk.bw, dk.bh; active: lay.dock and not ov.open and menu.open == none and apm.open < 0; label: "Dock"; role: region }
         on scroll ldk.wz while tb.wheel_ok and wheel <= -0.5 { emit workspace_next; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
         on scroll ldk.wz while tb.wheel_ok and wheel >= 0.5 { emit workspace_previous; tb.wcd: 1 ~0ms; tb.wcd: 0 after 300ms }
-        repeat k in 0..12 {
+        repeat k in 0..dk.max {
             let off = if(not dk.drm, 0, if(dk.dr == k, dk.dro, dk.sh.$k))
             let along = k * dk.item + off + shell.margin * 0.5 + if(k >= dk.gat, dk.gof * dk.item, 0)
             let dpt = if(dk.vert, pointer.y, pointer.x)

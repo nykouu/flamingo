@@ -36,6 +36,10 @@ scene FlamingoLite {
     include "parts/system.plm"
     include "lib/panel-button.plm"
     include "parts/layout.plm"
+    // how many items the taskbar and the dock have room for: here the
+    // shell's own list (logic/litewin.luau), with the pins and every running
+    // program (12 was too few: a window past it was not shown, 2026-12-21)
+    let dk.max = 24
     include "parts/taskbar/badge.plm"
     include "parts/lite/compat.plm"
     include "parts/lite/windows.plm"
