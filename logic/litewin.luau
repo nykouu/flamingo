@@ -877,6 +877,11 @@ return function(bus)
 			after(300, function() push(); push_apps(); sync() end)
 			-- (where the taskbar's items are: the scene says, lm.geo)
 			if plasma then after(1200, function() emit("lm.ask") end) end
+			-- (the screen-share portal, started for another session's desktop
+			-- (pleamar-wm's), restarted for this one: tools/share-portal.py mend)
+			run("python3", { HOME .. "/.config/pleamar/wm/tools/share-portal.py", "mend" }, function(out)
+				if out and out ~= "" then log("lite:", out) end
+			end)
 			backend()
 		elseif v.windows then took(v.windows)
 		elseif v.desks then

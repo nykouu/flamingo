@@ -13,6 +13,8 @@ one to restore. Whenever the shell cannot ask (not running, or it does not
 answer), KDE's portal gets the request as it came, and asks itself.
 
   share-portal.py serve     the backend (D-Bus starts it: the .service file)
+  share-portal.py mend      the portal service restarted when it was started for
+                            another desktop than the session's (at the shell's start)
   share-portal.py install   its .portal and .service files in the user's data
                             folder, and kde-portals.conf's ScreenCast line;
                             says "changed" when the portal was restarted for it
@@ -577,6 +579,34 @@ def install():
     return 0
 
 
+def mend():
+    """The portal service started in another session than this one (one of
+    pleamar-wm's before Plasma, 2026-12-21: XDG_CURRENT_DESKTOP=pleamar, so
+    it read pleamar-portals.conf and sent sharing the screen to pleamar-wm,
+    which was not there; Discord's Share Screen did nothing): restarted,
+    so it starts again with the session's own desktop. It keeps the one it
+    started with, whatever the session says later."""
+    try:
+        pid = subprocess.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", "xdg-desktop-portal.service"],
+                             capture_output=True, text=True, timeout=10).stdout.strip()
+        env = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    want = next((l.split("=", 1)[1] for l in env.splitlines() if l.startswith("XDG_CURRENT_DESKTOP=")), None)
+    if not pid or pid == "0" or not want:
+        return 0
+    try:
+        with open("/proc/%s/environ" % pid, "rb") as f:
+            vals = dict(e.split(b"=", 1) for e in f.read().split(b"\0") if b"=" in e)
+    except OSError:
+        return 0
+    has = vals.get(b"XDG_CURRENT_DESKTOP", b"").decode(errors="replace")
+    if has != want:
+        restart()
+        print("restarted: it was started for %s, the session is %s" % (has or "nothing", want))
+    return 0
+
+
 def remove():
     changed = False
     for p in (PORTAL, SERVICE):
@@ -607,6 +637,8 @@ def main(a):
         return install()
     if a == ["remove"]:
         return remove()
+    if a == ["mend"]:
+        return mend()
     print(__doc__, file=sys.stderr)
     return 2
 
