@@ -595,9 +595,14 @@ the folder kwinrc's `Live` names when there is one: KWin keeps every QML
 file it has read, so `tools/plasma-reload.sh` (run in the Plasma session:
 overview, windows, wm, shell) loads a change from a new copy. Keep
 `main.qml` that small, and put the effect's state in `Core.qml`.
-A look.request script runs on the real session's bus: when that session is
-Plasma, `gdbus` reaches the user's KWin and `tools/plasma-reload.sh` acts
-on their desktop. **The owner's standing request (2026-12-06): after every
+A look.request script runs on a session bus of its own (tools/devloop.sh,
+dbus-run-session; the real one's address in `FLAMINGO_REAL_BUS`): on the
+real bus the look's shell took the desktop's notifications (and its other
+names) for as long as it ran, and they never showed (2026-12-22). A script
+that must reach the desktop sets `DBUS_SESSION_BUS_ADDRESS=$FLAMINGO_REAL_BUS`
+first: then, when that session is Plasma, `gdbus` reaches the user's KWin
+and `tools/plasma-reload.sh` acts on their desktop (`.status/reload.sh`
+does it). **The owner's standing request (2026-12-06): after every
 change, run `tools/plasma-reload.sh` on their Plasma session** through
 `.status/reload.sh PARTS` (a look; it writes `.status/reload.txt`, read it
 and report what failed). Name only the parts the change touched, so their

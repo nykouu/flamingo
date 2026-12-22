@@ -139,6 +139,12 @@ run_checks() {
   mv "$ST/check.tmp" "$ST/check.txt"
 }
 
+# A look runs on a session bus of its own (dbus-run-session): on the real one
+# its shell took the desktop's org.freedesktop.Notifications (pleamar: the
+# newest shell takes them) and its other names for as long as it ran, and
+# the running desktop's notifications went to the look, unseen (2026-12-22).
+# A look's script that needs the real bus (tools/plasma-reload.sh reaching
+# KWin, gdbus to the desktop) finds its address in FLAMINGO_REAL_BUS.
 look() {
   echo "flamingo devloop · look request at $(date +%T)"
   set -x
@@ -166,13 +172,15 @@ look() {
     PLEAMAR_CONFIG="$cfg" PLEAMAR_WM_CONFIG="$cfg/session.conf" \
     PLEAMAR_WM_AUTOSTART="$ST/autostart" PLEAMAR_HEADLESS_AT="$at" \
     PLEAMAR_HEADLESS_PNG="$ST/look.tmp.png" PLEAMAR_HEADLESS_INPUT="$input" \
-      timeout -k 5 $((secs + 25)) pleamar-wm headless --seconds "$secs" > "$ST/look.log" 2>&1 || echo "flamingo devloop · headless run ended with $? (124: killed after a timeout)" >> "$ST/look.log"
+    FLAMINGO_REAL_BUS="${DBUS_SESSION_BUS_ADDRESS:-}" \
+      dbus-run-session -- timeout -k 5 $((secs + 25)) pleamar-wm headless --seconds "$secs" > "$ST/look.log" 2>&1 || echo "flamingo devloop · headless run ended with $? (124: killed after a timeout)" >> "$ST/look.log"
   else
     echo "pleamar --scene $ROOT/$scene --no-hud" > "$ST/autostart"
     echo "flamingo devloop · looking at $scene"
     PLEAMAR_WM_AUTOSTART="$ST/autostart" PLEAMAR_HEADLESS_AT="$at" \
     PLEAMAR_HEADLESS_PNG="$ST/look.tmp.png" PLEAMAR_HEADLESS_INPUT="$input" \
-      timeout -k 5 $((secs + 25)) pleamar-wm headless --seconds "$secs" > "$ST/look.log" 2>&1 || echo "flamingo devloop · headless run ended with $? (124: killed after a timeout)" >> "$ST/look.log"
+    FLAMINGO_REAL_BUS="${DBUS_SESSION_BUS_ADDRESS:-}" \
+      dbus-run-session -- timeout -k 5 $((secs + 25)) pleamar-wm headless --seconds "$secs" > "$ST/look.log" 2>&1 || echo "flamingo devloop · headless run ended with $? (124: killed after a timeout)" >> "$ST/look.log"
   fi
   [ -f "$ST/look.tmp.png" ] && mv "$ST/look.tmp.png" "$ST/look.png"
   date '+%F %T' > "$ST/look.done"
