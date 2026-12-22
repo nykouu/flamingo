@@ -134,6 +134,17 @@ Checked against a headless screenshot with three windows, 2026-11-27.
 ## Lock screen (`parts/lock/lock.plm`, `logic/lock.luau`)
 
 Checked against headless screenshots (clock, prompt, a wrong password), 2026-11-28.
+
+Appearance › Lock Screen › Style › Sonoma (the owner's, 2026-12-22) is not
+GNOME's: WACK Sonoma Lockscreen's Cupertino mode, its values from its
+stylesheet.css and constants.js (see the top of lock.plm). Checked headless
+at 1920 × 1080 against its screenshot2.png: the date at 115, the avatar at
+918, the name at 975 and the hint at 1010, as there. Not the same: the
+placeholder is "Password" (an input's is fixed when the scene loads; Plasma's
+says "Enter Password"), the entry's text is 14.67 px, not 14 (the same), the
+crossfade is the GNOME style's 300 ms, not its 500 (Plasma's is 500); no
+notifications' summary, no wallpaper-tinted chip ("Prompt Vibrancy": white at
+16 % instead), no Shift+N, no lockscreen message.
 It is a real `ext-session-lock` surface: the compositor keeps everything else
 hidden. Opened by Super+L, the Lock button, and before Suspend.
 

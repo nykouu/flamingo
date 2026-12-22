@@ -99,7 +99,7 @@ def tree_hash(d):
     h = hashlib.sha1()
     for root, _, files in sorted(os.walk(d)):
         for n in sorted(files):
-            if n in ("Style.qml", "background.jpg"):
+            if n in ("Style.qml", "background.jpg", "wallpaper.jpg"):
                 continue
             p = os.path.join(root, n)
             h.update(os.path.relpath(p, d).encode())
@@ -111,7 +111,7 @@ def install(st):
     """The package in place (again when Flamingo's copy changed) and named."""
     want = tree_hash(SRC)
     if st.get("hash") != want or not os.path.isfile(os.path.join(LS, "LockScreen.qml")):
-        keep = {n: open(os.path.join(LS, n), "rb").read() for n in ("Style.qml", "background.jpg")
+        keep = {n: open(os.path.join(LS, n), "rb").read() for n in ("Style.qml", "background.jpg", "wallpaper.jpg")
                 if os.path.isfile(os.path.join(LS, n))}
         shutil.rmtree(DST, ignore_errors=True)
         shutil.copytree(SRC, DST)
@@ -140,6 +140,23 @@ def background(src, out):
     im = im.filter(ImageFilter.GaussianBlur(w * 0.03))
     im = ImageEnhance.Brightness(im).enhance(0.65)
     im.save(out + ".part.jpg", "JPEG", quality=90)
+    os.replace(out + ".part.jpg", out)
+
+
+def sharp(src, out):
+    """Appearance › Lock Screen › Style › Sonoma's background: the wallpaper
+    itself (a JPEG Qt can read, whatever the wallpaper's format: JXL, WebP…),
+    at most 3840 px wide."""
+    from PIL import Image
+    im = Image.open(src)
+    try:
+        im.seek(0)
+    except Exception:
+        pass
+    im = im.convert("RGB")
+    if im.width > 3840:
+        im = im.resize((3840, max(1, round(im.height * 3840 / im.width))), Image.LANCZOS)
+    im.save(out + ".part.jpg", "JPEG", quality=92)
     os.replace(out + ".part.jpg", out)
 
 
@@ -239,6 +256,17 @@ def sync(a):
         except Exception as e:
             print("plasma-lock: the wallpaper:", e, file=sys.stderr)
     have = src and os.path.isfile(out)
+    # (Appearance › Lock Screen › Style: settings.conf lock_style, "sonoma" or
+    # GNOME's; Sonoma shows the wallpaper sharp, a copy made only for it)
+    style = "sonoma" if conf_get("lock_style", "gnome") == "sonoma" else "gnome"
+    sout = os.path.join(LS, "wallpaper.jpg")
+    if style == "sonoma" and src and (st.get("sharp") != key or not os.path.isfile(sout)):
+        try:
+            sharp(src, sout)
+            st["sharp"] = key
+        except Exception as e:
+            print("plasma-lock: the wallpaper (sharp):", e, file=sys.stderr)
+    have_sharp = style == "sonoma" and src and os.path.isfile(sout) and st.get("sharp") == key
     use = conf_get("lock_wallpaper", "1") != "0"
     prim = conf_get("lock_primary", "0") == "1"
     # (the monitor it is on; not read, outside the session: the one kept)
@@ -267,8 +295,8 @@ def sync(a):
                 print("plasma-lock: the picture:", e, file=sys.stderr)
     have_rnd = bool(fc) and os.path.isfile(rnd) and st.get("face")
     body = ("// Written by tools/plasma-lock.py (%s): the style, the wallpaper, the clock's\n"
-            "// format, Appearance › Lock Screen › Use Wallpaper and Primary Monitor\n"
-            "// Only, Advanced Layout › Media Player, and your picture.\n"
+            "// format, Appearance › Lock Screen › Style, Use Wallpaper and Primary\n"
+            "// Monitor Only, Advanced Layout › Media Player, and your picture.\n"
             "import QtQuick\n\nQtObject {\n"
             "    readonly property bool useWall: %s\n"
             "    readonly property bool primaryOnly: %s\n"
@@ -276,6 +304,8 @@ def sync(a):
             "    readonly property bool mediaPlayer: %s\n"
             "    readonly property var mediaExclude: [%s]\n"
             "    readonly property string picture: %s\n"
+            "    readonly property string wallpaper: %s\n"
+            "    readonly property string lockStyle: %s\n"
             "    readonly property string face: %s\n"
             "    readonly property string faceRound: %s\n"
             "    readonly property color bg: %s\n"
@@ -284,7 +314,7 @@ def sync(a):
             "    readonly property bool h24: %s\n"
             "    readonly property string family: \"Adwaita Sans\"\n}\n") % (
         time.strftime("%Y-%m-%d %H:%M"), "true" if use else "false", "true" if prim else "false", qml_str(st["primary"]), "true" if media else "false", ", ".join(qml_str(n) for n in without), qml_str(out if have else ""),
-        qml_str(fc), qml_str(rnd if have_rnd else ""), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
+        qml_str(sout if have_sharp else ""), qml_str(style), qml_str(fc), qml_str(rnd if have_rnd else ""), qml_str(bg), qml_str(fg), qml_str(acc), "true" if h24 else "false")
     sp = os.path.join(LS, "Style.qml")
     try:
         old = open(sp).read()

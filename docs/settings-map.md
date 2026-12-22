@@ -68,6 +68,13 @@ settings.conf `lock_primary`); Keyboard Shortcuts › Navigation gains mutter's
 **Move window one monitor to the left/right/up/down** (keys.conf `mon_left`…,
 Super+Ctrl+arrows; on Plasma, KWin shortcuts of the same names).
 
+Added 2026-12-22: Appearance › Lock Screen gains **Style** (the owner's), two
+tiles as Layout's: GNOME's lock screen or **Sonoma** (WACK Sonoma
+Lockscreen's Cupertino mode). Flamingo's: settings.conf `lock_style`
+(`gnome`, `sonoma`), the shell's `ui.lockstyle`; on Plasma written into the
+lock screen's Style.qml by tools/plasma-lock.py. Use Wallpaper's subtitle
+drops "blurred" with Sonoma, whose wallpaper is sharp.
+
 Added 2026-12-08 (late): **Online Accounts** (gnome-control-center's
 panels/online-accounts, kept): its page description, Your Accounts and
 Connect an Account with gnome-control-center's own provider titles; a row

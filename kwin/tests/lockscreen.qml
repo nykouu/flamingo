@@ -2,6 +2,8 @@
 // outside kscreenlocker: its LockUi with a stand-in for the authenticator
 // ("right" is the password). Says "ALL OK" or what failed, and leaves
 // pictures of the clock, the prompt and a failed try in the folder given.
+// After the folder, "sonoma": Appearance › Lock Screen › Style › Sonoma (its
+// pictures named sonoma-…).
 //   run.sh lock [DIR]
 import QtQuick
 import QtQuick.Window
@@ -10,7 +12,12 @@ Window {
     id: win
     width: 1280; height: 800
     visible: true
-    property string out: Qt.application.arguments[Qt.application.arguments.length - 1]
+    // (… LockUi.qml DIR [sonoma])
+    readonly property var args: Qt.application.arguments
+    readonly property int at: { for (var i = args.length - 1; i >= 0; i--) if (String(args[i]).endsWith("LockUi.qml")) return i; return args.length - 2 }
+    property string out: args[at + 1]
+    property string lockStyle: args.length > at + 2 ? args[at + 2] : "gnome"
+    readonly property string pre: lockStyle === "gnome" ? "" : lockStyle + "-"
     property int fails: 0
     function check(ok, what) { if (!ok) { console.log("FAIL", what); fails++ } }
 
@@ -33,11 +40,11 @@ Window {
         anchors.fill: parent
         onLoaded: item.forceActiveFocus()
         // (LockUi's `auth` is required: given as it is made)
-        Component.onCompleted: setSource(Qt.application.arguments[Qt.application.arguments.length - 2], { auth: fake, userName: "Flamingo Test" })
+        Component.onCompleted: setSource(win.args[win.at], { auth: fake, userName: "Flamingo Test", lockStyle: win.lockStyle })
     }
 
     function shot(name, next) {
-        ld.item.grabToImage(function (r) { r.saveToFile(win.out + "/" + name + ".png"); next() })
+        ld.item.grabToImage(function (r) { r.saveToFile(win.out + "/" + win.pre + name + ".png"); next() })
     }
 
     SequentialAnimation {
@@ -45,6 +52,7 @@ Window {
         PauseAnimation { duration: 600 }
         ScriptAction { script: {
             check(!ld.item.prompt, "starts on the clock")
+            check(ld.item.sonoma === (win.lockStyle === "sonoma"), "the style asked for")
             // (the stand-in player, kwin/tests/stubs/org/kde/plasma/private/mpris)
             check(ld.item.mediaCard !== null && ld.item.mediaCard.visible, "the media card is shown")
             win.shot("lock-clock", function () {})

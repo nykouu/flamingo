@@ -56,6 +56,10 @@ Screenshot toggle, the mixer, the media card), parts/quicksettings/qsnotes.plm
 tools/today.py, and parts/overview/appgrid.plm (the search panel); each piece
 is gated by `ui.legacy`. The screenshot tool (parts/screenshot/) is the owner's design too,
 not GNOME's screenshot UI, in both modes.
+So is the lock screen's **Sonoma** style (2026-12-22): Settings › Appearance ›
+Lock Screen › Style (`ui.lockstyle`, settings.conf `lock_style`), WACK
+Sonoma Lockscreen's Cupertino mode in parts/lock/lock.plm and Plasma's
+LockUi.qml; GNOME's lock screen stays the default and keeps to §1.
 
 ## 2. Scope
 

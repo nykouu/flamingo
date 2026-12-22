@@ -16,6 +16,22 @@
 // the notifications' summary. Here and not there: what is playing, Quick
 // Settings' media card (MediaCard.qml).
 //
+// Appearance › Lock Screen › Style › Sonoma (settings.conf lock_style,
+// Style.qml's lockStyle): WACK Sonoma Lockscreen's Cupertino mode
+// (github.com/rinzler69-wastaken/wack-sonoma-lockscreen, GPL-3.0:
+// stylesheet.css, src/main/constants.js, passwordField.js): the wallpaper
+// sharp (Style.qml's wallpaper, not blurred); the date (30 px, 600, white at
+// 60 %) with its top at 9 % of the height (DATETIME_TOP_FRACTION) and the
+// time under it (128 px, 600, white at 75 %), staying while the prompt is
+// up; at the bottom the avatar (58 px, rgba(236, 236, 236, 0.175)), the
+// name (19 px, 600, 90 %) 15 px under it and "Click or press a key to
+// unlock" (14 px, 700, 62.5 %); a click or a key crossfades the name and the
+// hint to the entry (a 34 px pill, 18em wide, white over the wallpaper at
+// 16 %: CUPERTINO_PROMPT_WHITE_BLEND_ALPHA) where the name was, its centre
+// at 90.25 % of the height (CUPERTINO_CHIP_VERTICAL_FRACTION), the avatar
+// 5 px over it; a wrong password shakes it, damped (-12, 10, -7, 4, -2, 0
+// px, 55 ms each, ease-out-quad: SHAKE_OFFSETS) and says so under it.
+//
 // `auth` is kscreenlocker's authenticator (PamAuthenticators): it is passed
 // in, so kwin/tests/lockscreen.qml can stand in for it.
 import QtQuick
@@ -33,6 +49,9 @@ Item {
     readonly property real mar: 4                // $base_margin
     readonly property color fg: style.fg
     readonly property string family: style.family
+    // the style (Style.qml's lockStyle, "gnome" or "sonoma"; a test can set it)
+    property string lockStyle: style.lockStyle || "gnome"
+    readonly property bool sonoma: lockStyle === "sonoma"
 
     // state
     property bool prompt: false
@@ -41,7 +60,8 @@ Item {
     property bool fail: false
     property string pending: ""
     property real p: prompt ? 1 : 0
-    Behavior on p { NumberAnimation { duration: 300; easing.type: Easing.OutQuad } }
+    // (CROSSFADE_TIME: GNOME's 300 ms, Sonoma's 500)
+    Behavior on p { NumberAnimation { duration: ui.sonoma ? 500 : 300; easing.type: Easing.OutQuad } }
 
     function showPrompt() {
         if (!prompt) {
@@ -78,7 +98,7 @@ Item {
             ui.busy = false
             ui.fail = true
             entry.text = ""
-            shake.restart()
+            if (ui.sonoma) sonomaShake.restart(); else shake.restart()
             ui.auth.startAuthenticating()
         }
         function onSucceeded() {
@@ -95,15 +115,17 @@ Item {
 
     // ---- the background
     Rectangle { anchors.fill: parent; color: "#000000" }
+    // (Sonoma: the wallpaper itself, sharp; GNOME: blurred and darkened)
+    readonly property string backPicture: sonoma ? (style.wallpaper || "") : style.picture
     Image {
         anchors.fill: parent
-        visible: ui.style.useWall && ui.style.picture !== ""
-        source: ui.style.picture === "" ? "" : "file://" + ui.style.picture
+        visible: ui.style.useWall && ui.backPicture !== ""
+        source: ui.backPicture === "" ? "" : "file://" + ui.backPicture
         fillMode: Image.PreserveAspectCrop
         asynchronous: false
         cache: false
     }
-    Rectangle { anchors.fill: parent; visible: !ui.style.useWall || ui.style.picture === ""; color: ui.style.bg }
+    Rectangle { anchors.fill: parent; visible: !ui.style.useWall || ui.backPicture === ""; color: ui.style.bg }
 
     // ---- the clock
     property date now: new Date()
@@ -120,7 +142,7 @@ Item {
         id: clock
         width: ui.width; height: ui.clkH
         y: ui.stY - 200 * ui.p
-        visible: ui.p < 0.999
+        visible: ui.p < 0.999 && !ui.sonoma
         opacity: 1 - ui.p
         scale: 0.3 + 0.7 * (1 - ui.p)
         transformOrigin: Item.Center
@@ -164,9 +186,10 @@ Item {
         active: ui.style.mediaPlayer !== false
         source: "MediaCard.qml"
         x: Math.round(ui.width / 2 - width / 2)
-        y: Math.round(clock.y + ui.clkH + 2 * ui.em)
-        visible: ui.p < 0.999 && status === Loader.Ready
-        opacity: 1 - ui.p
+        // (Sonoma: under its clock, staying while the prompt is up, as the clock does)
+        y: Math.round(ui.sonoma ? sClock.y + sClock.height + 2 * ui.em : clock.y + ui.clkH + 2 * ui.em)
+        visible: (ui.sonoma || ui.p < 0.999) && status === Loader.Ready
+        opacity: ui.sonoma ? 1 : 1 - ui.p
         onLoaded: {
             item.fg = Qt.binding(() => ui.fg)
             item.accent = Qt.binding(() => ui.style.accent)
@@ -189,7 +212,7 @@ Item {
         width: ui.prW; height: ui.prH
         x: ui.width / 2 - width / 2
         y: ui.stY + 200 * (1 - ui.p)
-        visible: ui.p > 0.001
+        visible: ui.p > 0.001 && !ui.sonoma
         opacity: ui.p
         scale: 0.3 + 0.7 * ui.p
         transformOrigin: Item.Center
@@ -261,29 +284,32 @@ Item {
             color: ui.fg
         }
 
-        // the entry and its next button (or the spinner)
+        // the entry and its next button (or the spinner); with Sonoma, the
+        // pill at the bottom, on the lock itself (sEntry's place)
         Item {
             id: row
-            y: ui.rowY + 0.5 * ui.em
-            x: (ui.prW - ui.entW) / 2
-            width: ui.entW; height: ui.entH
+            parent: ui.sonoma ? sField : promptBox
+            y: ui.sonoma ? 0 : ui.rowY + 0.5 * ui.em
+            x: ui.sonoma ? 0 : (ui.prW - ui.entW) / 2
+            width: ui.sonoma ? sField.width : ui.entW
+            height: ui.sonoma ? sField.height : ui.entH
             transform: Translate { id: shakeX; x: 0 }
             Rectangle {
                 anchors.fill: parent
-                radius: 12
-                color: Qt.rgba(ui.fg.r, ui.fg.g, ui.fg.b, 0.1)
-                border.width: entry.activeFocus ? 2 : 0
+                radius: ui.sonoma ? height / 2 : 12
+                color: ui.sonoma ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(ui.fg.r, ui.fg.g, ui.fg.b, 0.1)
+                border.width: !ui.sonoma && entry.activeFocus ? 2 : 0
                 border.color: Qt.rgba(ui.fg.r, ui.fg.g, ui.fg.b, 0.4)
             }
             TextInput {
                 id: entry
-                x: ui.pad * 1.5
-                width: parent.width - ui.pad * 1.5 - 2.5 * ui.em
+                x: ui.sonoma ? 12 : ui.pad * 1.5
+                width: parent.width - x - 2.5 * ui.em
                 anchors.verticalCenter: parent.verticalCenter
                 echoMode: TextInput.Password
                 passwordCharacter: "●"
-                font.family: ui.family; font.pixelSize: Math.round(ui.em)
-                color: ui.fg
+                font.family: ui.family; font.pixelSize: ui.sonoma ? 14 : Math.round(ui.em)
+                color: ui.sonoma ? "white" : ui.fg
                 selectionColor: ui.style.accent
                 clip: true
                 enabled: ui.prompt && !ui.busy
@@ -293,20 +319,21 @@ Item {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: entry.text.length === 0
-                    text: "Password"
+                    text: ui.sonoma ? "Enter Password" : "Password"
                     font: entry.font
-                    color: ui.fg
+                    color: entry.color
                     opacity: 0.6
                 }
             }
             Image {
                 id: nextIcon
                 width: 16; height: 16
-                x: parent.width - 0.5 * ui.em - 16
+                x: parent.width - (ui.sonoma ? 9 : 0.5 * ui.em) - 16
                 anchors.verticalCenter: parent.verticalCenter
                 source: "icons/go-next-symbolic.svg"
                 sourceSize: Qt.size(16, 16)
-                visible: !ui.busy
+                // (Sonoma: once something is typed, as macOS's arrow)
+                visible: !ui.busy && (!ui.sonoma || entry.text.length > 0)
                 MouseArea { anchors.fill: parent; anchors.margins: -ui.pad; cursorShape: Qt.PointingHandCursor; onClicked: ui.submit() }
             }
             Item {
@@ -340,6 +367,116 @@ Item {
             opacity: ui.fail ? 0.9 : 0
             Behavior on opacity { NumberAnimation { duration: 200 } }
         }
+    }
+
+    // ---- Sonoma (see the top): the date and the time, staying
+    readonly property real sTop: Math.round(height * 0.09)         // DATETIME_TOP_FRACTION
+    Column {
+        id: sClock
+        visible: ui.sonoma
+        y: ui.sTop
+        width: ui.width
+        spacing: -8
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: Qt.formatDate(ui.now, "dddd, MMMM d")
+            font.family: ui.family; font.pixelSize: 30; font.weight: 600
+            color: Qt.rgba(1, 1, 1, 0.6)
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: ui.style.h24 ? Qt.formatDateTime(ui.now, "HH:mm")
+                : ((ui.now.getHours() % 12) || 12) + ":" + ("0" + ui.now.getMinutes()).slice(-2)
+            font.family: ui.family; font.pixelSize: 128; font.weight: 600
+            color: Qt.rgba(1, 1, 1, 0.75)
+        }
+    }
+    // the user, at the bottom: the avatar, the name and the hint at rest; the
+    // entry where the name was, the avatar 5 px over it, on a click or a key
+    readonly property real sMid: Math.round(height * 0.9025)       // CUPERTINO_CHIP_VERTICAL_FRACTION
+    readonly property real sAv: 58
+    Item {
+        id: sUser
+        visible: ui.sonoma
+        anchors.fill: parent
+        // the avatar: rest 15 px over the name, prompt 5 px over the entry
+        Item {
+            id: sAvatar
+            width: ui.sAv; height: ui.sAv
+            x: Math.round(ui.width / 2 - width / 2)
+            // (rest: 15 px over the name's line, 12 px over the middle; prompt:
+            // 5 px over the entry, 17 px over it)
+            y: Math.round(ui.sMid - (27 - 5 * ui.p) - ui.sAv)
+            Rectangle {
+                anchors.fill: parent; radius: width / 2
+                color: Qt.rgba(236 / 255, 236 / 255, 236 / 255, 0.175)
+                visible: sFace.status !== Image.Ready
+                Image {
+                    anchors.centerIn: parent
+                    width: 38; height: 38
+                    source: "icons/avatar-default-symbolic.svg"
+                    sourceSize: Qt.size(38, 38)
+                }
+            }
+            Image {
+                // (the round copy tools/plasma-lock.py makes, as the GNOME style's)
+                id: sFace
+                anchors.fill: parent
+                readonly property string path: ui.style.faceRound || ""
+                source: path === "" ? "" : "file://" + path.split("/").map(encodeURIComponent).join("/")
+                sourceSize: Qt.size(ui.sAv * 2, ui.sAv * 2)
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                visible: status === Image.Ready
+            }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(ui.sMid - height / 2)
+            width: Math.min(ui.width - 40, 400)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: ui.userName
+            font.family: ui.family; font.pixelSize: 19; font.weight: 600
+            color: Qt.rgba(1, 1, 1, 0.9)
+            opacity: 1 - ui.p
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(ui.sMid + 35 - height / 2)
+            text: "Click or press a key to unlock"
+            font.family: ui.family; font.pixelSize: 14; font.weight: 700
+            color: Qt.rgba(1, 1, 1, 0.625)
+            opacity: 1 - ui.p
+        }
+        // the entry's place (the row is put in it)
+        Item {
+            id: sField
+            width: Math.round(18 * ui.em); height: 34
+            x: Math.round(ui.width / 2 - width / 2)
+            y: Math.round(ui.sMid - height / 2)
+            opacity: ui.p
+            visible: ui.p > 0.001
+        }
+        // (a wrong password: under the entry, as the hint was)
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(ui.sMid + 35 - height / 2)
+            text: "Sorry, that didn’t work. Please try again."
+            font.family: ui.family; font.pixelSize: 14; font.weight: 600
+            color: Qt.rgba(1, 1, 1, 0.625)
+            opacity: ui.fail ? ui.p : 0
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+        }
+    }
+    SequentialAnimation {
+        id: sonomaShake
+        NumberAnimation { target: shakeX; property: "x"; to: -12; duration: 55; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: 10; duration: 55; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: -7; duration: 55; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: 4; duration: 55; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: -2; duration: 55; easing.type: Easing.OutQuad }
+        NumberAnimation { target: shakeX; property: "x"; to: 0; duration: 55; easing.type: Easing.OutQuad }
     }
 
     // while the prompt is up, kscreenlocker's authenticator is kept asked

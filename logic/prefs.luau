@@ -247,6 +247,7 @@ return function(b)
 		fact["ui.jelly_rs"] = tonumber(c["jelly_resize"]) or 0
 		fact["ui.jelly"] = tonumber(c["jelly_mode"]) or -1
 		fact["ui.lockwall"] = c["lock_wallpaper"] ~= "0"
+		fact["ui.lockstyle"] = c["lock_style"] == "sonoma" and 1 or 0
 		fact["ui.slide"] = tonumber(c["wall_slideshow"]) or 0
 		if slide_restart then slide_restart() end
 		fact["ui.lockprim"] = c["lock_primary"] == "1"

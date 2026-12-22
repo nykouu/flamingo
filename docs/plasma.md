@@ -262,7 +262,10 @@ goes back to the window picker.
   plasmashell is masked under Flamingo Plasma, so the name changes only the
   lock. LockUi.qml: lock.plm's clock, hint, crossfade, prompt and shake, the
   wallpaper blurred and darkened (made by the tool) or plain (Appearance ›
-  Lock Screen › Use Wallpaper). Also (2026-12-13) what is playing:
+  Lock Screen › Use Wallpaper). Appearance › Lock Screen › Style ›
+  Sonoma (2026-12-22, Style.qml's lockStyle): the same file's other layout
+  over the wallpaper sharp (wallpaper.jpg, a copy the tool makes); `run.sh
+  lock` tests both. Also (2026-12-13) what is playing:
   MediaCard.qml, Quick Settings' media card (Plasma's own MPRIS module,
   loaded apart so that it can only take the card away, never the lock),
   under the clock; none with Advanced Layout › Media Player off (Style.qml

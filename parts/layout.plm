@@ -66,6 +66,10 @@ part Layout {
     // wallpaper (blurred, darkened), or over the style's window colour
     // (settings.conf lock_wallpaper)
     fact ui.lockwall = true
+    // Appearance › Lock Screen › Style: 0 GNOME's, 1 Sonoma (WACK Sonoma
+    // Lockscreen's Cupertino mode; settings.conf lock_style): parts/lock/lock.plm,
+    // and Plasma's lock screen (tools/plasma-lock.py)
+    fact ui.lockstyle = 0
     fact ui.slide = 0                  // Appearance › Background › Slideshow: minutes between wallpapers, 0 off (settings.conf wall_slideshow): logic/prefs.luau
     fact ui.vsound = true              // Sound › Sounds › Volume Change Sound (settings.conf volume_sound): logic/osd.luau
     fact ui.badges = true              // Advanced Layout › Notification Badges (settings.conf dock_badges): on the dock's, the taskbar's and the dash's icons

@@ -32,6 +32,20 @@
 // The actions are the session menu's own events (logic/quicksettings.luau,
 // logic/qsmore.luau, logic/prefs.luau).
 //
+// Appearance › Lock Screen › Style › Sonoma (ui.lockstyle 1, settings.conf
+// lock_style): WACK Sonoma Lockscreen's Cupertino mode instead
+// (github.com/rinzler69-wastaken/wack-sonoma-lockscreen, GPL-3.0:
+// stylesheet.css, src/main/constants.js, passwordField.js), as Plasma's lock
+// screen draws it (kwin/lockscreen/…/LockUi.qml): the wallpaper sharp; the
+// date (30 px, 600, at 60 %) with its top at 9 % of the height and the time
+// under it (128 px, 600, at 75 %), staying while the prompt is up; at the
+// bottom the avatar (58 px), the name (19 px, 600, 90 %) and "Click or press
+// a key to unlock" (14 px, 700, 62.5 %); on a click or a key the name and
+// the hint go and the entry comes where the name was (a 34 px pill, 18em
+// wide, at 16 %, its middle at 90.25 % of the height), the avatar 5 px over
+// it; a wrong password shakes it, damped (SHAKE_OFFSETS, 55 ms a step), and
+// says so under it. The notifications' summary is not shown with it.
+//
 // Needs before it: wall (Background), tb.* (the top bar's indicators),
 // shell.* (Palette). The logic checks the password (lk.try) and fills the
 // texts lk.time, lk.date, lk.user.
@@ -55,10 +69,23 @@ part Lock {
         65ms linear { lk.wx: -6 }
         65ms in_quad
     }
-    on change lk.fail while lk.fail { play lk.wiggle }
+    // (Sonoma's: damped, -12, 10, -7, 4, -2 px, 55 ms ease-out-quad a step)
+    gesture lk.shake asked {
+        0ms { lk.wx: 0 }
+        55ms out_quad { lk.wx: -12 }
+        55ms out_quad { lk.wx: 10 }
+        55ms out_quad { lk.wx: -7 }
+        55ms out_quad { lk.wx: 4 }
+        55ms out_quad { lk.wx: -2 }
+        55ms out_quad
+    }
+    on change lk.fail while lk.fail and ui.lockstyle == 0 { play lk.wiggle }
+    on change lk.fail while lk.fail and ui.lockstyle == 1 { play lk.shake }
     text lk.pw = ""
     text lk.time = ""
     text lk.date = ""
+    text lk.stime = ""              // (Sonoma's: the time without AM or PM, "Tuesday, December 22")
+    text lk.sdate = ""
     model lknt max 6 { icon: image 32, 32; app: text; many: number }
     text lk.user = ""
     event lk.try ->
@@ -138,15 +165,21 @@ part Lock {
         let lk.H = lockscreen.height
         // ---- the background
         box { from: -lk.W, -lk.H; size: 3 * lk.W, 3 * lk.H; color: #000000 }
+        let lk.so = ui.lockstyle == 1
         group {
-            show: lk.bok and ui.lockwall
+            show: lk.bok and ui.lockwall and not lk.so
             brightness: 0.65
             image lkblur { at: 0, 0; size: lk.W, lk.H; fit: cover }
         }
         group {
-            show: not lk.bok and ui.lockwall
+            show: not lk.bok and ui.lockwall and not lk.so
             blur: 90
             brightness: 0.65
+            image wall { at: 0, 0; size: lk.W, lk.H; fit: cover }
+        }
+        // (Sonoma: the wallpaper itself, sharp)
+        group {
+            show: ui.lockwall and lk.so
             image wall { at: 0, 0; size: lk.W, lk.H; fit: cover }
         }
         // (Appearance › Lock Screen › Use Wallpaper off: a plain dark
@@ -249,7 +282,7 @@ part Lock {
         // the clock
         let lk.ck = 0.3 + 0.7 * (1 - lk.p)
         group {
-            show: lk.p < 0.999
+            show: lk.p < 0.999 and not lk.so
             opacity: 1 - lk.p
             pivot: lk.cx, lk.st_y + lk.clk_h / 2
             scale: lk.ck, lk.ck
@@ -271,7 +304,7 @@ part Lock {
         let lk.nn = lknt.count
         let lk.ny0 = lk.H - 12 - lk.nn * lk.nh - max(lk.nn - 1, 0) * 6
         group {
-            show: lk.nn > 0 and lk.p < 0.999
+            show: lk.nn > 0 and lk.p < 0.999 and not lk.so
             opacity: 1 - lk.p
             for n in lknt {
                 let ny = lk.ny0 + n.index * (lk.nh + 6)
@@ -295,36 +328,60 @@ part Lock {
         let lk.av = 160                                    // .user-icon: icon-size 160
         let lk.row_y = lk.st_y + lk.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) + round(0.75 * 20 * 96 / 72) + shell.padding * 1.5
         let lk.row_h = 4 * lk.em                              // .login-dialog-button-box: 4em
-        let lk.ent_x = lk.cx - lk.pr_w / 2 + 40 + 5 * shell.margin   // after the (hidden) back button, margin 20
-        let lk.ent_w = lk.pr_w - 2 * 40 - 10 * shell.margin
-        let lk.ent_y = lk.row_y + 0.5 * lk.em
-        let lk.ent_h = lk.row_h - lk.em
+        // (Sonoma: the pill at the bottom, its middle at 90.25 % of the height)
+        let lk.smid = round(lk.H * 0.9025)
+        let lk.ent_w = if(lk.so, round(18 * lk.em), lk.pr_w - 2 * 40 - 10 * shell.margin)
+        let lk.ent_x = if(lk.so, round(lk.cx - lk.ent_w / 2), lk.cx - lk.pr_w / 2 + 40 + 5 * shell.margin)   // after the (hidden) back button, margin 20
+        let lk.ent_h = if(lk.so, 34, lk.row_h - lk.em)
+        let lk.ent_y = if(lk.so, lk.smid - 17, lk.row_y + 0.5 * lk.em)
         group {
             show: lk.p > 0.001
             opacity: lk.p
             pivot: lk.cx, lk.st_y + lk.pr_h / 2
-            scale: lk.pk, lk.pk
-            move: 0, 200 * (1 - lk.p)
+            scale: if(lk.so, 1, lk.pk), if(lk.so, 1, lk.pk)
+            move: 0, if(lk.so, 0, 200 * (1 - lk.p))
             // the avatar
-            ellipse { at: lk.cx, lk.st_y + lk.av / 2; radius: lk.av / 2; color: lk.fg; opacity: 0.13 }
-            image iw_avatar_default_100 { at: lk.cx - 50, lk.st_y + lk.av / 2 - 50; size: 100, 100; tint: lk.fg }
-            text lk.user { at: lk.cx, lk.st_y + lk.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) / 2; anchor: center; width: lk.pr_w; lines: 1; align: center
-                           size: round(20 * 96 / 72 * 100) / 100; weight: 400; family: font.ui; color: lk.fg }
-            // the entry (%lockscreen_entry), and its next button
+            group {
+                show: not lk.so
+                ellipse { at: lk.cx, lk.st_y + lk.av / 2; radius: lk.av / 2; color: lk.fg; opacity: 0.13 }
+                image iw_avatar_default_100 { at: lk.cx - 50, lk.st_y + lk.av / 2 - 50; size: 100, 100; tint: lk.fg }
+                text lk.user { at: lk.cx, lk.st_y + lk.av + shell.padding * 4 + round(20 * 96 / 72 * 1.25) / 2; anchor: center; width: lk.pr_w; lines: 1; align: center
+                               size: round(20 * 96 / 72 * 100) / 100; weight: 400; family: font.ui; color: lk.fg }
+            }
+            // the entry (%lockscreen_entry; Sonoma's pill), and its next button
             group {
             move: lk.wx, 0
-            box { from: lk.ent_x, lk.ent_y; size: lk.ent_w, lk.ent_h; corner: shell.radius * 1.5; color: lk.fg; opacity: 0.1 }
-            box { from: lk.ent_x + 1, lk.ent_y + 1; size: lk.ent_w - 2, lk.ent_h - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: lk.fg; opacity: 0.4 }
-            input lk.pw { at: lk.ent_x + shell.padding * 1.5, lk.ent_y + lk.ent_h / 2 - font.base * 0.65; width: lk.ent_w - shell.padding * 1.5 - 2.5 * lk.em
+            box { from: lk.ent_x, lk.ent_y; size: lk.ent_w, lk.ent_h; corner: if(lk.so, lk.ent_h / 2, shell.radius * 1.5); color: lk.fg; opacity: if(lk.so, 0.16, 0.1) }
+            box { from: lk.ent_x + 1, lk.ent_y + 1; size: lk.ent_w - 2, lk.ent_h - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: lk.fg; opacity: 0.4; show: not lk.so }
+            input lk.pw { at: lk.ent_x + if(lk.so, 12, shell.padding * 1.5), lk.ent_y + lk.ent_h / 2 - font.base * 0.65; width: lk.ent_w - if(lk.so, 12, shell.padding * 1.5) - 2.5 * lk.em
                           size: font.input; family: font.ui; color: lk.fg; placeholder: "Password"; secret: true; label: "Password"; agent: no }
             // the next button (transparent, the arrow alone), or the spinner
-            let lk.nx = lk.ent_x + lk.ent_w - 0.5 * lk.em - shell.icon
+            let lk.nx = lk.ent_x + lk.ent_w - if(lk.so, 9, 0.5 * lk.em) - shell.icon
             image iw_go_next { at: lk.nx, lk.ent_y + lk.ent_h / 2 - shell.icon / 2; size: shell.icon, shell.icon; tint: lk.fg; show: not lk.busy }
             arc { at: lk.nx + shell.icon / 2, lk.ent_y + lk.ent_h / 2; radius: shell.icon / 2 - 1.5; span: 270deg; width: 2; rotate: lk.spin * 1deg; color: lk.fg; show: lk.busy }
             }
             // the message (.login-dialog-message: margin-top 2em, fg darkened 10 %)
             text "Sorry, that didn’t work. Please try again." { at: lk.cx, lk.row_y + lk.row_h + shell.padding * 1.5 + lk.em * 1.25 + 2 * lk.em + lk.em * 0.62; anchor: center
-                 width: lk.pr_w; lines: 2; align: center; size: font.base; weight: 400; family: font.ui; color: lk.fg; opacity: 0.9 * lk.mo }
+                 width: lk.pr_w; lines: 2; align: center; size: font.base; weight: 400; family: font.ui; color: lk.fg; opacity: 0.9 * lk.mo; show: not lk.so }
+        }
+
+        // ---- Sonoma (see the top): the date and the time, staying; the
+        // avatar, the name and the hint at the bottom (the entry is the
+        // prompt's, above)
+        group {
+            show: lk.so
+            let lk.stop = round(lk.H * 0.09)
+            text lk.sdate { at: lk.cx, lk.stop + 18; anchor: center; size: 30; weight: 600; family: font.ui; color: lk.fg; opacity: 0.6 }
+            text lk.stime { at: lk.cx, lk.stop + 22 + 77; anchor: center; size: 128; weight: 600; family: font.ui; color: lk.fg; opacity: 0.75 }
+            // (rest: 15 px over the name's line; prompt: 5 px over the entry)
+            let lk.say = lk.smid - (27 - 5 * lk.p) - 29
+            ellipse { at: lk.cx, lk.say; radius: 29; color: lk.fg; opacity: 0.175 }
+            image iw_avatar_default_100 { at: lk.cx - 19, lk.say - 19; size: 38, 38; tint: lk.fg }
+            text lk.user { at: lk.cx, lk.smid; anchor: center; width: 400; lines: 1; align: center
+                           size: 19; weight: 600; family: font.ui; color: lk.fg; opacity: 0.9 * (1 - lk.p) }
+            text "Click or press a key to unlock" { at: lk.cx, lk.smid + 35; anchor: center; size: 14; weight: 700; family: font.ui; color: lk.fg; opacity: 0.625 * (1 - lk.p) }
+            text "Sorry, that didn’t work. Please try again." { at: lk.cx, lk.smid + 35; anchor: center; width: 600; lines: 1; align: center
+                 size: 14; weight: 600; family: font.ui; color: lk.fg; opacity: 0.625 * lk.mo * lk.p }
         }
 
         // a click on the clock shows the prompt; on the prompt, the field

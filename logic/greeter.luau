@@ -30,7 +30,7 @@ return function(bus)
 	local last, pending, gen = "", nil, 0
 	local function key()
 		local f = function(n) return tostring(fact[n]) end
-		return table.concat({ text["wall.path"] or "", text["wall.shown"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"), f("ui.lockwall"), f("ui.lockprim"), f("lay.mpl"), text["qs.mexcl"] or "",
+		return table.concat({ text["wall.path"] or "", text["wall.shown"] or "", f("style"), f("accent"), f("th.on"), f("th.dark"), f("ui.lockwall"), f("ui.lockprim"), f("ui.lockstyle"), f("lay.mpl"), text["qs.mexcl"] or "",
 			f("th.bg.r"), f("th.bg.g"), f("th.fg.r"), f("th.acc.r"), f("th.acc.g"), f("th.acc.b"), f("acc.on"), f("acc.r"), f("acc.g"), f("acc.b") }, "|")
 	end
 	-- (and Plasma's lock screen, Flamingo's look: tools/plasma-lock.py,
@@ -60,6 +60,6 @@ return function(bus)
 	end
 	-- your picture (nothing in the key: AccountsService has it): every time
 	on("greeter.sync", soon)
-	bus.heard({ "text:wall.path", "text:wall.shown", "fact:ui.lockwall", "fact:ui.lockprim", "fact:lay.mpl", "text:qs.mexcl", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b", "fact:acc.on" }, check)
+	bus.heard({ "text:wall.path", "text:wall.shown", "fact:ui.lockwall", "fact:ui.lockprim", "fact:ui.lockstyle", "fact:lay.mpl", "text:qs.mexcl", "fact:style", "fact:accent", "fact:th.fg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:th.on", "fact:th.dark", "fact:th.bg.r", "fact:th.bg.g", "fact:th.bg.b", "fact:acc.on" }, check)
 	check()
 end

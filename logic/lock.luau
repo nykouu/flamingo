@@ -26,6 +26,10 @@ return function(opt)
 		end
 		text["lk.time"] = t
 		text["lk.date"] = (DAYS[(now.weekday % 7) + 1] or "") .. " " .. (MONTHS[now.month] or "") .. " " .. tostring(now.day)
+		-- (Appearance › Lock Screen › Style › Sonoma: the time without AM or
+		-- PM, and the date as "Tuesday, December 22")
+		text["lk.stime"] = (t:gsub(" [AP]M$", ""))
+		text["lk.sdate"] = (DAYS[(now.weekday % 7) + 1] or "") .. ", " .. (MONTHS[now.month] or "") .. " " .. tostring(now.day)
 	end)
 
 	-- the user's name: the real name if the account has one (UserWidgetLabel)

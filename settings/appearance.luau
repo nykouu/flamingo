@@ -806,6 +806,7 @@ return function()
 		fact["ap.jlr"] = c["jelly_resize"] == "1"
 		fact["ap.lockwall"] = c["lock_wallpaper"] ~= "0"
 		fact["ap.lockprim"] = c["lock_primary"] == "1"
+		fact["ap.lockstyle"] = c["lock_style"] == "sonoma" and 1 or 0
 		fact["ap.autostyle"] = c["auto_style"] == "1"
 		fact["ap.wrand"] = c["wall_random"] == "1"
 		fact["ap.slide"] = tonumber(c["wall_slideshow"]) or 0
@@ -924,6 +925,16 @@ return function()
 			end)
 			tell_shell("fact ui.lockwall " .. tostring(v))
 		end)
+	end)
+	-- Lock Screen › Style: settings.conf lock_style, and the shell told (its
+	-- lock.plm draws it; on Plasma, logic/greeter.luau has tools/plasma-lock.py
+	-- write it into the lock screen's Style.qml)
+	on("ap.lockstyle_set", function(k)
+		local v = tonumber(k) == 1 and "sonoma" or "gnome"
+		run("python3", { CONFPY, "set", "lock_style", v }, function(out, code)
+			if code ~= 0 then log("appearance: settings.conf:", out) end
+		end)
+		tell_shell("fact ui.lockstyle " .. (v == "sonoma" and "1" or "0"))
 	end)
 	on("ap.lockprim_tog", function()
 		after(30, function()   -- (the scene has flipped it)

@@ -66,7 +66,13 @@ if [ "$1" = lock ]; then
     mkdir -p "$out"
     cp -r "$HERE/../lockscreen/org.flamingo.lockscreen/contents/lockscreen" "$WORK/ls"
     cp "$HERE/lockscreen.qml" "$WORK/"
+    # (WALL=picture: the wallpaper behind it, as Style.qml would name it)
+    if [ -n "${WALL:-}" ]; then
+        sed -i "s|property string picture: \"\"|property string picture: \"$WALL\"|; s|property string wallpaper: \"\"|property string wallpaper: \"$WALL\"|" "$WORK/ls/Style.qml"
+    fi
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 60 "$QML" -I "$HERE/stubs" "$WORK/lockscreen.qml" -- "$WORK/ls/LockUi.qml" "$out" > "$WORK/log" 2>&1
+    # and with Appearance › Lock Screen › Style › Sonoma
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 60 "$QML" -I "$HERE/stubs" "$WORK/lockscreen.qml" -- "$WORK/ls/LockUi.qml" "$out" sonoma >> "$WORK/log" 2>&1
     # (a Qt without its SVG plugin cannot show the icons: not the lock's fault;
     # the stand-in MultiEffect's own warnings neither)
     grep -v "XDG_RUNTIME_DIR\|Error decoding.*svg\|tests/stubs/" "$WORK/log" > "$WORK/log2"
@@ -74,7 +80,8 @@ if [ "$1" = lock ]; then
     if grep -q "FAIL\|Error\|unavailable\|is not defined\|Unable to assign\|Cannot read property\|Cannot assign\|could not be\|Binding loop\|failed to load" "$WORK/log2"; then
         exit 1
     fi
-    grep -q "ALL OK" "$WORK/log2"
+    # (both styles)
+    [ "$(grep -c "ALL OK" "$WORK/log2")" = 2 ]
     exit $?
 fi
 if [ "$1" = look ]; then
