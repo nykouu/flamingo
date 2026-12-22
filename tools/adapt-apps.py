@@ -907,9 +907,38 @@ class Firefox(App):
             else:
                 remove(path)
 
+    # The theme's own icons (theme/icons/icons.css: GNOME's symbolic icons
+    # as pictures, --gnome-icon-NAME) have their colour written into them:
+    # white with a dark style, #2f2f2f with a light one, whatever the
+    # style's text colour; GTK draws its symbolic icons in that colour, so
+    # they are drawn again here in it (the owner's, 2026-12-21: Zen's white
+    # icons over Catppuccin's #cdd6f4 text). Adwaita's own style keeps them.
+    ICON_INK = ("%23ffffff", "%232f2f2f")
+
+    def icon_css(self, p, src):
+        if not src or p.get("adw"):
+            return ""
+        text = read(os.path.join(src, "theme", "icons", "icons.css")) or ""
+        at = text.find("@media (prefers-color-scheme: dark)")
+        if at < 0:
+            return ""
+        part = text[at:] if p["dark"] else text[:at]
+        ink = self.ICON_INK[0] if p["dark"] else self.ICON_INK[1]
+        want = "%23" + p["fg"].lstrip("#").lower()
+        out = []
+        for m in re.finditer(r'(--gnome-icon-[\w-]+):\s*(url\("data:[^"]*"\))\s*;', part):
+            # (not inside a mask, whose white says what shows)
+            v = "".join(piece if piece.startswith("%3Cmask") else re.sub(re.escape(ink), want, piece, flags=re.I)
+                        for piece in re.split(r"(%3Cmask.*?%3C/mask%3E)", m.group(2)))
+            if v != m.group(2):
+                out.append("  %s: %s !important;\n" % (m.group(1), v))
+        if not out:
+            return ""
+        return "/* the theme's icons in the style's text colour, as GTK's */\n:root {\n" + "".join(out) + "}\n"
+
     def apply(self, p, state):
         src = theme_source(self.THEME, self.REPO)
-        css = self.css(p)
+        css = self.css(p) + self.icon_css(p, src)
         ver = theme_version(src) if src else ""
         for prof in moz_profiles(self.ROOTS):
             chrome = os.path.join(prof, "chrome")
