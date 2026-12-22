@@ -261,7 +261,17 @@ Item {
         enabled: preview.t > 0.5 && preview.sv.at < 0.5 && (preview.current || !preview.sv.cube)
         property real px: 0
         property real py: 0
+        // the Immersive Workspace's game fills its card, so it leaves no
+        // empty spot to turn the Desktop Cube from: a drag on it turns the
+        // cube as the card's would (the owner's, 2026-12-21); a click still
+        // opens it
+        readonly property bool turns: preview.sv.immersive(preview.desk)
+        property bool turned: false
         onPressed: (mouse) => {
+            if (turns) {
+                turned = false;
+                preview.sv.turnPress(preview.sv.pointerHere());
+            }
             const p = mapToItem(preview.sv, mouse.x, mouse.y);
             px = p.x;
             py = p.y;
@@ -273,8 +283,9 @@ Item {
                 return;
             }
             // (the Immersive Workspace's game is never carried off: a press
-            // on it only opens it, the owner's, 2026-12-18)
-            if (preview.sv.immersive(preview.desk)) {
+            // on it only opens it, the owner's, 2026-12-18; a drag turns the cube)
+            if (turns) {
+                preview.sv.turnMove(preview.sv.pointerHere());
                 return;
             }
             const p = mapToItem(preview.sv, mouse.x, mouse.y);
@@ -288,6 +299,12 @@ Item {
             }
         }
         onReleased: (mouse) => {
+            if (turns && (mouse.button & Qt.LeftButton)) {
+                turned = preview.sv.turnEnd();
+                if (turned) {
+                    return;
+                }
+            }
             if (preview.carried) {
                 const p = mapToItem(preview.sv, mouse.x, mouse.y);
                 preview.carried = false;
@@ -304,6 +321,9 @@ Item {
             }
         }
         onCanceled: {
+            if (turns) {
+                preview.sv.turnEnd();
+            }
             preview.carried = false;
             preview.dragX = 0;
             preview.dragY = 0;

@@ -206,7 +206,24 @@ function goImmersive(w) {
     } finally {
         busy = false;
     }
+    immFocus();
     changed();
+}
+// entering it (a key, a workspace switch, the overview, the cube): its game
+// has the keyboard and the pointer again, so a game that holds the pointer
+// (a pointer lock) takes it back without a click. KWin gives the workspace's
+// focus before it says the workspace changed, so this comes after and stays.
+// (the pointer itself is not moved: KWin's scripts cannot; on another
+// monitor it stays there)
+let immShown = false;
+function immFocus() {
+    const d = immDesk();
+    const w = imm.win;
+    const now = !!d && !!w && !w.deleted && shownOn(w.output) === d;
+    if (now && !immShown && workspace.activeWindow !== w) {
+        workspace.activeWindow = w;
+    }
+    immShown = now;
 }
 function leaveImmersive() {
     const d = immDesk();
@@ -656,7 +673,7 @@ function forget(w) {
 
 workspace.windowAdded.connect((w) => { watch(w); changed(); });
 workspace.windowRemoved.connect(forget);
-workspace.currentDesktopChanged.connect(changed);
+workspace.currentDesktopChanged.connect(() => { immFocus(); changed(); });
 // (Scrolling: the strip follows the keyboard)
 workspace.windowActivated.connect((w) => {
     if (w && tiled(w) && layoutAt(deskOf(w)).on && layoutAt(deskOf(w)).mode === 1) {

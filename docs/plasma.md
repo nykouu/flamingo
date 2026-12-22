@@ -547,6 +547,12 @@ real press is the owner's to try.
   has no wallpaper and glows with its window (stretched to 108 %, blurred).
   Not there yet: Game Mode with it, the bar's own changes over it, the
   shell's wallpaper still drawn under it.
+  Entering it (Meta+0, a workspace switch, the overview, the cube) makes
+  its game the active window again, so a game holding the pointer takes it
+  back without a click; the pointer itself is not moved (KWin's scripts
+  cannot), so on another monitor it stays there. In the overview with the
+  Desktop Cube, a drag on its game turns the cube (the game fills its card,
+  leaving no empty spot); a click still opens it (2026-12-21).
 - **Move to Workspace** (Super+Shift+1…9, Super+Shift+Page Up/Down): the
   window and the screen go together, the window held still while the
   workspaces slide (the script steps KWin's own "Window to Next Desktop",
