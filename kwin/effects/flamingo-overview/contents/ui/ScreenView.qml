@@ -146,8 +146,9 @@ FocusScope {
                             w[0], w[1], 0, w[2]);
     }
     // seen from behind: what is off the side is then under it
+    // (turned as face() turns it: by as much as the cube is folded)
     function facesAway(d) {
-        const c = Math.cos(d * faceAngle) * Math.cos(pitch * 50 * Math.PI / 180);
+        const c = Math.cos(Math.pow(fold, 1.5) * d * faceAngle) * Math.cos(pitch * 50 * Math.PI / 180);
         return cube && c * (camD + cubeD + cubeBack) < cubeD;
     }
     property real turnFrom: 0
@@ -761,7 +762,10 @@ FocusScope {
             // (its place in the row: on the cube, every side is laid out as
             // the front one and turned from there, view.face)
             readonly property real dr: d * (1 - view.fold)
-            readonly property bool away: view.explode > 1 && view.facesAway(d)
+            // (at rest too: a closed cube's sides beside the shown one are
+            // seen from inside, and their windows showed through them, the
+            // owner's, 2026-12-22)
+            readonly property bool away: view.facesAway(d)
             readonly property real k: 1 - 0.06 * Math.min(Math.abs(dr), 1)
             readonly property real cardX: view.mix(dr * (view.width + view.th.wsSpacing), view.ccx + dr * view.step - view.cw * k / 2, view.t)
             readonly property real cardY: view.mix(0, view.ccy - view.ch * k / 2, view.t)
