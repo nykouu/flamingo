@@ -326,6 +326,16 @@ return function(bus)
 			list = kept
 		end
 		model["notes"] = list
+		-- (the session's question at logout, still unanswered: its id, for
+		-- logic/litemain.luau, which ends the session after 30 s of it)
+		if bus then
+			local q
+			for _, n in ipairs(list) do
+				local who = SESSION[(n.desktop or ""):lower()] or SESSION[(n.app or ""):lower()]
+				if who and #(n.actions or {}) > 0 then q = n.id; break end
+			end
+			bus.session_ask = q
+		end
 		for _, n in ipairs(list) do
 			if n.id and not seen[n.id] then
 				seen[n.id] = true

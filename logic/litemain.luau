@@ -106,13 +106,51 @@ exec sh "$HOME/.config/pleamar/wm/tools/flamingo-lite.sh" restart]], "sh", k .. 
 	-- manager here). KDE Plasma's ksmserver (org.kde.Shutdown logout: the
 	-- programs asked to save and close, then the session ends), else
 	-- GNOME's session manager, else logind's own end of the session.
+	-- If a program will not close, the session asks (Plasma's "these apps did
+	-- not close": Cancel Logout / Log Out Anyway, a notification:
+	-- logic/notifications.luau bus.session_ask). Left unanswered 30 s, the
+	-- session is ended all the same, logind's way, as Log Out Anyway would
+	-- (what that program had not saved is lost); Cancel Logout stops it (the
+	-- owner's, 2026-12-22). A logout that goes through ends this logic first.
+	-- (the session's id: logind's graphical one of this user when the shell,
+	-- a systemd unit, has no XDG_SESSION_ID)
+	local END = [[sid="${XDG_SESSION_ID:-}"
+[ -n "$sid" ] || sid=$(loginctl show-user "$(id -un)" -p Display --value 2>/dev/null)
+[ -n "$sid" ] && loginctl terminate-session "$sid"]]
+	local watch
+	local function unwatch() if watch then cancel(watch); watch = nil end end
+	local function force_later()
+		unwatch()
+		local asked, held, ticks = nil, 0, 0
+		watch = every(1000, function()
+			ticks = ticks + 1
+			local q = bus.session_ask
+			if q then
+				if q ~= asked then asked = q; held = 0 end
+				held = held + 1
+				if held >= 30 then
+					unwatch()
+					log("lite: log out: still asked after 30 s; ending the session")
+					run("sh", { "-c", END }, function(out, code)
+						if code ~= 0 then log("lite: ending the session:", out) end
+					end, { errors = true })
+				end
+			elseif asked then
+				-- (answered: Cancel Logout, or Log Out Anyway already going)
+				unwatch()
+			elseif ticks > 120 then
+				unwatch()
+			end
+		end)
+	end
 	on("es.logout", function()
 		run("sh", { "-c", [[
 gdbus call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logout >/dev/null 2>&1 && exit 0
 gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.Logout 1 >/dev/null 2>&1 && exit 0
-loginctl terminate-session "${XDG_SESSION_ID:-}"]] }, function(out, code)
+]] .. END }, function(out, code)
 			if code ~= 0 then log("lite: log out:", out) end
 		end, { errors = true })
+		force_later()
 	end)
 	-- Lock (Quick Settings, the start menu): the desktop's own lock screen
 	on("lock", function()

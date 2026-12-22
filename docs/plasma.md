@@ -645,7 +645,11 @@ real press is the owner's to try.
 - Log Out on Flamingo Lite / Plasma is the desktop's own (ksmserver's
   org.kde.Shutdown logout; GNOME's session manager; logind), not the shell
   quitting (parts/modals/endsession.plm es.logout; mainline still quits the
-  window manager).
+  window manager). When a program will not close and the session asks (its
+  "apps did not close" notification, Cancel Logout / Log Out Anyway), 30 s
+  without an answer end the session anyway with `loginctl terminate-session`
+  (logic/litemain.luau, the owner's, 2026-12-22); Cancel Logout stops that.
+  Not yet seen on a real refusing program.
 
 ## The wheel over the bar and the dock (2026-12-06)
 
