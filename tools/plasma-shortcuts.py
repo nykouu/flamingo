@@ -24,7 +24,8 @@ Super on its own and the keyboard's own keys (volume, brightness, media)
 are the shell's bridge's (tools/lite-windows.py take_keys); Super+Space,
 Search, is its script's too, and so are Print, Shift+Print and Alt+Print
 (Flamingo's screenshot tool, in Spectacle's place). Not mapped:
-Alt+F2 (KRunner). Super+L is Flamingo's lock (FlamingoLock). Alt+F4 is
+Alt+F2 (KRunner). Plasma's own overview (Meta+W) is left with no key.
+Super+L is Flamingo's lock (FlamingoLock). Alt+F4 is
 Flamingo's kill (FlamingoKill), not KWin's Window Close.
 """
 import json
@@ -53,6 +54,9 @@ def binds():
     def kwin(action, keys, names, friendly=None):
         out.append(("kwin", action, "KWin", friendly or action, keys, names))
 
+    # Plasma's own overview (Meta+W) left with no key: Flamingo's is Super
+    # alone (the shell's bridge) and the app grid's Meta+A
+    kwin("Overview", [], "none", "Toggle Overview")
     # parts/wm: the overview's app grid (kwin/effects/flamingo-overview)
     kwin("Flamingo App Grid", [META | KEY["A"]], "Meta+A", "Flamingo: Toggle App Grid")
     # switch_apps / switch_apps_back: KWin's Alt+Tab, in Flamingo's app
@@ -163,6 +167,7 @@ def apply_live(b, st):
         for l in (given, took):
             l[:] = [t for t in l if t not in ("kwin/FlamingoNarrower", "kwin/FlamingoWider")]
     changed = 0
+    cleared = st.setdefault("cleared", [])
     for comp, action, cname, aname, keys, _ in binds():
         ident = [comp, action, cname, aname]
         tag = comp + "/" + action
@@ -170,6 +175,15 @@ def apply_live(b, st):
             now = list(accel(b, "shortcut", (ident,), "(as)")[0])
         except Exception:
             continue                        # (an action KWin does not have)
+        # (one left with no key: once, so a key the user gives it since stays)
+        if not keys:
+            if tag not in cleared:
+                if tag not in before:
+                    before[tag] = [ident, now]
+                accel(b, "setForeignShortcut", (ident, []), "(asai)")
+                cleared.append(tag)
+                changed += 1
+            continue
         if tag in given:
             # given once: the user's from then on; but when Flamingo gives it
             # a key more since (Alt+F4 to FlamingoClose, 2026-12-07) and the
@@ -232,7 +246,7 @@ def apply_file(st):
     given = st.setdefault("given", [])
     for comp, action, _, aname, _, names in binds():
         tag = comp + "/" + action
-        if tag in given:
+        if tag in given or tag in st.setdefault("cleared", []):
             continue
         old = kread(comp, action) or ""
         parts = old.split(",") if old else ["", "", aname]
@@ -241,7 +255,7 @@ def apply_file(st):
         before.setdefault(tag, old)
         parts[0] = names
         kconfig(["--file", "kglobalshortcutsrc", "--group", comp, "--key", action, ",".join(parts[:2] + [parts[2] or aname])])
-        given.append(tag)
+        (st["cleared"] if names == "none" else given).append(tag)
     # Plasma's task manager entries held Meta+1…9 (its shell is off here)
     for n in range(1, 10):
         key = "activate task manager entry %d" % n
