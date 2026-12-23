@@ -762,6 +762,8 @@ FocusScope {
             // (its place in the row: on the cube, every side is laid out as
             // the front one and turned from there, view.face)
             readonly property real dr: d * (1 - view.fold)
+            // (its corners cut by a mask, not drawn over in the overview's colour)
+            readonly property bool masked: r > 0.5 && !imm && (view.cube || view.shell.ovblur === true)
             // (at rest too: a closed cube's sides beside the shown one are
             // seen from inside, and their windows showed through them, the
             // owner's, 2026-12-22)
@@ -835,10 +837,30 @@ FocusScope {
                 // corners drawn over it in the overview's background colour
                 // (no layers or masks: nothing to redraw at a new size each
                 // frame, so the zoom keeps the monitor's pace)
+                // (cut round instead where those corners would show: on the
+                // cube, whose sides turn and fade over what is behind them,
+                // and over the blurred background, which is not that colour;
+                // they showed as dark corners, the owner's, 2026-12-23)
+                Rectangle {
+                    id: cardMask
+                    width: card.cardW
+                    height: card.cardH
+                    radius: card.r
+                    antialiasing: true
+                    visible: false
+                    layer.enabled: card.masked
+                }
                 Item {
                     id: cardBack
                     anchors.fill: parent
                     clip: true
+                    layer.enabled: card.masked
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: cardMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                    }
                     // (the cube's other sides in the overview: inactive-workpace-opacity 200)
                     opacity: view.cube ? 1 - (1 - 200 / 255) * Math.min(Math.abs(card.d), 1) * view.t * view.fold
                                        - Math.abs(view.pitch) * (1 - view.t) : 1
@@ -885,7 +907,7 @@ FocusScope {
                     }
                 }
                 Repeater {
-                    model: card.r > 0.5 && !card.imm ? 4 : 0
+                    model: card.r > 0.5 && !card.imm && !card.masked ? 4 : 0
                     delegate: Item {
                         required property int index
                         readonly property real cr: card.r
@@ -982,7 +1004,7 @@ FocusScope {
                 z: 60000
                 // (not the Immersive Workspace's: its game is masked round,
                 // WindowPreview cornerR, and the glow is round it)
-                visible: card.isStatic && !card.imm && card.r > 0.5
+                visible: card.isStatic && !card.imm && card.r > 0.5 && !card.masked
                 Repeater {
                     model: 4
                     delegate: Item {

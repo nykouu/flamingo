@@ -123,6 +123,17 @@ Window {
             } else if (win.step === 19) {
                 win.shot("immersive", function () {});
             } else if (win.step === 20) {
+                // the Desktop Cube over the blurred background: its sides'
+                // corners cut round, not drawn in the overview's colour
+                fx.close();
+                const pic = Qt.resolvedUrl("../../sddm/flamingo/preview.png").toString().replace(/^file:\/\//, "");
+                KWin.Workspace.shellState = Object.assign({}, KWin.Workspace.shellState, { static: false, cube: true, cubeClosed: true, ovblur: true, bpic: pic, wall: pic });
+                KWin.Workspace.currentDesktop = KWin.Workspace.d1;
+            } else if (win.step === 21) {
+                fx.open();
+            } else if (win.step === 22) {
+                win.shot("cube", function () {});
+            } else if (win.step === 23) {
                 Qt.quit();
             }
         }
