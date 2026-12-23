@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Category": "Window Management",
+        "Description": "Flamingo's Scrolling layout cut at its monitor's edges, and Super + scroll wheel through the windows",
+        "EnabledByDefault": true,
+        "Id": "flamingo_scroll",
+        "License": "GPL",
+        "Name": "Flamingo Scroll"
+    }
+}

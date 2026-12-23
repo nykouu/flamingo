@@ -82,7 +82,7 @@ def detach(cmd):
 
 
 # KWin's effects Flamingo builds (installer/kwinfx.go kwinFxs)
-KWIN_FX = ("flamingo_glass", "flamingo_transition", "flamingo_wheel")
+KWIN_FX = ("flamingo_glass", "flamingo_transition", "flamingo_scroll")
 KWIN_FX_DIRS = ("/usr/lib*/qt6/plugins/kwin/effects/plugins/", "/usr/lib/*/qt6/plugins/kwin/effects/plugins/")
 EFFECT_IID = re.compile(rb"org\.kde\.kwin\.EffectPluginFactory([0-9]+(?:\.[0-9]+)+)")
 

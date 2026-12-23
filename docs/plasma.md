@@ -1238,19 +1238,23 @@ Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
 ## Scrolling across monitors and Super + scroll wheel (2026-12-23)
 
 - **Scrolling on more than one monitor**: KWin's monitors are one plane,
-  so a column scrolled past one monitor's edge showed on the next one. A
-  column that would reach onto another monitor now waits exactly under the
-  nearest column in view on its own (kwin/scripts/flamingo-wm arrange,
-  `spills`), which is raised over it. Not off every monitor (KWin pulls a
-  window there back until a quarter of it shows:
-  Window::checkOffscreenPosition) and not faded out (the overview draws a
-  window at its opacity, and they were missing there). An edge with no
-  monitor beyond it keeps the strip running past it. Tried in a private
-  KWin with two monitors side by side (kwin_wayland --virtual
-  --output-count 2): nothing on the second at any scroll, the overview
-  shows every window, Tiling afterwards lays them all out.
-- **Super + scroll wheel** (Flamingo Wheel, kwin/native/flamingo-wheel):
-  a script or QML effect never hears the wheel, so a small C++ effect binds
+  so a column scrolled past one monitor's edge showed on the next one. The
+  strip still runs past the edge as before, but each of its windows is
+  drawn on its own monitor only: kwin/scripts/flamingo-wm tells Flamingo
+  Scroll (kwin/native/flamingo-scroll, D-Bus `/org/flamingo/Scroll`
+  `Home(window, output)`) which monitor each is on, and the effect leaves
+  it out of every other monitor's picture. A window carried by hand is
+  drawn everywhere while it moves. Without the effect, the strip runs on
+  as it always did. Tried in a private KWin with two monitors side by side
+  (kwin_wayland --virtual --output-count 2): the columns stop at the first
+  monitor's edge and nothing shows on the second. (Tried first: columns
+  moved off every monitor, which KWin pulls back until a quarter shows,
+  Window::checkOffscreenPosition; then stacked under the nearest column in
+  view, which worked but lost the strip's look.) Still so: the overview
+  sorts windows by KWin's monitor, so a column scrolled past the edge is in
+  the next monitor's overview.
+- **Super + scroll wheel** (Flamingo Scroll too):
+  a script or QML effect never hears the wheel, so the effect binds
   Meta with the wheel in KWin (the window under the pointer does not
   scroll) and invokes the script's FlamingoScrollPrevious / Next: tiled,
   the window beside the one with the keyboard in the layout (Scrolling: the

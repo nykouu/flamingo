@@ -1,15 +1,15 @@
 /*
-    Flamingo's Super + scroll wheel for KWin: the plugin (wheel.h)
+    Flamingo Scroll, for KWin: the plugin (scroll.h)
     SPDX-FileCopyrightText: 2026 Flamingo
     SPDX-License-Identifier: GPL-3.0-or-later
 */
 
-#include "wheel.h"
+#include "scroll.h"
 
 namespace KWin
 {
 
-KWIN_EFFECT_FACTORY(WheelEffect, "metadata.json")
+KWIN_EFFECT_FACTORY(ScrollEffect, "metadata.json")
 
 } // namespace KWin
 

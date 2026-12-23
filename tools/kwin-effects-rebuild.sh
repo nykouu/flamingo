@@ -45,7 +45,7 @@ echo "$(date '+%F %T') KWin $V" >> "$LOG"
 
 # Flamingo's own (Glass, Transition, Wheel): kwin/native/<folder>/build.sh
 for e in flamingo-glass:flamingo_glass:"Flamingo Glass" flamingo-transition:flamingo_transition:"Flamingo Transition" \
-         flamingo-wheel:flamingo_wheel:"Flamingo Wheel"; do
+         flamingo-scroll:flamingo_scroll:"Flamingo Scroll"; do
     dir=${e%%:*}; rest=${e#*:}; id=${rest%%:*}; name=${rest#*:}
     if [ -f "$FX/$id.so" ] && [ "$(built_for "$FX/$id.so")" != "$V" ]; then
         OUT=$WORK/$dir

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Builds Flamingo's Super + scroll wheel (wheel.h) for the KWin installed here (an effect is
+# Builds Flamingo Scroll (scroll.h) for the KWin installed here (an effect is
 # built against the exact KWin it runs in), with no build system: Qt's moc
 # (and rcc, for the others) and a C++23 compiler.
-#   sh build.sh [OUT_DIR]   writes OUT_DIR/flamingo_wheel.so (default: ./build)
+#   sh build.sh [OUT_DIR]   writes OUT_DIR/flamingo_scroll.so (default: ./build)
 # It needs KWin's, Qt 6's, KF6 Config's and KDecoration3's headers (on Arch
 # they come with the packages; elsewhere their -dev/-devel ones).
 # Installed by the installer (installer/kwinfx.go) into Qt's plugin folder:
-#   kwin/effects/plugins/flamingo_wheel.so
+#   kwin/effects/plugins/flamingo_scroll.so
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,17 +32,17 @@ if [ ! -f "$inc/vulkan/vulkan_core.h" ] && [ ! -f "${EXTRA_INC:-/nonexistent}/vu
     echo "build.sh: Vulkan's headers (vulkan/vulkan_core.h) not found: KWin's headers need them" >&2; exit 1
 fi
 incs="$incs -I$inc/KDecoration3 -I$inc/libdrm $(pkg-config --cflags epoxy wayland-server libdrm 2>/dev/null || true)"
-"$moc" $incs "$here/wheel.h" -o "$out/moc_wheel.cpp"
+"$moc" $incs "$here/scroll.h" -o "$out/moc_scroll.cpp"
 "$moc" $incs "$here/main.cpp" -o "$out/main.moc"
 cd "$here"
-$cxx $flags $incs -c wheel.cpp -o "$out/wheel.o"
-$cxx $flags $incs -c "$out/moc_wheel.cpp" -o "$out/moc_wheel.o"
+$cxx $flags $incs -c scroll.cpp -o "$out/scroll.o"
+$cxx $flags $incs -c "$out/moc_scroll.cpp" -o "$out/moc_scroll.o"
 $cxx $flags $incs -c main.cpp -o "$out/main.o"
 # (KDecoration3's library: libkdecorations3 on most systems)
 deco=-lkdecorations3
 for d in /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu; do
     [ -e "$d/libKDecoration3.so" ] && deco=-lKDecoration3
 done
-$cxx -shared -o "$out/flamingo_wheel.so" "$out/wheel.o" "$out/moc_wheel.o" "$out/main.o" \
+$cxx -shared -o "$out/flamingo_scroll.so" "$out/scroll.o" "$out/moc_scroll.o" "$out/main.o" \
     -lkwin -lKF6ConfigCore -lKF6CoreAddons $deco -lQt6Gui -lQt6DBus -lQt6Core -lepoxy
-echo "$out/flamingo_wheel.so"
+echo "$out/flamingo_scroll.so"
