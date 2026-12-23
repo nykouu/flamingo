@@ -1238,21 +1238,23 @@ Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
 ## Scrolling across monitors and Super + scroll wheel (2026-12-23)
 
 - **Scrolling on more than one monitor**: KWin's monitors are one plane,
-  so a column scrolled past one monitor's edge showed on the next one. The
-  strip still runs past the edge as before, but each of its windows is
-  drawn on its own monitor only: kwin/scripts/flamingo-wm tells Flamingo
-  Scroll (kwin/native/flamingo-scroll, D-Bus `/org/flamingo/Scroll`
-  `Home(window, output)`) which monitor each is on, and the effect leaves
-  it out of every other monitor's picture. A window carried by hand is
-  drawn everywhere while it moves. Without the effect, the strip runs on
-  as it always did. Tried in a private KWin with two monitors side by side
-  (kwin_wayland --virtual --output-count 2): the columns stop at the first
-  monitor's edge and nothing shows on the second. (Tried first: columns
-  moved off every monitor, which KWin pulls back until a quarter shows,
-  Window::checkOffscreenPosition; then stacked under the nearest column in
-  view, which worked but lost the strip's look.) Still so: the overview
-  sorts windows by KWin's monitor, so a column scrolled past the edge is in
-  the next monitor's overview.
+  so a column scrolled past one monitor's edge showed on the next one and
+  took its clicks. The strip still runs past an edge with nothing beyond
+  it. Where another monitor is beyond it, a column crossing the edge is
+  cut to the part on its own monitor (a narrower window: it ends where the
+  monitor does), and one with too little there (under 160 px, or less than
+  the program's least width) or none waits exactly under the nearest
+  column in view, which is raised over it (kwin/scripts/flamingo-wm
+  arrange, `spills`). Tried first, and why not: moved off every monitor
+  (KWin pulls a window there back until a quarter shows,
+  Window::checkOffscreenPosition); faded out (the overview draws a window
+  at its opacity: they were missing there); left out of the other
+  monitor's picture by Flamingo Scroll (the owner's report: clicks still
+  went to the hidden column there, focusing took several clicks, and what
+  was under it was not drawn again, so the pointer trailed). Tried in a
+  private KWin with two monitors side by side (kwin_wayland --virtual
+  --output-count 2): the edge column cut at the edge, nothing on the
+  second monitor, the overview shows every column on the first.
 - **Super + scroll wheel** (Flamingo Scroll too):
   a script or QML effect never hears the wheel, so the effect binds
   Meta with the wheel in KWin (the window under the pointer does not

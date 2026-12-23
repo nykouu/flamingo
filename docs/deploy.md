@@ -1088,9 +1088,7 @@ again (asking for sudo) when KWin has changed or one is missing.
   Also seen: Rounded Corners here was built for KWin 6.8.3 and KWin is
   6.8.4, so KWin does not load it (`flamingo update` rebuilds it).
 - Flamingo Scroll (2026-12-23; Flamingo's own, `kwin/native/flamingo-scroll`):
-  the Scrolling layout's windows drawn on their own monitor only
-  (kwin/scripts/flamingo-wm says which, D-Bus `/org/flamingo/Scroll` on
-  `org.kde.KWin`), and Super and the scroll wheel go through the windows (up and left the
+  Super and the scroll wheel go through the windows (up and left the
   previous one, down and right the next), bound in KWin itself
   (`registerAxisShortcut`, Meta alone: KWin's zoom has Meta+Ctrl and its
   desktops Meta+Alt), which invokes kwin/scripts/flamingo-wm's
@@ -1098,9 +1096,10 @@ again (asking for sudo) when KWin has changed or one is missing.
   Flamingo Glass (`build.sh DIR`, then `flamingo_scroll.so` into the same
   plugin folder; `[Plugins] flamingo_scrollEnabled=true`); the pacman hook
   rebuilds it with the others. **On this machine: built and tried in a
-  private KWin with two monitors (it loads, the strip stops at its
-  monitor's edge, the shortcuts it invokes go through the windows),
-  not installed**: `flamingo update` installs it (sudo). A wheel turned for
+  private KWin (it loads; the shortcuts it invokes go through the
+  windows); installed by hand here once, in a build that also hid the
+  Scrolling layout's columns on other monitors (taken out: clicks still
+  went to them)**: `flamingo update` installs it (sudo). A wheel turned for
   real has not been tried: a private KWin has no mouse to turn.
 - KDE-Rounded-Corners, which Flamingo built before 2026-12-16: turned off
   (`kwin4_effect_shapecornersEnabled=false`) and, once Flamingo Glass is in
