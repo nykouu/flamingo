@@ -457,3 +457,15 @@ not reach the pointer, which pleamar-wm draws over the scene. tools/gamma.py
 holds the monitors' gamma (zwlr_gamma_control_v1) and logic/qsmore.luau
 tells it the colour; the overlay is kept for when the gamma is another
 program's. Drop the tool once pleamar has Night Light (or gamma) of its own.
+
+## Which monitor the pointer is on (2026-12-23)
+
+`cursor.y` is in pleamar's plane, where each monitor copy lies a multiple of
+10000 px down, but the multiple is not `screen.index` once the copies have
+been made again (the monitors woken after idle: 10 and 11 on the owner's
+two). `floor(cursor.y / 10000)` then named no monitor: the overview, the
+workspace keys and the taskbar's edge went dead, and pleamar-wm itself
+opened every new window on the first monitor. parts/wm/state.plm learns each
+copy's place (mon.slot.N, mon.sbase) when the pointer is over the desktop,
+the bar or a title bar, and parts/wm/windows.plm sends a new window to the
+pointer's monitor. Drop both once pleamar says which copy the pointer is on.

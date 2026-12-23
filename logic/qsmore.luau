@@ -203,7 +203,11 @@ return function(bus)
 
 	---------------------------------------------------------------- Airplane Mode
 	local function air_read()
-		run("python3", { TOOL, "air-get" }, function(out) fact["air.on"] = (out or ""):match("^1") ~= nil end)
+		run("python3", { TOOL, "air-get" }, function(out)
+			out = out or ""
+			fact["air.on"] = out:match("^1") ~= nil
+			fact["air.has"] = out:match("^none") == nil and out:match("^[01]") ~= nil
+		end)
 	end
 	air_read()
 	every(60000, air_read)

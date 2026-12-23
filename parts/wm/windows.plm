@@ -629,6 +629,13 @@ part Windows {
         on press tbar.$i while wm.zst[i] >= wm.ptop { emit wm.cp(i) }
         on drag tbar.$i while wm.drag == i { emit wm.cd(i) }
         on release tbar.$i while wm.drag == i { emit wm.cr(i) }
+        // (where this copy lies in pleamar's plane: parts/wm/state.plm ws.at)
+        on enter tbar.$i { mon.slot.$screen = floor(cursor.y / 10000); mon.sbase = floor(cursor.y / 10000) - screen.index }
+        // A new window opens on the monitor the pointer is on (mutter's
+        // placement). pleamar-wm finds that monitor by the same plane, and
+        // once its copies were made again it put every window on the first
+        // (the owner's primary, the second, stayed empty: 2026-12-23).
+        on change win.$i.open while win.$i.open and not win.$i.dialog and screen.index == 0 and win.$i.screen != ws.at and ws.at < mon.n { send win.$i to ws.at }
         // (an event reaches every monitor's copy of the scene: only the copy
         // of the window's monitor acts, with its own boxes. cursor: the
         // pointer on the monitor, as the hit tests read it; a rule run by an

@@ -155,6 +155,7 @@ part QuickSettings {
     fact kbl.max = 3
     // Airplane Mode (rfkill.js): shown while every radio is off
     fact air.on = false
+    fact air.has = false                // (a radio rfkill can block: qs-system.py air-get)
     // ---- Redesigned flyouts (not with Legacy Flyouts): edit mode, where each
     // toggle shows a − (hide it) or a + (bring it back), and which are hidden
     // (logic/qsmore.luau keeps them in settings.conf qs_hidden). The pencil
@@ -364,7 +365,10 @@ part QuickSettings {
     let qs.v_kb = qs.p_kb * (1 - qs.h_kb)
     let qs.i_kb = qs.p_kb * qs.h_kb
     let qs.o_kb = if(ui.legacy, 6, qo.kb)
-    let qs.p_air = if(air.on or qs.ed, 1, 0)
+    // (GNOME's rfkill toggle: there when there is a radio to turn off. It
+    // was there only in the edit mode, which showed a tile the menu never
+    // did: the owner's report, 2026-12-23)
+    let qs.p_air = if(air.on or air.has, 1, 0)
     let qs.h_air = if(qh.air and not ui.legacy, 1, 0)
     let qs.v_air = qs.p_air * (1 - qs.h_air)
     let qs.i_air = qs.p_air * qs.h_air

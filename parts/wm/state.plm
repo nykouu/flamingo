@@ -17,7 +17,24 @@ part State {
     fact ws.per = false
     let ws.s = if(ws.per, screen.index, 0)
     let ws.own = screen.index == ws.s
-    let ws.at = clamp(floor(cursor.y / 10000), 0, 3)
+    // (which multiple of 10000 is not the copy's index: copies made again
+    // —the monitors woken after idle, one plugged in— take new places, 10
+    // and 11 on the owner's two, 2026-12-23, and floor(cursor.y / 10000)
+    // named no monitor: the keys, the overview and the top bar went dead.
+    // Each copy's place, mon.slot.N, is learned when the pointer is over
+    // something of its own (the desktop, a title bar, the bar's edge), and
+    // mon.sbase guesses the rest: copies made together lie in order.)
+    fact mon.slot.0 = 0
+    fact mon.slot.1 = 1
+    fact mon.slot.2 = 2
+    fact mon.slot.3 = 3
+    fact mon.sbase = 0
+    // (the desktop, parts/background/desktop.plm; the bar, parts/topbar/topbar.plm;
+    // title bars: parts/wm/windows.plm)
+    on enter bg.desk { mon.slot.$screen = floor(cursor.y / 10000); mon.sbase = floor(cursor.y / 10000) - screen.index }
+    on enter tb.wz { mon.slot.$screen = floor(cursor.y / 10000); mon.sbase = floor(cursor.y / 10000) - screen.index }
+    let ws.cs = floor(cursor.y / 10000)
+    let ws.at = if(ws.cs == mon.slot.0, 0, if(ws.cs == mon.slot.1, 1, if(ws.cs == mon.slot.2, 2, if(ws.cs == mon.slot.3, 3, clamp(ws.cs - mon.sbase, 0, 3)))))
     let ws.mine = if(ws.per, screen.index == ws.at, screen.index == 0)
     let ws.foc = if(ws.per, win[max(win.focus, 0)].screen == screen.index, screen.index == 0)
     fact wm.carry = -1
