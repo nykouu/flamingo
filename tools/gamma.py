@@ -154,11 +154,19 @@ class Gamma:
 
 
 def run():
-    try:
-        g = Gamma()
-    except (OSError, RuntimeError, ConnectionError) as e:
-        print("failed", e, flush=True)
-        return 1
+    # (the shell's logic starting again starts this again while the last one
+    # is still ending, and holding the gamma: wait for it, up to 5 s)
+    for tries in range(10):
+        try:
+            g = Gamma()
+        except (OSError, RuntimeError, ConnectionError) as e:
+            print("failed", e, flush=True)
+            return 1
+        if g.ok():
+            break
+        if tries < 9:
+            g.w.s.close()
+            time.sleep(0.5)
     print("ok" if g.ok() else "failed", flush=True)
     now = target = (1.0, 1.0, 1.0)
     start, frm = 0.0, now

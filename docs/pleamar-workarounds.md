@@ -437,3 +437,23 @@ what menu editors write. pleamar leaves the hidden file out and then lists the
 system's, and lists both of two that are shown. `logic/applist.luau` (with
 `tools/app-hidden.py`) sifts the list for the app grid and the start menu. It
 can go once `apps` looks an id up in the folders' order and stops at the first.
+
+## A window's minimum size (2026-12-23)
+
+pleamar-wm does not pass on a program's minimum size (xdg_toplevel
+set_min_size, ICCCM WM_NORMAL_HINTS), so logic/wm.luau finds it: an X11
+window's from its WM_NORMAL_HINTS (xprop), a Wayland window's learned (kept
+larger than asked for 0.7 s, it is at its minimum; seen smaller than what
+was learned, the minimum comes down). A Wayland window's `win.N.width` /
+`height` are its buffer's pixels, not the scene's: on a monitor at 125 % a
+window asked for 2048 says 2560, so they are divided by its monitor's scale
+(bus.mon_scale, from logic/monitors.luau) first. Drop all of it once
+pleamar-wm says `win.N.min_width` / `min_height` in the scene's pixels.
+
+## Night Light on the gamma (2026-12-23)
+
+The scene's Night Light (a multiplied colour over everything it draws) does
+not reach the pointer, which pleamar-wm draws over the scene. tools/gamma.py
+holds the monitors' gamma (zwlr_gamma_control_v1) and logic/qsmore.luau
+tells it the colour; the overlay is kept for when the gamma is another
+program's. Drop the tool once pleamar has Night Light (or gamma) of its own.

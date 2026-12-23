@@ -45,7 +45,7 @@ local function band(a, b)
 	return r
 end
 
-return function()
+return function(bus)
 	local apps, titles = {}, {}
 	-- facts are only set when they change: each change makes the scene work
 	-- the window's geometry out again
@@ -67,7 +67,7 @@ return function()
 
 	-- ---- icons
 	local GENERIC = { [""] = true, ["application-x-executable"] = true, ["application-default-icon"] = true }
-	local raw_icon, xid_of = {}, {}
+	local raw_icon, xid_of, x_min = {}, {}, {}
 	local is_open = {}      -- the slots with a window in them (pleamar-wm's win.N.open)
 	local better = {}            -- program (lower case) -> a path, or false once looked for and none found
 	local looking = {}
@@ -306,8 +306,11 @@ return function()
 			end
 			local xs, left = {}, #ids
 			for _, id in ipairs(ids) do
-				run("xprop", { "-display", dpy, "-id", id, "WM_CLASS", "_NET_WM_NAME", "_MOTIF_WM_HINTS" }, function(o)
+				run("xprop", { "-display", dpy, "-id", id, "WM_CLASS", "_NET_WM_NAME", "_MOTIF_WM_HINTS", "WM_NORMAL_HINTS" }, function(o)
 					o = o or ""
+					-- its minimum size (ICCCM WM_NORMAL_HINTS: what KWin keeps
+					-- an X11 window to), in X11's pixels, which are the scene's
+					local mnw, mnh = o:match("program specified minimum size: (%d+) by (%d+)")
 					local inst, cls = o:match('WM_CLASS%([^)]*%) = "([^"]*)", "([^"]*)"')
 					local name = o:match('_NET_WM_NAME%([^)]*%) = "(.-)"\n') or o:match('_NET_WM_NAME%([^)]*%) = "(.*)"')
 					local hints = o:match("_MOTIF_WM_HINTS%([^)]*%) = ([^\n]*)")
@@ -324,7 +327,8 @@ return function()
 					-- owner's exception, 2026-12-16; kwin/scripts/flamingo-wm
 					-- does the same)
 					if (cls or ""):lower() == "resolve" or (inst or ""):lower() == "resolve" then nodeco = false end
-					xs[#xs + 1] = { id = id, inst = (inst or ""):lower(), cls = (cls or ""):lower(), name = name or "", nodeco = nodeco }
+					xs[#xs + 1] = { id = id, inst = (inst or ""):lower(), cls = (cls or ""):lower(), name = name or "", nodeco = nodeco,
+						mnw = tonumber(mnw), mnh = tonumber(mnh) }
 					left = left - 1
 					if left == 0 then
 						-- each open slot: the X11 window of its program and title. A
@@ -363,6 +367,11 @@ return function()
 							end
 							if pick_x then used[pick_x.id] = true end
 							xid_of[i] = pick_x and pick_x.id or nil
+							x_min[i] = pick_x and pick_x.mnw and { w = pick_x.mnw, h = pick_x.mnh or 0 } or nil
+							if x_min[i] then
+								fact["wm.mnw." .. i] = x_min[i].w
+								fact["wm.mnh." .. i] = x_min[i].h
+							end
 							cls_of[i] = pick_x and { cls = pick_x.cls, inst = pick_x.inst } or nil
 							look_for_icon(i)
 							if pick_x then
@@ -414,26 +423,52 @@ return function()
 		local ok, v = pcall(function() return fact[name] end)
 		return ok and tonumber(v) or 0
 	end
+	-- A Wayland window's win.N.width / height are its buffer's pixels: on a
+	-- monitor at 125 % a maximized window says 2560 where the scene asked
+	-- 2048. Learned as they were, every window on a scaled monitor "could not
+	-- be made smaller" than the size it had (zen, Discord: 2026-12-23).
+	local function kscale(i)
+		if xid_of[i] then return 1 end          -- (XWayland draws at 1)
+		local s = num("win." .. i .. ".screen")
+		local t = bus and bus.mon_scale
+		local k = t and tonumber(t[s + 1]) or 1
+		return (k and k > 0) and k or 1
+	end
 	local function min_check(i)
+		if x_min[i] then return end             -- (an X11 window says its own)
 		min_gen[i] = (min_gen[i] or 0) + 1
 		local g = min_gen[i]
 		local w0, h0 = num("win." .. i .. ".width"), num("win." .. i .. ".height")
-		after(500, function()
-			if min_gen[i] ~= g or not is_open[i] then return end
+		local aw0, ah0 = num("wm.akw." .. i), num("wm.akh." .. i)
+		after(700, function()
+			if min_gen[i] ~= g or not is_open[i] or x_min[i] then return end
 			local w, h = num("win." .. i .. ".width"), num("win." .. i .. ".height")
-			if w ~= w0 or h ~= h0 then return end
 			local aw, ah = num("wm.akw." .. i), num("wm.akh." .. i)
+			-- (still settling, or asked again meanwhile: nothing to learn)
+			if w ~= w0 or h ~= h0 or aw ~= aw0 or ah ~= ah0 then return end
+			local k = kscale(i)
+			w, h = w / k, h / k
 			local mw, mh = num("wm.mnw." .. i), num("wm.mnh." .. i)
-			local nw = (aw > 0 and w > aw + 1) and w or mw
-			local nh = (ah > 0 and h > ah + 1) and h or mh
+			local nw, nh = mw, mh
+			-- kept larger than asked: its minimum; and as small as it is
+			-- now, its minimum cannot be more (one learned too big comes down)
+			if aw > 0 and w > aw + 2 then nw = math.floor(w + 0.5) elseif mw > 0 and w < mw - 2 then nw = math.floor(w + 0.5) end
+			if ah > 0 and h > ah + 2 then nh = math.floor(h + 0.5) elseif mh > 0 and h < mh - 2 then nh = math.floor(h + 0.5) end
 			if nw ~= mw then fact["wm.mnw." .. i] = nw end
 			if nh ~= mh then fact["wm.mnh." .. i] = nh end
 		end)
 	end
 
+	-- (what was learned before this logic started, in buffer pixels by the
+	-- old reckoning: learned again)
+	for i = 0, 15 do
+		pcall(function() fact["wm.mnw." .. i] = 0; fact["wm.mnh." .. i] = 0 end)
+	end
+
 	for i = 0, 15 do
 		on("fact:win." .. i .. ".open", function(v)
 			is_open[i] = v == true
+			x_min[i] = nil
 			-- the scene clears wm.dec when a window goes: so does our copy of it
 			last["wm.dec." .. i] = nil
 			misses[i] = nil
@@ -447,6 +482,7 @@ return function()
 		on("text:win." .. i .. ".app", function(v)
 			apps[i] = v or ""
 			xid_of[i] = nil
+			x_min[i] = nil
 			set("wm.own." .. i, OWN[v or ""] == true)
 			show_icons()
 			if last["wm.dec." .. i] ~= true then early(i); after(30, function() scan_now() end) else scan() end

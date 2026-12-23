@@ -14,7 +14,7 @@
 -- (pleamar-wm has no primary of its own: the first was always it, and with
 -- two monitors that could be the one the owner does not use first,
 -- 2026-12-23).
-return function()
+return function(bus)
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/displays.py"
 	local CONF = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 	local last = ""
@@ -40,7 +40,7 @@ return function()
 			if code ~= 0 then return end
 			local ok, l = pcall(json.decode, out or "")
 			if not ok or type(l) ~= "table" then return end
-			local mons, nm = {}, {}
+			local mons, nm, sca = {}, {}, {}
 			for _, d in ipairs(l) do
 				if d.enabled and type(d.modes) == "table" then
 					local m = d.modes[(tonumber(d.mode) or -1) + 1]
@@ -48,6 +48,7 @@ return function()
 						nm[#nm + 1] = tostring(d.name or "")
 						local sc = tonumber(d.scale) or 1
 						if sc <= 0 then sc = 1 end
+						sca[#sca + 1] = sc
 						local w, h = (tonumber(m.w) or 0) / sc, (tonumber(m.h) or 0) / sc
 						local t = (tonumber(d.transform) or 0) % 2
 						if t == 1 then w, h = h, w end
@@ -56,6 +57,9 @@ return function()
 				end
 			end
 			names = nm
+			-- (each copy's scale, for logic/wm.luau: a Wayland window's
+			-- win.N.width is in its buffer's pixels)
+			if bus then bus.mon_scale = sca end
 			set_main()
 			local key = json.encode(mons)
 			if key == last then return end
