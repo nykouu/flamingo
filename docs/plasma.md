@@ -1255,6 +1255,12 @@ Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
   private KWin with two monitors side by side (kwin_wayland --virtual
   --output-count 2): the edge column cut at the edge, nothing on the
   second monitor, the overview shows every column on the first.
+  Each window's monitor is the one it was put on: a monitor change while
+  the window is still where the layout put it is the layout's own (a
+  Wayland resize lands when the program has drawn, later than the move:
+  a cut column was taken to have been sent to the next monitor, and went
+  there, the owner's report); moved anywhere else, by hand or a key, it
+  is the window's new monitor.
 - **Super + scroll wheel** (Flamingo Scroll too):
   a script or QML effect never hears the wheel, so the effect binds
   Meta with the wheel in KWin (the window under the pointer does not

@@ -407,6 +407,18 @@ function homeOf(w) {
 // windows that had the keyboard
 const shown = new Map();
 
+// where the layout last put each window: a monitor change while it is still
+// there is the layout's own, even when it comes late (a window resized on
+// Wayland changes when the program has drawn at its new size, after place()
+// is done: a column cut at a monitor's edge was then taken to have been sent
+// to the next monitor, the owner's, 2026-12-23)
+const planned = new Map();
+function ownPlace(w) {
+    const p = planned.get(w);
+    const g = w.frameGeometry;
+    return p !== undefined && Math.abs(g.x - p.x) < 2 && Math.abs(g.y - p.y) < 2;
+}
+
 function place(w, x, y, width, height) {
     // (in the user's hand: its place once it is let go)
     if (w.move || w.resize) {
@@ -420,6 +432,7 @@ function place(w, x, y, width, height) {
     g.y = Math.round(y);
     g.width = Math.round(width);
     g.height = Math.round(height);
+    planned.set(w, { x: g.x, y: g.y });
     placing = true;
     try {
         w.frameGeometry = g;
@@ -458,6 +471,7 @@ function release(w) {
         return;
     }
     before.delete(w);
+    planned.delete(w);
     if (w.deleted) {
         return;
     }
@@ -688,7 +702,7 @@ function watch(w) {
     // (sent to another monitor: its home from now; moved by the layout, a
     // column scrolled past the edge: still the one it was on)
     w.outputChanged.connect(() => {
-        if (!placing) {
+        if (!placing && !ownPlace(w)) {
             home.set(w, w.output);
         }
         arrange();
@@ -722,6 +736,7 @@ function forget(w) {
     }
     floating.delete(w);
     before.delete(w);
+    planned.delete(w);
     home.delete(w);
     shown.forEach((v, k) => { if (v === w) shown.delete(k); });
     changed();
