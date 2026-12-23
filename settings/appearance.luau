@@ -1450,4 +1450,53 @@ return function()
 		end
 		save_layout()
 	end)
+	-- ---- Lock Screen › Style: the tiles' clock and name, as logic/lock.luau
+	-- makes the lock screen's (the time as the clock format says; GNOME's
+	-- "%A %B %-d", Sonoma's "Tuesday, December 22" and its time without AM/PM)
+	do
+		local MONTHS = { "January", "February", "March", "April", "May", "June", "July",
+			"August", "September", "October", "November", "December" }
+		local DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
+		local h24, last = true, ""
+		local function tick()
+			local t = os.date("*t")
+			local tm
+			if h24 then
+				tm = string.format("%02d:%02d", t.hour, t.min)
+			else
+				local h = t.hour % 12
+				if h == 0 then h = 12 end
+				tm = string.format("%d:%02d %s", h, t.min, t.hour < 12 and "AM" or "PM")
+			end
+			local key = tm .. t.day
+			if key == last then return end
+			last = key
+			local day, month = DAYS[t.wday] or "", MONTHS[t.month] or ""
+			text["ap.lk_time"] = tm
+			text["ap.lk_date"] = day .. " " .. month .. " " .. tostring(t.day)
+			text["ap.lk_stime"] = (tm:gsub(" [AP]M$", ""))
+			text["ap.lk_sdate"] = day .. ", " .. month .. " " .. tostring(t.day)
+		end
+		local function read_fmt()
+			run("gsettings", { "get", "org.gnome.desktop.interface", "clock-format" }, function(out)
+				h24 = not (out or ""):match("12h")
+				last = ""
+				tick()
+			end)
+		end
+		tick()
+		read_fmt()
+		every(2000, tick)
+		every(60000, read_fmt)
+		run("id", { "-un" }, function(out)
+			local user = (out or ""):gsub("%s+$", "")
+			if user == "" then return end
+			text["ap.lk_user"] = user
+			run("getent", { "passwd", user }, function(line)
+				local real = (((line or ""):match("^[^:]*:[^:]*:[^:]*:[^:]*:([^:]*):") or ""):match("^([^,]*)")) or ""
+				if real ~= "" then text["ap.lk_user"] = real end
+			end)
+		end)
+	end
+
 end

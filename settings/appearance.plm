@@ -215,6 +215,13 @@ part SettingsAppearance {
     // Lock Screen › Style: two tiles as Layout's, 0 GNOME, 1 Sonoma (WACK
     // Sonoma Lockscreen's Cupertino mode; settings.conf lock_style)
     fact ap.lockstyle = 0
+    // (the Style tiles' own clock and name, as the lock screen's: logic/lock.luau's
+    // texts, made by settings/appearance.luau)
+    text ap.lk_time = ""
+    text ap.lk_date = ""
+    text ap.lk_stime = ""
+    text ap.lk_sdate = ""
+    text ap.lk_user = ""
     event ap.lockstyle_set ->
     event ap.lockprim_tog ->
     on ap.lockprim_tog { ap.lockprim = not ap.lockprim }
@@ -869,19 +876,19 @@ part SettingsAppearance {
                 group {
                     show: k == 0
                     box { from: kx, ky; size: 120, 80; color: #000000; opacity: 0.35 }
-                    box { from: kx + 44, ky + 26 - kh; size: 32, 11; corner: 2; color: shell.system_fg_color; opacity: 0.95 }
-                    box { from: kx + 47, ky + 42 - kh; size: 26, 3; corner: 1.5; color: shell.system_fg_color; opacity: 0.8 }
-                    box { from: kx + 50, ky + 51 - kh; size: 20, 2; corner: 1; color: shell.system_fg_color; opacity: 0.6 }
+                    text ap.lk_time { at: kx + 60, ky + 32 - kh; anchor: center; size: 13; weight: 800; family: font.ui; color: shell.system_fg_color; opacity: 0.95 }
+                    text ap.lk_date { at: kx + 60, ky + 43 - kh; anchor: center; width: 110; lines: 1; align: center; size: 4.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.9 }
+                    text "Click or press a key" { at: kx + 60, ky + 51 - kh; anchor: center; size: 3.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.7 }
                 }
                 // Sonoma: the date and the time at the top, the avatar, the
                 // name and the hint at the bottom (white at their alphas)
                 group {
                     show: k == 1
-                    box { from: kx + 47, ky + 8; size: 26, 3; corner: 1.5; color: shell.system_fg_color; opacity: 0.6 }
-                    box { from: kx + 38, ky + 14; size: 44, 15; corner: 3; color: shell.system_fg_color; opacity: 0.75 }
+                    text ap.lk_sdate { at: kx + 60, ky + 9; anchor: center; width: 110; lines: 1; align: center; size: 4; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.6 }
+                    text ap.lk_stime { at: kx + 60, ky + 22; anchor: center; size: 18; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.75 }
                     ellipse { at: kx + 60, ky + 59 - kh; radius: 5; color: shell.system_fg_color; opacity: 0.3 }
-                    box { from: kx + 51, ky + 67 - kh; size: 18, 2.5; corner: 1.25; color: shell.system_fg_color; opacity: 0.9 }
-                    box { from: kx + 46, ky + 73 - kh; size: 28, 2; corner: 1; color: shell.system_fg_color; opacity: 0.6 }
+                    text ap.lk_user { at: kx + 60, ky + 67.5 - kh; anchor: center; width: 100; lines: 1; align: center; size: 3.5; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.9 }
+                    text "Click or press a key to unlock" { at: kx + 60, ky + 73.5 - kh; anchor: center; size: 2.6; weight: 700; family: font.ui; color: shell.system_fg_color; opacity: 0.625 }
                 }
             }
             box { from: kx + 0.5, ky + 0.5; size: 119, 79; corner: 6; stroke: 1; color: #000000; opacity: 0.12 }
