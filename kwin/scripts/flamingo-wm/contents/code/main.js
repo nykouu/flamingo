@@ -488,6 +488,13 @@ function release(w) {
 // the master's share of the width (Tiling: Meta+Ctrl+Left / Right, 5 % a
 // step, a quarter to three quarters: parts/wm/tilekeys.plm tl_narrower)
 let ratio = 0.5;
+// Scrolling: each column's own share of the width, once it is stretched by
+// hand or with the keys (niri's and PaperWM's columns: one window resized
+// resized them all, the owner's, 2026-12-23); the others keep `ratio`
+const colShare = new Map();
+function shareOf(w) {
+    return colShare.has(w) ? colShare.get(w) : ratio;
+}
 
 // the layout's windows beside the active one: on its monitor and workspace,
 // in the layout's order (Tiling: the master first, then the stack, top to
@@ -566,7 +573,11 @@ function stretched(w, g) {
     }
     const area = workspace.clientArea(KWin.MaximizeArea, homeOf(w), desk);
     const share = g.width / Math.max(1, area.width - 3 * conf.gap);
-    ratio = Math.max(0.2, Math.min(0.8, lay.mode === 1 || list[0] === w ? share : 1 - share));
+    if (lay.mode === 1) {
+        colShare.set(w, Math.max(0.2, Math.min(1, share)));
+    } else {
+        ratio = Math.max(0.2, Math.min(0.8, list[0] === w ? share : 1 - share));
+    }
     arrange();
 }
 
@@ -616,14 +627,18 @@ function arrange() {
             // the strip (geometry.plm tl.cw, tl.tot, wm.scx): columns the
             // share of the area wide, scrolled so the one in view is
             // centred, no further than either end
-            const colW = Math.round((fullW - gap) * ratio);
-            const tot = list.length * colW + (list.length - 1) * gap;
+            // (each column its own width, shareOf; at least what its program allows)
+            const widths = list.map((w) => Math.min(fullW, Math.max(Math.round((fullW - gap) * shareOf(w)), w.minSize ? w.minSize.width : 0)));
+            const starts = [];
+            let run = 0;
+            widths.forEach((cw) => { starts.push(run); run += cw + gap; });
+            const tot = run - gap;
             const act = workspace.activeWindow;
             if (act && list.indexOf(act) !== -1) {
                 shown.set(screen, act);
             }
             const fp = Math.max(0, list.indexOf(shown.get(screen)));
-            const scx = tot <= fullW ? 0 : Math.max(0, Math.min(fp * (colW + gap) - (fullW - colW) / 2, tot - fullW));
+            const scx = tot <= fullW ? 0 : Math.max(0, Math.min(starts[fp] - (fullW - widths[fp]) / 2, tot - fullW));
             // (fewer than fill the area: in its middle)
             const in0 = x0 + Math.max(0, Math.round((fullW - tot) / 2));
             // A column that would reach onto another monitor (KWin's monitors
@@ -640,18 +655,19 @@ function arrange() {
             const PEEK = 160;
             const mon = screen.geometry;
             const cols = list.map((w, i) => {
-                const x = in0 + i * (colW + gap) - scx;
+                const colW = widths[i];
+                const x = in0 + starts[i] - scx;
                 if (!spills(screen, x, y0, colW, fullH)) {
-                    return { x: x, width: colW, seen: true };
+                    return { x: x, width: colW, seen: true, whole: true };
                 }
                 const left = Math.max(x, mon.x), right = Math.min(x + colW, mon.x + mon.width);
                 const minW = w.minSize ? w.minSize.width : 0;
-                return right - left >= Math.max(PEEK, minW) ? { x: left, width: right - left, seen: true } : { x: x, width: colW, seen: false };
+                return right - left >= Math.max(PEEK, minW) ? { x: left, width: right - left, seen: true, whole: false } : { x: x, width: colW, seen: false, whole: false };
             });
             const near = (i) => {
                 for (let d = 1; d < cols.length; d++) {
-                    if (i - d >= 0 && cols[i - d].seen && cols[i - d].width === colW) return i - d;
-                    if (i + d < cols.length && cols[i + d].seen && cols[i + d].width === colW) return i + d;
+                    if (i - d >= 0 && cols[i - d].whole) return i - d;
+                    if (i + d < cols.length && cols[i + d].whole) return i + d;
                 }
                 return -1;
             };
@@ -746,6 +762,7 @@ function forget(w) {
     floating.delete(w);
     before.delete(w);
     planned.delete(w);
+    colShare.delete(w);
     home.delete(w);
     shown.forEach((v, k) => { if (v === w) shown.delete(k); });
     changed();
@@ -871,6 +888,13 @@ function monMove(dx, dy) {
     }
 }
 function widen(by) {
+    // (Scrolling: the column with the keyboard alone)
+    const a = workspace.activeWindow;
+    if (a && tiled(a) && layoutAt(deskOf(a)).on && layoutAt(deskOf(a)).mode === 1) {
+        colShare.set(a, Math.max(0.2, Math.min(1, Math.round((shareOf(a) + by) * 100) / 100)));
+        arrange();
+        return;
+    }
     if (tilingActive()) {
         ratio = Math.max(0.25, Math.min(0.75, Math.round((ratio + by) * 100) / 100));
         arrange();
