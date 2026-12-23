@@ -8,19 +8,44 @@
 -- Flamingo Plasma has them from KWin (logic/litewin.luau). Used by the
 -- move-to-monitor keys (parts/wm/state.plm) and the Span wallpaper fit
 -- (parts/background/background.plm).
+-- And the primary one, mon.main (where the top bar, the taskbar and the dock
+-- go): Settings › Displays › Primary Display, settings.conf primary_monitor,
+-- a name; the first copy when it names none, or a monitor not plugged in
+-- (pleamar-wm has no primary of its own: the first was always it, and with
+-- two monitors that could be the one the owner does not use first,
+-- 2026-12-23).
 return function()
 	local TOOL = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/displays.py"
+	local CONF = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/flamingo-conf.py"
 	local last = ""
+	local names, primary = {}, ""
+	local function set_main()
+		local k = 0
+		for i, n in ipairs(names) do
+			if n == primary and i <= 4 then k = i - 1 end
+		end
+		if fact["mon.main"] ~= k then fact["mon.main"] = k end
+	end
+	run("python3", { CONF, "get-all" }, function(out)
+		primary = (out or ""):match("primary_monitor=([^\n]*)") or ""
+		set_main()
+	end)
+	-- (Settings says a new one: say wm "text prefs.primary NAME")
+	on("text:prefs.primary", function(v)
+		primary = v or ""
+		set_main()
+	end)
 	local function read()
 		run("python3", { TOOL, "list" }, function(out, code)
 			if code ~= 0 then return end
 			local ok, l = pcall(json.decode, out or "")
 			if not ok or type(l) ~= "table" then return end
-			local mons = {}
+			local mons, nm = {}, {}
 			for _, d in ipairs(l) do
 				if d.enabled and type(d.modes) == "table" then
 					local m = d.modes[(tonumber(d.mode) or -1) + 1]
 					if m then
+						nm[#nm + 1] = tostring(d.name or "")
 						local sc = tonumber(d.scale) or 1
 						if sc <= 0 then sc = 1 end
 						local w, h = (tonumber(m.w) or 0) / sc, (tonumber(m.h) or 0) / sc
@@ -30,6 +55,8 @@ return function()
 					end
 				end
 			end
+			names = nm
+			set_main()
 			local key = json.encode(mons)
 			if key == last then return end
 			last = key

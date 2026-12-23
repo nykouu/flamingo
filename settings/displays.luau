@@ -24,6 +24,7 @@ return function()
 	local page = 0          -- 0 the panel, 1 a monitor's settings (several monitors), 2 Night Light
 	local applied = {}      -- the monitors as they are (tools/displays.py list)
 	local pending = {}      -- as the panel has them, until Apply or Cancel
+	local primary = ""      -- the primary monitor's name (settings.conf primary_monitor; "": the first)
 	local sel = 1           -- the monitor whose settings are open
 	local expanded = false  -- Refresh Rate's expander
 	local nl = { on = false, auto = true, from = 20, to = 6, temp = 2700 }
@@ -170,13 +171,33 @@ return function()
 		return h % 24, m
 	end
 
+	-- A monitor's size changed (its scale, resolution or orientation): those
+	-- to its right and below move with its edge, so they still touch it, as
+	-- GNOME's do (a scale changed here left a gap between two monitors, and
+	-- the pointer could not cross it: the owner's, 2026-12-23); then the top
+	-- left at 0, 0 again.
+	local function resized(m, f)
+		local ow, oh = logical(m)
+		f()
+		local nw, nh = logical(m)
+		for _, o in ipairs(pending) do
+			if o ~= m then
+				if o.x >= m.x + ow - 1 then o.x = o.x + (nw - ow) end
+				if o.y >= m.y + oh - 1 then o.y = o.y + (nh - oh) end
+			end
+		end
+		local mx, my = 1e9, 1e9
+		for _, o in ipairs(pending) do mx = math.min(mx, o.x); my = math.min(my, o.y) end
+		for _, o in ipairs(pending) do o.x = o.x - mx; o.y = o.y - my end
+	end
+
 	-- ---- the rows
 	local function monitor_rows(add, m, first_group)
 		local names, values = rotations(m)
 		local cur_r = 0
 		for k, v in ipairs(values) do if v == (m.transform or 0) % 4 then cur_r = k - 1 end end
 		add({ kind = 6, group = first_group, title = "Orientation", label = names[cur_r + 1], choices = names, cur = cur_r, pick = function(k)
-			m.transform = values[k + 1]
+			resized(m, function() m.transform = values[k + 1] end)
 			build(); changed()
 		end })
 		-- Resolution: the current one first, then the others by area, largest first
@@ -202,11 +223,13 @@ return function()
 					if not best or score > best then best, besti = score, i end
 				end
 			end
-			if besti then m.mode = besti - 1 end
-			-- a scale it does not support falls back to 100 %
-			local ok = false
-			for _, s in ipairs(scales(m)) do if math.abs(s - m.scale) < 0.01 then ok = true end end
-			if not ok then m.scale = 1 end
+			resized(m, function()
+				if besti then m.mode = besti - 1 end
+				-- a scale it does not support falls back to 100 %
+				local ok = false
+				for _, s in ipairs(scales(m)) do if math.abs(s - m.scale) < 0.01 then ok = true end end
+				if not ok then m.scale = 1 end
+			end)
 			build(); changed()
 		end })
 		-- Refresh Rate: this resolution's rates, fastest first
@@ -243,11 +266,11 @@ return function()
 		end
 		if #sc > 5 then
 			add({ kind = 6, title = "Scale", label = snames[scur + 1], choices = snames, cur = scur, pick = function(k)
-				m.scale = sc[k + 1]; build(); changed()
+				resized(m, function() m.scale = sc[k + 1] end); build(); changed()
 			end })
 		elseif #sc > 1 then
 			add({ kind = 8, title = "Scale", segs = snames, val = scur, seg = function(k)
-				if sc[k + 1] then m.scale = sc[k + 1]; build(); changed() end
+				if sc[k + 1] then resized(m, function() m.scale = sc[k + 1] end); build(); changed() end
 			end })
 		end
 	end
@@ -273,6 +296,24 @@ return function()
 				-- the arrangement, then a row per monitor (its number, its name)
 				fact["dp.arr"] = true
 				add({ kind = 12, group = true, height = 175 + 24 })
+				-- Primary Display (cc-display-panel.blp primary_display_row):
+				-- where the top bar, the taskbar and the dock go. Flamingo's own,
+				-- not pleamar-wm's (it has no primary): kept at once in
+				-- settings.conf and told to the shell (logic/prefs.luau mon.main)
+				local pnames, pcur = {}, 0
+				for i, m in ipairs(pending) do
+					pnames[i] = string.format("%d  %s", i, m.ui or m.name)
+					if m.name == primary then pcur = i - 1 end
+				end
+				add({ kind = 6, title = "Primary Display", sub = "Contains top bar and Activities", label = pnames[pcur + 1], choices = pnames, cur = pcur, pick = function(k)
+					local m = pending[k + 1]
+					if not m then return end
+					primary = m.name
+					run("python3", { CONF, "set", "primary_monitor", m.name }, function()
+						pcall(sys.call, "say", "wm", "text prefs.primary " .. m.name)
+					end)
+					build()
+				end })
 				for i, m in ipairs(pending) do
 					local ii = i
 					add({ kind = 1, icon = 100 + i, title = m.ui or m.name, act = function()
@@ -339,6 +380,7 @@ return function()
 			nl.from = tonumber(c["night_light_from"] or "") or 20
 			nl.to = tonumber(c["night_light_to"] or "") or 6
 			nl.temp = tonumber(c["night_light_temperature"] or "") or 2700
+			primary = c["primary_monitor"] or ""
 			if then_ then then_() end
 		end)
 		run("gsettings", { "get", "org.gnome.desktop.interface", "clock-format" }, function(out) h24 = not (out or ""):match("12h") end)
