@@ -1234,3 +1234,28 @@ Strength (tools/adapt-apps.py Zen). Read when Zen starts. Seen with Zen 1.26b.
   flamingo_glass keeps a picture of it for its corners, and the old frame
   stayed in it until the program drew again (2026-12-17, checked with Files
   and Zen in the private KWin: tiling on and off, maximize and restore).
+
+## Scrolling across monitors and Super + scroll wheel (2026-12-23)
+
+- **Scrolling on more than one monitor**: KWin's monitors are one plane,
+  so a column scrolled past one monitor's edge showed on the next one. A
+  column that would reach onto another monitor now waits exactly under the
+  nearest column in view on its own (kwin/scripts/flamingo-wm arrange,
+  `spills`), which is raised over it. Not off every monitor (KWin pulls a
+  window there back until a quarter of it shows:
+  Window::checkOffscreenPosition) and not faded out (the overview draws a
+  window at its opacity, and they were missing there). An edge with no
+  monitor beyond it keeps the strip running past it. Tried in a private
+  KWin with two monitors side by side (kwin_wayland --virtual
+  --output-count 2): nothing on the second at any scroll, the overview
+  shows every window, Tiling afterwards lays them all out.
+- **Super + scroll wheel** (Flamingo Wheel, kwin/native/flamingo-wheel):
+  a script or QML effect never hears the wheel, so a small C++ effect binds
+  Meta with the wheel in KWin (the window under the pointer does not
+  scroll) and invokes the script's FlamingoScrollPrevious / Next: tiled,
+  the window beside the one with the keyboard in the layout (Scrolling: the
+  strip follows), stopping at either end; floating, the next of the
+  workspace's windows on the monitor under the pointer, round again. In a
+  private KWin: it loads, and the shortcuts go through the windows. **Never
+  run**: a real wheel with Super held (no mouse to turn in a private KWin).
+

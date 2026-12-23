@@ -46,6 +46,10 @@
     window is not minimized there: asked to be (a key, or the game itself as
     it loses the keyboard), it comes back.
 
+    Super + scroll wheel goes through the windows of the monitor under the
+    pointer (FlamingoScrollPrevious / Next, which kwin/native/flamingo-wheel
+    invokes: a script never hears the wheel).
+
     Picture-in-picture windows (a browser's video) stay above the others.
 
     Its settings are kwinrc's [Script-flamingo-wm] (Dynamic, Count, Tiling,
@@ -716,6 +720,34 @@ workspace.windowActivated.connect((w) => {
 workspace.desktopsChanged.connect(arrange);
 workspace.screensChanged.connect(arrange);
 options.configChanged.connect(() => { loadConfig(); changed(); });
+
+// Super + scroll wheel (kwin/native/flamingo-wheel: KWin's scripts never
+// hear the wheel, an effect binds it and invokes these): through the windows
+// of the monitor under the pointer. Tiled: to the one beside it in the
+// layout (Scrolling: the strip follows), stopping at either end; floating:
+// to the next or previous of that workspace's windows, round again. No keys
+// of their own.
+function scrollThrough(step) {
+    const screen = pointed();
+    const desk = shownOn(screen);
+    const lay = layoutAt(desk);
+    const list = order.filter((w) => (lay.on ? tiled(w) : ours(w) && !w.minimized) && homeOf(w) === screen && onDesktop(w, desk));
+    if (list.length === 0) {
+        return;
+    }
+    const act = workspace.activeWindow;
+    let i = list.indexOf(act);
+    if (i < 0 && lay.on) {
+        i = list.indexOf(shown.get(screen));
+    }
+    let j = i < 0 ? (step > 0 ? 0 : list.length - 1) : i + step;
+    j = lay.on ? Math.max(0, Math.min(list.length - 1, j)) : (j + list.length) % list.length;
+    if (list[j] !== act) {
+        workspace.activeWindow = list[j];
+    }
+}
+registerShortcut("FlamingoScrollPrevious", "Flamingo: Previous Window (Super + Scroll Up)", "", () => scrollThrough(-1));
+registerShortcut("FlamingoScrollNext", "Flamingo: Next Window (Super + Scroll Down)", "", () => scrollThrough(1));
 
 // Super+Down: mutter's unmaximize (a maximized window back to its size;
 // KWin has no action of its own for it). Its key is given by the installer

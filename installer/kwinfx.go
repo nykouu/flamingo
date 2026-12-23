@@ -1,6 +1,6 @@
 package main
 
-// Flamingo Plasma's blur, rounded corners and screen transition: two KWin effects, built here
+// Flamingo Plasma's blur, rounded corners, screen transition and Super + scroll wheel: three KWin effects, built here
 // against the KWin installed (a KWin C++ effect only loads in the KWin
 // version it was built for), and built again by `flamingo update` once KWin
 // has changed.
@@ -14,6 +14,10 @@ package main
 //   Blur DX (2026-12-07), which is turned off where it was installed, and
 //   Rounded Corners (matinlotfali/KDE-Rounded-Corners, 2026-12-16), which is
 //   turned off too, and taken out where Flamingo had built it.
+//
+//   Flamingo Wheel (kwin/native/flamingo-wheel, Flamingo's own): Super +
+//   scroll wheel through the windows (kwin/scripts/flamingo-wm
+//   FlamingoScrollPrevious / Next); a script never hears the wheel.
 //
 //   Flamingo Transition (kwin/native/flamingo-transition, Flamingo's own,
 //   forked from KWin's screentransform): a picture of the screen held over
@@ -47,6 +51,7 @@ type kwinFx struct {
 var kwinFxs = []kwinFx{
 	{"flamingo_glass", "Flamingo Glass", "kwin/native/flamingo-glass"},
 	{"flamingo_transition", "Flamingo Transition", "kwin/native/flamingo-transition"},
+	{"flamingo_wheel", "Flamingo Wheel", "kwin/native/flamingo-wheel"},
 }
 
 // effects Flamingo built before and no longer does: their files are still
@@ -68,6 +73,9 @@ var kwinFxKeys = map[string][][3]string{
 	},
 	"flamingo_transition": {
 		{"Plugins", "flamingo_transitionEnabled", "true"},
+	},
+	"flamingo_wheel": {
+		{"Plugins", "flamingo_wheelEnabled", "true"},
 	},
 }
 
@@ -292,7 +300,7 @@ func stepKwinFx(ctx context.Context, x *Install, r Reporter) error {
 		to := 0.2 + 0.8*float64(i+1)/float64(len(todo))
 		r.Detail(f.name + ": built for KWin " + orNone(v))
 		if !x.buildKwinFx(ctx, sub{r, from, to}, f) {
-			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"flamingo_glass": "blur and square corners stay (Settings' Blur and Liquid Glass do nothing on Plasma)", "flamingo_transition": "a style's change and a layout's come without the fade (a layout's: the screen dark a moment)"}[f.id])
+			r.Warn(f.name + " did not build for this KWin (see the log): KWin's own " + map[string]string{"flamingo_glass": "blur and square corners stay (Settings' Blur and Liquid Glass do nothing on Plasma)", "flamingo_transition": "a style's change and a layout's come without the fade (a layout's: the screen dark a moment)", "flamingo_wheel": "wheel stays (Super and the scroll wheel scroll the window under the pointer, not through the windows)"}[f.id])
 			continue
 		}
 		if st.Fx == nil {

@@ -34,9 +34,9 @@ func TestKwinFxKeys(t *testing.T) {
 		if len(kwinFxKeys[f.id]) == 0 {
 			t.Errorf("%s: never turned on", f.id)
 		}
-		// (Flamingo Transition has no settings of its own: the shell says
-		// when and how long)
-		if len(kwinFxKeysOnce[f.id]) == 0 && f.id != "flamingo_transition" {
+		// (Flamingo Transition and Flamingo Wheel have no settings of their
+		// own: the shell says when and how long; the wheel is Super's)
+		if len(kwinFxKeysOnce[f.id]) == 0 && f.id != "flamingo_transition" && f.id != "flamingo_wheel" {
 			t.Errorf("%s: no first settings", f.id)
 		}
 		on := false

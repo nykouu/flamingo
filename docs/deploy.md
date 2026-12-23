@@ -1087,6 +1087,18 @@ again (asking for sudo) when KWin has changed or one is missing.
   (sudo). Until then a style's change and a layout's come without the fade.
   Also seen: Rounded Corners here was built for KWin 6.8.3 and KWin is
   6.8.4, so KWin does not load it (`flamingo update` rebuilds it).
+- Flamingo Wheel (2026-12-23; Flamingo's own, `kwin/native/flamingo-wheel`):
+  Super and the scroll wheel go through the windows (up and left the
+  previous one, down and right the next), bound in KWin itself
+  (`registerAxisShortcut`, Meta alone: KWin's zoom has Meta+Ctrl and its
+  desktops Meta+Alt), which invokes kwin/scripts/flamingo-wm's
+  FlamingoScrollPrevious / FlamingoScrollNext. Built and installed as
+  Flamingo Glass (`build.sh DIR`, then `flamingo_wheel.so` into the same
+  plugin folder; `[Plugins] flamingo_wheelEnabled=true`); the pacman hook
+  rebuilds it with the others. **On this machine: built and tried in a
+  private KWin (it loads; the shortcuts it invokes go through the windows),
+  not installed**: `flamingo update` installs it (sudo). A wheel turned for
+  real has not been tried: a private KWin has no mouse to turn.
 - KDE-Rounded-Corners, which Flamingo built before 2026-12-16: turned off
   (`kwin4_effect_shapecornersEnabled=false`) and, once Flamingo Glass is in
   place, its files removed (what its manifest lists, `sudo -n rm`). One
