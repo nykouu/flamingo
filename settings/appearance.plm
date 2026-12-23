@@ -869,13 +869,16 @@ part SettingsAppearance {
             group {
                 clip box { from: kx, ky; size: 120, 80; corner: 6 }
                 box { from: kx, ky; size: 120, 80; color: mix(shell.system_base_color, accent_bg_color, 0.22) }
-                ellipse { at: kx + 92, ky + 18; radius: 46; color: accent_bg_color; opacity: 0.16; show: not ap.has_wthumb }
-                image ap.wpic { at: kx, ky; size: 120, 80; fit: cover; show: ap.has_wthumb }
+                ellipse { at: kx + 92, ky + 18; radius: 46; color: accent_bg_color; opacity: 0.16; show: not ap.has_wthumb and ap.lockwall }
+                image ap.wpic { at: kx, ky; size: 120, 80; fit: cover; show: ap.has_wthumb and ap.lockwall }
+                // (Use Wallpaper off: the lock screen's plain dark background,
+                // parts/lock/lock.plm)
+                box { from: kx, ky; size: 120, 80; color: #222226; show: not ap.lockwall }
                 // GNOME: the wallpaper darkened (BLUR_BRIGHTNESS 0.65), the
                 // time, the date and the hint in the middle
                 group {
                     show: k == 0
-                    box { from: kx, ky; size: 120, 80; color: #000000; opacity: 0.35 }
+                    box { from: kx, ky; size: 120, 80; color: #000000; opacity: 0.35; show: ap.lockwall }
                     text ap.lk_time { at: kx + 60, ky + 32 - kh; anchor: center; size: 13; weight: 800; family: font.ui; color: shell.system_fg_color; opacity: 0.95 }
                     text ap.lk_date { at: kx + 60, ky + 43 - kh; anchor: center; width: 110; lines: 1; align: center; size: 4.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.9 }
                     text "Click or press a key" { at: kx + 60, ky + 51 - kh; anchor: center; size: 3.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.7 }
