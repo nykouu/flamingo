@@ -18,8 +18,9 @@
                  the monitor's edges, scrolled so the window with the
                  keyboard is centred (mainline's parts/wm/geometry.plm
                  wm.scx: niri's and PaperWM's way). Columns scrolled out
-                 sit past the edge; each window keeps the monitor it was
-                 put on, wherever the strip takes it.
+                 sit past the edge, or, where another monitor is there,
+                 under the nearest column in view; each window
+                 keeps the monitor it was put on, wherever the strip takes it.
     Meta+Alt+F takes the window with the keyboard out of the layout, or
     puts it back. A tiled window has no title bar (as pleamar-wm's tiling);
     taken out, or with tiling turned off, a window goes back to where it was,
@@ -550,6 +551,16 @@ function stretched(w, g) {
     arrange();
 }
 
+// does this rectangle reach onto a monitor other than `screen`?
+function spills(screen, x, y, width, height) {
+    return workspace.screens.some((o) => {
+        if (o === screen) {
+            return false;
+        }
+        const g = o.geometry;
+        return x < g.x + g.width && x + width > g.x && y < g.y + g.height && y + height > g.y;
+    });
+}
 function arrange() {
     // taken out by hand (Meta+Alt+F), or its workspace not tiled (any more):
     // back as it was
@@ -586,7 +597,29 @@ function arrange() {
             const scx = tot <= fullW ? 0 : Math.max(0, Math.min(fp * (colW + gap) - (fullW - colW) / 2, tot - fullW));
             // (fewer than fill the area: in its middle)
             const in0 = x0 + Math.max(0, Math.round((fullW - tot) / 2));
-            list.forEach((w, i) => place(w, in0 + i * (colW + gap) - scx, y0, colW, fullH));
+            // A column that would reach onto another monitor (KWin's monitors
+            // are one plane, and the strip ran on into the next one's: the
+            // owner's, 2026-12-23) waits exactly under the nearest one in
+            // view, until it is scrolled back. Not off every monitor: KWin
+            // pulls a window there back until a quarter of it shows
+            // (Window::checkOffscreenPosition). Not faded out either: the
+            // overview draws a window at its opacity, and they were not there.
+            const xs = list.map((w, i) => in0 + i * (colW + gap) - scx);
+            const seen = xs.map((x) => !spills(screen, x, y0, colW, fullH));
+            const near = (i) => {
+                for (let d = 1; d < list.length; d++) {
+                    if (i - d >= 0 && seen[i - d]) return i - d;
+                    if (i + d < list.length && seen[i + d]) return i + d;
+                }
+                return -1;
+            };
+            list.forEach((w, i) => {
+                const j = seen[i] ? i : near(i);
+                place(w, xs[j < 0 ? i : j], y0, colW, fullH);
+            });
+            if (seen.some((v) => !v)) {
+                list.filter((w, i) => seen[i]).forEach((w) => workspace.raiseWindow(w));
+            }
         } else if (list.length === 1) {
             place(list[0], x0, y0, fullW, fullH);
         } else {
