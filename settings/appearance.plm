@@ -932,7 +932,7 @@ part SettingsAppearance {
         }
 
         // ---- Theme
-        text "Styles" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text "Theming" { at: ap.px, ap.g9y + round(font.base * 1.25) / 2; anchor: left center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SCard(ap.px, ap.c9y, ap.pw, ap.c9h)
         repeat r in 0..7 {
             // (Application Style, r 6, comes first; the login screen's row is
