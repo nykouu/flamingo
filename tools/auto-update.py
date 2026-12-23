@@ -15,6 +15,10 @@
           per KWin version, with a button that opens System Update, whose
           `flamingo update` builds them again (`tick` runs it first, whatever
           the two switches)
+  kwintested  Flamingo Plasma: a KWin this Flamingo has not been checked
+          with (kwin.tested, tools/kwin-tested.sh) is installed: says so once
+          per KWin version (`tick` runs it first, whatever the two switches;
+          pacman's hook warned before it was installed)
   auto    runs tools/system-update.sh unattended (no terminal; its output in
           $XDG_STATE_HOME/flamingo/auto-update.log) and says how it went.
           The system's packages need root: pkexec asks through the shell's
@@ -120,6 +124,20 @@ def kwinfx_stale():
     return ""
 
 
+def kwin_untested():
+    """The KWin installed when it is not one kwin.tested names, else ""."""
+    if not shutil.which("kwin_wayland"):
+        return ""
+    v = kwin_version()
+    if not v:
+        return ""
+    try:
+        code = subprocess.run(["sh", os.path.join(HERE, "kwin-tested.sh"), "check", v], timeout=10).returncode
+    except Exception:
+        return ""
+    return v if code == 1 else ""
+
+
 def tick():
     c, st, now = conf(), stamps(), time.time()
     if busy():
@@ -129,6 +147,12 @@ def tick():
         st["kwinfx"] = v
         save(st)
         detach("kwinfx")
+        return
+    v = kwin_untested()
+    if v and st.get("kwintested") != v:
+        st["kwintested"] = v
+        save(st)
+        detach("kwintested")
         return
     if c.get("update_auto") == "1" and now - st.get("auto", 0) >= DAY:
         st["auto"] = st["check"] = now
@@ -264,12 +288,33 @@ def kwinfx():
                "Open System Update")
 
 
+def kwintested():
+    mark()
+    v = kwin_untested()
+    if v:
+        notify("KWin " + v + " Not Yet Tested",
+               "Flamingo has not been checked with this KWin: the overview, window management or lock screen may misbehave until a Flamingo update supports it",
+               "Open System Update")
+
+
 def auto():
     mark()
     with open(LOG, "w") as log:
         code = subprocess.run(["bash", os.path.join(HERE, "system-update.sh")], stdin=subprocess.DEVNULL,
                               stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, FLAMINGO_UPDATE_AUTO="1", GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="true", SSH_ASKPASS="true")).returncode
-    if code == 0:
+    held = ""
+    try:
+        with open(LOG) as f:
+            for line in f:
+                if line.startswith("kwin-held:"):
+                    held = line.strip().split(":", 1)[1]
+    except OSError:
+        pass
+    if held and code == 0:
+        notify("System Packages Not Updated",
+               "They bring KWin " + held + ", which Flamingo has not been checked with yet: they wait for a Flamingo update, or System Update installs them anyway",
+               "Open System Update")
+    elif code == 0:
         notify("Software Updated", "The system’s packages, Flatpak apps and Flamingo are up to date")
     else:
         notify("Some Updates Did Not Finish", "Open System Update to try again", "Open System Update")
@@ -278,7 +323,7 @@ def auto():
 def main(a):
     cmd = a[0] if a else "tick"
     try:
-        {"tick": tick, "check": check, "kwinfx": kwinfx, "auto": auto}[cmd]()
+        {"tick": tick, "check": check, "kwinfx": kwinfx, "kwintested": kwintested, "auto": auto}[cmd]()
     finally:
         if cmd != "tick":
             try:

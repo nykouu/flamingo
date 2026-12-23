@@ -26,7 +26,22 @@ elif command -v zypper >/dev/null; then pm="zypper --non-interactive update"
 elif command -v apt-get >/dev/null; then pm="apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade"
 else pm=""
 fi
-if [ -z "$pm" ]; then
+# (Install Updates Weekly: a KWin Flamingo has not been checked with
+# (kwin.tested) is not installed unattended; the packages wait for a
+# Flamingo that supports it, or for System Update run by hand, where
+# pacman's hook only warns)
+held=""
+if [ -n "${FLAMINGO_UPDATE_AUTO:-}" ] && command -v pacman >/dev/null && command -v kwin_wayland >/dev/null; then
+    next=$(sh "$here/tools/kwin-tested.sh" next)
+    if [ -n "$next" ]; then
+        sh "$here/tools/kwin-tested.sh" check "$next" "$here/kwin.tested"
+        [ "$?" = 1 ] && held=$next
+    fi
+fi
+if [ -n "$held" ]; then
+    echo "KWin $held is not one Flamingo has been checked with yet: the system's packages wait (run System Update to install them anyway)."
+    echo "kwin-held:$held"
+elif [ -z "$pm" ]; then
     echo "No package manager this knows (pacman, dnf, zypper, apt) was found."
 elif ! command -v pkexec >/dev/null; then
     echo "pkexec is missing: the system's packages were not updated."; failed=1

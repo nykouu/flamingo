@@ -294,4 +294,14 @@ follows the project's own rules:
   release and has run in the real session: `tools/pleamar-pin.sh` from the
   pleamar in use, then a Flamingo release (CLAUDE.md: pushing means
   releasing).
+- **kwin.tested** names the Plasma feature releases Flamingo is checked with
+  (`tested=6.8`, any 6.8.x; a 6.8.90 beta belongs to 6.9). Before pacman
+  installs a KWin outside them it warns, and the shell says so after
+  (tools/kwin-tested.sh, `tools/kwin-tested.sh check 6.9.0` to ask). Say in
+  the report whether the target's feature release is in kwin.tested, so the
+  owner knows whether it is safe to install. Add it (`tested=6.8,6.9`) only
+  when this check found nothing broken on it, or what broke is fixed and
+  committed, and the owner agrees; the next Flamingo release carries it to
+  their installs. Drop a release from it only when Flamingo stops working
+  on it.
 - Never commit `.status/upstream/`. Commit or push only when asked.

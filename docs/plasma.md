@@ -274,6 +274,15 @@ goes back to the window picker.
   lock screen if the QML fails to load. Tested in Qt's qml with a stand-in
   authenticator (`sh kwin/tests/run.sh lock DIR`); not yet seen locking a
   real session.
+- **Tested KWin versions** (2026-12-22): kwin.tested names the Plasma
+  feature releases Flamingo is checked with; pacman's hook warns before a
+  KWin outside them is installed (tools/91-flamingo-kwin-tested.hook),
+  Install Updates Weekly holds the system's packages back while they bring
+  one (tools/system-update.sh, checkupdates; System Update by hand still
+  installs them), the
+  shell's update check says so once one is (tools/auto-update.py
+  kwintested), and the monthly upstream look-ahead says whether a new
+  Plasma is safe to install (docs/upstream-update.md, Step 6).
 - **Colours without a palette theme**: the overview is gnome-shell's dark
   one; with the Light style only the search entry differs.
 - The shell's surfaces are found by the shell's process id; if KWin does

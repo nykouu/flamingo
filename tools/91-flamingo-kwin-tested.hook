@@ -1,0 +1,15 @@
+# Flamingo Plasma: before pacman installs a KWin this Flamingo has not been
+# checked with (kwin.tested), it says so. Never stops the transaction.
+# Installed by installer.sh (installer/kwinfx.go); the script is root's own
+# copy of tools/kwin-tested.sh, the list root's own copy of kwin.tested.
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = kwin
+
+[Action]
+Description = Checking the new KWin against Flamingo...
+When = PreTransaction
+Exec = /usr/local/libexec/flamingo/kwin-tested-check pacman /etc/flamingo/kwin-tested

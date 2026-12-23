@@ -365,6 +365,25 @@ const (
 	kwinHookConf   = "/etc/flamingo/kwin-effects.conf"
 )
 
+// ---- and the one before it: a warning when pacman is about to install a
+// KWin this Flamingo has not been checked with (kwin.tested; the owner's,
+// 2026-12-22). Root's own copies again: the hook, its script
+// (tools/kwin-tested.sh) and the list, kept current by every update.
+const (
+	kwinTestedHook   = "/etc/pacman.d/hooks/91-flamingo-kwin-tested.hook"
+	kwinTestedScript = "/usr/local/libexec/flamingo/kwin-tested-check"
+	kwinTestedList   = "/etc/flamingo/kwin-tested"
+)
+
+// kwinTestedFiles: each of the tested-KWin warning's files here → root's copy, and its mode
+func (x *Install) kwinTestedFiles() []struct{ src, dst, mode string } {
+	return []struct{ src, dst, mode string }{
+		{filepath.Join(x.Dest, "tools", "kwin-tested.sh"), kwinTestedScript, "755"},
+		{filepath.Join(x.Dest, "kwin.tested"), kwinTestedList, "644"},
+		{filepath.Join(x.Dest, "tools", "91-flamingo-kwin-tested.hook"), kwinTestedHook, "644"},
+	}
+}
+
 // kwinHookConfText: who builds, and where (the effects' sources and build
 // folders, as stepKwinFx uses them)
 func (x *Install) kwinHookConfText() string {
@@ -400,6 +419,16 @@ func kwinHookOutdated(x *Install) bool {
 			return true
 		}
 	}
+	for _, f := range x.kwinTestedFiles() {
+		a, err := os.ReadFile(f.src)
+		if err != nil {
+			// (a Flamingo from before kwin.tested: nothing of it to install)
+			continue
+		}
+		if b, err := os.ReadFile(f.dst); err != nil || !bytes.Equal(a, b) {
+			return true
+		}
+	}
 	b, err := os.ReadFile(kwinHookConf)
 	return err != nil || string(b) != x.kwinHookConfText()
 }
@@ -419,6 +448,18 @@ func (x *Install) installKwinFxHook(ctx context.Context, r Reporter) {
 	}
 	os.Remove(conf)
 	r.Ok("pacman builds KWin's effects again whenever it updates KWin")
+	for _, f := range x.kwinTestedFiles() {
+		if _, err := os.Stat(f.src); err != nil {
+			return
+		}
+	}
+	for _, f := range x.kwinTestedFiles() {
+		if x.Sys.Run(ctx, r, nil, "sudo", "-n", "install", "-D", "-o", "root", "-g", "root", "-m", f.mode, f.src, f.dst) != nil {
+			r.Warn("could not install pacman's warning about untested KWin versions")
+			return
+		}
+	}
+	r.Ok("pacman warns before installing a KWin Flamingo has not been checked with")
 }
 
 // knows: a key already kept in the state (its old value is the one before Flamingo)
@@ -438,6 +479,11 @@ func (x *Install) uninstallKwinFx(r Reporter) {
 	if _, err := os.Stat(kwinHookFile); err == nil {
 		if exec.Command("sudo", "-n", "rm", "-f", "--", kwinHookFile, kwinHookScript, kwinHookConf).Run() != nil {
 			r.Warn("pacman's hook for KWin's effects is still there: sudo rm " + kwinHookFile + " " + kwinHookScript + " " + kwinHookConf)
+		}
+	}
+	if _, err := os.Stat(kwinTestedHook); err == nil {
+		if exec.Command("sudo", "-n", "rm", "-f", "--", kwinTestedHook, kwinTestedScript, kwinTestedList).Run() != nil {
+			r.Warn("pacman's warning about untested KWin versions is still there: sudo rm " + kwinTestedHook + " " + kwinTestedScript + " " + kwinTestedList)
 		}
 	}
 	for _, f := range append(append([]kwinFx{}, kwinFxs...), kwinFxLegacy...) {

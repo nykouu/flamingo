@@ -1127,6 +1127,20 @@ again (asking for sudo) when KWin has changed or one is missing.
   /usr/local/libexec/flamingo/kwin-effects-rebuild`, the same with 644 for
   the hook and the conf. dnf, zypper and apt have no hook yet. Not yet done
   on this machine (installer.sh --update does it).
+- pacman's warning about untested KWin versions (2026-12-22): beside it,
+  `installer.sh` installs `/etc/pacman.d/hooks/91-flamingo-kwin-tested.hook`
+  (tools/), root's own copy of tools/kwin-tested.sh as
+  `/usr/local/libexec/flamingo/kwin-tested-check` and of kwin.tested as
+  `/etc/flamingo/kwin-tested`. Before pacman installs or upgrades kwin to a
+  version whose feature release kwin.tested does not name, it prints a
+  warning (and how to hold kwin back); it never fails the transaction. Kept
+  current by `flamingo update`, so a Flamingo release that adds a Plasma
+  release to kwin.tested quiets it; removed by Uninstall. Commands: `sudo
+  install -D -o root -g root -m 755 tools/kwin-tested.sh
+  /usr/local/libexec/flamingo/kwin-tested-check`, then 644 for kwin.tested
+  → `/etc/flamingo/kwin-tested` and the hook. Other package managers: only
+  the shell's notification after the fact (tools/auto-update.py
+  kwintested). Not yet done on this machine (installer.sh --update does it).
 - Every KWin update needs Flamingo Glass rebuilt: KWin refuses an effect
   built for another version ("was built for a different version of KWin",
   in the user journal) and Firefox and Zen are left fully see-through. Seen

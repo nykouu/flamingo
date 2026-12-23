@@ -1,0 +1,8 @@
+# The KDE Plasma (KWin) feature releases this version of Flamingo has been
+# checked with (Flamingo Plasma: kwin/, lite.plm, tools/plasma-*.py). Any
+# bugfix release of one counts (6.8 covers 6.8.0 to 6.8.5); a beta or RC
+# (6.8.90…) belongs to the next one (6.9). Before a KWin outside these is
+# installed, pacman's hook warns (tools/91-flamingo-kwin-tested.hook), and
+# the shell says so once it is (tools/auto-update.py). Added to by the
+# upstream check (docs/upstream-update.md) once Flamingo works on a new one.
+tested=6.8
