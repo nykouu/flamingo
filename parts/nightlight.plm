@@ -1,7 +1,10 @@
 // Night Light (gnome-shell js/ui/status/nightLight.js; the colour itself is
 // gnome-settings-daemon's color plugin, which sets the monitors' gamma to a
-// colour temperature). pleamar-wm takes no gamma ramps from the scene, so the
-// same warmth is laid over everything the scene draws (the windows included):
+// colour temperature). Flamingo Desktop sets the monitors' gamma the same way
+// (tools/gamma.py, zwlr_gamma_control_v1: logic/qsmore.luau), which warms the
+// pointer too, and nl.ext keeps this off. Where it cannot (another program
+// holds the gamma), the same warmth is laid over everything the scene draws
+// (the windows, not the pointer, which pleamar-wm draws over the scene):
 // a full-screen box in the temperature's white, multiplied, above all of it.
 // It eases in and out over 2 s (gsd fades the temperature).
 // The logic (logic/qsmore.luau) sets nl.on and the colour (nl.r/g/b, from

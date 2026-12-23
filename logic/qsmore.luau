@@ -49,6 +49,42 @@ return function(bus)
 		return c(r), c(g), c(b)
 	end
 	local temp = 2700
+	-- Flamingo Desktop: the monitors' own gamma (tools/gamma.py, which fades
+	-- it over 2 s), so the pointer warms too: pleamar-wm draws it over the
+	-- scene's colour (parts/nightlight.plm), which then stays off (nl.ext).
+	-- If the gamma is another program's, or the tool is gone, that colour
+	-- again. (Flamingo Plasma: KWin's own, bus.night_set.)
+	local gamma, gamma_sent, gamma_tries = nil, "", 0
+	local function gamma_push()
+		if not gamma then return end
+		local k = (fact["nl.act"] == true) and (tonumber(fact["nl.k"]) or 0) or 0
+		local function m(c) return 1 + ((tonumber(c) or 1) - 1) * k end
+		local line = string.format("%.4f %.4f %.4f\n", m(fact["nl.r"]), m(fact["nl.g"]), m(fact["nl.b"]))
+		if line ~= gamma_sent then
+			gamma_sent = line
+			pcall(write, gamma, line)
+		end
+	end
+	local function gamma_start()
+		if bus and bus.night_set then return end
+		gamma_tries = gamma_tries + 1
+		local ok, id = pcall(spawn, "python3", { home .. "/.config/pleamar/wm/tools/gamma.py", "run" }, function(line)
+			if (line or ""):match("^ok") then
+				fact["nl.ext"] = true
+				gamma_sent = ""
+				gamma_push()
+			elseif (line or ""):match("^failed") then
+				log("night light: " .. line .. ": drawn over the shell instead")
+				fact["nl.ext"] = false
+			end
+		end, function()
+			gamma = nil
+			fact["nl.ext"] = false
+			-- (again, a few times: a compositor that came back)
+			if gamma_tries < 4 then after(5000, gamma_start) end
+		end, { stdin = "open" })
+		if ok then gamma = id end
+	end
 	local function set_colour()
 		local r, g, b = kelvin(temp)
 		fact["nl.r"] = r; fact["nl.g"] = g; fact["nl.b"] = b
@@ -86,6 +122,7 @@ return function(bus)
 		if previewing then k = 1 end
 		fact["nl.k"] = math.max(0, math.min(1, k))
 		fact["nl.act"] = k > 0
+		gamma_push()
 		-- a new day: today's sunset and sunrise
 		if sun_day ~= t.yday then
 			sun_day = t.yday
@@ -112,6 +149,7 @@ return function(bus)
 			nl_check()
 		end)
 	end
+	gamma_start()
 	nl_read()
 	on("nl.reload", nl_read)
 	local preview_n = 0
