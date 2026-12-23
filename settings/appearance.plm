@@ -547,15 +547,15 @@ part SettingsAppearance {
     let ap.wcan = ap.nw > ap.cols
     let ap.rows = if(ap.wmore, max(ceil(ap.nw / ap.cols), 1), 1)
     let ap.c3h = 12 + ap.rows * 108 + (ap.rows - 1) * 12 + 12 + if(ap.wcan, ap.mbh + 12, 0)
-    // under it, a boxed list of one row: Adapt to theme colors
-    // the wallpaper's fit, then Adapt to Theme Colors
+    // under it, a boxed list of three rows: the wallpaper's fit, Slideshow
+    // and Select Random on Login; then one of Adapt to Style Colors
     let ap.c8y = ap.c3y + ap.c3h + 12
-    let ap.c6y = ap.c8y + sx.row2 + 12
+    let ap.c6y = ap.c8y + 3 * sx.row2 + 12
     // -- Lock Screen: the Style tiles (Layout's card: 120 x 80 pictures and
     // their names), then one card of two rows, Use Wallpaper and Primary
     // Monitor Only, 12 under it
     // (the group's place: under Background's card, its three rows)
-    let ap.g11y = ap.c6y + 3 * sx.row2 + 24
+    let ap.g11y = ap.c6y + sx.row2 + 24
     let ap.k11y = ap.g11y + ap.title_h
     let ap.kx0 = ap.px + round((ap.pw - (2 * 120 + 16)) / 2)
     let ap.c11y = ap.k11y + ap.lch + 12
@@ -817,25 +817,25 @@ part SettingsAppearance {
         MoreButton(ap.px, ap.c3y + ap.c3h - 12 - ap.mbh, ap.pw, ap.wmore, ap.on and ap.wcan, ap.wmore_ev)
         // Fill / Fit / Stretch / Span (GNOME's picture-options: zoom, scaled,
         // stretched, spanned: one picture across every monitor, by where they are)
-        SCard(ap.px, ap.c8y, ap.pw, sx.row2)
+        SCard(ap.px, ap.c8y, ap.pw, 3 * sx.row2)
+        SSep(ap.px, ap.c8y + sx.row2 - 1, ap.pw)
+        SSep(ap.px, ap.c8y + 2 * sx.row2 - 1, ap.pw)
         SText(ap.px + 12, ap.c8y, sx.row2, ap.pw - 24 - 4 * 84 - 12, "Wallpaper Fit", "How the picture fills the screen", true)
         SButton(ap.px + ap.pw - 12 - 4 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fill", false, ap.fit == 0, ap.on, ap.fit_set, 0)
         SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Fit", false, ap.fit == 1, ap.on, ap.fit_set, 1)
         SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Stretch", false, ap.fit == 2, ap.on, ap.fit_set, 2)
         SButton(ap.px + ap.pw - 12 - 84 + 6, ap.c8y + sx.row2 / 2 - 17, 78, "Span", false, ap.fit == 3, ap.on, ap.fit_set, 3)
-        SCard(ap.px, ap.c6y, ap.pw, 3 * sx.row2)
-        SSep(ap.px, ap.c6y + sx.row2 - 1, ap.pw)
-        SSep(ap.px, ap.c6y + 2 * sx.row2 - 1, ap.pw)
         // Slideshow: the next of the wallpapers above, faded in, every so often
-        // (logic/prefs.luau, tools/random-wall.py next)
-        let ap.s3y = ap.c6y + 2 * sx.row2
+        // (logic/prefs.luau, tools/random-wall.py next), under the fit
+        let ap.s3y = ap.c8y + sx.row2
         SText(ap.px + 12, ap.s3y, sx.row2, ap.pw - 24 - 4 * 84 - 12, "Slideshow", "Change to the next wallpaper above every so often", true)
         SButton(ap.px + ap.pw - 12 - 4 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "Off", false, ap.slide == 0, ap.on, ap.slide_set, 0)
         SButton(ap.px + ap.pw - 12 - 3 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "5 min", false, ap.slide == 5, ap.on, ap.slide_set, 5)
         SButton(ap.px + ap.pw - 12 - 2 * 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "30 min", false, ap.slide == 30, ap.on, ap.slide_set, 30)
         SButton(ap.px + ap.pw - 12 - 84 + 6, ap.s3y + sx.row2 / 2 - 17, 78, "1 hour", false, ap.slide == 60, ap.on, ap.slide_set, 60)
-        SText(ap.px + 12, ap.c6y + sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Select Random on Login", "A different wallpaper from the ones above each time you log in", true)
-        SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 + sx.row2 / 2 - 13, ap.wrand, ap.on, ap.wrand_tog, "Select Random on Login")
+        SText(ap.px + 12, ap.c8y + 2 * sx.row2, sx.row2, ap.pw - 24 - 46 - 12, "Select Random on Login", "A different wallpaper from the ones above each time you log in", true)
+        SSwitch(ap.px + ap.pw - 12 - 46, ap.c8y + 2 * sx.row2 + sx.row2 / 2 - 13, ap.wrand, ap.on, ap.wrand_tog, "Select Random on Login")
+        SCard(ap.px, ap.c6y, ap.pw, sx.row2)
         SText(ap.px + 12, ap.c6y, sx.row2, ap.pw - 24 - 46 - 12, "Adapt to Style Colors",
               pick(if(not ap.lutgen, 0, if(ap.adapt_ok, 1, 2)), "Needs lutgen (cargo install lutgen-cli)", "Recolor the wallpaper with the style's palette, keeping the original", "Not available with this style"), true)
         SSwitch(ap.px + ap.pw - 12 - 46, ap.c6y + sx.row2 / 2 - 13, ap.adapt and ap.adapt_ok, ap.on and ap.lutgen and ap.adapt_ok, ap.adapt_tog, "Adapt to Style Colors")
