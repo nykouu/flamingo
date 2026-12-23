@@ -69,7 +69,7 @@ part OverviewLayout {
     repeat i in 0..16 {
         // (a minimized window is not drawn here: it gives up its slot, and the
         // others glide to fill it)
-        ov.cur[i] = win.$i.open and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index] and not win.$i.dialog and not win.$i.aside and not win.$i.minimized
+        ov.cur[i] = win.$i.open and win.$i.screen == screen.index and win.$i.pool == win.pool[screen.index] and (not win.$i.dialog or wm.top.$i or imm.w == i) and not win.$i.aside and not win.$i.minimized
         ov.c[i] = ov.live and ov.cur[i]
         ov.ycen[i] = if(ov.live, wm.ry[i] + wm.rh[i] / 2, 0)
         ov.xcen[i] = if(ov.live, wm.rx[i] + wm.rw[i] / 2, 0)
@@ -334,7 +334,7 @@ part OverviewLayout {
         ov.oy[i] = if(ov.live, mix(ty, ov.ccy + sy * k, l), 0)
         ov.ow[i] = if(ov.live, max(mix(wm.rw[i] * ks, sw * k, l), 1), 1)
         ov.oh[i] = if(ov.live, max(mix(wm.rh[i] * ks, sh * k, l), 1), 1)
-        ov.v[i] = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and not win.$i.dialog and abs(d) < 1.6
+        ov.v[i] = win.$i.open and win.$i.screen == screen.index and not win.$i.minimized and not win.$i.aside and (not win.$i.dialog or wm.top.$i or imm.w == i) and abs(d) < 1.6
         on change win.$i.open while not win.$i.open and ov.open { ov.frozen = true }
     }
 }

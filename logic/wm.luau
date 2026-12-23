@@ -306,11 +306,15 @@ return function(bus)
 			end
 			local xs, left = {}, #ids
 			for _, id in ipairs(ids) do
-				run("xprop", { "-display", dpy, "-id", id, "WM_CLASS", "_NET_WM_NAME", "_MOTIF_WM_HINTS", "WM_NORMAL_HINTS" }, function(o)
+				run("xprop", { "-display", dpy, "-id", id, "WM_CLASS", "_NET_WM_NAME", "_MOTIF_WM_HINTS", "WM_NORMAL_HINTS", "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE" }, function(o)
 					o = o or ""
 					-- its minimum size (ICCCM WM_NORMAL_HINTS: what KWin keeps
 					-- an X11 window to), in X11's pixels, which are the scene's
 					local mnw, mnh = o:match("program specified minimum size: (%d+) by (%d+)")
+					-- a window of its own, not one belonging to another (parts/wm/geometry.plm wm.top)
+					local wtype = o:match("_NET_WM_WINDOW_TYPE%([^)]*%) = ([^\n]*)") or ""
+					local top = o:match("WM_TRANSIENT_FOR%(WINDOW%): window id") == nil
+						and (wtype == "" or wtype:match("_NET_WM_WINDOW_TYPE_NORMAL") ~= nil)
 					local inst, cls = o:match('WM_CLASS%([^)]*%) = "([^"]*)", "([^"]*)"')
 					local name = o:match('_NET_WM_NAME%([^)]*%) = "(.-)"\n') or o:match('_NET_WM_NAME%([^)]*%) = "(.*)"')
 					local hints = o:match("_MOTIF_WM_HINTS%([^)]*%) = ([^\n]*)")
@@ -328,7 +332,7 @@ return function(bus)
 					-- does the same)
 					if (cls or ""):lower() == "resolve" or (inst or ""):lower() == "resolve" then nodeco = false end
 					xs[#xs + 1] = { id = id, inst = (inst or ""):lower(), cls = (cls or ""):lower(), name = name or "", nodeco = nodeco,
-						mnw = tonumber(mnw), mnh = tonumber(mnh) }
+						mnw = tonumber(mnw), mnh = tonumber(mnh), top = top }
 					left = left - 1
 					if left == 0 then
 						-- each open slot: the X11 window of its program and title. A
@@ -368,6 +372,10 @@ return function(bus)
 							if pick_x then used[pick_x.id] = true end
 							xid_of[i] = pick_x and pick_x.id or nil
 							x_min[i] = pick_x and pick_x.mnw and { w = pick_x.mnw, h = pick_x.mnh or 0 } or nil
+							do
+								local t = pick_x and pick_x.top or false
+								if fact["wm.top." .. i] ~= t then fact["wm.top." .. i] = t end
+							end
 							if x_min[i] then
 								fact["wm.mnw." .. i] = x_min[i].w
 								fact["wm.mnh." .. i] = x_min[i].h

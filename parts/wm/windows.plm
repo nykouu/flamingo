@@ -635,7 +635,7 @@ part Windows {
         // placement). pleamar-wm finds that monitor by the same plane, and
         // once its copies were made again it put every window on the first
         // (the owner's primary, the second, stayed empty: 2026-12-23).
-        on change win.$i.open while win.$i.open and not win.$i.dialog and screen.index == 0 and win.$i.screen != ws.at and ws.at < mon.n { send win.$i to ws.at }
+        on change win.$i.open while win.$i.open and (not win.$i.dialog or wm.top.$i) and screen.index == 0 and win.$i.screen != ws.at and ws.at < mon.n { send win.$i to ws.at }
         // (an event reaches every monitor's copy of the scene: only the copy
         // of the window's monitor acts, with its own boxes. cursor: the
         // pointer on the monitor, as the hit tests read it; a rule run by an

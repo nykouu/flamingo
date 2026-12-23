@@ -155,6 +155,12 @@ part WmGeometry {
         // minimum on. 0: not known. wm.akw / wm.akh: the size it is asked.
         fact wm.mnw.$i = 0
         fact wm.mnh.$i = 0
+        // pleamar-wm's win.N.dialog is also a window of a size it cannot
+        // leave, with no window it belongs to (a game in a window, a
+        // calculator): those are windows to GNOME and KWin, and are in the
+        // overview. logic/wm.luau says so of X11 ones (no WM_TRANSIENT_FOR,
+        // a normal _NET_WM_WINDOW_TYPE).
+        fact wm.top.$i = false
         fact wm.akw.$i = 0
         fact wm.akh.$i = 0
         fact wm.placed.$i = false
@@ -224,6 +230,7 @@ part WmGeometry {
             wm.fh.$i = 0
             wm.mnw.$i = 0
             wm.mnh.$i = 0
+            wm.top.$i = false
             wm.gone.$i: 0 ~0ms
             wm.map.$i: 0 ~0ms
             wm.fs.$i: 0 ~0ms
