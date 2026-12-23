@@ -218,6 +218,9 @@ part SettingsAppearance {
     // (the Style tiles' own clock and name, as the lock screen's: logic/lock.luau's
     // texts, made by settings/appearance.luau)
     text ap.lk_time = ""
+    // (Use Wallpaper, faded into its tiles in the switch's 200 ms)
+    prop ap.lwt = 1 ~200ms
+    follow ap.lwt = if(ap.lockwall, 1, 0)
     text ap.lk_date = ""
     text ap.lk_stime = ""
     text ap.lk_sdate = ""
@@ -869,16 +872,16 @@ part SettingsAppearance {
             group {
                 clip box { from: kx, ky; size: 120, 80; corner: 6 }
                 box { from: kx, ky; size: 120, 80; color: mix(shell.system_base_color, accent_bg_color, 0.22) }
-                ellipse { at: kx + 92, ky + 18; radius: 46; color: accent_bg_color; opacity: 0.16; show: not ap.has_wthumb and ap.lockwall }
-                image ap.wpic { at: kx, ky; size: 120, 80; fit: cover; show: ap.has_wthumb and ap.lockwall }
+                ellipse { at: kx + 92, ky + 18; radius: 46; color: accent_bg_color; opacity: 0.16; show: not ap.has_wthumb }
+                image ap.wpic { at: kx, ky; size: 120, 80; fit: cover; show: ap.has_wthumb and ap.lwt > 0.001 }
                 // (Use Wallpaper off: the lock screen's plain dark background,
                 // parts/lock/lock.plm)
-                box { from: kx, ky; size: 120, 80; color: #222226; show: not ap.lockwall }
+                box { from: kx, ky; size: 120, 80; color: #222226; opacity: 1 - ap.lwt; show: ap.lwt < 0.999 }
                 // GNOME: the wallpaper darkened (BLUR_BRIGHTNESS 0.65), the
                 // time, the date and the hint in the middle
                 group {
                     show: k == 0
-                    box { from: kx, ky; size: 120, 80; color: #000000; opacity: 0.35; show: ap.lockwall }
+                    box { from: kx, ky; size: 120, 80; color: #000000; opacity: 0.35 * ap.lwt }
                     text ap.lk_time { at: kx + 60, ky + 32 - kh; anchor: center; size: 13; weight: 800; family: font.ui; color: shell.system_fg_color; opacity: 0.95 }
                     text ap.lk_date { at: kx + 60, ky + 43 - kh; anchor: center; width: 110; lines: 1; align: center; size: 4.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.9 }
                     text "Click or press a key" { at: kx + 60, ky + 51 - kh; anchor: center; size: 3.5; weight: 600; family: font.ui; color: shell.system_fg_color; opacity: 0.7 }
