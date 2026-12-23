@@ -231,6 +231,9 @@ part Screenshot {
 
     // keys
     on key Escape while shot.on and not shot.ed { emit shot.cancel }
+    // (a right click on the screen while choosing cancels it too, as Escape:
+    // the owner's, 2026-12-23; parts/screenshot's shot.pz is the screen)
+    on press right shot.pz while shot.on and not shot.ed { shot.drag = false; emit shot.cancel }
     on key Escape while shot.on and shot.ed { emit shot.close }
     // (heard by the copy that has the keyboard, which need not be the
     // pointer's monitor: the logic knows what shot.mon is)
