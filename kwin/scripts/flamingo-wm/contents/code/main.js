@@ -570,14 +570,23 @@ function stretched(w, g) {
     arrange();
 }
 
-// does this rectangle reach onto a monitor other than `screen`?
+// does this rectangle go past an edge of `screen` with another monitor
+// beyond it (beside it or further: a column scrolled past both monitors
+// was left out there, and flew across the second one getting there and
+// back, the owner's, 2026-12-23)?
 function spills(screen, x, y, width, height) {
+    const m = screen.geometry;
     return workspace.screens.some((o) => {
         if (o === screen) {
             return false;
         }
         const g = o.geometry;
-        return x < g.x + g.width && x + width > g.x && y < g.y + g.height && y + height > g.y;
+        // (level with it)
+        if (!(y < g.y + g.height && y + height > g.y)) {
+            return false;
+        }
+        return (x + width > m.x + m.width && g.x >= m.x + m.width - 1)
+            || (x < m.x && g.x + g.width <= m.x + 1);
     });
 }
 
