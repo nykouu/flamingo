@@ -193,14 +193,28 @@ part Screenshot {
     let shot.y0 = if(shot.sel, min(shot.ay, shot.by), shot.oy + if(shot.hw >= 0, shot.wy[shot.hw], 0))
     let shot.x1 = if(shot.sel, max(shot.ax, shot.bx), shot.ox + if(shot.hw >= 0, shot.wx[shot.hw] + shot.ww[shot.hw], shot.W))
     let shot.y1 = if(shot.sel, max(shot.ay, shot.by), shot.oy + if(shot.hw >= 0, shot.wy[shot.hw] + shot.wh[shot.hw], shot.H))
+    // As it is drawn: the pointer onto another window (or off one, onto the
+    // monitor) fades the border out where it was and in where it is now,
+    // 100 ms each way (the owner's, 2026-12-23); the dimming moves with it
+    // while the border is out. shot.hws: the window drawn. What a click
+    // takes is still shot.hw's, at once.
+    fact shot.hws = -1
+    prop shot.bo = 1 ~100ms
+    on change shot.hw while not shot.sel { shot.bo: 0 }
+    on still shot.hw for 100ms while shot.hws != shot.hw { shot.hws = shot.hw; shot.bo: 1 }
+    on change shot.sel { shot.hws = shot.hw; shot.bo: 1 ~0ms }
+    let shot.vx0 = if(shot.sel, shot.x0, shot.ox + if(shot.hws >= 0, shot.wx[max(shot.hws, 0)], 0))
+    let shot.vy0 = if(shot.sel, shot.y0, shot.oy + if(shot.hws >= 0, shot.wy[max(shot.hws, 0)], 0))
+    let shot.vx1 = if(shot.sel, shot.x1, shot.ox + if(shot.hws >= 0, shot.wx[max(shot.hws, 0)] + shot.ww[max(shot.hws, 0)], shot.W))
+    let shot.vy1 = if(shot.sel, shot.y1, shot.oy + if(shot.hws >= 0, shot.wy[max(shot.hws, 0)] + shot.wh[max(shot.hws, 0)], shot.H))
     // and as it is here: this monitor's part of it (none: all of it dimmed)
     let shot.lit = shot.me or shot.sel
-    let shot.l0 = if(shot.lit, clamp(shot.x0 - shot.ox, 0, shot.W), 0)
-    let shot.t0 = if(shot.lit, clamp(shot.y0 - shot.oy, 0, shot.H), 0)
-    let shot.l1 = if(shot.lit, clamp(shot.x1 - shot.ox, 0, shot.W), 0)
-    let shot.t1 = if(shot.lit, clamp(shot.y1 - shot.oy, 0, shot.H), 0)
-    let shot.iswin = not shot.sel and shot.hw >= 0
-    let shot.isscr = not shot.sel and shot.hw < 0
+    let shot.l0 = if(shot.lit, clamp(shot.vx0 - shot.ox, 0, shot.W), 0)
+    let shot.t0 = if(shot.lit, clamp(shot.vy0 - shot.oy, 0, shot.H), 0)
+    let shot.l1 = if(shot.lit, clamp(shot.vx1 - shot.ox, 0, shot.W), 0)
+    let shot.t1 = if(shot.lit, clamp(shot.vy1 - shot.oy, 0, shot.H), 0)
+    let shot.iswin = not shot.sel and shot.hws >= 0
+    let shot.isscr = not shot.sel and shot.hws < 0
 
     // the editor's picture: as big as fits between the top and the bar
     let shot.bar_h = 52
@@ -304,8 +318,8 @@ part Screenshot {
             box { from: 0, shot.t1; size: shot.W, shot.H - shot.t1; color: adw.dark_5; opacity: 0.4 }
             box { from: 0, shot.t0; size: shot.l0, shot.t1 - shot.t0; color: adw.dark_5; opacity: 0.4 }
             box { from: shot.l1, shot.t0; size: shot.W - shot.l1, shot.t1 - shot.t0; color: adw.dark_5; opacity: 0.4 }
-            box { show: shot.lit; from: shot.x0 - shot.ox + if(shot.isscr, 2, -1), shot.y0 - shot.oy + if(shot.isscr, 2, -1); size: shot.x1 - shot.x0 + if(shot.isscr, -4, 2), shot.y1 - shot.y0 + if(shot.isscr, -4, 2)
-                  corner: if(shot.iswin, adw.window_radius + 1, if(shot.isscr, shell.radius, 2)); stroke: 2; color: accent_bg_color }
+            box { show: shot.lit; from: shot.vx0 - shot.ox + if(shot.isscr, 2, -1), shot.vy0 - shot.oy + if(shot.isscr, 2, -1); size: shot.vx1 - shot.vx0 + if(shot.isscr, -4, 2), shot.vy1 - shot.vy0 + if(shot.isscr, -4, 2)
+                  corner: if(shot.iswin, adw.window_radius + 1, if(shot.isscr, shell.radius, 2)); stroke: 2; color: accent_bg_color; opacity: if(shot.sel, 1, shot.bo) }
             // a box being drawn says how big it is
             group {
                 // (on the monitor its bottom right corner is on)
