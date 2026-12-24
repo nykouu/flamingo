@@ -138,12 +138,23 @@ part DesktopIcons {
     }
     // ---- Renaming (Rename… in an icon's menu, F2, and a new folder as it
     // is made, as Desktop Icons NG and Nautilus do): an entry in place of its
-    // name, under its picture, with the name in it; Enter, or a press
-    // anywhere else, renames it, Esc leaves it as it was (logic/desktop.luau)
-    let dsk.rw = 220
-    let dsk.rh = 34
-    let dsk.rex = clamp(dsk.rx + dsk.cw / 2 - dsk.rw / 2, dsk.x0 + 4, dsk.x0 + dsk.aw - dsk.rw - 4)
+    // name, as wide as the icon, that grows downwards as the name wraps, as
+    // Windows' does; Enter, or a press anywhere else, renames it, Esc leaves
+    // it as it was (logic/desktop.luau). Its height: the name measured as a
+    // text of the entry's width (dsk.rm) over one line's (dsk.r1); the field
+    // itself has room for five (an input's lines: is read once, at load)
+    let dsk.rw = dsk.cw - 8
+    let dsk.rpx = 6
+    let dsk.rpy = 5
+    let dsk.rex = dsk.rx + 4
     let dsk.rey = dsk.ry + 8 + 48 + 2
+    measure dsk.rm
+    measure dsk.r1
+    text dsk.rname { at: 0, 0; width: dsk.rw - 2 * dsk.rpx; lines: 0; size: 12; weight: 400; family: font.ui; measure: dsk.rm; opacity: 0.003; show: dsk.ren >= 0 }
+    text "Xg" { at: 0, 0; size: 12; weight: 400; family: font.ui; measure: dsk.r1; opacity: 0.003; show: dsk.ren >= 0 }
+    let dsk.rlh = max(dsk.r1.height, 1)
+    let dsk.rn = max(round(dsk.rm.height / dsk.rlh), 1)
+    let dsk.rh = dsk.rn * dsk.rlh + 2 * dsk.rpy
     let dsk.onren = pointer.x >= dsk.rex and pointer.x < dsk.rex + dsk.rw and pointer.y >= dsk.rey and pointer.y < dsk.rey + dsk.rh
     group {
         show: dsk.ren >= 0 and screen.index == mon.main and dsk.here and not dsk.ovopen and dsk.show
@@ -152,11 +163,12 @@ part DesktopIcons {
         body {
             color: shell.bg_color
             shadow: 0, 2, 4, shell.shadow_a
-            box { from: dsk.rex, dsk.rey; size: dsk.rw, dsk.rh; corner: shell.radius * 1.5 }
+            box { from: dsk.rex, dsk.rey; size: dsk.rw, dsk.rh; corner: shell.radius }
         }
         // (the focus ring: the accent at half, 2 px, as an entry's)
-        box { from: dsk.rex + 1, dsk.rey + 1; size: dsk.rw - 2, dsk.rh - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: accent_bg_color; opacity: 0.5 }
-        input dsk.rname { at: dsk.rex + 10, dsk.rey + 9; width: dsk.rw - 20; size: 13; weight: 400; family: font.ui; color: shell.fg_color; label: "Name" }
+        box { from: dsk.rex + 1, dsk.rey + 1; size: dsk.rw - 2, dsk.rh - 2; corner: shell.radius - 1; stroke: 2; color: accent_bg_color; opacity: 0.5 }
+        input dsk.rname { at: dsk.rex + dsk.rpx, dsk.rey + dsk.rpy; width: dsk.rw - 2 * dsk.rpx; lines: 5; send: enter; size: 12; weight: 400; family: font.ui
+                          color: shell.fg_color; label: "Name" }
     }
     on submit dsk.rname { emit dsk.rendone(1); dsk.ren = -1 }
     on key Escape while dsk.ren >= 0 and screen.index == mon.main { emit dsk.rendone(0); dsk.ren = -1 }
