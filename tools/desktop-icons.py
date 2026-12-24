@@ -6,7 +6,11 @@ NG shows it: folders first, then files, by name.
   desktop-icons.py watch          a JSON line now and each time the folder changes
   desktop-icons.py open PATH      opens it (a .desktop file: the program it starts)
   desktop-icons.py trash PATH…    to the trash (gio trash)
-  desktop-icons.py newfolder      "New Folder" (or "New Folder 2" …) in it
+  desktop-icons.py newfolder      "New Folder" (or "New Folder 2" …) in it; prints its path
+  desktop-icons.py rename PATH NAME
+                                  PATH (one of the desktop's) named NAME, its kept place,
+                                  cell and order going with it; a launcher (.desktop)
+                                  gets NAME as its Name instead, as Nautilus renames one
   desktop-icons.py files          the folder in the file manager
   desktop-icons.py add ID         an app's .desktop file (by its id) copied there, trusted
   desktop-icons.py place PATH X Y where an icon was put (Free Movement): kept in
@@ -317,6 +321,60 @@ def move(src, folder):
             if v.pop(name, None) is not None:
                 save(f, v)
 
+def rename(src, name):
+    d = os.path.realpath(desktop_dir())
+    src = os.path.realpath(src)
+    name = name.strip()
+    if os.path.dirname(src) != d or not os.path.lexists(src):
+        sys.exit("not renamed: " + src)
+    if not name or "/" in name or name in (".", "..") or "\0" in name:
+        sys.exit("not a name: " + name)
+    # a launcher: the name it shows (its Name, the localized ones dropped so
+    # the new one shows in every language), its file left as it is
+    if src.endswith(".desktop") and os.path.isfile(src):
+        lines = open(src, encoding="utf-8").read().split("\n")
+        out, group, done = [], None, False
+        for ln in lines:
+            t = ln.strip()
+            if t.startswith("[") and t.endswith("]"):
+                if group == "Desktop Entry" and not done:
+                    out.append("Name=" + name)
+                    done = True
+                group = t[1:-1]
+            elif group == "Desktop Entry" and (t.startswith("Name=") or t.startswith("Name[")):
+                if not done and t.startswith("Name="):
+                    out.append("Name=" + name)
+                    done = True
+                continue
+            out.append(ln)
+        if not done:
+            out.append("Name=" + name)
+        tmp = src + ".%d.tmp" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(out))
+        os.chmod(tmp, os.stat(src).st_mode & 0o7777)
+        os.replace(tmp, src)
+        # (trusted again: GNOME asks a launcher whose file changed to be trusted anew)
+        subprocess.run(["gio", "set", src, "metadata::trusted", "true"], capture_output=True)
+        return
+    old = os.path.basename(src)
+    if old == name:
+        return
+    dst = os.path.join(d, name)
+    if os.path.lexists(dst) and old.lower() != name.lower():
+        sys.exit("taken: " + name)
+    os.rename(src, dst)
+    with locked():
+        for f, load in ((POS, positions), (CELLS, cells)):
+            v = load()
+            if old in v:
+                v[name] = v.pop(old)
+                save(f, v)
+        o = order()
+        if old in o:
+            save(ORDER, [name if n == old else n for n in o])
+    print(dst)
+
 def main(a):
     if not a or a[0] == "watch":
         watch()
@@ -332,6 +390,9 @@ def main(a):
             k += 1
             n = "New Folder %d" % k
         os.mkdir(os.path.join(d, n))
+        print(os.path.join(d, n))
+    elif a[0] == "rename":
+        rename(a[1], a[2])
     elif a[0] == "files":
         d = desktop_dir()
         os.makedirs(d, exist_ok=True)

@@ -110,17 +110,110 @@ return function()
 		icon_file = {}
 		find_icons()
 	end)
+	-- Icons coming and going (desktop-state.plm dsk.sc): a file new since
+	-- the last listing grows in (dsk.bn); one gone stays a moment where it
+	-- was, after the others, shrinking away (dsk.lv), then the listing is
+	-- shown again without it. The first listing, and a rename, do neither.
+	local last = nil                -- path → its row, as last shown
+	local ghosts = {}               -- the rows going: { row, path }
+	local quiet = {}                -- paths a rename changed: no animation
+	local lv_shown = {}
+	-- Renaming (desktop.plm dsk.rname): the file, kept by path so a listing
+	-- that comes meanwhile keeps the entry on it; and a new folder's, to be
+	-- renamed as soon as it is listed
+	local renaming, want_ren = nil, nil
+	local function index_of(p)
+		for i, it in ipairs(items) do if it.path == p then return i - 1 end end
+		return -1
+	end
+	local function start_rename(i)
+		local it = items[(tonumber(i) or -1) + 1]
+		if not it or not it.path then return end
+		renaming = it.path
+		text["dsk.rname"] = it.name or ""
+		fact["dsk.ren"] = i
+	end
 	show = function()
 		local rows, cell = {}, layout()
+		local now = {}
 		for i, it in ipairs(items) do
 			local n = it.icon or "text-x-generic"
 			local file = icon_file[n]
 			rows[i] = { name = it.name or "", icon = (file and file ~= "") and file or n, px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
+			if it.path then now[it.path] = rows[i] end
+		end
+		local born = {}
+		if last then
+			for p, r in pairs(last) do
+				if not now[p] and not quiet[p] then
+					local g = { row = r, path = p }
+					ghosts[#ghosts + 1] = g
+					after(400, function()
+						for k, h in ipairs(ghosts) do
+							if h == g then table.remove(ghosts, k); break end
+						end
+						show()
+					end)
+				end
+			end
+			for i, it in ipairs(items) do
+				if it.path and not last[it.path] and not quiet[it.path] then born[#born + 1] = i - 1 end
+			end
+		end
+		quiet = {}
+		last = now
+		-- (a ghost whose file came back is no ghost)
+		for k = #ghosts, 1, -1 do
+			if now[ghosts[k].path] then table.remove(ghosts, k) end
+		end
+		for k, g in ipairs(ghosts) do
+			if #rows >= 64 then break end
+			rows[#rows + 1] = g.row
 		end
 		model["desk"] = rows
+		for k = 0, 63 do
+			local v = k >= #items and k < #rows
+			if lv_shown[k] ~= v then
+				lv_shown[k] = v
+				fact["dsk.lv." .. k] = v
+			end
+		end
+		for _, k in ipairs(born) do
+			fact["dsk.bn." .. k] = true
+			after(120, function() fact["dsk.bn." .. k] = false end)
+		end
 		pickfacts()
 		find_icons()
+		-- the entry stays on the file being renamed, wherever it is now
+		if renaming then
+			local k = index_of(renaming)
+			if k < 0 then renaming = nil end
+			if fact["dsk.ren"] ~= k then fact["dsk.ren"] = k end
+		elseif want_ren and index_of(want_ren) >= 0 then
+			local k = index_of(want_ren)
+			want_ren = nil
+			fact["dsk.sel"] = k
+			start_rename(k)
+		end
 	end
+	on("dsk.ren_at", function(i) start_rename(i) end)
+	on("dsk.rendone", function(ok)
+		local p = renaming
+		renaming = nil
+		if fact["dsk.ren"] ~= -1 then fact["dsk.ren"] = -1 end
+		if tonumber(ok) ~= 1 or not p then return end
+		local name = ((text["dsk.rname"] or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+		if name == "" then return end
+		local it = items[index_of(p) + 1]
+		if it and it.name == name then return end
+		-- (the old name and the new one: no going and coming; said before
+		-- the listing that shows it can come)
+		quiet[p] = true
+		quiet[(p:match("^(.*)/[^/]*$") or "") .. "/" .. name] = true
+		run("python3", { TOOL, "rename", p, name }, function(out, code)
+			if code ~= 0 then log("desktop icons: rename", out) end
+		end, { errors = true })
+	end)
 	on("dsk.grid", function(n)
 		n = tonumber(n) or 0
 		if n ~= nrows then nrows = n; show() end
@@ -400,7 +493,13 @@ return function()
 			end, { errors = true })
 		elseif code == 0 and p then run("python3", { TOOL, "open", p }, function() end)
 		elseif code == 1 and p then run("python3", { TOOL, "trash", p }, function() end)
-		elseif code == 10 then run("python3", { TOOL, "newfolder" }, function() end)
+		elseif code == 10 then
+			-- (named straight away: the entry opens on it once it is listed)
+			run("python3", { TOOL, "newfolder" }, function(out, code2)
+				if code2 ~= 0 then return end
+				want_ren = (out or ""):match("([^\n]+)")
+				if want_ren and index_of(want_ren) >= 0 then show() end
+			end)
 		elseif code == 11 then run("python3", { TOOL, "files" }, function() end)
 		elseif code == 13 then
 			local v = not (fact["dsk.show"] == true)

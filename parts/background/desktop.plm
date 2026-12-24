@@ -70,12 +70,22 @@ part DesktopIcons {
             let over = dsk.moving and d.dir and not carried and dsk.cx > bx + 4 and dsk.cx < bx + dsk.cw - 4 and dsk.cy > by + 2 and dsk.cy < by + dsk.ch - 2
             on change over while over { dsk.into = i }
             on change over while not over and dsk.into == i { dsk.into = -1 }
-            box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel or over, accent_bg_color, shell.system_fg_color)
-                  opacity: if(sel or over, 0.45, 0.12 * dsz.hover) }
-            image d.icon { at: x + dsk.cw / 2 - 24, y + 8; size: 48, 48 }
-            text d.name { at: x + dsk.cw / 2, y + 8 + 48 + 6; anchor: center top; width: dsk.cw - 12; lines: 2; align: center
-                          size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; shadow: 0, 1, 3, 0.8 }
-            zone box dsz { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; active: not dsk.ovopen; label: "{d.name}"; role: item; selected: sel }
+            // (grown in as it comes, shrunk away as it goes: dsk.sc, desktop-state.plm)
+            group {
+                pivot: x + dsk.cw / 2, y + dsk.ch / 2
+                scale: max(dsk.sc[i], 0)
+                box { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; color: if(sel or over, accent_bg_color, shell.system_fg_color)
+                      opacity: if(sel or over, 0.45, 0.12 * dsz.hover) }
+                image d.icon { at: x + dsk.cw / 2 - 24, y + 8; size: 48, 48 }
+                // (its name, or the entry renaming it: below, dsk.rname)
+                text d.name { at: x + dsk.cw / 2, y + 8 + 48 + 6; anchor: center top; width: dsk.cw - 12; lines: 2; align: center
+                              size: 12; weight: 400; family: font.ui; color: shell.system_fg_color; shadow: 0, 1, 3, 0.8; show: dsk.ren != i }
+            }
+            zone box dsz { from: x + 4, y + 2; size: dsk.cw - 8, dsk.ch - 4; corner: shell.radius * 1.5; active: not dsk.ovopen and not dsk.lv[i]; label: "{d.name}"; role: item; selected: sel }
+            // the one being renamed: where the entry goes
+            on change dsk.ren while dsk.ren == i and screen.index == mon.main { dsk.rx = x; dsk.ry = y }
+            // a press on another icon while one is being renamed: renamed
+            on press dsz while dsk.ren >= 0 and dsk.ren != i { emit dsk.rendone(1); dsk.ren = -1 }
             on press dsz while dsk.sel == i and dsk.clk > 0.5 { dsk.clk: 0 ~0ms; emit dsk.open(i) }
             on press dsz while not (dsk.sel == i and dsk.clk > 0.5) { dsk.sel = i; dsk.kb = true; dsk.clk: 1 ~0ms; dsk.clk: 0 after 450ms }
             // one of the band's: carried with the others; any other ends the band
@@ -126,6 +136,34 @@ part DesktopIcons {
             }
         }
     }
+    // ---- Renaming (Rename… in an icon's menu, F2, and a new folder as it
+    // is made, as Desktop Icons NG and Nautilus do): an entry in place of its
+    // name, under its picture, with the name in it; Enter, or a press
+    // anywhere else, renames it, Esc leaves it as it was (logic/desktop.luau)
+    let dsk.rw = 220
+    let dsk.rh = 34
+    let dsk.rex = clamp(dsk.rx + dsk.cw / 2 - dsk.rw / 2, dsk.x0 + 4, dsk.x0 + dsk.aw - dsk.rw - 4)
+    let dsk.rey = dsk.ry + 8 + 48 + 2
+    let dsk.onren = pointer.x >= dsk.rex and pointer.x < dsk.rex + dsk.rw and pointer.y >= dsk.rey and pointer.y < dsk.rey + dsk.rh
+    group {
+        show: dsk.ren >= 0 and screen.index == mon.main and dsk.here and not dsk.ovopen and dsk.show
+        opacity: dsk.fade
+        move: dsk.slide, 0
+        body {
+            color: shell.bg_color
+            shadow: 0, 2, 4, shell.shadow_a
+            box { from: dsk.rex, dsk.rey; size: dsk.rw, dsk.rh; corner: shell.radius * 1.5 }
+        }
+        // (the focus ring: the accent at half, 2 px, as an entry's)
+        box { from: dsk.rex + 1, dsk.rey + 1; size: dsk.rw - 2, dsk.rh - 2; corner: shell.radius * 1.5 - 1; stroke: 2; color: accent_bg_color; opacity: 0.5 }
+        input dsk.rname { at: dsk.rex + 10, dsk.rey + 9; width: dsk.rw - 20; size: 13; weight: 400; family: font.ui; color: shell.fg_color; label: "Name" }
+    }
+    on submit dsk.rname { emit dsk.rendone(1); dsk.ren = -1 }
+    on key Escape while dsk.ren >= 0 and screen.index == mon.main { emit dsk.rendone(0); dsk.ren = -1 }
+    on change dsk.ren while dsk.ren >= 0 and screen.index == mon.main { focus dsk.rname }
+    on key F2 while dsk.keys and screen.index == mon.main and dsk.sel >= 0 and dsk.ren < 0 and not dsk.bs { emit dsk.ren_at(dsk.sel) }
+    on press bg.desk while dsk.ren >= 0 and not dsk.onren { emit dsk.rendone(1); dsk.ren = -1 }
+
     // Auto Arrange's bar: where the carried icon goes in (not over a folder)
     group {
         show: dsk.moving and not dsk.free and dsk.into < 0 and screen.index == mon.main and not dsk.ovopen and dsk.show

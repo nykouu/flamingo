@@ -79,6 +79,30 @@ part DesktopIconsState {
     fact dsk.cpn = 0                     // Copy over a band: its icons say themselves (dsk.cp)
     fact dsk.inband = false              // the right-clicked icon is one of the band's
     event dsk.cp ->
+    // Renaming an icon (desktop.plm: Rename… in its menu, F2, a new folder
+    // straight after it is made): which one (its index, -1: none), the name
+    // being written, and where its icon is; the logic says which and fills
+    // the name (dsk.ren_at), and renames it when it is written (dsk.rendone:
+    // 1 rename, 0 leave it). logic/desktop.luau
+    fact dsk.ren = -1
+    text dsk.rname = ""
+    fact dsk.rx = 0
+    fact dsk.ry = 0
+    event dsk.ren_at ->
+    event dsk.rendone ->
+    // Icons coming and going, as the taskbar's do (parts/lite/windows.plm
+    // dk.sc, the same spring): one that appears grows in from nothing with a
+    // small bounce (dsk.bn: the logic says it is new), one that went (to the
+    // trash, into a folder, away in a file manager) shrinks away in its place
+    // (the logic keeps it there a moment, dsk.lv). dsk.sc: each icon's size
+    repeat k in 0..64 {
+        prop dsk.sc.$k = 1 ~spring(260, 20)
+        fact dsk.bn.$k = false
+        fact dsk.lv.$k = false
+        on change dsk.bn.$k while dsk.bn.$k { dsk.sc.$k: 0 ~0ms; dsk.sc.$k: 1 after 16ms }
+        on change dsk.lv.$k while dsk.lv.$k { dsk.sc.$k: 0 }
+        on change dsk.lv.$k while not dsk.lv.$k { dsk.sc.$k: 1 ~0ms }
+    }
     // (a press on a window is the window's: dsk.onwin)
     fact dsk.pwin = false
     fact dsk.pdesk = false              // the button went down on the empty desktop (a band may start)
