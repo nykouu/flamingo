@@ -792,9 +792,15 @@ class Firefox(App):
         else:
             bars_b = []
         out = "/* %s: written again when the style changes; the browser reads it when it starts */\n" % MARK
-        out += ":root, :root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n"
+        # (private windows too: the theme gives them a purple title bar, and
+        # Zen a blue backdrop, in rules a plain :root loses to; the attribute
+        # twice outweighs them wherever they are read: the owner's, 2026-12-23)
+        pv = ':root[privatebrowsingmode][privatebrowsingmode]'
+        out += (":root, :root:-moz-window-inactive, %s, %s:-moz-window-inactive {\n" % (pv, pv)
+                + "".join("  %s: %s !important;\n" % kv for kv in v) + "}\n")
         if bars_b:
-            out += ":root:-moz-window-inactive {\n" + "".join("  %s: %s !important;\n" % kv for kv in bars_b) + "}\n"
+            out += (":root:-moz-window-inactive, %s:-moz-window-inactive {\n" % pv
+                    + "".join("  %s: %s !important;\n" % kv for kv in bars_b) + "}\n")
         if alpha is not None:
             out += self.CLEAR_CSS
         if self.NOVA:
@@ -1060,6 +1066,16 @@ class Zen(Firefox):
 }
 """
 
+    # private windows: zen-gnome-theme's own backdrop for them (#252F49,
+    # theme/parts/adw-theme.css) gives way to the style's, as the rest
+    PRIVATE_CSS = """
+/* private windows: the style's colours too */
+:root[privatebrowsingmode][privatebrowsingmode] .zen-browser-generic-background {
+  --zen-main-browser-background: var(--gnome-sidebar-background) !important;
+  --zen-main-browser-background-toolbar: var(--gnome-sidebar-background) !important;
+}
+"""
+
     def css(self, p):
         if p.get("adw"):
             bg = "#2e2e32" if p["dark"] else "#ebebed"
@@ -1076,6 +1092,7 @@ class Zen(Firefox):
         # see-through: the glass shows there then)
         if browser_alpha() is None:
             out += self.COMPACT_PAGE_CSS % {"bg": bg}
+        out += self.PRIVATE_CSS
         return out
 
     # its sidebar is glass whenever Blur Windows is on, as a GTK program's
