@@ -29,7 +29,7 @@
 // hint to the entry (a 34 px pill, 18em wide, white over the wallpaper at
 // 16 %: CUPERTINO_PROMPT_WHITE_BLEND_ALPHA) where the name was, its centre
 // at 90.25 % of the height (CUPERTINO_CHIP_VERTICAL_FRACTION), the avatar
-// 5 px over it; a wrong password shakes it, damped (-12, 10, -7, 4, -2, 0
+// 16 px over it (WACK's 5, the owner's, 2026-12-23); a wrong password shakes it, damped (-12, 10, -7, 4, -2, 0
 // px, 55 ms each, ease-out-quad: SHAKE_OFFSETS) and says so under it.
 //
 // `auth` is kscreenlocker's authenticator (PamAuthenticators): it is passed
@@ -406,7 +406,7 @@ Item {
             x: Math.round(ui.width / 2 - width / 2)
             // (rest: 15 px over the name's line, 12 px over the middle; prompt:
             // 5 px over the entry, 17 px over it)
-            y: Math.round(ui.sMid - (27 - 5 * ui.p) - ui.sAv)
+            y: Math.round(ui.sMid - (27 + 6 * ui.p) - ui.sAv)
             Rectangle {
                 anchors.fill: parent; radius: width / 2
                 color: Qt.rgba(236 / 255, 236 / 255, 236 / 255, 0.175)

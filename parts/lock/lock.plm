@@ -373,8 +373,9 @@ part Lock {
             let lk.stop = round(lk.H * 0.09)
             text lk.sdate { at: lk.cx, lk.stop + 18; anchor: center; size: 30; weight: 600; family: font.ui; color: lk.fg; opacity: 0.6 }
             text lk.stime { at: lk.cx, lk.stop + 22 + 77; anchor: center; size: 128; weight: 600; family: font.ui; color: lk.fg; opacity: 0.75 }
-            // (rest: 15 px over the name's line; prompt: 5 px over the entry)
-            let lk.say = lk.smid - (27 - 5 * lk.p) - 29
+            // (rest: 15 px over the name's line; prompt: 16 px over the entry,
+            // WACK's 5 the owner's, 2026-12-23)
+            let lk.say = lk.smid - (27 + 6 * lk.p) - 29
             ellipse { at: lk.cx, lk.say; radius: 29; color: lk.fg; opacity: 0.175 }
             image iw_avatar_default_100 { at: lk.cx - 19, lk.say - 19; size: 38, 38; tint: lk.fg }
             text lk.user { at: lk.cx, lk.smid; anchor: center; width: 400; lines: 1; align: center
