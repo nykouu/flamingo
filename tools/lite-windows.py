@@ -1259,9 +1259,10 @@ def watch_kwin():
             # an empty spot of the desktop or the panel dragged (Desktop Cube)
             invoke("Flamingo Turn Cube")
         elif f == ["showdesktop"]:
-            # the taskbar's Show Desktop button: KWin's own (the next press
-            # brings the windows back)
-            invoke("Show Desktop")
+            # the taskbar's Show Desktop button: Flamingo's (kwin/scripts/
+            # flamingo-wm: the windows minimized, and the next press brings
+            # them back). KWin's own hid the shell's wallpaper too
+            invoke("FlamingoShowDesktop")
         elif len(f) == 2 and f[0] == "desk" and f[1].isdigit():
             # the wheel over the shell's bar or dock (logic/litewin.luau): a
             # workspace, counted from 1; the overview effect slides to it

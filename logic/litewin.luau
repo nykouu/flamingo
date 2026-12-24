@@ -1054,8 +1054,8 @@ return function(bus)
 	-- Show Apps (the dock, the start menu): the overview's app grid
 	on("lite.apps", function() if helper then write(helper, "appgrid\n") end end)
 	on("tl.changed", sync)
-	-- the taskbar's Show Desktop button (parts/taskbar/panel.plm): KWin's own
-	-- (it brings the windows back on the next press)
+	-- the taskbar's Show Desktop button (parts/taskbar/panel.plm): the KWin
+	-- script's (tools/lite-windows.py; the next press brings the windows back)
 	-- an empty spot of the desktop or the panel dragged, with Desktop Cube's
 	-- settings for it on (lite.plm): the overview effect takes the pointer
 	-- from there and turns the cube with it (Core.qml startTurn)

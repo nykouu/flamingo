@@ -360,6 +360,34 @@ registerShortcut("FlamingoMinimizeAll", "Flamingo: Hide All Windows", "Meta+M", 
         }
     }
 });
+// the taskbar's Show Desktop button (parts/taskbar/panel.plm, through
+// tools/lite-windows.py showdesktop): the windows shown on each monitor's
+// workspace minimized, and those it minimized brought back by the next press,
+// as the window manager's does (parts/taskbar/wmacts.plm). Not KWin's own Show
+// Desktop: that hides every window but those of the desktop type, and the
+// shell's wallpaper surface is not one (a layer surface's type comes from its
+// namespace, KWin's layershellv1window.cpp scopeToType, and pleamar's is not
+// "desktop"), so it left the screen black (2026-12-24)
+let deskHidden = [];
+function shownHere(w) {
+    return ours(w) && w !== imm.win && w.minimizable && !shellSurface(w) && onDesktop(w, shownOn(w.output));
+}
+registerShortcut("FlamingoShowDesktop", "Flamingo: Show Desktop", "", () => {
+    const shown = workspace.stackingOrder.filter(w => shownHere(w) && !w.minimized);
+    if (shown.length > 0) {
+        deskHidden = shown;
+        for (const w of shown) {
+            w.minimized = true;
+        }
+    } else {
+        for (const w of deskHidden) {
+            if (!w.deleted && w.minimized) {
+                w.minimized = false;
+            }
+        }
+        deskHidden = [];
+    }
+});
 registerShortcut("FlamingoImmersive", "Flamingo: Go to the Immersive Workspace", "Meta+0", () => {
     const d = immDesk();
     if (d) {
