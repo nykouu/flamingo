@@ -18,6 +18,11 @@
 // Project rules: CLAUDE.md. docs/lite.md says what is and is not there.
 
 language 0.15
+// The other languages Flamingo speaks (lang/: pleamar picks one by LANG)
+import "lang/de.plm"
+import "lang/es.plm"
+import "lang/fr.plm"
+import "lang/pt_br.plm"
 scene FlamingoLite {
     // the top bar's surface: as tall as the monitor (the bar and what opens
     // from it), keeping the bar's room at the top; over the windows while

@@ -1471,11 +1471,14 @@ return function()
 			local key = tm .. t.day
 			if key == last then return end
 			last = key
-			local day, month = DAYS[t.wday] or "", MONTHS[t.month] or ""
+			-- (in the user's language, as logic/lock.luau says it)
+			local function L(x) local ok, v = pcall(tr, x); return ok and v or x end
+			local function fill(f, v) return (L(f):gsub("{(%a+)}", function(k) return v[k] or "" end)) end
+			local day, month = L(DAYS[t.wday] or ""), L(MONTHS[t.month] or "")
 			text["ap.lk_time"] = tm
-			text["ap.lk_date"] = day .. " " .. month .. " " .. tostring(t.day)
+			text["ap.lk_date"] = fill("{A} {B} {d}", { A = day, B = month, d = tostring(t.day) })
 			text["ap.lk_stime"] = (tm:gsub(" [AP]M$", ""))
-			text["ap.lk_sdate"] = day .. ", " .. month .. " " .. tostring(t.day)
+			text["ap.lk_sdate"] = fill("{A}, {B} {d}", { A = day, B = month, d = tostring(t.day) })
 		end
 		local function read_fmt()
 			run("gsettings", { "get", "org.gnome.desktop.interface", "clock-format" }, function(out)

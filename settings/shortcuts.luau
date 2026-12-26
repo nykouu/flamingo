@@ -108,7 +108,7 @@ return function()
 		k = tonumber(k) or 0
 		fact["ks.sec"] = k
 		local s = (k == #data.sections) and "Custom Shortcuts" or (data.sections[k + 1] and data.sections[k + 1].name or "")
-		text["st.sub_title"] = s
+		text["st.sub_title"] = tr(s or "")
 		fill_section()
 	end)
 	on("text:ks.q", function() search() end)
@@ -220,7 +220,7 @@ return function()
 		combo = ""
 		text["ks.cname"] = ""
 		text["ks.ccmd"] = ""
-		text["ks.ckeys"] = "None"
+		text["ks.ckeys"] = tr("None")
 		text["ks.conflict"] = ""
 		text["ks.ed_for"] = ""
 		fact["ks.ok"] = false
@@ -245,7 +245,7 @@ return function()
 	on("text:ks.cname", function() if (fact["ks.ed"] or 0) >= 2 then fact["ks.dirty"] = true; custom_ok() end end)
 	on("text:ks.ccmd", function() if (fact["ks.ed"] or 0) >= 2 then fact["ks.dirty"] = true; custom_ok() end end)
 	on("ks.capture", function()
-		text["ks.ed_for"] = (text["ks.cname"] ~= "" and text["ks.cname"]) or "Custom Shortcut"
+		text["ks.ed_for"] = (text["ks.cname"] ~= "" and text["ks.cname"]) or tr("Custom Shortcut")
 		fact["ks.pg"] = 0
 		hold(true)
 	end)
@@ -311,7 +311,7 @@ return function()
 			hold(false)
 			combo = ""
 			if custom then
-				text["ks.ckeys"] = "Disabled"; fact["ks.dirty"] = true; fact["ks.pg"] = 2; custom_ok()
+				text["ks.ckeys"] = tr("Disabled"); fact["ks.dirty"] = true; fact["ks.pg"] = 2; custom_ok()
 			else
 				fact["ks.off"] = true; text["ks.conflict"] = ""; fact["ks.ok"] = true; fact["ks.pg"] = 1
 			end

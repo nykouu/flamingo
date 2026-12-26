@@ -57,7 +57,7 @@ return function()
 	local function go(to)
 		page = to
 		fact["ua.pg"] = to
-		text["st.sub_title"] = ({ "Seeing", "Hearing", "Typing", "Pointing & Clicking", "Cursor Size" })[to] or ""
+		text["st.sub_title"] = ({ tr("Seeing"), tr("Hearing"), tr("Typing"), tr("Pointing & Clicking"), tr("Cursor Size") })[to] or ""
 		if to == 5 then fact["st.sub2"] = true else fact["st.sub"] = true end
 		build()
 	end
@@ -209,7 +209,7 @@ return function()
 
 	-- back: the panel, or Seeing from Cursor Size
 	on("fact:st.sub", function(s) if not s and here() and page ~= 0 then page = 0; fact["ua.pg"] = 0; build() end end)
-	on("fact:st.sub2", function(s) if not s and here() and page == 5 then page = 1; fact["ua.pg"] = 1; text["st.sub_title"] = "Seeing"; build() end end)
+	on("fact:st.sub2", function(s) if not s and here() and page == 5 then page = 1; fact["ua.pg"] = 1; text["st.sub_title"] = tr("Seeing"); build() end end)
 
 	-- Text Size (the dialog): the slider (1 to 2), Cancel / Apply
 	on("ua.ts_apply", function()

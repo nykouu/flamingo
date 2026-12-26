@@ -8,6 +8,10 @@ local MONTHS = { "January", "February", "March", "April", "May", "June", "July",
 	"August", "September", "October", "November", "December" }
 local DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 
+-- In the user's language (lang/*.plm): the names, and where the day goes
+local function L(x) local ok, v = pcall(tr, x); return ok and v or x end
+local function fill(t, v) return (L(t):gsub("{(%a+)}", function(k) return v[k] or "" end)) end
+
 return function(opt)
 	opt = opt or {}
 	if opt.h24 == nil then opt.h24 = true end
@@ -25,11 +29,12 @@ return function(opt)
 			t = string.format("%d:%02d %s", h, now.minute, now.hour < 12 and "AM" or "PM")
 		end
 		text["lk.time"] = t
-		text["lk.date"] = (DAYS[(now.weekday % 7) + 1] or "") .. " " .. (MONTHS[now.month] or "") .. " " .. tostring(now.day)
+		local wd, mo = L(DAYS[(now.weekday % 7) + 1] or ""), L(MONTHS[now.month] or "")
+		text["lk.date"] = fill("{A} {B} {d}", { A = wd, B = mo, d = tostring(now.day) })
 		-- (Appearance › Lock Screen › Style › Sonoma: the time without AM or
 		-- PM, and the date as "Tuesday, December 22")
 		text["lk.stime"] = (t:gsub(" [AP]M$", ""))
-		text["lk.sdate"] = (DAYS[(now.weekday % 7) + 1] or "") .. ", " .. (MONTHS[now.month] or "") .. " " .. tostring(now.day)
+		text["lk.sdate"] = fill("{A}, {B} {d}", { A = wd, B = mo, d = tostring(now.day) })
 	end)
 
 	-- the user's name: the real name if the account has one (UserWidgetLabel)

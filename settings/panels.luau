@@ -26,7 +26,7 @@ return function()
 	end)
 	local page = 0
 	local function sub(title)
-		text["st.sub_title"] = title or ""
+		text["st.sub_title"] = tr(title or "")
 		fact["st.sub"] = true
 	end
 
@@ -101,7 +101,7 @@ return function()
 		details = w.ssid
 		text["wf.d_name"] = w.ssid
 		text["wf.d_signal"] = SIGNAL[bucket(pct(w.strength))]
-		text["wf.d_security"] = w.secure and "Secured" or "None"
+		text["wf.d_security"] = w.secure and tr("Secured") or tr("None")
 		sub(w.ssid)
 	end)
 	on("wf.forget", function()
@@ -195,7 +195,7 @@ return function()
 	on("fact:wf.dlg", function(v)
 		if tonumber(v) ~= 2 then return end
 		-- GNOME offers the computer's name and a made-up password
-		text["wf.hs_name"] = text["bt.host"] ~= "" and text["bt.host"] or "Hotspot"
+		text["wf.hs_name"] = text["bt.host"] ~= "" and text["bt.host"] or tr("Hotspot")
 		local chars, pw = "abcdefghijkmnpqrstuvwxyz23456789", ""
 		for _ = 1, 8 do
 			local n = math.random(1, #chars)
@@ -315,7 +315,7 @@ return function()
 		if not d then return end
 		if d.paired then
 			shown_dev = d.address
-			text["bt.d_type"] = KINDS[d.icon or ""] or "Unknown"
+			text["bt.d_type"] = KINDS[d.icon or ""] or tr("Unknown")
 			text["bt.d_addr"] = d.address or ""
 			fact["bt.d_conn"] = d.connected and true or false
 			sub(d.name or d.address)

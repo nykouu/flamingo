@@ -5,6 +5,11 @@
 // docs/fidelity.md.
 
 language 0.15
+// The other languages Flamingo speaks (lang/: pleamar picks one by LANG)
+import "lang/de.plm"
+import "lang/es.plm"
+import "lang/fr.plm"
+import "lang/pt_br.plm"
 scene Flamingo {
     // two monitor copies (2026-12-08): pleamar 0.8.11 compiles two in 4 s
     // (0.8.3: 23 to 43 s, so it was one), three in 13 s, so two for now; each

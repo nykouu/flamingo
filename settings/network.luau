@@ -184,7 +184,7 @@ return function()
 			local h = ({ missing = 0, stopped = 1, running = 2 })[v.helper or ""] or 0
 			fact["ed.sph"] = h
 			local user = sys.ask("env", "USER") or "USER"
-			text["ed.spnote"] = h == 0 and "Not installed: flamingo update installs it"
+			text["ed.spnote"] = h == 0 and tr("Not installed: flamingo update installs it")
 				or ("Not running: sudo systemctl enable --now flamingo-vpn-split@" .. user)
 			sp_show()
 		end)
@@ -225,7 +225,7 @@ return function()
 
 	local function open_editor(uuid, kind, iface)
 		ed = { uuid = uuid, kind = kind, iface = iface }
-		text["ed.forget"] = kind == "vpn" and "Remove VPN" or "Remove Connection Profile"
+		text["ed.forget"] = kind == "vpn" and tr("Remove VPN") or tr("Remove Connection Profile")
 		fact["ed.isvpn"] = kind == "vpn"
 		fact["ed.splo"] = false
 		if kind == "vpn" then sp_load(uuid) end
@@ -401,7 +401,7 @@ return function()
 	local function unquote(s) return (s or ""):match("^'(.*)'$") or s or "" end
 	local mode = "none"
 	local function state_text()
-		text["nw.proxy_state"] = (mode == "auto" and "Automatic") or (mode == "manual" and "Manual") or "Off"
+		text["nw.proxy_state"] = (mode == "auto" and tr("Automatic")) or (mode == "manual" and tr("Manual")) or tr("Off")
 	end
 	read_proxy = function()
 		loading = true
@@ -474,7 +474,7 @@ return function()
 		model["edprops"] = { { title = "Link speed", value = "1000 Mb/s" }, { title = "IPv4 Address", value = "192.168.1.20" },
 			{ title = "IPv6 Address", value = "fe80::1c2:3ff:fe4a:5b6c" }, { title = "Hardware Address", value = "3C:52:82:4A:5B:6C" },
 			{ title = "Default Route", value = "192.168.1.1" }, { title = "DNS", value = "192.168.1.1" } }
-		text["ed.title"] = "Wired connection 1"
+		text["ed.title"] = tr("Wired connection 1")
 		fact["ed.active"] = true
 	end)
 end

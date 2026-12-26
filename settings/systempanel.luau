@@ -64,7 +64,7 @@ return function()
 	local function refresh() after(150, function() read() end) end
 	go = function(to, title)
 		page = to
-		text["st.sub_title"] = title
+		text["st.sub_title"] = tr(title or "")
 		if to == 6 then fact["st.sub2"] = true else fact["st.sub"] = true end
 		if to == 3 then fact["sy.sub"] = 1 elseif to == 8 then fact["sy.sub"] = 2 else fact["sy.sub"] = 0 end
 		if to == 5 or to == 6 then U.read(function() if page == to then build() end end) end
@@ -354,8 +354,8 @@ return function()
 			if ch_which == "set-language" or ch_which == "set-formats" then
 				region_changed = true
 				fact["lp.banner"] = true
-				text["lp.ban_text"] = "Language and format will be changed after next login"
-				text["lp.ban_btn"] = "Log Out…"
+				text["lp.ban_text"] = tr("Language and format will be changed after next login")
+				text["lp.ban_btn"] = tr("Log Out…")
 			end
 			refresh()
 		end)
@@ -374,7 +374,7 @@ return function()
 		if not s and here() and page == 6 then
 			U.leave_other()
 			page = 5
-			text["st.sub_title"] = "Users"
+			text["st.sub_title"] = tr("Users")
 			U.read(function() if page == 5 then build() end end)
 			build()
 		end
@@ -448,7 +448,7 @@ return function()
 		if (tonumber(fact["upd.state"]) or 0) == 1 then return end
 		fact["upd.run"] = false
 		fact["upd.state"] = 1
-		text["upd.step"] = "Starting…"
+		text["upd.step"] = tr("Starting…")
 		after(150, function() fact["upd.run"] = true end)
 	end)
 	on("text:upd.title", function(t)
@@ -458,12 +458,12 @@ return function()
 			text["upd.step"] = STEPS[n]
 		elseif t == "password" then
 			-- sudo asks in the terminal: it has to be seen to be answered
-			text["upd.step"] = "Your password is needed in the terminal"
+			text["upd.step"] = tr("Your password is needed in the terminal")
 			fact["upd.show"] = true
 		elseif t:match("^done:") then
 			local bad = t == "done:1"
 			fact["upd.state"] = bad and 3 or 2
-			text["upd.step"] = bad and "Show Terminal to see what went wrong" or os.date("Last checked at %H:%M")
+			text["upd.step"] = bad and tr("Show Terminal to see what went wrong") or os.date("Last checked at %H:%M")
 		end
 	end)
 end

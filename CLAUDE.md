@@ -550,9 +550,27 @@ What Flamingo works around and could drop once pleamar has it is kept in
   `workspace.currentDesktop`.
 - An image declared in a `repeat` is not found by a named surface of the same
   part: write them out (parts/screenshot, `shot.full.0` to `.3`).
+- `python3 tools/lite-entry.py` from a look reads the look's headless
+  monitors (it wrote `lite.rname = "HEADLESS-1"`, and the owner's bar left
+  for a monitor that is not there): give it the real session's
+  `WAYLAND_DISPLAY` (wayland-1 on Plasma) and `FLAMINGO_REAL_BUS`.
 - A headless look started from a Plasma session has its XDG_CURRENT_DESKTOP:
   a tool that asks whether this is KDE (tools/screenshot.py) then reaches the
   owner's real KWin. Set it to pleamar first.
+
+## Languages (lang/)
+Flamingo speaks English, German, Spanish, French and Brazilian Portuguese
+(the same as Flamingo Files, Flamingo Store and Blendhub). `lang/LANG.plm`
+are pleamar `translations` tables, imported by session.plm, lite.plm and
+settings.plm; pleamar picks the language by LC_ALL / LC_MESSAGES / LANG (the
+account's language: Settings › System › Region & Language, after logging in
+again). A new text in a scene is shown in English until it is added to all
+four files: `pleamar --check` names the missing ones (`translations · de: N
+texts without a translation`). What the logic writes goes through `tr("…")`
+(settings/listpage.luau does it for every list page's rows); a text with a
+value in it is a template the logic fills (`tr("{n} Connected"):gsub(…)`),
+never pieces joined with `..`. Dates: logic/clock.luau and logic/lock.luau
+take the names and the order from the tables ("{b} {e}", "{A} {B} {d}").
 
 ## Upstream prereleases (docs/upstream-update.md)
 When asked to check pleamar's or KDE Plasma's next version (a prerelease,

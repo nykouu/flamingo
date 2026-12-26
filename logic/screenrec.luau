@@ -20,7 +20,7 @@ return function(opt)
 			text["rec.sub"] = string.format("%d:%02d", math.floor(secs / 60), secs % 60)
 			text["rec.time"] = text["rec.sub"]
 		else
-			text["rec.sub"] = NAMES[tonumber(fact["rec.audio"]) or 1] or "System Audio"
+			text["rec.sub"] = NAMES[tonumber(fact["rec.audio"]) or 1] or tr("System Audio")
 		end
 	end
 	run("python3", { CONF, "get-all" }, function(out, code)

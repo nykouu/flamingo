@@ -77,9 +77,9 @@ return function()
 		fact["aa.has_handlers"] = (v.handlers or "") ~= ""
 		local n = #(v.files or {}) + #(v.links or {})
 		if n > 0 then
-			text["aa.desc"] = (v.name or "") .. " is used to open the following types of files and links"
+			text["aa.desc"] = (tr("{app} is used to open the following types of files and links"):gsub("{app}", function() return v.name or "" end))
 		else
-			text["aa.desc"] = (v.name or "") .. " is not used to open any types of files and links. Resetting will associate all recommended types with it"
+			text["aa.desc"] = (tr("{app} is not used to open any types of files and links. Resetting will associate all recommended types with it"):gsub("{app}", function() return v.name or "" end))
 		end
 		fact["aa.has_storage"] = type(v.storage) == "table"
 		if type(v.storage) == "table" then
@@ -88,7 +88,7 @@ return function()
 			text["aa.st_cache"] = v.storage.cache or ""
 			text["aa.st_total"] = v.storage.total or ""
 		end
-		text["aa.sdesc"] = "How much disk space " .. (v.name or "") .. " is occupying with app data and caches"
+		text["aa.sdesc"] = (tr("How much disk space {app} is occupying with app data and caches"):gsub("{app}", function() return v.name or "" end))
 	end
 	local function reload()
 		if not cur_id then return end

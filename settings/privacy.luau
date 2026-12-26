@@ -69,7 +69,7 @@ return function()
 	local function go(to, title)
 		page = to
 		fact["pv.pg"] = to
-		text["st.sub_title"] = title
+		text["st.sub_title"] = tr(title or "")
 		fact["st.sub"] = true
 		build()
 	end
@@ -321,8 +321,8 @@ return function()
 		if d == 1 then
 			local h = tonumber(fact["fs.hsi"]) or -1
 			if h < 0 then
-				text["fs.d_title"] = "Checks Unavailable"
-				text["fs.d_body"] = "Device security checks are not available for this device. It is not possible to tell whether it meets hardware security requirements."
+				text["fs.d_title"] = tr("Checks Unavailable")
+				text["fs.d_body"] = tr("Device security checks are not available for this device. It is not possible to tell whether it meets hardware security requirements.")
 			else
 				h = math.min(h, 5)
 				text["fs.d_title"] = HSI_T[h]

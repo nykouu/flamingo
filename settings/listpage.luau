@@ -7,6 +7,13 @@
 --   head, desc (its title and description), act() for a press, set(f) for a
 --   scale, choices (names) with cur and pick(k) for a drop-down.
 local LP = {}
+-- What a panel says, in the user's language (the scene's `translations`,
+-- lang/*.plm): names that are not in them (a device's, a user's) stay as they are.
+local function T(x)
+	if type(x) ~= "string" or x == "" then return x end
+	local ok, v = pcall(tr, x)
+	return ok and v or x
+end
 local rows = {}
 local entry = nil
 
@@ -18,24 +25,24 @@ local function layout(list)
 	for i, r in ipairs(list) do
 		if r.group or i == 1 then
 			if g then g.e = snap(); groups[#groups + 1] = g; c.ng = c.ng + 1 end
-			g = { head = r.head or "", desc = r.desc or "", bare = r.bare == true }
+			g = { head = T(r.head or ""), desc = T(r.desc or ""), bare = r.bare == true }
 			g.h = snap()
 			if (r.head or "") ~= "" then c.nh = c.nh + 1 end
 			-- a description's lines (about 95 characters a line at 600 px)
-			local dl = (r.desc or "") ~= "" and math.ceil(#r.desc / 95) or 0
+			local dl = g.desc ~= "" and math.ceil((utf8.len(g.desc) or #g.desc) / 95) or 0
 			g.dl = dl
 			c.nd = c.nd + dl
 			g.s = snap()
 		end
 		local s = snap()
 		local tall = (r.sub or "") ~= "" or r.kind == 4 or r.kind == 9
-		local o = { kind = r.kind, tall = tall, title = r.title or "", sub = r.sub or "", label = r.label or "", on = r.on == true,
-			val = r.val or 0, dflt = r.dflt or -1, lo = r.lo or "", hi = r.hi or "", icon = r.icon or -1, sens = r.sens ~= false,
+		local o = { kind = r.kind, tall = tall, title = T(r.title or ""), sub = T(r.sub or ""), label = T(r.label or ""), on = r.on == true,
+			val = r.val or 0, dflt = r.dflt or -1, lo = T(r.lo or ""), hi = T(r.hi or ""), icon = r.icon or -1, sens = r.sens ~= false,
 			red = r.red == true, link = r.link == true, has_pic = (r.pic or "") ~= "", round = r.round == true, pic = r.pic or "",
-			ns = r.segs and #r.segs or 2, s2 = r.segs and r.segs[3] or "", s3 = r.segs and r.segs[4] or "", s4 = r.segs and r.segs[5] or "",
+			ns = r.segs and #r.segs or 2, s2 = T(r.segs and r.segs[3] or ""), s3 = T(r.segs and r.segs[4] or ""), s4 = T(r.segs and r.segs[5] or ""),
 			hh = r.height or 0, ta = r.ta or "", tb = r.tb or "", tc = r.tc or "", td = r.td or "",
 			nb = s.nb, n58 = s.n58, nsc = s.nsc, ng = s.ng, nh = s.nh, nd = s.nd, nx = s.nx, last = false }
-		if r.segs then o.lo = r.segs[1] or ""; o.hi = r.segs[2] or "" end
+		if r.segs then o.lo = T(r.segs[1] or ""); o.hi = T(r.segs[2] or "") end
 		if r.height then c.nx = c.nx + r.height
 		elseif r.kind == 2 then c.nsc = c.nsc + 1 elseif tall then c.n58 = c.n58 + 1 else c.nb = c.nb + 1 end
 		out[#out + 1] = o
@@ -59,7 +66,7 @@ function LP.publish(list, desc)
 	local out, groups, c = layout(list)
 	model["lprows"] = out
 	model["lpgrps"] = groups
-	text["lp.desc"] = desc or ""
+	text["lp.desc"] = T(desc or "")
 	fact["lp.has_desc"] = (desc or "") ~= ""
 	fact["lp.e_nb"] = c.nb
 	fact["lp.e_n58"] = c.n58
@@ -101,7 +108,7 @@ function LP.start()
 		local r = rows[(tonumber(i) or -1) + 1]
 		if not r or not r.choices then return end
 		local list = {}
-		for k, name in ipairs(r.choices) do list[k] = { name = name, cur = (k - 1) == r.cur } end
+		for k, name in ipairs(r.choices) do list[k] = { name = T(name), cur = (k - 1) == r.cur } end
 		model["lpchoices"] = list
 	end)
 	on("text:lp.test", function(t)

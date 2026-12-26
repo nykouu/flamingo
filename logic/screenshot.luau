@@ -155,7 +155,7 @@ return function(bus, opt)
 				end
 				if code ~= 0 then
 					log("screenshot: " .. tostring(out))
-					text["shot.err"] = (out or ""):find("missing", 1, true) and "Screenshots need grim and wl-clipboard" or "The screen could not be taken"
+					text["shot.err"] = (out or ""):find("missing", 1, true) and tr("Screenshots need grim and wl-clipboard") or tr("The screen could not be taken")
 					fact["shot.has_err"] = true
 					after(4000, function() fact["shot.has_err"] = false end)
 					return

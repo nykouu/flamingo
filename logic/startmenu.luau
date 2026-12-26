@@ -66,7 +66,7 @@ return function()
 			if #mine > 0 then shown_cats[#shown_cats + 1] = { def = c, apps = mine } end
 		end
 		local rows = {}
-		for i, c in ipairs(shown_cats) do rows[i] = { name = c.def.name, icon = ic(c.def.icon) } end
+		for i, c in ipairs(shown_cats) do rows[i] = { name = tr(c.def.name), icon = ic(c.def.icon) } end
 		model.smcats = rows
 	end
 	-- the icons: the theme's, found as GTK would (tools/icon-path.py)
@@ -230,7 +230,7 @@ for d in ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"):
 	on("sm.cat", function(i)
 		local c = shown_cats[(tonumber(i) or -1) + 1]
 		if not c then return end
-		text["sm.title"] = c.def.name
+		text["sm.title"] = tr(c.def.name)
 		open_cat = c.def.name
 		show_apps(c.apps)
 		fact["sm.scroll"] = 0

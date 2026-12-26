@@ -13,10 +13,10 @@ return function()
 		local n = tonumber(v.n) or #rows
 		fact["clip.n"] = n
 		fact["clip.on"] = v.on == true
-		if v.on ~= true then text["clip.sub"] = "Off"
-		elseif n == 0 then text["clip.sub"] = "Empty"
-		elseif n == 1 then text["clip.sub"] = "1 Item"
-		else text["clip.sub"] = tostring(n) .. (n >= 8 and "+ Items" or " Items") end
+		if v.on ~= true then text["clip.sub"] = tr("Off")
+		elseif n == 0 then text["clip.sub"] = tr("Empty")
+		elseif n == 1 then text["clip.sub"] = tr("1 Item")
+		else text["clip.sub"] = (n >= 8 and tr("{n}+ Items") or tr("{n} Items")):gsub("{n}", tostring(n)) end
 	end
 	local function start()
 		local ok, err = pcall(function()

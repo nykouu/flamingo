@@ -9,6 +9,10 @@
 
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 local DAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+
+-- In the user's language (lang/*.plm): the names, and where the day goes
+local function L(x) local ok, v = pcall(tr, x); return ok and v or x end
+local function fill(t, v) return (L(t):gsub("{(%a+)}", function(k) return v[k] or "" end)) end
 local ENSPACE = "\u{2002}"
 
 local function two(n)
@@ -37,7 +41,7 @@ end
 local function short_date(c, fmt, weekday)
 	local y = c.year or 0
 	local v = { d = two(c.day), e = tostring(c.day), m = two(c.month), Y = tostring(y), y = two(y % 100),
-		b = MONTHS[c.month] or "", a = DAYS[(c.weekday % 7) + 1] }
+		b = L(MONTHS[c.month] or ""), a = L(DAYS[(c.weekday % 7) + 1]) }
 	v.h, v.B, v.A = v.b, v.b, v.a
 	v.F = v.Y .. "-" .. v.m .. "-" .. v.d
 	v.D = v.m .. "/" .. v.d .. "/" .. v.y
@@ -51,14 +55,14 @@ local function format(c, opt)
 	if opt.short and opt.date then
 		return short_date(c, opt.dfmt, opt.weekday) .. ENSPACE .. time
 	end
-	local day = DAYS[(c.weekday % 7) + 1]
-	local month = MONTHS[c.month] or "?"
+	local day = L(DAYS[(c.weekday % 7) + 1])
+	local month = L(MONTHS[c.month] or "?")
 	if opt.date then
-		local d = month .. " " .. tostring(c.day)   -- %b %-e
-		if opt.weekday then d = day .. " " .. d end
+		local d = fill("{b} {e}", { b = month, e = tostring(c.day) })   -- %b %-e
+		if opt.weekday then d = fill("{a} {date}", { a = day, date = d }) end
 		return d .. ENSPACE .. time
 	elseif opt.weekday then
-		return day .. " " .. time
+		return fill("{a} {time}", { a = day, time = time })
 	end
 	return time
 end

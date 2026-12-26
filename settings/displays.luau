@@ -319,7 +319,7 @@ return function()
 					add({ kind = 1, icon = 100 + i, title = m.ui or m.name, act = function()
 						sel = ii
 						page = 1
-						text["st.sub_title"] = "Displays"
+						text["st.sub_title"] = tr("Displays")
 						fact["st.sub"] = true
 						build()
 					end })
@@ -327,7 +327,7 @@ return function()
 			end
 			add({ kind = 1, group = true, icon = 30, title = "Night Light", label = nl.on and "On" or "Off", act = function()
 				page = 2
-				text["st.sub_title"] = "Night Light"
+				text["st.sub_title"] = tr("Night Light")
 				fact["st.sub"] = true
 				build()
 			end })

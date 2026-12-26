@@ -188,7 +188,7 @@ return function(env)
 		pw_user = u
 		text["upw.cur"] = ""; text["upw.new"] = ""; text["upw.cfm"] = ""
 		text["upw.err"] = ""
-		text["upw.hint"] = "Mix uppercase and lowercase and try to use a number or two."
+		text["upw.hint"] = tr("Mix uppercase and lowercase and try to use a number or two.")
 		fact["upw.bad"] = false
 		fact["upw.lvl"] = 0
 		fact["upw.mode"] = u.current and 0 or 1
@@ -220,8 +220,8 @@ return function(env)
 					fact["upw.open"] = false
 					U.read(env.rebuild)
 				else
-					text["upw.err"] = (out ~= "" and out) or "The current password is incorrect."
-					if text["upw.err"]:match("incorrect") then text["upw.err"] = "The current password is incorrect." end
+					text["upw.err"] = (out ~= "" and out) or tr("The current password is incorrect.")
+					if text["upw.err"]:match("incorrect") then text["upw.err"] = tr("The current password is incorrect.") end
 					fact["upw.bad"] = true
 				end
 			end, (text["upw.cur"] or "") .. "\n" .. (text["upw.new"] or "") .. "\n")
@@ -239,8 +239,8 @@ return function(env)
 	local nu_valid = false
 	U.add_user = function()
 		text["nu.name"] = ""; text["nu.user"] = ""; text["nu.pw"] = ""; text["nu.pw2"] = ""
-		text["nu.msg"] = "Usernames can only include lower case letters, numbers, hyphens and underscores."
-		text["nu.hint"] = "For a good password, mix upper case, lower case, numbers and punctuation."
+		text["nu.msg"] = tr("Usernames can only include lower case letters, numbers, hyphens and underscores.")
+		text["nu.hint"] = tr("For a good password, mix upper case, lower case, numbers and punctuation.")
 		fact["nu.bad"] = false; fact["nu.ok"] = false; fact["nu.ok2"] = false
 		fact["nu.admin"] = false; fact["nu.later"] = true; fact["nu.lvl"] = 0; fact["nu.mismatch"] = false
 		nu_auto = true
@@ -255,7 +255,7 @@ return function(env)
 			if not ok or type(r) ~= "table" then return end
 			nu_valid = r.ok == true
 			fact["nu.bad"] = user ~= "" and not nu_valid
-			text["nu.msg"] = user == "" and "Usernames can only include lower case letters, numbers, hyphens and underscores." or r.msg or ""
+			text["nu.msg"] = user == "" and tr("Usernames can only include lower case letters, numbers, hyphens and underscores.") or r.msg or ""
 			fact["nu.ok"] = nu_valid and name:match("%S") ~= nil
 		end)
 	end
@@ -278,7 +278,7 @@ return function(env)
 	local function nu_validate2()
 		local p, q = text["nu.pw"] or "", text["nu.pw2"] or ""
 		fact["nu.mismatch"] = q ~= "" and p ~= q
-		text["nu.vhint"] = "The passwords do not match."
+		text["nu.vhint"] = tr("The passwords do not match.")
 		fact["nu.ok2"] = p ~= "" and p == q and (fact["nu.lvl"] or 0) >= 1
 	end
 	on("text:nu.pw", function(t)
@@ -286,7 +286,7 @@ return function(env)
 			local ok, s = pcall(json.decode, out)
 			if ok and type(s) == "table" then
 				fact["nu.lvl"] = s.level or 0
-				text["nu.hint"] = (t or "") == "" and "For a good password, mix upper case, lower case, numbers and punctuation." or s.hint or ""
+				text["nu.hint"] = (t or "") == "" and tr("For a good password, mix upper case, lower case, numbers and punctuation.") or s.hint or ""
 			end
 			nu_validate2()
 		end)

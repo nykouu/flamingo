@@ -80,6 +80,8 @@ return function()
 					if k:sub(1, #w) == w then m = true; break end
 				end
 				if not m then m = p.nname:find(w, 1, true) ~= nil or p.ndesc:find(w, 1, true) ~= nil end
+				-- (and as it is said in the user's language)
+				if not m then m = norm(tr(p.name)):find(w, 1, true) ~= nil or norm(tr(p.desc)):find(w, 1, true) ~= nil end
 				if not m then ok = false; break end
 			end
 			if ok and #words > 0 then
@@ -92,7 +94,7 @@ return function()
 			return a.order < b.order
 		end)
 		local rows = {}
-		for i, f in ipairs(found) do rows[i] = { k = f.p.k, name = f.p.name, desc = f.p.desc } end
+		for i, f in ipairs(found) do rows[i] = { k = f.p.k, name = tr(f.p.name), desc = tr(f.p.desc) } end
 		model["stfound"] = rows
 	end
 	on("text:st.q", search)

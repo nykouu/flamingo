@@ -221,7 +221,7 @@ return function()
 					fact["nt.a_enable"] = got["enable"]
 					fact["nt.a_banners"] = got["show-banners"]
 					fact["nt.a_content"] = got["force-expanded"]
-					text["st.sub_title"] = a.name
+					text["st.sub_title"] = tr(a.name or "")
 					fact["st.sub"] = true
 				end
 			end)

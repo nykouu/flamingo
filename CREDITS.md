@@ -38,6 +38,7 @@ this repository.
 | Yaru palette and accents | `themes/yaru.json` | [Yaru](https://github.com/ubuntu/yaru) (`gtk/src/default/gtk-4.0/_colors.scss`, `common/accent-colors.scss.in`) | GPL-3.0 (Yaru's code; its icons are CC BY-SA 4.0 and none are bundled) |
 | Zorin palettes | `themes/zorin.json` | [Zorin OS desktop themes](https://github.com/ZorinOS/zorin-desktop-themes) (`gtk-4.0/gtk.css` colours) | GPL-2.0 (colour values only) |
 | Accent sets per theme | `themes/accents.json` | each theme's own published palette: Catppuccin, Dracula/Alucard, Nord, Gruvbox, Rosé Pine, Solarized, Tokyo Night, Everforest, Kanagawa, One Dark, Material, Nightfox, SynthWave '84 (sources listed in the file) | MIT or Apache-2.0, per project (colour values only) |
+| Translations of the texts worded as GNOME words them (German, Spanish, French, Brazilian Portuguese) | `lang/*.plm` | the translations of [gnome-shell](https://gitlab.gnome.org/GNOME/gnome-shell) and [gnome-control-center](https://gitlab.gnome.org/GNOME/gnome-control-center) (main, `po/`), and of [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita) and [GTK](https://gitlab.gnome.org/GNOME/gtk), by the GNOME translation teams; the rest written for Flamingo | GPL-2.0-or-later (gnome-shell, gnome-control-center); LGPL-2.1-or-later (libadwaita, GTK) |
 
 ## Code and designs it follows
 

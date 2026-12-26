@@ -15,6 +15,11 @@
 // told at once (`say wm …`).
 
 language 0.15
+// The other languages Flamingo speaks (lang/: pleamar picks one by LANG)
+import "lang/de.plm"
+import "lang/es.plm"
+import "lang/fr.plm"
+import "lang/pt_br.plm"
 scene FlamingoSettings {
     // 980 × 640 (cc-window.blp default-width / -height); as small as
     // AdwApplicationWindow lets it be (360 × 200, adw-application-window.c);

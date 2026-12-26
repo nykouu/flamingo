@@ -372,20 +372,20 @@ return function(bus)
 		agm = {}
 		local it = items[i + 1]
 		if i < 0 then
-			agm[#agm + 1] = { label = "New Folder", act = "new" }
+			agm[#agm + 1] = { label = tr("New Folder"), act = "new" }
 		elseif it and it.kind == "app" and it.app.id then
-			agm[#agm + 1] = { label = "Add to New Folder", act = "newwith", app = it.app }
-			agm[#agm + 1] = { label = "Add to Desktop", act = "desktop", app = it.app }
+			agm[#agm + 1] = { label = tr("Add to New Folder"), act = "newwith", app = it.app }
+			agm[#agm + 1] = { label = tr("Add to Desktop"), act = "desktop", app = it.app }
 			local n = 0
 			for _, x in ipairs(items) do
 				if x.kind == "folder" and n < 5 then
 					n = n + 1
-					agm[#agm + 1] = { label = "Add to “" .. (x.f.name or "Folder") .. "”", act = "addto", app = it.app, f = x.f }
+					agm[#agm + 1] = { label = (tr("Add to “{folder}”"):gsub("{folder}", function() return x.f.name or tr("Folder") end)), act = "addto", app = it.app, f = x.f }
 				end
 			end
 		elseif it and it.kind == "folder" then
-			agm[#agm + 1] = { label = "Rename Folder", act = "rename", f = it.f }
-			agm[#agm + 1] = { label = "Delete Folder", act = "delete", f = it.f }
+			agm[#agm + 1] = { label = tr("Rename Folder"), act = "rename", f = it.f }
+			agm[#agm + 1] = { label = tr("Delete Folder"), act = "delete", f = it.f }
 		else
 			return
 		end

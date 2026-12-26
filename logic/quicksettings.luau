@@ -166,7 +166,7 @@ return function()
 		model.qsbt = rows
 		fact["qs.bt_n_on"] = #on_names
 		if #on_names == 1 then text["qs.bt_sub"] = on_names[1]
-		elseif #on_names > 1 then text["qs.bt_sub"] = #on_names .. " Connected"
+		elseif #on_names > 1 then text["qs.bt_sub"] = (tr("{n} Connected"):gsub("{n}", tostring(#on_names)))
 		else text["qs.bt_sub"] = "" end
 	end
 	local devbat = require("logic/devicebattery")

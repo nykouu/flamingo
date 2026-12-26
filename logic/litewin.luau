@@ -617,7 +617,7 @@ return function(bus)
 			text[p .. "title"] = w and (w.title ~= "" and w.title or (info[w.app] and info[w.app].name) or w.app) or ""
 			text["wm.ic." .. i] = w and info[w.app] and info[w.app].icon or ""
 		end
-		text["ss.heading"] = (type(q.name) == "string" and q.name ~= "" and q.name or "An app") .. " wants to share your screen. Choose what you'd like to share."
+		text["ss.heading"] = (type(q.name) == "string" and q.name ~= "") and (tr("{app} wants to share your screen. Choose what you'd like to share."):gsub("{app}", function() return q.name end)) or tr("An app wants to share your screen. Choose what you'd like to share.")
 		fact["ss.canrem"] = q.persist == true
 		-- (All Displays: KDE's portal's whole workspace; Plasma only)
 		fact["ss.canall"] = plasma == true
