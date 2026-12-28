@@ -5549,6 +5549,82 @@ class Kaint(App):
 
 
 
+# Krita: its own colour schemes (KDE .colors files) in krita/color-schemes,
+# the one in use kritarc [theme] Theme (KisMainWindow.cpp; ThemeManager reads
+# every color-schemes/*.colors by its [General] Name, thememanager.cpp).
+# Krita writes kritarc when it closes and reads the scheme when it starts:
+# written while it is closed, as Kaint's.
+class Krita(App):
+    id, name, cmd = "krita", "Krita", "krita"
+    flatpak = "org.kde.krita"
+    VAR = os.path.join(HOME, ".var", "app", "org.kde.krita")
+    PLACES = [(os.path.join(CONF, "kritarc"), os.path.join(DATA, "krita", "color-schemes")),
+              (os.path.join(VAR, "config", "kritarc"), os.path.join(VAR, "data", "krita", "color-schemes"))]
+    RUNNING = ("krita",)
+
+    def installed(self):
+        # (an AppImage has no command, but it has its settings)
+        return has(self.cmd, self.flatpak) or any(os.path.isfile(rc) for rc, _ in self.PLACES)
+
+    @staticmethod
+    def scheme(p):
+        r = adw_roles(p)
+        bg, fg, acc = p["bg"], p["fg"], p["accent"]
+        c = lambda h: "%d,%d,%d" % rgb(h)
+
+        def sec(back, text):
+            return {"BackgroundNormal": c(back), "BackgroundAlternate": c(mix(back, text, 0.04)),
+                    "ForegroundNormal": c(text), "ForegroundInactive": c(mix(text, back, 0.4)),
+                    "ForegroundActive": c(acc), "ForegroundLink": c(acc), "ForegroundVisited": c(r["purple"]),
+                    "ForegroundNegative": c(r["red"]), "ForegroundNeutral": c(r["yellow"]),
+                    "ForegroundPositive": c(r["green"]), "DecorationFocus": c(acc), "DecorationHover": c(acc)}
+        sel = sec(acc, p["accent_fg"])
+        sel["BackgroundAlternate"] = c(mix(acc, bg, 0.3))
+        secs = [("Colors:Window", sec(bg, fg)), ("Colors:View", sec(r["view"], fg)),
+                ("Colors:Button", sec(mix(bg, fg, 0.1), fg)), ("Colors:Selection", sel),
+                ("Colors:Tooltip", sec(r["pop"], fg)), ("Colors:Complementary", sec(r["head"], fg)),
+                ("Colors:Header", sec(r["head"], fg))]
+        out = "# %s: written again when the style changes\n" % MARK
+        out += "[General]\nName=Flamingo\nColorScheme=Flamingo\n\n"
+        out += "[ColorEffects:Disabled]\nColor=%s\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\n" \
+               "ContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=2\n\n" % c(bg)
+        out += "[ColorEffects:Inactive]\nChangeSelectionColor=false\nEnable=false\n\n"
+        for name, keys in secs:
+            out += "[%s]\n" % name + "".join("%s=%s\n" % kv for kv in keys.items()) + "\n"
+        out += "[KDE]\ncontrast=4\n"
+        return out
+
+    def apply(self, p, state):
+        was = state.setdefault(self.id, {})
+        text = self.scheme(p)
+        for rc, d in self.PLACES:
+            flat = rc.startswith(self.VAR)
+            # (a Krita not started yet gets it for its first start)
+            if not (os.path.isfile(rc) or (self.flatpak in flatpaks() if flat else shutil.which(self.cmd))):
+                continue
+            own = os.path.join(d, "Flamingo.colors")
+            if read(own) != text:
+                write(own, text)
+            if ini_get(rc, "theme", "Theme") == "Flamingo":
+                continue
+            if is_running(self.RUNNING):
+                later(self.id)
+                continue
+            was.setdefault(rc, ini_get(rc, "theme", "Theme"))
+            ini_set(rc, "theme", "Theme", "Flamingo")
+
+    def revert(self, state):
+        if state.get(self.id) and is_running(self.RUNNING):
+            later("revert:" + self.id)
+            state.setdefault("applied", []).append(self.id)
+            return
+        was = state.pop(self.id, None) or {}
+        for rc, d in self.PLACES:
+            if os.path.isfile(rc) and ini_get(rc, "theme", "Theme") == "Flamingo":
+                ini_set(rc, "theme", "Theme", was.get(rc))
+            remove(os.path.join(d, "Flamingo.colors"))
+
+
 
 class LevelStore:
     """A Chromium (Electron) app's localStorage, a LevelDB folder, read and
@@ -5988,7 +6064,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Blockbench()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Blockbench()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
