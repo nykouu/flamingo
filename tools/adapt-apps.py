@@ -5743,6 +5743,72 @@ class Gimp(App):
             shutil.rmtree(os.path.join(d, "themes", self.THEME), ignore_errors=True)
 
 
+# Nicotine+: GTK 4 with libadwaita, which it uses only in a GNOME session
+# (pynicotine/gtkgui/application.py reads XDG_CURRENT_DESKTOP) unless
+# NICOTINE_LIBADWAITA says so; NICOTINE_GTK_VERSION picks GTK 4. Set for
+# its launcher: the desktop entry's Exec (the user's copy of it, made from
+# the system's when there is none) and the Flatpak's own environment
+# (flatpak override). Read when it starts.
+class Nicotine(App):
+    id, name, cmd = "nicotine", "Nicotine+", "nicotine"
+    flatpak = "org.nicotine_plus.Nicotine"
+    DESKTOP = "org.nicotine_plus.Nicotine.desktop"
+    ENV = (("NICOTINE_GTK_VERSION", "4"), ("NICOTINE_LIBADWAITA", "1"))
+    PREFIX = "env " + " ".join("%s=%s" % kv for kv in ENV) + " "
+
+    def installed(self):
+        return has(self.cmd, self.flatpak)
+
+    def system_entry(self):
+        dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+        for d in dirs:
+            p = os.path.join(d, "applications", self.DESKTOP)
+            if os.path.isfile(p):
+                return p
+        return None
+
+    def apply(self, p, state):
+        mine = state.setdefault(self.id, {})
+        if shutil.which(self.cmd):
+            own = os.path.join(DATA, "applications", self.DESKTOP)
+            text = read(own)
+            if text is None:
+                src = self.system_entry()
+                text = read(src) if src else None
+                if text is not None:
+                    mine["made"] = True
+            if text is not None:
+                new = re.sub(r"(?m)^(Exec=)(?!env NICOTINE_)(.*)$", lambda m: m.group(1) + self.PREFIX + m.group(2), text)
+                if new != text or not os.path.exists(own):
+                    write(own, new)
+        if self.flatpak in flatpaks():
+            try:
+                subprocess.run(["flatpak", "override", "--user"] + ["--env=%s=%s" % kv for kv in self.ENV] + [self.flatpak],
+                               capture_output=True, timeout=20)
+                mine["flatpak"] = True
+            except Exception:
+                pass
+
+    def revert(self, state):
+        mine = state.pop(self.id, None) or {}
+        own = os.path.join(DATA, "applications", self.DESKTOP)
+        text = read(own)
+        if text is not None:
+            back = text.replace("Exec=" + self.PREFIX, "Exec=")
+            # (a copy made only for this, unchanged since: gone again)
+            src = self.system_entry()
+            if mine.get("made") and src and read(src) == back:
+                remove(own)
+            elif back != text:
+                write(own, back)
+        if mine.get("flatpak"):
+            try:
+                subprocess.run(["flatpak", "override", "--user"] + ["--unset-env=%s" % k for k, _ in self.ENV] + [self.flatpak],
+                               capture_output=True, timeout=20)
+            except Exception:
+                pass
+
+
 
 class LevelStore:
     """A Chromium (Electron) app's localStorage, a LevelDB folder, read and
@@ -6182,7 +6248,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Blockbench()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Blockbench()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
