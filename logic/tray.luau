@@ -56,9 +56,13 @@ return function()
 		local rows = {}
 		keys, ids = {}, {}
 		local np, nu = 0, 0
-		-- Passive items are hidden (the SNI spec; the extension does the same)
+		-- Passive items are hidden (the SNI spec; the extension does the same),
+		-- and so are the desktop portal's own (xdg-desktop-portal-kde's
+		-- "Screen casting" while an app shares or records the screen): not an
+		-- app's, and GNOME's bar shows none for it
 		for _, it in ipairs(last) do
-			if it.status ~= "Passive" and #rows < 16 then
+			local portal = it.id ~= nil and it.id:match("^xdg%-desktop%-portal") ~= nil
+			if it.status ~= "Passive" and not portal and #rows < 16 then
 				local title = it.title
 				-- (the tray service gives the Id as the title of an item with
 				-- none: "Claude_status_icon_1" is no title)
