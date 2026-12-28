@@ -11,7 +11,8 @@ GNOME Software (App Details, the start menu's Software) asks this tool.
   store.py set ID         that store the default
   store.py current        JSON: {id, name, exec} of the store in use, or {}
   store.py launch         opens the store
-  store.py details APPID  opens the store at that app (appstream://APPID)
+  store.py details APPID  opens the store at that app (appstream://APPID); a Steam
+                          game's page in Steam instead
 """
 
 import json
@@ -72,23 +73,45 @@ def opens_links(info):
     return SCHEME in (info.get_supported_types() or [])
 
 
-def detached(fn):
-    """Runs fn in a grandchild of its own session, and returns at once: the
-    store outlives this tool and whatever ran it (Settings' `run` ends what
-    its command leaves in its process group; the store's dev launcher builds
-    first, so it is still there when this tool has returned)."""
+def detached(argv):
+    """Starts `store.py ARGV` as a process of its own session, and returns at
+    once: the store outlives this tool and whatever ran it (Settings' `run`
+    ends what its command leaves in its process group; the store's dev
+    launcher builds first, so it is still there when this tool has
+    returned). A new process, not a fork of this one: GIO's threads are
+    running by then, and a forked child that launched the store could hang
+    on a lock one of them held (App Details that opened late, or never)."""
     import os
-    pid = os.fork()
-    if pid > 0:
-        os.waitpid(pid, 0)
-        return 0
-    os.setsid()
-    if os.fork() > 0:
-        os._exit(0)
+    import subprocess
+    subprocess.Popen([sys.executable, os.path.abspath(__file__)] + argv, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+def find_app(aid):
+    """An app's desktop entry by its ID, with or without .desktop."""
     try:
-        fn()
-    finally:
-        os._exit(0)
+        gi.require_version("GioUnix", "2.0")
+        from gi.repository import GioUnix as G
+    except (ImportError, ValueError):
+        from gi.repository import Gio as G
+    for name in (aid, aid + ".desktop"):
+        try:
+            info = G.DesktopAppInfo.new(name)
+        except TypeError:
+            info = None
+        if info is not None:
+            return info
+    return None
+
+
+def steam_game(aid):
+    """The Steam game an app's launcher starts (steam steam://rungameid/N,
+    as Steam writes its shortcuts), or None."""
+    import re
+    info = find_app(aid)
+    m = re.search(r"steam://rungameid/(\d+)", (info.get_commandline() or "") if info else "")
+    return m.group(1) if m else None
 
 
 def main(a):
@@ -115,6 +138,18 @@ def main(a):
                 except GLib.Error:
                     pass
         return 0
+    # (the launches themselves, in a process of their own: see detached)
+    if cmd == "_launch" and len(a) > 1:
+        info = find_app(a[1])
+        if info is not None:
+            info.launch_uris(a[2:], None) if len(a) > 2 else info.launch([], None)
+        return 0
+    if cmd == "_open" and len(a) > 1:
+        Gio.AppInfo.launch_default_for_uri(a[1], None)
+        return 0
+    # a Steam game's details are Steam's own: its page in the Steam client
+    if cmd == "details" and len(a) > 1 and steam_game(a[1]):
+        return detached(["_open", "steam://nav/games/details/" + steam_game(a[1])])
     cur = current()
     if cmd == "current":
         print(json.dumps({"id": cur.get_id(), "name": cur.get_display_name(), "exec": cur.get_commandline() or ""} if cur else {}))
@@ -123,14 +158,14 @@ def main(a):
         print("no app store is installed", file=sys.stderr)
         return 1
     if cmd == "launch":
-        return detached(lambda: cur.launch([], None))
+        return detached(["_launch", cur.get_id()])
     if cmd == "details" and len(a) > 1:
         # the component ID: an app's desktop ID without .desktop (Flatpak's too)
         cid = a[1][:-8] if a[1].endswith(".desktop") else a[1]
         if opens_links(cur):
-            return detached(lambda: cur.launch_uris(["appstream://" + cid], None))
+            return detached(["_launch", cur.get_id(), "appstream://" + cid])
         # a store that takes no links: opened, at least
-        return detached(lambda: cur.launch([], None))
+        return detached(["_launch", cur.get_id()])
     print(__doc__, file=sys.stderr)
     return 2
 
