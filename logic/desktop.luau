@@ -139,7 +139,10 @@ return function()
 		for i, it in ipairs(items) do
 			local n = it.icon or "text-x-generic"
 			local file = icon_file[n]
-			rows[i] = { name = it.name or "", icon = (file and file ~= "") and file or n, px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
+			-- (Flamingo Files' picture of it, where it has one: a thumbnail,
+			-- a folder's picture; tools/desktop-icons.py thumb)
+			local thumb = type(it.thumb) == "string" and it.thumb ~= "" and it.thumb or nil
+			rows[i] = { name = it.name or "", icon = thumb or ((file and file ~= "") and file or n), px = tonumber(it.px) or -1, py = tonumber(it.py) or -1, gc = cell[i], dir = it.dir == true }
 			if it.path then now[it.path] = rows[i] end
 		end
 		local born = {}

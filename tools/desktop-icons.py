@@ -33,7 +33,7 @@ NG shows it: folders first, then files, by name.
                                   moved when a file manager cut them (GNOME's
                                   x-special/gnome-copied-files says which)
 """
-import fcntl, json, os, subprocess, sys, time, configparser
+import fcntl, json, os, shutil, subprocess, sys, time, configparser
 
 def desktop_dir():
     try:
@@ -92,6 +92,48 @@ def icon_for(path):
         if n in k:
             return n, None
     return ("folder" if os.path.isdir(path) else "text-x-generic"), None
+
+# Pictures in place of icons, as Flamingo Files shows them: a file's
+# thumbnail (its own for PDFs, Photoshop, VectorCraft, 3D models, games…)
+# and a folder's picture or album cover, from `flamingo-files --thumbnail`
+# (Flamingo Files 0.2.18 and later; an older one says it knows no such
+# option and the icons stay). Kept by path and when it last changed.
+THUMBS = {}
+
+def files_program():
+    return os.environ.get("FLAMINGO_FILES") or shutil.which("flamingo-files")
+
+def changed_ns(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+def thumb_of(path):
+    t = THUMBS.get(path)
+    return t[1] if t and t[0] == changed_ns(path) else ""
+
+def fill_thumbs(paths):
+    """Asks Flamingo Files for the pictures not known yet: True when one
+    came that was not there before."""
+    prog = files_program()
+    want = [p for p in paths if not p.endswith(".desktop") and (THUMBS.get(p) or (None,))[0] != changed_ns(p)]
+    if not prog or not want:
+        return False
+    try:
+        r = subprocess.run([prog, "--thumbnail"] + want, capture_output=True, text=True, timeout=120)
+    except Exception:
+        return False
+    if r.returncode != 0:
+        return False
+    lines = r.stdout.split("\n")
+    new = False
+    for i, p in enumerate(want):
+        png = lines[i].strip() if i < len(lines) else ""
+        png = png if png and os.path.isfile(png) else ""
+        new = new or png != thumb_of(p)
+        THUMBS[p] = (changed_ns(p), png)
+    return new
 
 CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo")
 POS = os.path.join(CONF_DIR, "desktop-positions.json")
@@ -247,7 +289,7 @@ def listing():
         icon, label = icon_for(p)
         xy = pos.get(os.path.basename(p)) or [-1, -1]
         cc = cl.get(os.path.basename(p)) or [-1, -1]
-        out.append({"name": label or os.path.basename(p), "icon": icon, "path": p, "px": xy[0], "py": xy[1], "cc": cc[0], "cr": cc[1],
+        out.append({"name": label or os.path.basename(p), "icon": icon, "thumb": thumb_of(p), "path": p, "px": xy[0], "py": xy[1], "cc": cc[0], "cr": cc[1],
                     "dir": os.path.isdir(p), "ord": od.get(os.path.basename(p), -1)})
     return out
 
@@ -265,7 +307,11 @@ def watch():
         s = sig(d)
         if s != last:
             last = s
-            print(json.dumps(listing()), flush=True)
+            items = listing()
+            print(json.dumps(items), flush=True)
+            # (then the pictures: the icons first, the pictures as they come)
+            if fill_thumbs([it["path"] for it in items]):
+                print(json.dumps(listing()), flush=True)
         time.sleep(2)
 
 def open_(p):
