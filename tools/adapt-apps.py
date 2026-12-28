@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -5743,18 +5744,18 @@ class Gimp(App):
             shutil.rmtree(os.path.join(d, "themes", self.THEME), ignore_errors=True)
 
 
-# Nicotine+: GTK 4 with libadwaita, which it uses only in a GNOME session
-# (pynicotine/gtkgui/application.py reads XDG_CURRENT_DESKTOP) unless
-# NICOTINE_LIBADWAITA says so; NICOTINE_GTK_VERSION picks GTK 4. Set for
-# its launcher: the desktop entry's Exec (the user's copy of it, made from
-# the system's when there is none) and the Flatpak's own environment
-# (flatpak override). Read when it starts.
-class Nicotine(App):
-    id, name, cmd = "nicotine", "Nicotine+", "nicotine"
-    flatpak = "org.nicotine_plus.Nicotine"
-    DESKTOP = "org.nicotine_plus.Nicotine.desktop"
-    ENV = (("NICOTINE_GTK_VERSION", "4"), ("NICOTINE_LIBADWAITA", "1"))
-    PREFIX = "env " + " ".join("%s=%s" % kv for kv in ENV) + " "
+# Programs whose look is chosen by an environment variable read when they
+# start: set for their launcher, the desktop entry's Exec (the user's copy
+# of it, made from the system's when there is none) and the Flatpak's own
+# environment (flatpak override).
+class EnvApp(App):
+    flatpak = ""
+    DESKTOP = ""
+    ENV = ()
+
+    @property
+    def prefix(self):
+        return "env " + " ".join("%s=%s" % kv for kv in self.ENV) + " "
 
     def installed(self):
         return has(self.cmd, self.flatpak)
@@ -5778,10 +5779,11 @@ class Nicotine(App):
                 if text is not None:
                     mine["made"] = True
             if text is not None:
-                new = re.sub(r"(?m)^(Exec=)(?!env NICOTINE_)(.*)$", lambda m: m.group(1) + self.PREFIX + m.group(2), text)
+                first = re.escape(self.ENV[0][0])
+                new = re.sub(r"(?m)^(Exec=)(?!env %s=)(.*)$" % first, lambda m: m.group(1) + self.prefix + m.group(2), text)
                 if new != text or not os.path.exists(own):
                     write(own, new)
-        if self.flatpak in flatpaks():
+        if self.flatpak and self.flatpak in flatpaks():
             try:
                 subprocess.run(["flatpak", "override", "--user"] + ["--env=%s=%s" % kv for kv in self.ENV] + [self.flatpak],
                                capture_output=True, timeout=20)
@@ -5794,7 +5796,7 @@ class Nicotine(App):
         own = os.path.join(DATA, "applications", self.DESKTOP)
         text = read(own)
         if text is not None:
-            back = text.replace("Exec=" + self.PREFIX, "Exec=")
+            back = text.replace("Exec=" + self.prefix, "Exec=")
             # (a copy made only for this, unchanged since: gone again)
             src = self.system_entry()
             if mine.get("made") and src and read(src) == back:
@@ -5808,6 +5810,32 @@ class Nicotine(App):
             except Exception:
                 pass
 
+
+# Nicotine+: GTK 4 with libadwaita, which it uses only in a GNOME session
+# (pynicotine/gtkgui/application.py reads XDG_CURRENT_DESKTOP) unless
+# NICOTINE_LIBADWAITA says so; NICOTINE_GTK_VERSION picks GTK 4
+class Nicotine(EnvApp):
+    id, name, cmd = "nicotine", "Nicotine+", "nicotine"
+    flatpak = "org.nicotine_plus.Nicotine"
+    DESKTOP = "org.nicotine_plus.Nicotine.desktop"
+    ENV = (("NICOTINE_GTK_VERSION", "4"), ("NICOTINE_LIBADWAITA", "1"))
+
+
+# MusicBrainz Picard: on Linux it sets Qt's Fusion style and its own
+# palette (picard/ui/theme.py), over the Qt style Flamingo gives every Qt
+# program (Kvantum's Flamingo theme); PICARD_FORCE_FUSION=0 leaves the
+# system's
+class Picard(EnvApp):
+    id, name, cmd = "picard", "MusicBrainz Picard", "picard"
+    flatpak = "org.musicbrainz.Picard"
+    DESKTOP = "org.musicbrainz.Picard.desktop"
+    ENV = (("PICARD_FORCE_FUSION", "0"),)
+
+    # and then its own palette: tools/picard-run.py keeps the style's (the
+    # Flatpak, whose Python is its own, gets the style alone)
+    @property
+    def prefix(self):
+        return EnvApp.prefix.fget(self) + "python3 %s " % shlex.quote(os.path.join(HERE, "picard-run.py"))
 
 
 class LevelStore:
@@ -6248,7 +6276,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Blockbench()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Picard(), Blockbench()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
