@@ -1874,6 +1874,7 @@ the portal waited for it, both for 25 s. Fixed in 0.2.3.
   with `git sparse-checkout set source` in
   `~/.local/share/flamingo/app-themes` (installer/steps.go appThemes; else
   fetched the first time). Kaint and Blockbench need nothing (Blockbench's theme is written into its localStorage while it is closed). Krita needs nothing either: its scheme is `~/.local/share/krita/color-schemes/Flamingo.colors` (the Flatpak's under `~/.var/app/org.kde.krita/data`), chosen in kritarc `[theme] Theme` while it is closed.
+- **GIMP** (Style Applications): `git clone --depth 1 https://github.com/dp0sk/adw-gimp3` in `~/.local/share/flamingo/app-themes` (installer/steps.go appThemes; else fetched the first time). Its CSS, in the style's colours, is written to `~/.config/GIMP/3.x/themes/Flamingo/` (the Flatpak's under `~/.var/app/org.gimp.GIMP/config/GIMP`), chosen in gimprc `(theme "Flamingo")` and `(theme-color-scheme dark|light)` while GIMP is closed. It reads the GTK 3 named colours Flamingo writes in `~/.config/gtk-3.0`; adw-gtk3 itself is not needed. Done on this machine.
 
 ## Tiling on Plasma: what it writes (2026-12-17)
 

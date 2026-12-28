@@ -1310,6 +1310,8 @@ var appThemes = []appTheme{
 		[]string{"obsidian"}, []string{"md.obsidian.Obsidian"}, []string{".config/obsidian"}},
 	{"qbittorrent-theme", "https://github.com/Xtenso/qbittorrent-theme", "source",
 		[]string{"qbittorrent"}, []string{"org.qbittorrent.qBittorrent"}, nil},
+	{"adw-gimp3", "https://github.com/dp0sk/adw-gimp3", "",
+		[]string{"gimp"}, []string{"org.gimp.GIMP"}, []string{".config/GIMP"}},
 	{"spicetify-themes", "https://github.com/spicetify/spicetify-themes", "Ziro",
 		[]string{"spicetify"}, nil, []string{".spicetify/spicetify"}},
 	// (Websites: for Firefox and Zen, compiled with LESS, which goes in

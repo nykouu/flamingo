@@ -5625,6 +5625,124 @@ class Krita(App):
             remove(os.path.join(d, "Flamingo.colors"))
 
 
+# GIMP 3: dp0sk/adw-gimp3, its libadwaita look for GIMP, laid over the GTK 3
+# style Flamingo already gives GTK 3 programs (~/.config/gtk-3.0: the
+# style's named colours, which the theme reads). It knows only dark: its
+# few colours of its own (dark greys, its text's tints) become the style's,
+# so a light style has it too. Copied as GIMP's theme "Flamingo" into each
+# of GIMP's own folders (GIMP/3.x, the Flatpak's too), and chosen in gimprc
+# (theme, theme-color-scheme), which GIMP reads when it starts and writes
+# when it quits: written while it is closed, as Krita's.
+class Gimp(App):
+    id, name, cmd = "gimp", "GIMP", "gimp"
+    flatpak = "org.gimp.GIMP"
+    REPO = "https://github.com/dp0sk/adw-gimp3"
+    CREDIT = "adw-gimp3 by dp0sk"
+    ROOTS = [os.path.join(CONF, "GIMP"), os.path.join(HOME, ".var", "app", "org.gimp.GIMP", "config", "GIMP")]
+    RUNNING = ("gimp", "gimp-3.0", "gimp-3.2", "gimp-3")
+    THEME = "Flamingo"
+
+    def installed(self):
+        return has(self.cmd, self.flatpak) or bool(self.dirs())
+
+    def dirs(self):
+        """GIMP 3's settings folders (3.0, 3.2…), the newest last."""
+        out = []
+        for r in self.ROOTS:
+            try:
+                names = os.listdir(r)
+            except OSError:
+                continue
+            out += [os.path.join(r, n) for n in sorted(names, key=lambda n: [int(x) for x in n.split(".")])
+                    if re.fullmatch(r"3\.\d+", n) and os.path.isdir(os.path.join(r, n))]
+        return out
+
+    @staticmethod
+    def colours(css, p):
+        bg, fg = p["bg"], p["fg"]
+        fr, fgg, fb = rgb(fg)
+        # (measured on Adwaita's dark window, #222226 under #ffffff: the
+        # theme's greys are its text that far over its background)
+        swap = {"rgb(44, 47, 47)": mix(bg, fg, 0.05), "rgb(84, 87, 87)": mix(bg, fg, 0.23),
+                "rgb(56, 58, 58)": mix(bg, fg, 0.1)}
+        for k, v in swap.items():
+            css = css.replace(k, v)
+        return re.sub(r"rgba\(222, 226, 223, ([0-9.]+)\)", lambda m: "rgba(%d, %d, %d, %s)" % (fr, fgg, fb, m.group(1)), css)
+
+    def theme(self, p):
+        src = theme_source("adw-gimp3", self.REPO, check="adw-gimp3/gimp.css")
+        if not src:
+            return None
+        src = os.path.join(src, "adw-gimp3")
+        out = {}
+        for n in sorted(os.listdir(src)):
+            if n.endswith(".css"):
+                out[n] = self.colours(read(os.path.join(src, n)) or "", p)
+        out["gimp.css"] = "/* %s: adw-gimp3 (github.com/dp0sk/adw-gimp3) in the style's colours, written again when it changes */\n" % MARK + out.get("gimp.css", "")
+        return out
+
+    def apply(self, p, state):
+        files = self.theme(p)
+        if not files:
+            return
+        was = state.setdefault(self.id, {})
+        scheme = "dark" if p["dark"] else "light"
+        # (the folders GIMP has used, else its newest: an old 3.0 one left
+        # beside a 3.2 is not given a gimprc)
+        dirs = [d for d in self.dirs() if os.path.isfile(os.path.join(d, "gimprc"))] or self.dirs()[-1:]
+        for d in dirs:
+            tdir = os.path.join(d, "themes", self.THEME)
+            for n, text in files.items():
+                if read(os.path.join(tdir, n)) != text:
+                    write(os.path.join(tdir, n), text)
+            rc = os.path.join(d, "gimprc")
+            text = read(rc) or ""
+            want = {"theme": '"%s"' % self.THEME, "theme-color-scheme": scheme}
+            if all(self.rc_get(text, k) == v for k, v in want.items()):
+                continue
+            if is_running(self.RUNNING):
+                later(self.id)
+                continue
+            mine = was.setdefault(rc, {})
+            for k, v in want.items():
+                if k not in mine:
+                    mine[k] = self.rc_get(text, k)
+                text = self.rc_set(text, k, v)
+            write(rc, text)
+
+    @staticmethod
+    def rc_get(text, key):
+        m = re.search(r"(?m)^\(%s (.*)\)\s*$" % re.escape(key), text)
+        return m.group(1).strip() if m else None
+
+    @staticmethod
+    def rc_set(text, key, value):
+        line = "(%s %s)" % (key, value)
+        pat = r"(?m)^\(%s .*\)\s*$" % re.escape(key)
+        if value is None:
+            return re.sub(pat + r"\n?", "", text)
+        if re.search(pat, text):
+            return re.sub(pat, lambda m: line, text)
+        # (before the closing comment GIMP writes, or at the end)
+        m = re.search(r"(?m)^# end of gimprc", text)
+        return text[:m.start()] + line + "\n\n" + text[m.start():] if m else text.rstrip("\n") + ("\n" if text else "") + line + "\n"
+
+    def revert(self, state):
+        if state.get(self.id) and is_running(self.RUNNING):
+            later("revert:" + self.id)
+            state.setdefault("applied", []).append(self.id)
+            return
+        was = state.pop(self.id, None) or {}
+        for d in self.dirs():
+            rc = os.path.join(d, "gimprc")
+            text = read(rc)
+            if text and self.rc_get(text, "theme") == '"%s"' % self.THEME:
+                for k, v in (was.get(rc) or {"theme": None, "theme-color-scheme": None}).items():
+                    text = self.rc_set(text, k, v)
+                write(rc, text)
+            shutil.rmtree(os.path.join(d, "themes", self.THEME), ignore_errors=True)
+
+
 
 class LevelStore:
     """A Chromium (Electron) app's localStorage, a LevelDB folder, read and
@@ -6064,7 +6182,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Blockbench()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Blockbench()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
