@@ -90,6 +90,7 @@ private:
     void updateSoon(EffectWindow *w);
     BorderRadius radiusOf(const EffectWindow *w) const;
     bool wantsCorners(const EffectWindow *w) const;
+    bool keptSquare(const EffectWindow *w) const;
     void updateCorners(EffectWindow *w);
     void dropCorners(EffectWindow *w);
     void updateOutline();
@@ -147,6 +148,7 @@ private:
     float m_tint = 0.18;     // Glass Tint, 0 to 0.4
     float m_curve = 1.6;     // Glass Curvature, 0 to 2
     float m_radius = 15;     // the windows' corners (Radius; mainline's $window_radius)
+    QSet<QString> m_square;  // the programs left square (SquareWindows: the names their windows go by, lower case)
     // The rounded corners (glass.cpp updateCorners): KWin's own rounding
     // (Window::borderRadius) for a window whose picture is its frame, the
     // corners shader for one that draws its own shadow around it

@@ -14,7 +14,8 @@
         writes (logic/litewin.luau) and tells the effect to read again
       - the last pass (shaders/onscreen_glass.frag) cuts the blur to the
         window's rounded corners (its Radius where the program
-        gives none), lays the style's tint over it and, for Liquid Glass,
+        gives none; none for the programs Settings › Appearance › Advanced
+        Layout Settings › Windows › Square Corners names, SquareWindows), lays the style's tint over it and, for Liquid Glass,
         bends what is behind near the edge, splits its colours a little and
         draws a rim of light: mainline's parts/wm/geometry.plm wm.fx_*
       - no X11 blur property, no noise (Flamingo's blur has none)
@@ -221,6 +222,14 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
     }
     m_curve = std::clamp(group.readEntry("Curvature", 1.6), 0.0, 2.0);
     m_radius = std::clamp(group.readEntry("Radius", 15.0), 0.0, 64.0);
+    // (Settings › … › Windows › Square Corners: logic/litewin.luau, "-" for none)
+    m_square.clear();
+    for (const QString &k : group.readEntry("SquareWindows", QString()).split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QString name = k.trimmed().toLower();
+        if (!name.isEmpty() && name != QLatin1String("-")) {
+            m_square.insert(name);
+        }
+    }
     m_outlineWidth = std::clamp(group.readEntry("OutlineWidth", 0.0), 0.0, 16.0);
     m_outlineColor = QColor(group.readEntry("OutlineColor", QStringLiteral("#3584e4")));
     m_behind = group.readEntry("Behind", true);
@@ -447,9 +456,28 @@ void GlassEffect::giveTitleBar(EffectWindow *w)
 // ---- The rounded corners: every program's window and dialog, all four
 // corners, as Flamingo Desktop's (libadwaita's: square when maximized, tiled
 // to an edge or fullscreen). The shell's own windows round themselves.
+// a program chosen to keep square corners, by any name its window goes by:
+// its app id (the .desktop file KWin matched), its resource class or name
+bool GlassEffect::keptSquare(const EffectWindow *w) const
+{
+    const Window *win = w->window();
+    if (m_square.isEmpty() || !win) {
+        return false;
+    }
+    for (const QString &n : {win->desktopFileName(), win->resourceClass(), win->resourceName()}) {
+        if (!n.isEmpty() && m_square.contains(n.toLower())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool GlassEffect::wantsCorners(const EffectWindow *w) const
 {
     if (m_radius <= 0 || !w->window() || w->isDeleted() || w->isFullScreen() || w->isPopupWindow() || w->isDesktop() || w->isDock()) {
+        return false;
+    }
+    if (keptSquare(w)) {
         return false;
     }
     if (!(w->isNormalWindow() || w->isDialog() || w->isUtility())) {
@@ -655,7 +683,7 @@ BorderRadius GlassEffect::radiusOf(const EffectWindow *w) const
         return own;
     }
     auto it = m_windows.find(const_cast<EffectWindow *>(w));
-    if (it == m_windows.end() || !it->second.forced || m_radius <= 0) {
+    if (it == m_windows.end() || !it->second.forced || m_radius <= 0 || keptSquare(w)) {
         return own;
     }
     const Window *win = w->window();

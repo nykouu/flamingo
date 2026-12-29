@@ -1402,5 +1402,9 @@ library lang_fr {
         "{n}+ Items" = "{n}+ éléments"
         "{t.title} menu" = "Menu {t.title}"
         "“{bt.pk_name}” wants to pair with this device. Do you want to allow pairing?" = "« {bt.pk_name} » veut s’appairer avec cet appareil. Voulez-vous autoriser l’appairage ?"
+        "Windows" = "Fenêtres"
+        "Square Corners" = "Coins carrés"
+        "Programs whose windows are not rounded" = "Programmes dont les fenêtres ne sont pas arrondies"
+        "No programs found" = "Aucun programme trouvé"
     }
 }

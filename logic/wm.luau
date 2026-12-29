@@ -64,6 +64,23 @@ return function(bus)
 	local function pip(i)
 		set("wm.pip." .. i, (titles[i] or ""):lower():match("^%s*picture[- ]in[- ]picture%s*$") ~= nil)
 	end
+	-- Settings › … › Windows › Square Corners: the programs whose windows are
+	-- not rounded, by the names they go by (text ui.sqk, commas between);
+	-- a window's app id is one of them
+	local square = {}
+	local function sq(i)
+		set("wm.sq." .. i, square[(apps[i] or ""):lower()] == true)
+	end
+	local function sq_all()
+		square = {}
+		for k in (text["ui.sqk"] or ""):gmatch("[^,]+") do
+			k = k:match("^%s*(.-)%s*$"):lower()
+			if k ~= "" and k ~= "-" then square[k] = true end
+		end
+		for i = 0, 15 do sq(i) end
+	end
+	on("text:ui.sqk", sq_all)
+	if bus then bus.heard({ "text:ui.sqk" }, sq_all) end
 
 	-- ---- icons
 	local GENERIC = { [""] = true, ["application-x-executable"] = true, ["application-default-icon"] = true }
@@ -492,6 +509,7 @@ return function(bus)
 			xid_of[i] = nil
 			x_min[i] = nil
 			set("wm.own." .. i, OWN[v or ""] == true)
+			sq(i)
 			show_icons()
 			if last["wm.dec." .. i] ~= true then early(i); after(30, function() scan_now() end) else scan() end
 		end)
@@ -534,6 +552,7 @@ return function(bus)
 		end
 		titles[i] = now("text", "win." .. i .. ".title") or titles[i] or ""
 		pip(i)
+		sq(i)
 		raw_icon[i] = now("text", "win." .. i .. ".icon") or raw_icon[i] or ""
 	end
 	for k = 0, 11 do

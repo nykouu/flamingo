@@ -347,6 +347,11 @@ return function(bus)
 		-- (kwin/native/flamingo-glass updateOutline), its size
 		-- tile_border_width, only while tiling is on; none otherwise
 		local bw = (fact["tl.on"] == true and fact["tl.bon"] == true) and math.max(1, math.min(8, math.floor(tonumber(fact["tl.bw"]) or 2))) or 0
+		-- Settings › … › Windows › Square Corners: the programs whose
+		-- windows the effect leaves square, by the names they go by
+		-- (kwin/native/flamingo-glass wantsCorners)
+		local sqk = text["ui.sqk"] or ""
+		conf("Effect-flamingo_glass", "SquareWindows", (sqk == "" and "-" or sqk))
 		conf("Effect-flamingo_glass", "OutlineColor", palette().accent)
 		conf("Effect-flamingo_glass", "OutlineWidth", tostring(bw))
 		-- Settings › Multitasking › Window Resize (GNOME's Active Screen
@@ -1090,6 +1095,7 @@ return function(bus)
 	for _, n in ipairs({ "fact:lay.mode", "fact:hc.on", "fact:he.on", "fact:ws.dynamic", "fact:ws.count", "fact:imm.on", "fact:ui.static", "fact:ui.cube", "fact:ui.cube_closed", "fact:lay.otb", "fact:lay.tpos", "fact:ui.jelly", "fact:ui.jelly_lv", "fact:ui.jelly_rs", "fact:ui.legacy", "fact:sm.super", "fact:ov.super_key", "fact:sup.dbl_on", "fact:tl.gap", "fact:tl.on", "fact:tl.mode", "fact:tl.bon", "fact:tl.bw", "fact:wm.ffm", "fact:tl.perws", "fact:tl.w1", "fact:tl.w2", "fact:tl.w3", "fact:tl.w4", "fact:tl.w5", "fact:tl.w6", "fact:tl.w7", "fact:tl.w8", "fact:tl.w9", "fact:ui.fx", "fact:ui.fx_blur", "fact:ui.fx_tint", "fact:ui.fx_curve", "fact:ui.fx_behind", "fact:ui.bwin", "fact:ui.fx_alpha", "fact:ui.ovblur", "fact:wall.fit", "fact:wm.edge_tile" }) do
 		on(n, function() sync(); push() end)
 	end
+	on("text:ui.sqk", function() sync() end)
 	for _, n in ipairs({ "fact:imm.glow", "fact:lay.di", "fact:lay.sab", "fact:lay.ind", "fact:lay.op", "fact:lay.tbh", "fact:wall.fit" }) do on(n, push) end
 	if bus then
 		bus.heard({ "text:wall.path", "text:wall.shown", "fact:style", "fact:accent", "fact:th.on", "fact:th.dark",
@@ -1098,6 +1104,7 @@ return function(bus)
 			"fact:th.side.b", "fact:th.hbfg.r", "fact:th.acc.r", "fact:th.acc.g", "fact:th.acc.b", "fact:color.scheme", "fact:acc.on" }, deco)
 		-- the media card's cover pressed (logic/qsmore.luau): the player's
 		-- window, by the names it may go by ("N|spotify,org.x.Y")
+		bus.heard({ "text:ui.sqk" }, function() sync() end)
 		bus.heard({ "text:qs.mraise" }, function()
 			local v = text["qs.mraise"] or ""
 			local names = {}

@@ -206,6 +206,8 @@ return function(b)
 		fact["lay.prev"] = c["window_previews"] == "1"
 		fact["lay.otb"] = tonumber(c["overview_taskbar"]) or 0
 		fact["lay.bmp"] = c["bar_media"] == "1"
+		text["ui.sqk"] = c["square_corners_keys"] or ""
+		bus.changed("text:ui.sqk")
 		local all = c["bar_media_buttons"] ~= "0"
 		local function btn(k) if c[k] == nil then return all end return c[k] ~= "0" end
 		fact["lay.bmb_p"] = btn("bar_media_prev")

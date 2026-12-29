@@ -1281,6 +1281,44 @@ return function()
 		local v = #l > 0 and table.concat(l, ",") or "-"
 		keep("media_exclude", v, function() tell_shell("text qs.mexcl " .. v) end)
 	end)
+	-- Windows › Square Corners: the installed programs, asked when its rows
+	-- open; the ids kept (square_corners) and the names their windows go by
+	-- (square_corners_keys), the shell told at once (text ui.sqk)
+	local CORNERS = (sys.ask("env", "HOME") or "") .. "/.config/pleamar/wm/tools/corner-apps.py"
+	local sq = {}
+	local function sq_rows()
+		local rows = {}
+		for i, p in ipairs(sq) do if i <= 256 then rows[i] = { name = p.name, out = p.out == true } end end
+		model["apsq"] = rows
+	end
+	on("ap.sq_open", function()
+		run("python3", { CORNERS, "list" }, function(out, code)
+			local ok, l = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(l) ~= "table" then log("appearance: programs:", out) return end
+			sq = l
+			sq_rows()
+		end)
+	end)
+	on("ap.sq_tog", function(i)
+		local p = sq[(tonumber(i) or -1) + 1]
+		if not p then return end
+		p.out = not p.out
+		sq_rows()
+		local ids, keys, seen = {}, {}, {}
+		for _, x in ipairs(sq) do
+			if x.out then
+				ids[#ids + 1] = x.id
+				for _, k in ipairs(x.keys or {}) do
+					if not seen[k] then seen[k] = true; keys[#keys + 1] = k end
+				end
+			end
+		end
+		local v = #ids > 0 and table.concat(ids, ",") or "-"
+		local kv = #keys > 0 and table.concat(keys, ",") or "-"
+		keep("square_corners", v, function()
+			keep("square_corners_keys", kv, function() tell_shell("text ui.sqk " .. kv) end)
+		end)
+	end)
 	on("ap.prev_tog", function() adv_pick("ap.prev", "window_previews", "lay.prev") end)
 	on("ap.ind_set", function() adv_pick("ap.ind", "running_indicator", "lay.ind", { "default", "dots", "line" }) end)
 	-- the Taskbar page

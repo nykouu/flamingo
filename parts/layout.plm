@@ -17,6 +17,12 @@ part Layout {
     // Settings, calendar and search (true), or the redesigned ones (GNOME
     // Design Dreams concepts, false: the default). logic/prefs.luau reads it.
     fact ui.legacy = false
+    // Settings › Appearance › Advanced Layout Settings › General › Windows ›
+    // Square Corners: the names the windows of the programs chosen go by,
+    // commas between ("-": none; settings.conf square_corners_keys,
+    // tools/corner-apps.py): their windows are not rounded (logic/wm.luau
+    // wm.sq on Flamingo Desktop, logic/litewin.luau on Flamingo Plasma)
+    text ui.sqk = ""
     // Settings › Multitasking › App Switching: the current workspace's
     // applications only (Alt+Tab, the dock and the taskbar); logic/switcher.luau
     fact ui.sw_here = false

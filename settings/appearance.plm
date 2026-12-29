@@ -361,6 +361,15 @@ part SettingsAppearance {
     event ap.mx_tog ->
     on ap.mx_open { ap.mxo = not ap.mxo }
     on change ap.adv { ap.mxo = false }
+    // Windows › Square Corners (settings.conf square_corners, the programs'
+    // ids; square_corners_keys, the names their windows go by, for the shell:
+    // tools/corner-apps.py): the installed programs, each rounded or not
+    model apsq max 256 { name: text; out: bool }
+    fact ap.sqo = false                 // its rows shown
+    event ap.sq_open ->
+    event ap.sq_tog ->
+    on ap.sq_open { ap.sqo = not ap.sqo }
+    on change ap.adv { ap.sqo = false }
     fact ap.mpl = true                  // Media Player (settings.conf media_player): every one of them
     event ap.mpl_tog ->
     on ap.mpl_tog { ap.mpl = not ap.mpl }
@@ -1536,7 +1545,9 @@ part SettingsAppearance {
         // the Taskbar, and nothing to choose without it
         let ad.sn = if(st.lite, if(ap.lay == 1, 1, 0), 3)
         let ad.sbh = if(ad.sn > 0, ad.H + ad.sn * ad.R + ad.gap, 0)
-        let ad.h3 = ad.sbh + ad.H + ad.mc
+        // Windows: Square Corners, the programs under it when it is open
+        let ad.sqh = if(ap.sqo, max(apsq.count, 1) * sx.row, 0)
+        let ad.h3 = ad.sbh + ad.H + ad.mc + ad.gap + ad.H + ad.R + ad.sqh
         let ad.ch = pick(ad.pg, if(ap.lay == 1, ad.h0t, ad.h0d), ad.h1, ad.h2, ad.h3)
         let ad.full = 47 + 12 + ad.ch + 18
         let ad.fullp = ad.full
@@ -1843,6 +1854,34 @@ part SettingsAppearance {
                 text number(ap.bmw, 0, " px") { at: ad.cx + ad.cw - 12, y_w + 4 + 18; anchor: right center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
                 SScale(ad.cx + 22, y_w + 38, ad.cw - 44, (ap.bmw - 120) / 280, ap.adv and ad.bmo, ap.bmw_set, "Width", 80 / 280)
             }
+            // Windows (the owner's, 2026-12-28): Square Corners, the programs
+            // whose windows are not rounded (Flamingo Desktop's frames,
+            // parts/wm/windows.plm; Flamingo Plasma's, kwin/native/flamingo-glass),
+            // an expander row as Excluded Programs
+            let g3 = f2 + ad.mc + ad.gap
+            let f3 = g3 + ad.H
+            SHead(ad.cx, g3, "Windows")
+            SCard(ad.cx, f3, ad.cw, ad.R + ad.sqh)
+            SPress(ad.cx, f3, ad.cw, ad.R, false, false, ap.adv and ad.pg == 3, ap.sq_open, 0, "Square Corners")
+            SText(ad.cx + 12, f3, ad.R, ad.cw - 24 - 28, "Square Corners", "Programs whose windows are not rounded", true)
+            image iw_pan_down { at: ad.cx + ad.cw - 12 - 16, f3 + ad.R / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: not ap.sqo }
+            image iw_pan_up { at: ad.cx + ad.cw - 12 - 16, f3 + ad.R / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: ap.sqo }
+            group {
+                show: ap.sqo
+                box { from: ad.cx, f3 + ad.R; size: ad.cw, ad.sqh; color: st.fg; opacity: 0.03 }
+                SSep(ad.cx, f3 + ad.R - 1, ad.cw)
+                text "No programs found" { at: ad.cx + 12, f3 + ad.R + sx.row / 2; anchor: left center; show: apsq.count == 0
+                     size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                for m in apsq {
+                    let ry = f3 + ad.R + m.index * sx.row
+                    SPress(ad.cx, ry, ad.cw, sx.row, false, false, ap.adv and ap.sqo and ad.pg == 3, ap.sq_tog, m.index, m.name)
+                    SText(ad.cx + 24, ry, sx.row, ad.cw - 36 - 46 - 12, m.name, "", false)
+                    box { from: ad.swx, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(m.out, accent_bg_color, st.fg); opacity: if(m.out, 1, 0.15) }
+                    ellipse { at: ad.swx + if(m.out, 33, 13), ry + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+                    ellipse { at: ad.swx + if(m.out, 33, 13), ry + sx.row / 2; radius: 10; color: #ffffff }
+                    SSep(ad.cx, ry + sx.row - 1, ad.cw)
+                }
+            }
         }
         }
         // what scrolled out of the pages takes no presses: the header bar's
@@ -1866,6 +1905,7 @@ part SettingsAppearance {
     on change ap.adv { ap.adsc = 0 }
     on change ap.advp { ap.adsc = 0 }
     on still ap.mxo for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
+    on still ap.sqo for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
     on still ap.clk2 for 50ms while ap.adsc > max(ad.fullp - ad.h, 0) { ap.adsc = max(ad.fullp - ad.h, 0) }
     on ap.mat_ok { ap.need_mat = false; st.modal = false }
     on key Escape while ap.need_mat { ap.need_mat = false; st.modal = false }

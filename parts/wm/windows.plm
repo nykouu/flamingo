@@ -283,7 +283,8 @@ part Windows {
         // square only maximized or fullscreen: tiled windows (the layout, or a
         // half of the screen) keep their corners
         let sq = edge and not (wm.rtiled[i] or wm.tile.$i > 0)
-        let r = if(sq, 0, adw.window_radius)
+        // (and a program chosen in Settings to keep square corners: wm.sq)
+        let r = if(sq or wm.sq.$i, 0, adw.window_radius)
         let bd = wm.bd.$i
         // Static Workspace in the overview: what is outside its workspace's
         // rounded card is cut away (the group's own coordinates are the
