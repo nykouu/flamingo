@@ -321,10 +321,26 @@ function pipCame(w) {
 function pipArea(w) {
     return workspace.clientArea(KWin.PlacementArea, w.output, workspace.currentDesktop);
 }
+// (put there again while it settles: something places it after it comes,
+// KWin's own placement once it is shown or the browser once it knows the
+// video's shape, and it went back to the middle of the screen; not once
+// the user has taken it)
+const PIP_SETTLE = 2500;
 function pipPut(w, json) {
     let was;
     try { was = JSON.parse(String(json || "{}")); } catch (e) { return; }
     if (w.deleted || !was || typeof was.x !== "number") return;
+    const until = Date.now() + PIP_SETTLE;
+    let taken = false;
+    w.interactiveMoveResizeStarted.connect(() => { taken = true; });
+    const again = () => {
+        if (!taken && !w.deleted && Date.now() < until && !w.move && !w.resize) pipAt(w, was);
+    };
+    w.frameGeometryChanged.connect(again);
+    w.outputChanged.connect(again);
+    pipAt(w, was);
+}
+function pipAt(w, was) {
     const out = workspace.screens.find((o) => o.name === was.screen) || w.output;
     const a = workspace.clientArea(KWin.PlacementArea, out, workspace.currentDesktop);
     const g = Object.assign({}, w.frameGeometry);
@@ -339,7 +355,8 @@ function pipPut(w, json) {
     y = Math.max(a.y, Math.min(y, a.y + a.height - g.height));
     g.x = Math.round(x);
     g.y = Math.round(y);
-    w.frameGeometry = g;
+    // (already there: a change of its own geometry asks again)
+    if (Math.abs(g.x - w.frameGeometry.x) > 1 || Math.abs(g.y - w.frameGeometry.y) > 1) w.frameGeometry = g;
 }
 function pipKeep(w) {
     const g = w.frameGeometry;
