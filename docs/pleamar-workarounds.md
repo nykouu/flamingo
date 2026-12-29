@@ -470,12 +470,11 @@ copy's place (mon.slot.N, mon.sbase) when the pointer is over the desktop,
 the bar or a title bar, and parts/wm/windows.plm sends a new window to the
 pointer's monitor. Drop both once pleamar says which copy the pointer is on.
 
-## Letters on monitors of different scales (2026-12-28)
+## Known: letters on monitors of different scales (2026-12-29)
 
 pleamar paints text once, at the finest sheet's scale (render.rs, `finest`),
-and shrinks it for the other monitors; its slight hinting (text.rs,
-`BlueLines`) snaps the letters' lines to that scale's pixels. With a 130 %
-monitor beside a 100 % one, the letters on the 100 % one lost their tops (the
-clock's 8). tools/flamingo-lite.sh starts the Plasma shell with
-`PLEAMAR_FONT_HINTING=none` unless it is set. Drop it once pleamar paints each
-scale's letters on their own, or does not hint at a scale that is not whole.
+and shrinks it for the other monitors. With a 130 % monitor beside a 100 %
+one, the letters on the 100 % one come out soft, with their tops and edges
+shaved (the taskbar clock's 8, the desktop icons' names). No workaround in
+Flamingo: `PLEAMAR_FONT_HINTING=none` was tried and did not help. Needs
+pleamar to paint each scale's letters on their own.

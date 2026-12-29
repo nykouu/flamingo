@@ -110,12 +110,6 @@ start() {
     trap 'rm -f "$PIDF"; [ -n "$child" ] && kill "$child" 2>/dev/null; exit 0' TERM INT HUP
     ends=""
     portal &
-    # (pleamar paints every letter once, at the finest monitor's scale, and
-    # shrinks it for the others; its hinting then sets the letters' lines on
-    # that scale's pixels, and on a 100 % monitor beside a 130 % one their tops
-    # came out shaved (the clock's 8, 2026-12-28). Unhinted, until pleamar
-    # paints each scale's letters on their own: docs/pleamar-workarounds.md)
-    export PLEAMAR_FONT_HINTING="${PLEAMAR_FONT_HINTING:-none}"
     while :; do
         dialogs
         pleamar --scene "$R/$(scene)" --no-hud --answer-as wm &
