@@ -52,6 +52,10 @@ return function(opt)
 			if mine ~= mon_gen or k > 3 then return end
 			local made = text["lite.rname"] or ""
 			if k == (tonumber(fact["lite.rmain"]) or 0) and (made == name or k == 0) then return end
+			-- (not from a headless look, .status/look.request: its monitor is
+			-- not the desktop's, and flamingo-lite.sh restart stopped the
+			-- owner's real shell, 2026-12-28)
+			if (sys.ask("env", "PLEAMAR_HEADLESS_PNG") or "") ~= "" then return end
 			log("lite: the primary monitor is " .. name .. ": the shell starts again there")
 			run("sh", { "-c", [[
 f="${XDG_RUNTIME_DIR:-/tmp}/flamingo-lite.main"

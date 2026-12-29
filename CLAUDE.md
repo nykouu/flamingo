@@ -554,6 +554,11 @@ What Flamingo works around and could drop once pleamar has it is kept in
   monitors (it wrote `lite.rname = "HEADLESS-1"`, and the owner's bar left
   for a monitor that is not there): give it the real session's
   `WAYLAND_DISPLAY` (wayland-1 on Plasma) and `FLAMINGO_REAL_BUS`.
+- Never look at `lite-run.plm` / `lite-taskbar.plm` in a headless look: its
+  logic took the headless monitor for a new primary one and ran
+  `tools/flamingo-lite.sh restart`, which stopped the owner's real shell
+  (2026-12-28). logic/litemain.luau now skips that in a headless run
+  (PLEAMAR_HEADLESS_PNG); check lite.plm's look with `pleamar --check`.
 - A headless look started from a Plasma session has its XDG_CURRENT_DESKTOP:
   a tool that asks whether this is KDE (tools/screenshot.py) then reaches the
   owner's real KWin. Set it to pleamar first.
