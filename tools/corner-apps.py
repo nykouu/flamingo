@@ -17,6 +17,7 @@ StartupWMClass and its command's name. Windows of programs without a
 """
 import configparser
 import json
+import shlex
 import os
 import sys
 
@@ -61,7 +62,12 @@ def read(path):
 
 
 def exe_of(e):
-    exe = (e.get("Exec") or "").split()
+    # (as the desktop entry spec splits it: Exec="/path/to/prog" --x, quoted,
+    # gave the name `prog"`, which KWin's config was refused)
+    try:
+        exe = shlex.split(e.get("Exec") or "")
+    except ValueError:
+        exe = (e.get("Exec") or "").replace('"', " ").split()
     # (env VAR=… prog: the program's own name)
     while exe and (exe[0] == "env" or "=" in exe[0]):
         exe = exe[1:]
@@ -78,8 +84,8 @@ def keys_of(did, e, shared):
     exe = exe_of(e)
     if exe and exe not in shared:
         k.add(exe)
-    k.discard("")
-    return sorted(k)
+    # (only what kwinrc's key can carry: tools/lite-windows.py refuses the rest)
+    return sorted(x for x in k if x and all(c.isalnum() or c in "._-" for c in x))
 
 
 def programs():

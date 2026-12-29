@@ -1184,7 +1184,8 @@ def watch_kwin():
         # (a colour as #rrggbb too: Flamingo Glass's outline)
         if re.fullmatch(r"#[0-9a-fA-F]{6}", v):
             return True
-        return v != "" and v.replace("-", "").replace("_", "").replace(".", "").isalnum()
+        # (and commas: a list, Flamingo Glass's SquareWindows)
+        return v != "" and v.replace("-", "").replace("_", "").replace(".", "").replace(",", "").isalnum()
 
     pending = {"reconf": 0, "effects": set()}
     # kwinrc's effect groups the shell writes, and the effect that reads each:
