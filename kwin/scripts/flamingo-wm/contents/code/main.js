@@ -51,7 +51,8 @@
     pointer (FlamingoScrollPrevious / Next, which kwin/native/flamingo-scroll
     invokes: a script never hears the wheel).
 
-    Picture-in-picture windows (a browser's video) stay above the others.
+    Picture-in-picture windows (a browser's video) stay above the others, and
+    open where the last one was left.
 
     Its settings are kwinrc's [Script-flamingo-wm] (Dynamic, Count, Tiling,
     TilingMode, Gap, PerWorkspace, Layouts, Immersive), written by the shell and read again whenever KWin is
@@ -302,13 +303,51 @@ function guardMinimize(w) {
 // is all that says what it is ("Picture-in-Picture", Firefox and what is made
 // from it; "Picture in picture", Chromium and its kin). Kept above once, when
 // it gets that title, so Keep Above turned off by hand stays off.
+// It also opens where the last one was left (tools/lite-windows.py keeps it,
+// ~/.config/flamingo/pip.json): by the corner of its screen's work area it was
+// nearest, so a video of another shape keeps to the same corner, and inside
+// that area.
 const PIP = /^picture[- ]in[- ]picture$/i;
 const pipped = new Set();
 function pipCame(w) {
     if (!w.deleted && !pipped.has(w) && PIP.test(String(w.caption || "").trim())) {
         pipped.add(w);
         w.keepAbove = true;
+        callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "PipGet", (json) => pipPut(w, json));
+        w.interactiveMoveResizeFinished.connect(() => pipKeep(w));
+        w.closed.connect(() => pipKeep(w));
     }
+}
+function pipArea(w) {
+    return workspace.clientArea(KWin.PlacementArea, w.output, workspace.currentDesktop);
+}
+function pipPut(w, json) {
+    let was;
+    try { was = JSON.parse(String(json || "{}")); } catch (e) { return; }
+    if (w.deleted || !was || typeof was.x !== "number") return;
+    const out = workspace.screens.find((o) => o.name === was.screen) || w.output;
+    const a = workspace.clientArea(KWin.PlacementArea, out, workspace.currentDesktop);
+    const g = Object.assign({}, w.frameGeometry);
+    // (its offsets from the corner it was nearest, kept)
+    const right = was.x + was.width / 2 > was.ax + was.aw / 2;
+    const below = was.y + was.height / 2 > was.ay + was.ah / 2;
+    const dx = right ? was.ax + was.aw - (was.x + was.width) : was.x - was.ax;
+    const dy = below ? was.ay + was.ah - (was.y + was.height) : was.y - was.ay;
+    let x = right ? a.x + a.width - dx - g.width : a.x + dx;
+    let y = below ? a.y + a.height - dy - g.height : a.y + dy;
+    x = Math.max(a.x, Math.min(x, a.x + a.width - g.width));
+    y = Math.max(a.y, Math.min(y, a.y + a.height - g.height));
+    g.x = Math.round(x);
+    g.y = Math.round(y);
+    w.frameGeometry = g;
+}
+function pipKeep(w) {
+    const g = w.frameGeometry;
+    const a = pipArea(w);
+    callDBus("org.flamingo.Lite", "/Lite", "org.flamingo.Lite", "PipPlace", JSON.stringify({
+        x: g.x, y: g.y, width: g.width, height: g.height, screen: String(w.output ? w.output.name : ""),
+        ax: a.x, ay: a.y, aw: a.width, ah: a.height
+    }));
 }
 
 // Super+Q (tools/plasma-shortcuts.py): the focused program's window closed,

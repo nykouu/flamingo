@@ -678,7 +678,12 @@ def watch_kwin():
         "<method name='ShareCancel'/>"
         "<method name='ShareList'><arg type='s' direction='out'/></method>"
         "<method name='FolderOpen'><arg type='s' direction='out'/></method>"
+        "<method name='PipPlace'><arg type='s' direction='in'/></method>"
+        "<method name='PipGet'><arg type='s' direction='out'/></method>"
         "</interface></node>" % IFACE)
+    # Where the last picture-in-picture window was (kwin/scripts/flamingo-wm
+    # pipKeep): {x, y, width, height, screen}, kept between sessions
+    PIP = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo", "pip.json")
     # what the shell last said of itself (`state …`), for the overview effect;
     # its process is the one that started this (the shell's own surfaces are
     # found by it)
@@ -984,6 +989,25 @@ def watch_kwin():
                     say({"edit": c})
             except ValueError:
                 pass
+        elif method == "PipPlace":
+            try:
+                g = json.loads(params.unpack()[0])
+                if isinstance(g, dict) and all(isinstance(g.get(k), (int, float)) for k in ("x", "y", "width", "height")):
+                    os.makedirs(os.path.dirname(PIP), exist_ok=True)
+                    tmp = PIP + ".tmp"
+                    with open(tmp, "w") as f:
+                        json.dump({k: g[k] for k in ("x", "y", "width", "height", "screen", "ax", "ay", "aw", "ah") if k in g}, f)
+                    os.replace(tmp, PIP)
+            except (ValueError, OSError):
+                pass
+        elif method == "PipGet":
+            try:
+                with open(PIP) as f:
+                    v = f.read().strip() or "{}"
+            except OSError:
+                v = "{}"
+            inv.return_value(GLib.Variant("(s)", (v,)))
+            return
         elif method == "FolderOpen":
             v, shell["open"] = shell["open"], ""
             inv.return_value(GLib.Variant("(s)", (v,)))
