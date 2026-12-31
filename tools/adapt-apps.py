@@ -1124,6 +1124,10 @@ POPUP = ("wcol_menu_back", "wcol_tooltip", "wcol_pie_menu", "wcol_pulldown")
 # toggles in headers, the select modes—: a lighter surface, not the accent)
 PRESSED = ("wcol_tool", "wcol_toolbar_item", "wcol_radio", "wcol_toggle", "wcol_regular", "wcol_tab",
            "wcol_pulldown")
+# (rows chosen in a list —vertex groups, shape keys, UV maps— and the item
+# under the pointer in a menu: the highlight of the outliner's and the file
+# browser's rows, the text in its own colour, not the accent's dark)
+HIGHLIGHT = ("wcol_list_item", "wcol_menu_item")
 # (Blender 4 and 5 name some of these differently: whatever this one has)
 SPACE = (("back", "view"), ("header", "frame"), ("header_text", "fg"), ("header_text_hi", "accent"),
          ("text", "fg"), ("text_hi", "accent"), ("title", "fg"), ("button", "bg"), ("button_title", "fg"),
@@ -1194,6 +1198,10 @@ def apply(c):
         if name in PRESSED and "pressed" in c:
             for k in ("inner_sel", "outline_sel"):
                 _set(w, k, c["pressed"])
+            _set(w, "text_sel", c["fg"])
+        if name in HIGHLIGHT and "sel2" in c:
+            for k in ("inner_sel", "outline_sel"):
+                _set(w, k, c["sel2"])
             _set(w, "text_sel", c["fg"])
         if name == "wcol_tab" and "tab" in c:
             # (the Properties editor's tabs, as Catppuccin's: flat on the
