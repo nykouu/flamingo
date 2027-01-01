@@ -4693,6 +4693,28 @@ body:has(.umbrel-photos-map) [data-window-slot="photos"] nav.umbrel-photos-actio
 :is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :first-child { border-radius: 9px 0 0 9px; }
 :is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :last-child { border-radius: 0 9px 9px 0; }
 }
+/* The windows (modules/window-manager/window-host.tsx) float over the dock, as
+   Machines does, where umbrelOS runs them off the bottom of the page under it:
+   all four corners round, 12 px above the dock (83 px of the page's bottom).
+   Files, Settings and the App Store fit themselves to the window; Photos
+   measures the page, so its heights give up the same 95 px. Not on phones,
+   tablets or a page too short for it: umbrelOS's sheet stays there */
+@media (min-width: 1024px) and (min-height: 600px) {
+.umbrel-sheet-zoom[data-window] { bottom: 95px; height: calc(100dvh - 155px - var(--safe-top)); border-radius: 15px; }
+.umbrel-sheet-zoom[data-window] .umbrel-window-surface-top { border-radius: 15px; }
+.umbrel-sheet-zoom[data-window] .pt-\\(--page-top\\) > .mt-4.w-full.shrink-0[style*="height"]:last-child { height: 8px; }
+[data-window-slot="photos"] .grid > nav.z-10 { height: calc(100vh - 201px); }
+[data-window-slot="photos"] .grid > nav.z-10::before { bottom: 0; }
+[data-window-slot="photos"] .umbrel-photos-column > .flex-col > div[style*="--umbrel-photos-inset"] { height: calc(100vh - 119px); }
+[data-window-slot="photos"] .umbrel-photos-column div[class*="lg:mt-(--umbrel-photos-drop)"] { height: calc(100vh - 217px); }
+}
+/* the bar a page keeps at its top once scrolled (providers/sheet-sticky-header.tsx)
+   the window's colour, not black */
+[data-surface-state] .umbrel-window-surface-top.bg-black { background: %(base)s; }
+/* Install, Open and Update (components/progress-button.tsx) capsules, as
+   Flamingo Store's */
+button[data-progressing].rounded-full.rounded-full.rounded-full { border-radius: 99px; font-weight: 700; }
+[data-testid="app-top"] button[data-progressing].rounded-full, [data-testid="app-scroll-hero"] button[data-progressing].rounded-full { height: 42px; padding: 0 32px; font-size: 15px; }
 /* Machines (features/machines/index.tsx) a window as the others: umbrelOS
    floats its name and close button over the blurred home screen, above a
    see-through panel. Here the home screen's own things step out of the way
