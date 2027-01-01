@@ -4613,6 +4613,26 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) > div:last-child > div:last-child { padding: 6px 0 0 12px; }
 [data-close-surface="sheet"] { top: 11px; right: 11px; }
 }
+/* the App Store's header (features/app-store/components/store-header.tsx, its
+   wide one; a phone's is another) as Flamingo Store's: no title, the search
+   field round, 375 px wide, in the middle at the window's top, over the
+   categories. umbrelOS folds the two rows into one as the page scrolls, which
+   leaves no middle for the field: here they stay as they are, at the top,
+   on the window's colour */
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) .pt-\\(--page-top\\):has([data-testid="store-header-anchor"]) { padding-top: 0; }
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-testid="store-header-anchor"] { height: 98px; }
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-testid="store-header-anchor"][style*="36px"] { height: 42px; }
+[data-testid="store-scroll-header"] > div > div:has(> h2) { opacity: 0; }
+[data-testid="store-scroll-header"] > div > div:has(> .max-w-\\[200px\\]) { left: 0; right: 0; height: 38px; top: 4px; transform: none; justify-content: flex-end; }
+[data-testid="store-scroll-header"] > div > div:has(> .umbrel-hide-scrollbar), [data-testid="store-scroll-header"] > div > div:has(a[aria-current]) { right: 0; transform: translateY(54px); }
+[data-window-slot="app-store"] [data-testid="store-scroll-header"] div.rounded-full.max-w-\\[200px\\] { position: absolute; left: 50%%; top: 0; transform: translateX(-50%%); width: 375px; max-width: calc(100%% - 320px); height: 38px; border-radius: 99px; padding: 0 12px; gap: 9px; background-color: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="app-store"] [data-testid="store-scroll-header"] div.rounded-full.max-w-\\[200px\\]:focus-within { box-shadow: 0 0 0 2px rgb(%(acc_trip)s / 0.5); }
+[data-window-slot="app-store"] [data-testid="store-scroll-header"] div.rounded-full.max-w-\\[200px\\] > svg { color: %(text)s; opacity: 1; }
+[data-window-slot="app-store"] [data-testid="store-scroll-header"] div.rounded-full.max-w-\\[200px\\] input { font-size: 15px; letter-spacing: normal; color: %(text)s; }
+[data-window-slot="app-store"] [data-testid="store-scroll-header"] div.rounded-full.max-w-\\[200px\\] input::placeholder { color: rgb(%(text_trip)s / 0.55); opacity: 1; }
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] { height: 104px; }
+[data-window-slot="app-store"]:has([data-testid="store-header-anchor"][style*="36px"]) [data-surface-state] { height: 46px; }
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] > button { background: %(base)s; border: none; box-shadow: none; opacity: 1; }
 /* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
    dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
    style's background over the picture's lightness (the owner's, 2027-01-01) */
