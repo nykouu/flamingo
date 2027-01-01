@@ -106,35 +106,6 @@ part ScreenShare {
         box { from: ss.x + 0.5, ss.y + 0.5; size: ss.w - 1, ss.h - 1; corner: adw.window_radius; stroke: 1; color: #000000; opacity: 0.1 * dk + 0.05 }
         zone box ss.win { from: ss.x, ss.y; size: ss.w, ss.h; corner: adw.window_radius; active: ss.on; label: "Share Screen"; role: region }
 
-        // ---- the header bar
-        box { from: ss.x, ss.y; size: ss.w, ss.hb; corner: adw.window_radius; color: adw.headerbar_bg_color }
-        box { from: ss.x, ss.y + adw.window_radius; size: ss.w, ss.hb - adw.window_radius; color: adw.headerbar_bg_color }
-        box { from: ss.x, ss.y + ss.hb - 1; size: ss.w, 1; color: #000006; opacity: adw.headerbar_shade_a }
-        text "Share Screen" { at: ss.x + ss.w / 2, ss.y + ss.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui
-                              color: adw.window_fg_color; opacity: adw.window_fg_a }
-        // Cancel: a flat text button; Share: suggested
-        measure ss.cm
-        measure ss.sm
-        text "Cancel" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.cm }
-        text "Share" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.sm }
-        let ss.cbw = ss.cm.width + 34
-        let ss.sbw = ss.sm.width + 34
-        let ss.by = ss.y + round((ss.hb - 34) / 2)
-        box { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; color: adw.window_fg_color
-              opacity: adw.hover_a * ssc.hover + adw.active_a * ssc.pressed }
-        text "Cancel" { at: ss.x + 7 + ss.cbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui
-                        color: adw.window_fg_color; opacity: adw.window_fg_a }
-        zone box ssc { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; cursor: pointer; active: ss.on; label: "Cancel"; role: button }
-        group {
-            opacity: if(ss.can, 1, 0.5)
-            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius
-                  color: mix(accent_bg_color, mix(accent_bg_color, #000000, 0.2), sss.pressed * ss.can) }
-            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; color: #ffffff; opacity: 0.1 * sss.hover * ss.can }
-            text "Share" { at: ss.x + ss.w - 7 - ss.sbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
-        }
-        zone box sss { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; cursor: if(ss.can, pointer, default)
-                       active: ss.on and ss.can; label: "Share"; role: button }
-
         // ---- the content (scrolls past 500 px)
         zone box ss.cz { from: ss.x, ss.y + ss.hb; size: ss.w, ss.view; active: ss.on; label: "What to share"; role: region }
         group {
@@ -296,6 +267,39 @@ part ScreenShare {
                 on press ssall { ss.selm = if(ss.selm == 9, -1, 9) }
             }
         }
+
+        // ---- the header bar, after the content: what scrolls under it, and past
+        // the window's foot, is still there for the mouse (the clip only hides
+        // it), and these take it
+        zone box ss.hz { from: ss.x, ss.y; size: ss.w, ss.hb; active: ss.on; label: "Share Screen"; role: region }
+        zone box ss.fz { from: 0, ss.y + ss.h; size: screen.width, max(screen.height - ss.y - ss.h, 0); active: ss.on; label: "Share Screen"; role: region }
+        box { from: ss.x, ss.y; size: ss.w, ss.hb; corner: adw.window_radius; color: adw.headerbar_bg_color }
+        box { from: ss.x, ss.y + adw.window_radius; size: ss.w, ss.hb - adw.window_radius; color: adw.headerbar_bg_color }
+        box { from: ss.x, ss.y + ss.hb - 1; size: ss.w, 1; color: #000006; opacity: adw.headerbar_shade_a }
+        text "Share Screen" { at: ss.x + ss.w / 2, ss.y + ss.hb / 2; anchor: center; size: font.base; weight: 700; family: font.ui
+                              color: adw.window_fg_color; opacity: adw.window_fg_a }
+        // Cancel: a flat text button; Share: suggested
+        measure ss.cm
+        measure ss.sm
+        text "Cancel" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.cm }
+        text "Share" { at: -4000, -4000; size: font.base; weight: 700; family: font.ui; color: #000000; measure: ss.sm }
+        let ss.cbw = ss.cm.width + 34
+        let ss.sbw = ss.sm.width + 34
+        let ss.by = ss.y + round((ss.hb - 34) / 2)
+        box { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; color: adw.window_fg_color
+              opacity: adw.hover_a * ssc.hover + adw.active_a * ssc.pressed }
+        text "Cancel" { at: ss.x + 7 + ss.cbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui
+                        color: adw.window_fg_color; opacity: adw.window_fg_a }
+        zone box ssc { from: ss.x + 7, ss.by; size: ss.cbw, 34; corner: adw.button_radius; cursor: pointer; active: ss.on; label: "Cancel"; role: button }
+        group {
+            opacity: if(ss.can, 1, 0.5)
+            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius
+                  color: mix(accent_bg_color, mix(accent_bg_color, #000000, 0.2), sss.pressed * ss.can) }
+            box { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; color: #ffffff; opacity: 0.1 * sss.hover * ss.can }
+            text "Share" { at: ss.x + ss.w - 7 - ss.sbw / 2, ss.by + 17; anchor: center; size: font.base; weight: 700; family: font.ui; color: accent_fg_color }
+        }
+        zone box sss { from: ss.x + ss.w - 7 - ss.sbw, ss.by; size: ss.sbw, 34; corner: adw.button_radius; cursor: if(ss.can, pointer, default)
+                       active: ss.on and ss.can; label: "Share"; role: button }
     }
     on scroll ss.cz while ss.on { ss.scroll = clamp(ss.scroll - wheel * 40, 0, max(ss.content - ss.view, 0)) }
     // the answers (the scene's one copy on the primary monitor gives them)

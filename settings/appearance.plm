@@ -1486,7 +1486,6 @@ part SettingsAppearance {
         let apd.y0 = round(st.H / 2 - apd.h / 2)
         SDialog(apd.w, apd.h, ap.aad)
         text "Style Applications" { at: st.W / 2, apd.y0 + 47 / 2; anchor: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
-        SButton(apd.x0 + apd.w - 6 - 80, apd.y0 + 6, 80, "Done", false, true, ap.aad, ap.aad_done, 0)
         SCard(apd.x0 + 12, apd.y0 + 47 + 12, apd.w - 24, apd.vis)
         zone box apds { from: apd.x0 + 12, apd.y0 + 47 + 12; size: apd.w - 24, apd.vis; active: ap.aad; label: "Programs"; role: list }
         text "None of the programs it can adapt is installed" { at: st.W / 2, apd.y0 + 47 + 12 + sx.row / 2; anchor: center; show: apaa.count == 0
@@ -1533,6 +1532,13 @@ part SettingsAppearance {
           }
         }
     }
+    // (its header bar again, over the rows scrolled under it)
+    group {
+        show: ap.aad and st.page == pg.appearance
+        zone box apd.hs { from: round(st.W / 2 - 230), round(st.H / 2 - (47 + 12 + apd.vis + 24) / 2); size: 460, 47; active: ap.aad; label: "Dialog"; role: region; handle: self }
+        SButton(round(st.W / 2 - 230) + 460 - 6 - 80, round(st.H / 2 - (47 + 12 + apd.vis + 24) / 2) + 6, 80, "Done", false, true, ap.aad, ap.aad_done, 0)
+    }
+    on double apd.hs { toggle maximize self }
     on scroll apds { ap.aascroll = clamp(ap.aascroll - wheel * sx.row, 0, apd.max) }
     on change ap.aad { ap.aascroll = 0; ap.wsx = false }
     // (closed, the list is shorter: not scrolled past its end)

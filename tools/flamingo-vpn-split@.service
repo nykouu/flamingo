@@ -1,9 +1,10 @@
 # Flamingo's VPN split tunneling, for one user (%i): marks the traffic of the
 # apps that user chose (Settings › Network › a VPN › Split Tunneling) and
-# routes it around the VPN or through it. Root's own copy of the helper,
+# routes it around the VPN or through it; and holds the network back when a VPN
+# with Kill Switch on goes down by itself. Root's own copy of the helper,
 # never the user's file. Installed by Flamingo's installer (docs/deploy.md).
 [Unit]
-Description=Flamingo VPN split tunneling for %i
+Description=Flamingo VPN split tunneling and kill switch for %i
 After=NetworkManager.service
 Wants=NetworkManager.service
 

@@ -31,7 +31,7 @@
 part SettingsNetwork {
     fact nw.ok = true                   // NetworkManager answers
     model nweth max 4 { status: text; on: bool; avail: bool; has: bool }
-    model nwvpn max 24 { name: text; on: bool }
+    model nwvpn max 24 { name: text; on: bool; blk: bool }   // blk: its kill switch holds everything back
     text nw.proxy_state = "Off"
     text nw.err = ""                    // why a VPN's file could not be imported
     fact nw.err_on = false
@@ -122,7 +122,9 @@ part SettingsNetwork {
                 let j = v.index
                 let ry = nw.vcy + j * sx.row
                 SSep(st.px, ry + sx.row - 1, st.pw) { show: j < nw.nv - 1 }
-                text v.name { at: st.px + 12, ry + sx.row / 2; anchor: left center; width: st.pw - 12 - 46 - 12 - 34 - 18; lines: 1
+                text "Internet access is blocked until it reconnects" { at: st.px + 12, ry + sx.row / 2 + 10; anchor: left center; width: st.pw - 12 - 46 - 12 - 34 - 18; lines: 1; show: v.blk
+                              size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                text v.name { at: st.px + 12, ry + sx.row / 2 - if(v.blk, 9, 0); anchor: left center; width: st.pw - 12 - 46 - 12 - 34 - 18; lines: 1
                               size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
                 let vsx = st.px + st.pw - 12 - 34 - 6 - 46
                 box { from: vsx, ry + sx.row / 2 - 13; size: 46, 26; corner: 13; color: st.fg; opacity: if(v.on, 0, 0.15 + 0.05 * nwvs.hover) }
@@ -369,6 +371,11 @@ part SettingsNetwork {
     // 0 off, 1 the apps go around the VPN, 2 only the apps go through it;
     // the helper: 0 not installed, 1 installed and stopped, 2 running
     fact ed.isvpn = false
+    // Kill Switch (a VPN's; Flamingo's own too, the same helper): ksok: the
+    // helper that is running knows it
+    fact ed.kill = false
+    fact ed.ksok = false
+    text ed.ksub = ""
     fact ed.spm = 0
     fact ed.sph = 2
     fact ed.splo = false                 // the app list has come
@@ -380,7 +387,7 @@ part SettingsNetwork {
     event ed.apply ->
     event ed.cancel ->
     event ed.remove ->
-    event ed.sw ->                      // 0 automatically, 1 all users, 2 metered, 3 automatic DNS, 4 automatic routes, 5 only its network
+    event ed.sw ->                      // 0 automatically, 1 all users, 2 metered, 3 automatic DNS, 4 automatic routes, 5 only its network, 6 kill switch
     event ed.m4set ->
 
     on change ed.open while ed.open { st.modal = true; ed.tab = 0; ed.scroll = 0 }
@@ -392,6 +399,7 @@ part SettingsNetwork {
     on ed.sw(k) while k == 3 { ed.adns = not ed.adns }
     on ed.sw(k) while k == 4 { ed.aroutes = not ed.aroutes }
     on ed.sw(k) while k == 5 { ed.never = not ed.never }
+    on ed.sw(k) while k == 6 and (ed.ksok or ed.kill) { ed.kill = not ed.kill }
     on ed.m4set(k) { ed.m4 = k }
 
     let ed.w = 600
@@ -409,7 +417,8 @@ part SettingsNetwork {
     let ed.ph = if(ed.active and ed.np > 0, ed.np * sx.row2 + 24, 0)
     let ed.sy = ed.d0 + ed.ph
     let ed.mh = 74                                  // the metered row: its title and subtitle wrap
-    let ed.ry = ed.sy + 2 * sx.row + ed.mh + 24
+    let ed.ky = ed.sy + 2 * sx.row + ed.mh + 24     // Kill Switch (a VPN's)
+    let ed.ry = ed.ky + if(ed.isvpn, sx.row2 + 24, 0)
     let ed.dend = ed.ry + sx.row + 24
     // IPv4
     let ed.i0 = ed.top + 24 - ed.scroll
@@ -450,28 +459,6 @@ part SettingsNetwork {
             shadow: 0, 8, 24, 0.3
             box { from: ed.x, ed.y; size: ed.w, ed.h; corner: 15 }
         }
-        // the header bar: Cancel, the name, Apply
-        zone box ed.hz { from: ed.x, ed.y; size: ed.w, 47; active: ed.open; label: "Dialog"; role: region; handle: self }
-        on double ed.hz { toggle maximize self }
-        SButton(ed.x + 6, 6 + ed.y, 80, "Cancel", false, false, ed.open, ed.cancel, 0)
-        text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
-        SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
-        // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
-        // (a VPN has a third: Split Tunneling)
-        repeat t in 0..3 {
-            let tw = if(ed.isvpn, 140, 90)
-            let tx = ed.x + ed.w / 2 - if(ed.isvpn, 1.5, 1) * tw + t * tw
-            group {
-            show: t < 2 or ed.isvpn
-            box { from: tx, ed.y + 47; size: tw, ed.tab_h; color: st.fg; opacity: adw.hover_a * edt.$t.hover }
-            text pick(t, "Details", "IPv4", "Split Tunneling") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
-            box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
-            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and (t < 2 or ed.isvpn); label: pick(t, "Details", "IPv4", "Split Tunneling"); role: tab; selected: ed.tab == t }
-            }
-            on press edt.$t { ed.tab = t; ed.scroll = 0 }
-        }
-        box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
-
         group {
             clip box { from: ed.x, ed.top; size: ed.w, ed.y + ed.h - ed.top }
             zone box ed.sz { from: ed.x, ed.top; size: ed.w, ed.y + ed.h - ed.top; active: ed.open; label: "Connection"; role: region }
@@ -503,6 +490,17 @@ part SettingsNetwork {
                 text "Software updates and other large downloads will not be started automatically." { at: ed.cx + 12, ed.my + 12 + round(font.base * 1.3) + 2; anchor: left top; width: ed.cw - 24 - 46 - 12; lines: 2
                      size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
                 ESwitch(ed.my, ed.mh, ed.metered, 2, "Metered connection")
+                group {
+                    show: ed.isvpn
+                    SCard(ed.cx, ed.ky, ed.cw, sx.row2)
+                    group {
+                        opacity: if(ed.ksok or ed.kill, 1, 0.5)
+                        text "Kill Switch" { at: ed.cx + 12, ed.ky + 18; anchor: left center; size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+                        ESwitch(ed.ky, sx.row2, ed.kill, 6, "Kill Switch")
+                    }
+                    text ed.ksub { at: ed.cx + 12, ed.ky + 38; anchor: left center; width: ed.cw - 24 - 46 - 12; lines: 1
+                         size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+                }
                 // Adw.ButtonRow.destructive-action
                 SCard(ed.cx, ed.ry, ed.cw, sx.row)
                 box { from: ed.cx, ed.ry; size: ed.cw, sx.row; corner: adw.card_radius; color: st.fg; opacity: adw.hover_a * ed.rmz.hover + 0.09 * ed.rmz.pressed }
@@ -622,6 +620,32 @@ part SettingsNetwork {
                 }
             }
         }
+        // (after the pages: their rows scrolled under here are still there for
+        // the mouse, a clip only hides them)
+        zone box ed.hs { from: ed.x, ed.y; size: ed.w, ed.top - ed.y; active: ed.open; label: "Dialog"; role: region }
+        zone box ed.bs { from: 0, ed.y + ed.h; size: st.W, max(st.H - ed.y - ed.h, 0); active: ed.open; label: "Dialog"; role: region }
+        // the header bar: Cancel, the name, Apply
+        zone box ed.hz { from: ed.x, ed.y; size: ed.w, 47; active: ed.open; label: "Dialog"; role: region; handle: self }
+        on double ed.hz { toggle maximize self }
+        SButton(ed.x + 6, 6 + ed.y, 80, "Cancel", false, false, ed.open, ed.cancel, 0)
+        text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
+        // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
+        // (a VPN has a third: Split Tunneling)
+        repeat t in 0..3 {
+            let tw = if(ed.isvpn, 140, 90)
+            let tx = ed.x + ed.w / 2 - if(ed.isvpn, 1.5, 1) * tw + t * tw
+            group {
+            show: t < 2 or ed.isvpn
+            box { from: tx, ed.y + 47; size: tw, ed.tab_h; color: st.fg; opacity: adw.hover_a * edt.$t.hover }
+            text pick(t, "Details", "IPv4", "Split Tunneling") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
+            box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
+            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and (t < 2 or ed.isvpn); label: pick(t, "Details", "IPv4", "Split Tunneling"); role: tab; selected: ed.tab == t }
+            }
+            on press edt.$t { ed.tab = t; ed.scroll = 0 }
+        }
+        box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
+
     }
     on press ed.rmz { emit ed.remove }
     on press eda.0 { focus ed.addr }

@@ -931,8 +931,24 @@ missing ("Choose Flamingo again to show your colors").
   not the default route (`ipv4/ipv6.never-default yes`, set by Settings'
   Apply). DNS still goes where NetworkManager sends it. Uninstall: `sudo
   systemctl disable --now flamingo-vpn-split@$USER`, remove the two files.
-  Not done on this machine yet (the next `flamingo update` does it); not
-  tried with a real VPN yet.
+  Done on this machine (2026-12-16); split tunneling not tried with a real
+  VPN yet.
+- **Kill Switch** (the same helper and the same file, `"kill": true` on a VPN;
+  Settings › Network › a VPN's options › Details, 2027-01-01). Nothing more to
+  install but the newer helper (`flamingo update`, or the lines above and `sudo
+  systemctl restart flamingo-vpn-split@$USER`): with an older one Settings
+  greys the switch and says so. While that VPN is up it owns the nftables table
+  `inet flamingo_kill` (out: the VPN's device, its servers, the local network,
+  DHCP; names through the VPN when it has DNS servers of its own); the table
+  stays when the VPN goes down by itself, and goes when the user turns the VPN
+  or the switch off, deletes the connection or starts another VPN. State for
+  Settings: `/run/flamingo-vpn/USER.json`. It reads WireGuard's server
+  addresses from NetworkManager's files, and from `wg` when it is installed;
+  listens to NetworkManager with PyGObject (without it, turning the VPN off
+  holds too); says it blocked with `notify-send`. It starts up to 2 s after the
+  VPN is up, and is not for the time before the first connection. Tested in a
+  network namespace with the real NetworkManager and WireGuard: nothing got out
+  but the local network in any state; not with OpenVPN.
 - settings.conf gains `topbar_style` (opaque, blurred, transparent; without
   it, blurred when `fx_shell=1`) and `overview_on_login` (0 keeps the
   overview shut at login).

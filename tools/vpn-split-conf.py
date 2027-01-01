@@ -3,12 +3,14 @@
 helper that does it): the choices for each VPN, in
 ~/.config/flamingo/vpn-split.json, and whether the helper is there.
 
-  vpn-split-conf.py get UUID              {"mode", "apps", "helper"} as JSON
+  vpn-split-conf.py get UUID              {"mode", "apps", "helper", "kill"} as JSON
   vpn-split-conf.py set UUID MODE [APP…]  MODE: off, exclude or include;
                                           APP: a desktop id (firefox.desktop)
+  vpn-split-conf.py kill UUID on|off      the kill switch
 
 helper: "running" (flamingo-vpn-split@USER.service is active), "stopped"
-(installed, not running) or "missing" (the installer puts it in place).
+(installed, not running), "old" (running, from before the kill switch) or
+"missing" (the installer puts it in place).
 """
 import getpass
 import json
@@ -37,11 +39,24 @@ def read():
     return {"connections": {}}
 
 
+def write(conf):
+    os.makedirs(DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=DIR)
+    with os.fdopen(fd, "w") as f:
+        json.dump(conf, f, indent=1, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, PATH)
+
+
 def helper():
     unit = f"flamingo-vpn-split@{getpass.getuser()}.service"
     try:
         if subprocess.run(["systemctl", "is-active", "-q", unit]).returncode == 0:
-            return "running"
+            try:
+                with open(HELPER) as f:
+                    return "running" if "class KillSwitch" in f.read() else "old"
+            except OSError:
+                return "running"
     except OSError:
         pass
     return "stopped" if os.path.exists(HELPER) else "missing"
@@ -52,22 +67,28 @@ def main(a):
         c = read()["connections"].get(a[2].lower(), {})
         mode = c.get("mode") if c.get("mode") in ("exclude", "include") else "off"
         apps = [x for x in c.get("apps", []) if isinstance(x, str) and ID_RE.match(x)]
-        print(json.dumps({"mode": mode, "apps": apps, "helper": helper()}))
+        print(json.dumps({"mode": mode, "apps": apps, "helper": helper(), "kill": c.get("kill") is True}))
+        return 0
+    if len(a) == 4 and a[1] == "kill" and UUID_RE.match(a[2]) and a[3] in ("on", "off"):
+        conf = read()
+        c = conf["connections"].setdefault(a[2].lower(), {"mode": "off", "apps": []})
+        c.pop("kill", None)
+        if a[3] == "on":
+            c["kill"] = True
+        elif c.get("mode", "off") == "off" and not c.get("apps"):
+            conf["connections"].pop(a[2].lower())
+        write(conf)
         return 0
     if len(a) >= 4 and a[1] == "set" and UUID_RE.match(a[2]) and a[3] in ("off", "exclude", "include"):
         apps = [x for x in a[4:] if ID_RE.match(x)]
         conf = read()
         conns = conf["connections"]
-        if a[3] == "off" and not apps:
+        kill = conns.get(a[2].lower(), {}).get("kill") is True
+        if a[3] == "off" and not apps and not kill:
             conns.pop(a[2].lower(), None)
         else:
-            conns[a[2].lower()] = {"mode": a[3], "apps": sorted(set(apps))}
-        os.makedirs(DIR, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=DIR)
-        with os.fdopen(fd, "w") as f:
-            json.dump(conf, f, indent=1, sort_keys=True)
-            f.write("\n")
-        os.replace(tmp, PATH)
+            conns[a[2].lower()] = {"mode": a[3], "apps": sorted(set(apps)), **({"kill": True} if kill else {})}
+        write(conf)
         return 0
     print(__doc__, file=sys.stderr)
     return 2

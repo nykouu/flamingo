@@ -34,6 +34,8 @@ return function()
 	local vpns = {}   -- { name, uuid, on, type }
 	local conns = {}  -- every connection: { name, uuid, type, device, active }
 	local testing = false
+	local held = nil  -- the VPN whose kill switch holds everything back now (its uuid)
+	local partial = nil -- the one that is up with a kill switch and carries only its own network
 
 	-- panel_device_status_to_localized_string (panels/network/panel-common.c)
 	local STATUS = {
@@ -56,7 +58,7 @@ return function()
 		end
 		model["nweth"] = rows
 		local vr = {}
-		for i, v in ipairs(vpns) do vr[i] = { name = v.name, on = v.on } end
+		for i, v in ipairs(vpns) do vr[i] = { name = v.name, on = v.on, blk = v.uuid == held } end
 		model["nwvpn"] = vr
 	end
 
@@ -80,6 +82,14 @@ return function()
 					show()
 				end)
 			end
+			-- (the kill switch's state: tools/vpn-split.py writes it)
+			run("cat", { "/run/flamingo-vpn/" .. (sys.ask("env", "USER") or "") .. ".json" }, function(o, c3)
+				local ok, v = pcall(json.decode, o or "")
+				v = c3 == 0 and ok and type(v) == "table" and v or {}
+				held = v.blocked == true and v.uuid or nil
+				partial = v.partial
+				show()
+			end)
 			run("nmcli", { "-t", "-f", "NAME,UUID,TYPE,DEVICE,ACTIVE", "connection", "show" }, function(o, c2)
 				if c2 ~= 0 then return end
 				conns, vpns = {}, {}
@@ -161,6 +171,7 @@ return function()
 	local sp_mode0 = 0         -- the mode as it was saved
 	local sp_never0 = nil      -- ed.never before Only These Apps turned it on (this editor)
 	local sp_gen = 0           -- the editor these answers are for
+	local kill0 = false        -- the kill switch as it was saved
 	local function sp_show()
 		if not sp_apps then return end
 		local rows = {}
@@ -174,6 +185,10 @@ return function()
 		sp_gen = sp_gen + 1
 		local mine = sp_gen
 		fact["ed.spm"] = 0
+		kill0 = false
+		fact["ed.kill"] = false
+		fact["ed.ksok"] = false
+		text["ed.ksub"] = ""
 		run("python3", { SPLIT, "get", uuid }, function(out, code)
 			-- (another connection's editor opened meanwhile: not its apps)
 			if mine ~= sp_gen then return end
@@ -181,7 +196,14 @@ return function()
 			if code ~= 0 or not ok or type(v) ~= "table" then return end
 			for k, m in pairs(MODES) do if m == v.mode then fact["ed.spm"] = k; sp_mode0 = k end end
 			for _, id in ipairs(v.apps or {}) do sp_on[id] = true end
-			local h = ({ missing = 0, stopped = 1, running = 2 })[v.helper or ""] or 0
+			local h = ({ missing = 0, stopped = 1, running = 2, old = 2 })[v.helper or ""] or 0
+			kill0 = v.kill == true
+			fact["ed.kill"] = kill0
+			fact["ed.ksok"] = v.helper == "running"
+			text["ed.ksub"] = v.helper == "stopped" and tr("Flamingo’s VPN helper is not running")
+				or v.helper ~= "running" and tr("Needs a newer VPN helper: flamingo update installs it")
+				or partial == uuid and tr("This VPN carries only its own network: there is nothing to block")
+				or tr("Blocks internet access if this VPN disconnects by itself")
 			fact["ed.sph"] = h
 			local user = sys.ask("env", "USER") or "USER"
 			text["ed.spnote"] = h == 0 and tr("Not installed: flamingo update installs it")
@@ -220,7 +242,16 @@ return function()
 	local function sp_save(uuid)
 		local args = { SPLIT, "set", uuid, MODES[tonumber(fact["ed.spm"]) or 0] or "off" }
 		for id in pairs(sp_on) do args[#args + 1] = id end
-		run("python3", args, function(out, code) if code ~= 0 then log("network: split tunneling:", out) end end)
+		local kill = fact["ed.kill"] == true
+		run("python3", args, function(out, code)
+			if code ~= 0 then log("network: split tunneling:", out) end
+			-- (after it: the two write the same file)
+			if kill == kill0 then return end
+			kill0 = kill
+			run("python3", { SPLIT, "kill", uuid, kill and "on" or "off" }, function(o, c)
+				if c ~= 0 then log("network: kill switch:", o) end
+			end)
+		end)
 	end
 
 	local function open_editor(uuid, kind, iface)
@@ -495,7 +526,7 @@ return function()
 		testing = true
 		text["nw.err"] = tr("The file “{name}” could not be imported: {why}"):gsub("{name}", "Proton US-TX 123 (home server).conf"):gsub("{why}", tr("It does not contain recognized VPN connection information"))
 		model["nweth"] = { { status = "Connected - 1000 Mb/s", on = true, avail = true, has = true } }
-		model["nwvpn"] = { { name = "Office", on = false }, { name = "wg-home", on = true } }
+		model["nwvpn"] = { { name = "Office", on = false }, { name = "wg-home", on = true }, { name = "Proton US", on = false, blk = true } }
 		model["edprops"] = { { title = "Link speed", value = "1000 Mb/s" }, { title = "IPv4 Address", value = "192.168.1.20" },
 			{ title = "IPv6 Address", value = "fe80::1c2:3ff:fe4a:5b6c" }, { title = "Hardware Address", value = "3C:52:82:4A:5B:6C" },
 			{ title = "Default Route", value = "192.168.1.1" }, { title = "DNS", value = "192.168.1.1" } }
