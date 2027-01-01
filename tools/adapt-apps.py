@@ -7154,7 +7154,7 @@ class WayVR(App):
     OURS = os.path.join(CONF_D, "50-flamingo.json")
     SAVED = os.path.join(CONF_D, "zz-saved-config.json5")     # (the dashboard's settings, read last)
     CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "flamingo", "wayvr")
-    KEYS = {"color_palette": "flamingo.json", "ui_round_multiplier": 1.5, "ui_gradient_intensity": 0.0}
+    KEYS = {"color_palette": "flamingo.json", "ui_round_multiplier": 1.5, "ui_gradient_intensity": 0.0, "opaque_background": True}
     RUNNING = ("wayvr",)
     # which layout is which, by an id only it has (the program names them elsewhere)
     LAYOUTS = {"watch": "devices_root", "keyboard": "keyboard_root", "toast": "sprite_bell", "osd": "rect_track",
@@ -7231,23 +7231,29 @@ class WayVR(App):
     # -- Adwaita's look
     def palette(self, p, colours):
         """WayVR's names: primary fills what is on, tertiary what is pointed
-        at, background_variant a button, background_contrast the dashboard's
-        panels, secondary is the headings' text. shadow only darkens the ends
-        of the dashboard's bottom bar: it is flat."""
+        at, background_variant a button, secondary is the headings' text.
+        background_contrast is the dashboard's side bar and title, and what its
+        page, its dialogs and its bottom bar (shadow) fade to: the same as the
+        background, so they are flat. What is left is a faint glow in the
+        middle of the page, made of the buttons' colour: the dashboard's
+        layouts are in the program, where a theme does not reach. highlight is
+        a line of light along the top of a panel, at a fifth (hardly there
+        now), and a key's edge while it is pressed."""
         c = adw_roles(p)
         bg, fg = c["bg"], c["fg"]
         v = {"primary": c["accent"], "on_primary": c["accent_fg"], "secondary": fg, "on_secondary": fg,
              "tertiary": mix(bg, fg, 0.2), "on_tertiary": fg, "success": c["green"], "on_success": ink(c["green"]),
              "danger": c["red"], "on_danger": ink(c["red"]), "background": bg, "on_background": fg,
              "background_variant": mix(bg, fg, 0.1), "on_background_variant": fg,
-             "background_contrast": c["side"], "on_background_contrast": fg,
-             "outline": c["border"], "shadow": bg, "highlight": fg}
+             "background_contrast": bg, "on_background_contrast": fg,
+             "outline": c["border"], "shadow": bg, "highlight": mix(bg, fg, 0.35)}
         return {k: hexc(rgb(v[k])) if v[k].startswith("#") else mix(v[k[3:]], "#000006", 0.8) for k in colours}
 
     @classmethod
-    def restyle(cls, name, xml, dim):
+    def restyle(cls, name, xml, dim, quiet_key):
         """One of WayVR's layouts in Adwaita's look. dim: the quieter text's
-        colour (see-through white would come out lighter: WayVR mixes light)."""
+        colour (see-through white would come out lighter: WayVR mixes light);
+        quiet_key: a key's that writes nothing."""
         def attrs(tag, **new):
             """That tag with these attributes (None: without it)."""
             for k, v in new.items():
@@ -7297,8 +7303,7 @@ class WayVR(App):
             own = re.search(r'<macro name="keycap_rect"[^>]*>', x, re.S)
             if own:
                 # (Shift, Enter, Ctrl…: the quieter ones, as on GNOME's keyboard)
-                quiet = attrs(own.group(0).replace('"keycap_rect"', '"keycap_quiet"'), color="background_contrast",
-                              border_color="background_contrast")
+                quiet = attrs(own.group(0).replace('"keycap_rect"', '"keycap_quiet"'), color=quiet_key, border_color=quiet_key)
                 x = x.replace(own.group(0), own.group(0) + "\n  " + quiet, 1)
                 x = re.sub(r'(<template name="Key(?:Special|Other)">.*?)macro="keycap_rect"', r'\1macro="keycap_quiet"', x, flags=re.S)
             x = each(r'<label [^>]*_display="time"[^>]*>', lambda t: attrs(t, color="on_background"), x)
@@ -7327,15 +7332,18 @@ class WayVR(App):
         if name == "decor":
             x = macro("window_button", x, border="0", round="100%")
             x = macro("window_button_icon", x, width="24", height="24")
-            x = ident("rect", x, color="background_contrast", border="1", round="10")
+            x = ident("rect", x, color="background", border="1", round="10", gap="12")
             x = ident("title", x, size="20")
             # (Adwaita's close button is no warning)
             x = each(r'<Button(?=[^>]*::DecorCloseWindow)[^>]*>', lambda t: attrs(t, color=None, border_color=None, hover_color=None, hover_border_color=None), x)
         if name == "edit":
             x = each(r'<rectangle(?=[^>]*round="32")[^>]*>', lambda t: attrs(t, round="16", border="1", color="background"), x)
+            # (WayVR's own icons fill their button, Adwaita's leave it room)
+            x = re.sub(r'(<sprite id="\$\{id\}_sprite" )width="(48|40)" height="\2"',
+                       lambda m: m.group(1) + 'width="%d" height="%d" margin="%d"' % {"48": (34, 34, 7), "40": (28, 28, 6)}[m.group(2)], x)
             for t in ("TopButtonDanger", "TopButtonTertiary"):
                 x = each(r'<template name="%s">.*?</template>' % t,
-                         lambda t: t.replace('width="48" height="48"', 'width="34" height="34" margin="7"'), x)
+                         lambda t: t.replace('width="48" height="48"', 'width="30" height="30" margin="9"'), x)
             # (Done: the suggested one)
             x = each(r'<template name="TopButtonTertiary">.*?</template>',
                      lambda t: t.replace('hover_color="tertiary(rgb-add-0.2)"', 'hover_color="primary(rgb-add-0.08)"').replace('"tertiary"', '"primary"'), x)
@@ -7371,7 +7379,7 @@ class WayVR(App):
                 ours.append(path)
             write(path, text)
         for name, xml in layouts.items():
-            new = self.restyle(name, xml, adw_roles(p)["muted"]).replace("SUCCESS", "success" if "success" in colours else "primary")
+            new = self.restyle(name, xml, adw_roles(p)["muted"], mix(p["bg"], p["fg"], 0.05)).replace("SUCCESS", "success" if "success" in colours else "primary")
             path = os.path.join(self.THEME, "gui", name + ".xml")
             if self.whole(xml, new):
                 put(path, new)
