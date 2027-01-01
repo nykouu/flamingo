@@ -38,7 +38,9 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -7132,6 +7134,299 @@ exec flatpak run --file-forwarding %s "$@"
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+class WayVR(App):
+    # WayVR (the desktop overlay for VR, an AppImage or a package): a palette
+    # of its own for all of it, the dashboard too (~/.config/wayvr/palettes/
+    # flamingo.json), and Adwaita's look for its watch, keyboard, messages,
+    # volume display, title bars and edit mode, which it lets a theme replace
+    # (~/.config/wayvr/theme/gui). Those are made from the installed WayVR's
+    # own layouts, read from its program, with only the looks changed: what
+    # each button does, and what a newer WayVR adds, stays as it has it. One
+    # that does not come out whole is left to WayVR's own. Flat, and its
+    # corners by ui_round_multiplier (x 1.5: 6 is a button's 9 px, 10 a
+    # popover's 15). Where Adwaita has an icon that means the same, it takes
+    # the place of WayVR's (theme/gui/flamingo/). Read when WayVR starts.
+    id, name = "wayvr", "WayVR"
+    DIR = os.path.join(CONF, "wayvr")
+    THEME = os.path.join(DIR, "theme")
+    PALETTE = os.path.join(DIR, "palettes", "flamingo.json")
+    CONF_D = os.path.join(DIR, "conf.d")
+    OURS = os.path.join(CONF_D, "50-flamingo.json")
+    SAVED = os.path.join(CONF_D, "zz-saved-config.json5")     # (the dashboard's settings, read last)
+    CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "flamingo", "wayvr")
+    KEYS = {"color_palette": "flamingo.json", "ui_round_multiplier": 1.5, "ui_gradient_intensity": 0.0}
+    RUNNING = ("wayvr",)
+    # which layout is which, by an id only it has (the program names them elsewhere)
+    LAYOUTS = {"watch": "devices_root", "keyboard": "keyboard_root", "toast": "sprite_bell", "osd": "rect_track",
+               "edit": "top_lock", "whisper": "rect_vu_meter", "grab-help": "grabbing_watch"}
+    ICONS = {"watch/keyboard": "input-keyboard", "watch/edit": "document-edit", "watch/recenter": "find-location",
+             "watch/fix-floor": "go-bottom", "edit/screen": "video-display", "edit/delete": "user-trash",
+             "edit/close": "window-close", "edit/check": "object-select", "icons/bell": "preferences-system-notifications",
+             "icons/landscape": "image-x-generic", "keyboard/burger": "open-menu"}
+
+    # -- the program
+    @staticmethod
+    def program():
+        """WayVR's: its command, or the AppImage its menu entry starts."""
+        cmd = shutil.which("wayvr")
+        if cmd:
+            return os.path.realpath(cmd)
+        for d in [os.path.join(DATA, "applications")] + [os.path.join(x, "applications") for x in
+                  (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]:
+            for f in sorted(glob_all(os.path.join(d, "*[Ww]ay[Vv][Rr]*.desktop"))):
+                m = re.search(r'(?m)^Exec=(?:"([^"]+)"|(\S+))', read(f) or "")
+                path = m and (m.group(1) or m.group(2))
+                if path and os.path.isfile(path):
+                    return os.path.realpath(path)
+        for d in ("Applications", "AppImages"):
+            for f in sorted(glob_all(os.path.join(HOME, d, "*"))):
+                if re.match(r"wayvr.*\.appimage$", os.path.basename(f), re.I):
+                    return f
+        return None
+
+    def installed(self):
+        return self.program() is not None
+
+    def layouts(self):
+        """The installed WayVR's own layouts, {name: XML}, and the colours its
+        palettes have. Kept for that program (its size and date): an AppImage
+        is unpacked for it, 70 MB for a moment."""
+        prog = self.program()
+        st = os.stat(prog)
+        key = [prog, st.st_size, int(st.st_mtime)]
+        kept = json_load(os.path.join(self.CACHE, "layouts.json"))
+        if kept and kept.get("key") == key:
+            return kept["layouts"], kept["colours"]
+        with open(prog, "rb") as f:
+            appimage = f.read(11)[8:10] == b"AI"
+        if appimage:
+            tmp = tempfile.mkdtemp(prefix="flamingo-wayvr-")
+            try:
+                subprocess.run([prog, "--appimage-extract", "usr/bin/wayvr"], cwd=tmp, timeout=120, check=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                data = open(os.path.join(tmp, "squashfs-root", "usr", "bin", "wayvr"), "rb").read()
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        else:
+            data = open(prog, "rb").read()
+        found = {}
+        for m in re.finditer(rb'<layout(?: version="\d+")?>.*?</layout>', data, re.S):
+            try:
+                text = m.group(0).decode()
+            except UnicodeDecodeError:
+                continue
+            name = next((n for n, i in self.LAYOUTS.items() if 'id="%s"' % i in text), None)
+            if not name and "::DecorCloseWindow" in text and 'id="title"' in text:
+                name = "decor"
+            if name:
+                found.setdefault(name, text)
+        # (a palette with a colour it does not know, or without one it does, is
+        # refused whole: success came after 26.8)
+        names = ["primary", "secondary", "tertiary"] + (["success"] if b"on_success" in data else []) + \
+                ["danger", "background", "background_variant", "background_contrast"]
+        colours = [x for n in names for x in (n, "on_" + n)] + ["outline", "shadow", "highlight"]
+        json_save(os.path.join(self.CACHE, "layouts.json"), {"key": key, "layouts": found, "colours": colours})
+        return found, colours
+
+    # -- Adwaita's look
+    def palette(self, p, colours):
+        """WayVR's names: primary fills what is on, tertiary what is pointed
+        at, background_variant a button, background_contrast the dashboard's
+        panels, secondary is the headings' text. shadow only darkens the ends
+        of the dashboard's bottom bar: it is flat."""
+        c = adw_roles(p)
+        bg, fg = c["bg"], c["fg"]
+        v = {"primary": c["accent"], "on_primary": c["accent_fg"], "secondary": fg, "on_secondary": fg,
+             "tertiary": mix(bg, fg, 0.2), "on_tertiary": fg, "success": c["green"], "on_success": ink(c["green"]),
+             "danger": c["red"], "on_danger": ink(c["red"]), "background": bg, "on_background": fg,
+             "background_variant": mix(bg, fg, 0.1), "on_background_variant": fg,
+             "background_contrast": c["side"], "on_background_contrast": fg,
+             "outline": c["border"], "shadow": bg, "highlight": fg}
+        return {k: hexc(rgb(v[k])) if v[k].startswith("#") else mix(v[k[3:]], "#000006", 0.8) for k in colours}
+
+    @classmethod
+    def restyle(cls, name, xml, dim):
+        """One of WayVR's layouts in Adwaita's look. dim: the quieter text's
+        colour (see-through white would come out lighter: WayVR mixes light)."""
+        def attrs(tag, **new):
+            """That tag with these attributes (None: without it)."""
+            for k, v in new.items():
+                tag = re.sub(r'\s+%s="[^"]*"' % k, "", tag)
+                if v is not None:
+                    tag = re.sub(r"\s*(/?>)$", lambda m: ' %s="%s"%s' % (k, v, " />" if m.group(1) == "/>" else ">"), tag)
+            return tag
+
+        def each(rx, f, text):
+            return re.sub(rx, lambda m: f(m.group(0)), text, flags=re.S)
+
+        def macro(m, text, **new):
+            return each(r'<macro name="%s"[^>]*>' % m, lambda t: attrs(t, **new), text)
+
+        def ident(i, text, **new):
+            return each(r'<\w+(?=[^>]*\sid="%s")[^>]*>' % i, lambda t: attrs(t, **new), text)
+        x = xml
+        if x.startswith('<layout version="2">'):
+            # (a path without "@" is from the layout's own folder)
+            for of, icon in cls.ICONS.items():
+                x = re.sub(r'\bsrc(?:_builtin)?="@/%s\.svg"' % of, 'src="flamingo/%s.svg"' % icon, x)
+            # (Adwaita's fill their box: smaller in the same one; the screen has text in it)
+            x = each(r'<sprite(?=[^>]*"flamingo/(?!video-display))[^>]*>',
+                     lambda t: re.sub(r'width="(38|40|48)" height="\1"', lambda m: 'width="%d" height="%d" margin="%d"'
+                                      % ({"38": (28, 28, 5), "40": (30, 30, 5), "48": (34, 34, 7)}[m.group(1)]), t), x)
+        # a colour's own border, which was a darker one
+        x = re.sub(r'\b(border_color|hover_border_color)="(\w+)\(rgb-mult-0\.5\)"', r'\1="\2"', x)
+        x = re.sub(r'\bhover_color="danger\(rgb-add-0\.2\)"', 'hover_color="danger(rgb-add-0.08)"', x)
+        x = x.replace('color="on_background_variant"', 'color="%s"' % dim)
+        # lines: 1 px, a separator's colour
+        x = each(r'<rectangle (?:width="2" height="100%"|height="2" width="100%"|width="100%" height="2")[^>]*>',
+                 lambda t: attrs(t, color="outline").replace('width="2"', 'width="1"').replace('height="2"', 'height="1"'), x)
+        x = macro("button_style", x, border="0", round="100%" if name == "edit" else "6", gradient=None)
+        if name == "watch":
+            x = macro("decorative_rect", x, border="1", round="10")
+            x = x.replace('_normal_color="primary"', 'color="on_background" _normal_color="on_background"')
+            x = re.sub(r'_charging_color="\w+"', '_charging_color="SUCCESS"', x)
+            # the other time zones: the name dim, the time plain
+            x = re.sub(r'(<label [^>]*_display="name"[^>]*?) color="\w+"', r'\1 color="%s"' % dim, x)
+            x = re.sub(r'(<label [^>]*_display="time" _timezone[^>]*?) color="\w+"', r'\1 color="on_background"', x)
+        if name == "keyboard":
+            x = macro("bg_rect", x, color="background", round="10", border="1", border_color="outline")
+            # keys: flat, their edge only shown while pressed (WayVR lights it then)
+            x = macro("keycap_rect", x, color="background_variant", color2=None, gradient=None, border="1.5",
+                      border_color="background_variant")
+            x = x.replace('</layout>', '').rstrip() + "\n</layout>"
+            own = re.search(r'<macro name="keycap_rect"[^>]*>', x, re.S)
+            if own:
+                # (Shift, Enter, Ctrl…: the quieter ones, as on GNOME's keyboard)
+                quiet = attrs(own.group(0).replace('"keycap_rect"', '"keycap_quiet"'), color="background_contrast",
+                              border_color="background_contrast")
+                x = x.replace(own.group(0), own.group(0) + "\n  " + quiet, 1)
+                x = re.sub(r'(<template name="Key(?:Special|Other)">.*?)macro="keycap_rect"', r'\1macro="keycap_quiet"', x, flags=re.S)
+            x = each(r'<label [^>]*_display="time"[^>]*>', lambda t: attrs(t, color="on_background"), x)
+        if name in ("watch", "keyboard"):
+            # a set's number, and a screen's name in the screen: text on the
+            # button, where they were cut out of a filled picture
+            x = each(r'<template name="Set">.*?</template>',
+                     lambda t: re.sub(r'<sprite [^>]*/>\s*<div [^>]*>\s*(<label [^>]*/>)\s*</div>',
+                                      lambda m: '<div width="38" height="38" align_items="center" justify_content="center">%s</div>'
+                                      % attrs(m.group(1), parent_color=None, size="22"), t), x)
+            x = each(r'<template name="Screen">.*?</template>',
+                     lambda t: re.sub(r'<div position="absolute"[^>]*>\s*(<label [^>]*/>)\s*</div>',
+                                      lambda m: '<div position="absolute" margin_top="-7">%s</div>'
+                                      % attrs(m.group(1), parent_color=None, size="14"), t) if "flamingo/video-display" in t else t, x)
+        if name == "toast":
+            x = ident("rect", x, border="1", round="10", color="background")
+            x = ident("rect_separator", x, color="primary", height="2")       # (the time left)
+            x = ident("label_title", x, color="on_background", size="22")
+            x = ident("sprite_bell", x, color="on_background", min_width="28", min_height="28", max_width="28", max_height="28")
+        if name == "osd":
+            x = each(r'<rectangle(?=[^>]*border_color)[^>]*>', lambda t: attrs(t, border="1", round="12"), x)
+            x = ident("sprite", x, color="on_background")
+            x = ident("label_title", x, color="on_background")
+            x = ident("label_value", x, color=dim)
+            x = ident("rect_level", x, color="on_background")
+        if name == "decor":
+            x = macro("window_button", x, border="0", round="100%")
+            x = macro("window_button_icon", x, width="24", height="24")
+            x = ident("rect", x, color="background_contrast", border="1", round="10")
+            x = ident("title", x, size="20")
+            # (Adwaita's close button is no warning)
+            x = each(r'<Button(?=[^>]*::DecorCloseWindow)[^>]*>', lambda t: attrs(t, color=None, border_color=None, hover_color=None, hover_border_color=None), x)
+        if name == "edit":
+            x = each(r'<rectangle(?=[^>]*round="32")[^>]*>', lambda t: attrs(t, round="16", border="1", color="background"), x)
+            for t in ("TopButtonDanger", "TopButtonTertiary"):
+                x = each(r'<template name="%s">.*?</template>' % t,
+                         lambda t: t.replace('width="48" height="48"', 'width="34" height="34" margin="7"'), x)
+            # (Done: the suggested one)
+            x = each(r'<template name="TopButtonTertiary">.*?</template>',
+                     lambda t: t.replace('hover_color="tertiary(rgb-add-0.2)"', 'hover_color="primary(rgb-add-0.08)"').replace('"tertiary"', '"primary"'), x)
+        if name in ("whisper", "grab-help"):
+            x = each(r'<(?:rectangle|macro)(?=[^>]*border="2")[^>]*>', lambda t: attrs(t, border="1"), x)
+        return x
+
+    @staticmethod
+    def whole(old, new):
+        """The changed layout is one, with every id, action and part it had."""
+        try:
+            a, b = ElementTree.fromstring(old), ElementTree.fromstring(new)
+        except ElementTree.ParseError:
+            return False
+
+        def parts(t):
+            return sorted((k, v) for e in t.iter() for k, v in e.attrib.items()
+                          if k in ("id", "name", "tooltip", "translation", "text") or k.startswith("_") and "color" not in k and v)
+        gone = [x for x in parts(a) if x not in parts(b)]
+        return not gone
+
+    def apply(self, p, state):
+        layouts, colours = self.layouts()
+        kept = state.setdefault("wayvr", {})
+        ours = kept.setdefault("files", [])
+        write(self.PALETTE, json.dumps(self.palette(p, colours), indent=2) + "\n")
+
+        def put(path, text):
+            # (a theme of the user's own stays where it has that file)
+            if path not in ours:
+                if os.path.exists(path):
+                    return
+                ours.append(path)
+            write(path, text)
+        for name, xml in layouts.items():
+            new = self.restyle(name, xml, adw_roles(p)["muted"]).replace("SUCCESS", "success" if "success" in colours else "primary")
+            path = os.path.join(self.THEME, "gui", name + ".xml")
+            if self.whole(xml, new):
+                put(path, new)
+            elif path in ours:
+                remove(path)
+        for icon in self.ICONS.values():
+            put(os.path.join(self.THEME, "gui", "flamingo", icon + ".svg"),
+                read(os.path.join(ROOT, "icons", "w", icon + "-symbolic.svg")))
+        write(self.OURS, json.dumps(self.KEYS, indent=2) + "\n")
+        self.saved(kept, True)
+
+    def saved(self, kept, on):
+        """The dashboard's own settings file, which wins over ours once one of
+        its settings was changed. WayVR writes it from what it holds: while it
+        runs, after it."""
+        data = json_load(self.SAVED)
+        if not isinstance(data, dict):
+            return
+        want = dict(data)
+        if on:
+            for k, v in self.KEYS.items():
+                if data.get(k) != v:
+                    kept.setdefault("saved", {})[k] = data.get(k)
+                    want[k] = v
+        else:
+            was = kept.get("saved", {})
+            for k, v in self.KEYS.items():
+                if data.get(k) == v:
+                    want.pop(k)
+                    if was.get(k) is not None:
+                        want[k] = was[k]
+        if want == data:
+            return
+        if is_running(self.RUNNING):
+            later(self.id)
+            return
+        json_save(self.SAVED, want)
+
+    def revert(self, state):
+        if state.get(self.id) and os.path.exists(self.SAVED) and is_running(self.RUNNING):
+            later("revert:" + self.id)
+            state.setdefault("applied", []).append(self.id)
+            return
+        kept = state.pop(self.id, None) or {}
+        self.saved(kept, False)
+        files = kept.get("files", []) + [self.PALETTE, self.OURS]
+        for f in files:
+            remove(f)
+        for d in sorted({os.path.dirname(f) for f in files} - {self.CONF_D}, reverse=True) + [self.THEME]:
+            try:
+                os.rmdir(d)         # (only when nothing else is in it)
+            except OSError:
+                pass
+
+
 # ---- a program that writes its settings back when it quits: ours set then
 def is_running(names):
     for n in names:
@@ -7171,7 +7466,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Picard(), Blockbench(), Signal()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Picard(), Blockbench(), Signal(), WayVR()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
