@@ -258,6 +258,8 @@ return function()
 	local function choices()
 		local c = {}
 		local function add(k, v) c[#c + 1] = { k, v } end
+		local name = (text["ed.title"] or ""):match("^%s*(.-)%s*$")
+		if name ~= "" then add("connection.id", name) end
 		add("connection.autoconnect", fact["ed.auto"] and "yes" or "no")
 		add("connection.metered", fact["ed.metered"] and "yes" or "unknown")
 		add("ipv4.method", METHODS[tonumber(fact["ed.m4"]) or 0] or "auto")
@@ -481,6 +483,13 @@ return function()
 		if list ~= "" then after(500, function() vpn_open(list) end) end
 	end
 
+	-- the name in the header bar: put back, or an empty one not kept
+	on("ed.named", function(kept)
+		if not ed or not ed.was then return end
+		local name = (text["ed.title"] or ""):match("^%s*(.-)%s*$")
+		if tonumber(kept) ~= 1 or name == "" then name = ed.was["connection.id"] or name end
+		if name ~= text["ed.title"] then text["ed.title"] = name end
+	end)
 	on("ed.apply", function()
 		if not ed then return end
 		local uuid = ed.uuid

@@ -953,6 +953,7 @@ library lang_pt_br {
         "The configuration could not be read" = "Não foi possível ler a configuração"
         "Contains the private key: do not share it" = "Contém a chave privada: não a compartilhe"
         "NetworkManager refused it" = "O NetworkManager a recusou"
+        "Rename" = "Renomear"
         "Kill Switch" = "Bloqueio de emergência"
         "Internet access is blocked until it reconnects" = "O acesso à Internet está bloqueado até ela se reconectar"
         "Flamingo’s VPN helper is not running" = "O auxiliar de VPN do Flamingo não está em execução"

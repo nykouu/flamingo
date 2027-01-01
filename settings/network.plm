@@ -358,7 +358,12 @@ part SettingsNetwork {
     fact ed.aroutes = true
     fact ed.never = false
     fact ed.scroll = 0
-    text ed.title = ""
+    text ed.title = ""                  // the connection's name
+    // pressed, the name in the header bar is an entry (GNOME's has it on an
+    // Identity page; Flamingo's own): Enter keeps it, Escape puts it back
+    fact ed.ren = false
+    measure ed.tm
+    event ed.named ->                   // 1 kept, 0 put back
     text ed.forget = "Remove Connection Profile"
     text ed.addr = ""
     text ed.mask = ""
@@ -401,7 +406,10 @@ part SettingsNetwork {
 
     on change ed.open while ed.open { st.modal = true; ed.tab = 0; ed.scroll = 0 }
     on change ed.open while not ed.open { st.modal = false; blur }
-    on key Escape while ed.open { ed.open = false; emit ed.cancel }
+    on key Escape while ed.open and not ed.ren { ed.open = false; emit ed.cancel }
+    on key Escape while ed.ren { ed.ren = false; blur; emit ed.named(0) }
+    on change ed.ren while ed.ren { ed.wgf = false; focus ed.title }
+    on change ed.open { ed.ren = false }
     on ed.sw(k) while k == 0 { ed.auto = not ed.auto }
     on ed.sw(k) while k == 1 { ed.all = not ed.all }
     on ed.sw(k) while k == 2 { ed.metered = not ed.metered }
@@ -654,7 +662,17 @@ part SettingsNetwork {
         zone box ed.hz { from: ed.x, ed.y; size: ed.w, 47; active: ed.open; label: "Dialog"; role: region; handle: self }
         on double ed.hz { toggle maximize self }
         SButton(ed.x + 6, 6 + ed.y, 80, "Cancel", false, false, ed.open, ed.cancel, 0)
-        text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text ed.title { at: ed.x + ed.w / 2, ed.y - 400; anchor: center; lines: 1; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: 0.003; measure: ed.tm }
+        let ed.nw = clamp(ed.tm.width + 24, 60, ed.w - 200)
+        box { from: ed.x + ed.w / 2 - ed.nw / 2, ed.y + 6; size: ed.nw, 34; corner: adw.button_radius; color: st.fg; opacity: adw.hover_a * ed.nz.hover; show: not ed.ren }
+        text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a; show: not ed.ren }
+        zone box ed.nz { from: ed.x + ed.w / 2 - ed.nw / 2, ed.y + 6; size: ed.nw, 34; corner: adw.button_radius; cursor: text; active: ed.open and not ed.ren; label: "Rename"; role: button }
+        group {
+            show: ed.ren
+            let ed.ew = 300
+            SEntryBox(ed.x + ed.w / 2 - ed.ew / 2, ed.y + 6, ed.ew, true)
+            input ed.title { at: ed.x + ed.w / 2 - ed.ew / 2 + 10, ed.y + 6 + 17 - font.base * 0.65; width: ed.ew - 20; size: font.input; family: font.ui; color: st.fg; show: ed.ren; label: "Name" }
+        }
         SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
         // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
         // (a VPN has a third, Split Tunneling, and a WireGuard one a fourth, Advanced)
@@ -669,7 +687,7 @@ part SettingsNetwork {
             box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
             zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and t < ed.nt; label: pick(t, "Details", "IPv4", "Split Tunneling", "Advanced"); role: tab; selected: ed.tab == t }
             }
-            on press edt.$t { ed.tab = t; ed.scroll = 0; blur }
+            on press edt.$t { ed.tab = t; ed.scroll = 0; ed.ren = false; blur; emit ed.named(1) }
         }
         box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
 
@@ -679,6 +697,10 @@ part SettingsNetwork {
     on press eda.1 { focus ed.mask }
     on press eda.2 { focus ed.gw }
     on press edd.0 { focus ed.dns }
+    on press ed.nz { ed.ren = true }
+    on submit ed.title { ed.ren = false; blur; emit ed.named(1) }
+    on press ed.hz while ed.ren { ed.ren = false; blur; emit ed.named(1) }
+    on press ed.sz while ed.ren { ed.ren = false; emit ed.named(1) }
     on press ed.wgz { focus ed.wg; ed.wgf = true }
     on submit ed.wg { emit ed.apply }
     on change ed.tab { ed.wgf = false }
