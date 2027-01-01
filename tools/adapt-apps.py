@@ -4611,7 +4611,7 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="files"] nav.h-11 div.settings-edge-material > button[aria-pressed="true"] { background: rgb(%(text_trip)s / 0.1); }
 [data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) > div:last-child { gap: 0; }
 [data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) > div:last-child > div:last-child { padding: 6px 0 0 12px; }
-:has(> [data-window-slot="files"][data-slot-mode="front"]) > [data-close-surface="sheet"] { top: 11px; right: 11px; }
+[data-close-surface="sheet"] { top: 11px; right: 11px; }
 }
 /* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
    dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
@@ -4635,7 +4635,7 @@ h1.text-center.leading-tight.font-bold { filter: drop-shadow(0 1px 3px rgb(0 0 0
 .inline-flex.items-center.justify-center.font-medium:not(.bg-brand):hover { background-color: rgb(%(text_trip)s / 0.15); }
 /* the App Store's "…" and its cards: flat, no edge or shadow */
 .settings-edge-material { box-shadow: none; border-color: transparent; }
-.settings-edge-material.rounded-full { background-color: rgb(%(text_trip)s / 0.1); }
+.settings-edge-material.rounded-full { border-radius: 9px; background-color: rgb(%(text_trip)s / 0.1); }
 /* toolbar buttons (Files' Folder and Upload) as Adwaita's buttons; the tab
    bars (Settings' All, Account…) as Adwaita's toggle groups, 11 px around
    their 9 px toggles */
@@ -4647,13 +4647,13 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
 /* sidebars (Files): rows 6 px, the chosen one a shade of the text's colour, no edge */
 [class*="from-white/[0.04]"] { border-radius: 6px; }
 [class*="from-white/[0.04]"].border-white\\/6 { background: rgb(%(text_trip)s / 0.1); border-color: transparent; box-shadow: none; }
-/* Settings' row icons: as GNOME Settings' symbolic icons, in the accent
-   on no tile (routes/settings/_components/list-row.tsx; the tile's colour is
+/* Settings' row icons: as GNOME Settings' symbolic icons, in the text's
+   colour on no tile (routes/settings/_components/list-row.tsx; the tile's colour is
    index.css's .settings-list-icon) */
 .settings-list-icon { background: none; box-shadow: none; border-color: transparent; }
 .settings-list-icon > svg, .settings-list-icon > img { width: 20px; height: 20px; }
-.settings-list-icon svg, .settings-list-icon svg * { color: %(acc)s; }
-.settings-list-icon img { filter: %(acc_filter)s; }
+.settings-list-icon svg, .settings-list-icon svg * { color: %(text)s; }
+.settings-list-icon img { filter: %(text_filter)s; }
 /* the primary button: the accent, its text Adwaita's accent foreground */
 .bg-brand { background-color: %(acc)s; }
 .bg-brand, .bg-brand * { color: %(acc_fg)s; }
@@ -4661,7 +4661,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
 .bg-white\\/5, .bg-white\\/6, .bg-white\\/4 { background-color: %(card)s; }
 ::selection { background-color: rgb(%(acc_trip)s / 0.35); }
 """ % {"text": text, "base": base, "flat": flat, "acc": acc, "acc_fg": p["accent_fg"], "card": card,
-       "acc_trip": trip(acc), "text_trip": trip(text), "acc_filter": css_filter(acc),
+       "acc_trip": trip(acc), "text_trip": trip(text), "text_filter": css_filter(text),
        "sidebar": mix(base, "#000000", 0.28)}
         # (and the addresses it is reached at besides umbrel.local: an IP
         # address or a name of the owner's, settings.conf umbrel_hosts)
@@ -4743,6 +4743,42 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             out.append('%s { width: 20px !important; height: 20px !important; margin: 8px 0 0 9px !important; transform: none !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (can, text, trash, trash))
             out.append("%s > * { display: none !important; }" % can)
             out.append("nav > .pt-2 button > .mt-\\[10px\\] { margin: 10px 0 0 7px !important; }")
+        # the App Store's categories (public/assets/app-store/categories/
+        # NAME.webp, 3D pictures): Adwaita's symbolic icons in the text's
+        # colour, 16 px in the row of them, as large as the picture on a
+        # category's own page. Adwaita has no coin: Bitcoin's is drawn here,
+        # in its manner (16 px, 2 px lines)
+        import base64
+        coin = ("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='#222' stroke-width='2'>"
+                "<circle cx='8' cy='8' r='7'/><path stroke-width='1.5' stroke-linejoin='round' d='M6.25 5.25V10.75H8.75A1.4 1.4 0 0 0 8.75 8H6.25H8.25A1.4 1.4 0 0 0 8.25 5.25ZM7.5 3.5V5M7.5 11V12.5'/></svg>")
+        cats = {"discover": ("find-location-symbolic",), "all": ("view-app-grid-symbolic",),
+                "files": ("folder-documents-symbolic",), "ai": ("applications-science-symbolic",),
+                "media": ("applications-multimedia-symbolic", "video-x-generic-symbolic"),
+                "finance": ("accessories-calculator-symbolic",), "networking": ("network-wireless-symbolic", "network-wireless-signal-excellent-symbolic"),
+                "automation": ("user-home-symbolic",), "social": ("system-users-symbolic",),
+                "developer": ("utilities-terminal-symbolic",), "crypto": ("dialog-password-symbolic",),
+                "bitcoin": ()}
+        for cat, names in cats.items():
+            u = symbolic(*names) if names else "data:image/svg+xml;base64," + base64.b64encode(coin.encode()).decode()
+            if u:
+                out.append('img[src*="/app-store/categories/%s."] { background: %s !important; -webkit-mask: url("%s") center / contain no-repeat !important; mask: url("%s") center / contain no-repeat !important; object-position: -9999px 0 !important; }' % (cat, text, u, u))
+        out.append('a > img[src*="/app-store/categories/"], span > img[src*="/app-store/categories/"] { width: 16px !important; height: 16px !important; }')
+        out.append('header > img[src*="/app-store/categories/"] { width: 48px !important; height: 48px !important; margin: 4px !important; }')
+        # every close button (RiCloseCircleFill, a disc with its cross cut
+        # out): Adwaita's window button, a circle in a tenth of the text's
+        # colour and its cross in the text's colour
+        cross = self.icon_uri(["Adwaita/symbolic/ui/window-close-symbolic.svg", "Adwaita/symbolic/actions/window-close-symbolic.svg"])
+        if cross:
+            svg = base64.b64decode(cross.split(",", 1)[1]).decode()
+            svg = re.sub(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", text, svg)
+            if text not in svg:
+                svg = svg.replace("<svg", '<svg fill="%s"' % text, 1)
+            cross = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+            x = 'svg:has(> path[d*="12 10.5858L9.17157 7.75736"])'
+            tt = "%d %d %d" % rgb(text)
+            out.append('%s { opacity: 1 !important; border-radius: 50%% !important; background: url("%s") center / 66.7%% no-repeat rgb(%s / 0.1) !important; }' % (x, cross, tt))
+            out.append(':is(button, [role="button"]):hover > %s { background-color: rgb(%s / 0.15) !important; }' % (x, tt))
+            out.append("%s > path { display: none !important; }" % x)
         # the path field: a house before it at home, as Flamingo Files'
         home = symbolic("user-home-symbolic")
         if home:
@@ -4752,7 +4788,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         find = symbolic("system-search-symbolic", "edit-find-symbolic")
         if find:
             orb = '.settings-list-icon > svg[viewBox="0 0 30 30"]'
-            out.append('%s { scale: none !important; background: %s !important; -webkit-mask: url("%s") center / 18px no-repeat !important; mask: url("%s") center / 18px no-repeat !important; }' % (orb, acc, find, find))
+            out.append('%s { scale: none !important; background: %s !important; -webkit-mask: url("%s") center / 18px no-repeat !important; mask: url("%s") center / 18px no-repeat !important; }' % (orb, text, find, find))
             out.append("%s > * { display: none !important; }" % orb)
         sym = self.icon_uri(["Adwaita/symbolic/places/folder-symbolic.svg", "Adwaita/scalable/places/folder-symbolic.svg"])
         if sym:
