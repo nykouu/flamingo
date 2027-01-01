@@ -562,15 +562,52 @@ return function()
 	-- whom under the name where there is one (a taller row: k counts those
 	-- before it, so the scene places each without adding them up)
 	local function aa_rows()
-		local rows, k = {}, 0
+		local rows, k, after = {}, 0, false
 		for i, x in ipairs(aa_apps) do
 			local c = x.credit or ""
-			rows[i] = { name = x.name, on = x.on == true, sub = c, s = c ~= "", k = k }
+			local w = x.id == "websites"
+			rows[i] = { name = x.name, on = x.on == true, sub = c, s = c ~= "", k = k, w = w, aw = after }
+			-- (where Websites' row is: its sites go under it)
+			if w then
+				fact["ap.wsi"] = i - 1
+				fact["ap.wsk"] = k
+				fact["ap.wss"] = c ~= ""
+				after = true
+			end
 			if c ~= "" then k = k + 1 end
 		end
 		fact["ap.aans"] = k
 		model["apaa"] = rows
 	end
+	-- Websites' sites (tools/adapt-apps.py sites), each in or out
+	local ws_sites = {}
+	local function ws_rows()
+		local rows = {}
+		for i, x in ipairs(ws_sites) do
+			rows[i] = { name = x.name, on = x.on == true }
+		end
+		model["apws"] = rows
+	end
+	local function ws_read()
+		run("python3", { AA, "sites" }, function(out, code)
+			local ok, l = pcall(json.decode, out or "")
+			if code ~= 0 or not ok or type(l) ~= "table" then log("adapt-apps sites:", out) return end
+			ws_sites = l
+			ws_rows()
+		end)
+	end
+	on("ap.ws_open", function()
+		if #ws_sites == 0 then ws_read() end
+	end)
+	on("ap.ws_site", function(i)
+		local x = ws_sites[(tonumber(i) or -1) + 1]
+		if not x then return end
+		x.on = not x.on
+		ws_rows()
+		run("python3", { AA, "site", x.id, x.on and "on" or "off" }, function(out, code)
+			if code ~= 0 then log("adapt-apps site:", out) end
+		end)
+	end)
 	local function aa_read()
 		run("python3", { AA, "list" }, function(out, code)
 			local ok, l = pcall(json.decode, out or "")

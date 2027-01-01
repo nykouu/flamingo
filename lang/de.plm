@@ -1406,5 +1406,6 @@ library lang_de {
         "Square Corners" = "Eckige Ecken"
         "Programs whose windows are not rounded" = "Programme, deren Fenster nicht abgerundet werden"
         "No programs found" = "Keine Programme gefunden"
+        "No sites found" = "Keine Seiten gefunden"
     }
 }

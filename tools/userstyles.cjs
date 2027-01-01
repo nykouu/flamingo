@@ -2,7 +2,7 @@
 // one plain CSS file for a browser's userContent.css, with a palette of the
 // style's in place of Catppuccin's (tools/adapt-apps.py Websites writes it).
 //
-//   node userstyles.cjs LESS_MODULE REPO LIB OUT VARS_JSON [EXTRAS_JSON]
+//   node userstyles.cjs LESS_MODULE REPO LIB OUT VARS_JSON [EXTRAS_JSON [OFF_JSON]]
 //
 // EXTRAS_JSON: other usercss styles, LESS or Stylus (the `stylus` package
 // next to `less`), after Catppuccin's: [{"file", "vars", "append",
@@ -24,7 +24,9 @@ const [lessDir, repo, lib, out, varsJson] = process.argv.slice(2);
 const less = require(lessDir);
 const vars = JSON.parse(varsJson || "{}");
 const extras = JSON.parse(process.argv[7] || "[]");
-const skip = new Set(extras.map((x) => x.replaces).filter(Boolean));
+// (OFF_JSON, the 8th: the styles, by folder, turned off in Settings ›
+// Style Applications › Websites)
+const skip = new Set([...extras.map((x) => x.replaces).filter(Boolean), ...JSON.parse(process.argv[8] || "[]")]);
 
 // A usercss metadata @var's default, as a LESS value.
 function defaults(meta) {

@@ -421,7 +421,19 @@ part SettingsAppearance {
     // cog's dialog: the supported programs installed here, each in or out
     fact ap.aa = false
     fact ap.aad = false
-    model apaa max 32 { name: text; on: bool; sub: text; s: bool; k: number }
+    model apaa max 32 { name: text; on: bool; sub: text; s: bool; k: number; w: bool; aw: bool }
+    // Websites' row is an AdwExpanderRow: its sites under it, each in or out
+    // (tools/adapt-apps.py sites / site ID on|off); w: that row, aw: a row
+    // after it, moved down while it is open; where it is (its index, how many
+    // taller rows before it, whether it is one): the logic's
+    model apws max 192 { name: text; on: bool }
+    fact ap.wsx = false
+    fact ap.wsi = 0
+    fact ap.wsk = 0
+    fact ap.wss = false
+    event ap.ws_open ->
+    event ap.ws_site ->
+    on ap.ws_open { ap.wsx = not ap.wsx }
     fact ap.aans = 0                    // how many of its rows have a subtitle (taller: sx.row2)
     event ap.aa_tog ->
     event ap.aa_app ->
@@ -1460,7 +1472,8 @@ part SettingsAppearance {
     // a boxed list, each program's name and its switch)
     // (as many rows as the window has room for, the rest scrolled)
     let apd.n = max(apaa.count, 1)
-    let apd.all = apd.n * sx.row + ap.aans * (sx.row2 - sx.row)
+    let apd.wsh = if(ap.wsx, max(apws.count, 1) * sx.row, 0)
+    let apd.all = apd.n * sx.row + ap.aans * (sx.row2 - sx.row) + apd.wsh
     let apd.vis = max(min(apd.all, st.H - sx.dlg_room - 47 - 12 - 24), sx.row)
     let apd.max = max(apd.all - apd.vis, 0)
     group {
@@ -1481,19 +1494,47 @@ part SettingsAppearance {
           for a in apaa {
             // (a row with a subtitle, what it is given and by whom: sx.row2)
             let rh = if(a.s, sx.row2, sx.row)
-            let ry = apd.y0 + 47 + 12 + a.index * sx.row + a.k * (sx.row2 - sx.row) - ap.aascroll
-            SPress(apd.x0 + 12, ry, apd.w - 24, rh, a.index == 0, a.index == apaa.count - 1, ap.aad and ry > apd.y0 + 47 + 12 - rh / 2 and ry + rh / 2 < apd.y0 + 47 + 12 + apd.vis, ap.aa_app, a.index, a.name)
-            SText(apd.x0 + 24, ry, rh, apd.w - 48 - 46 - 12, a.name, a.sub, a.s)
+            let ry = apd.y0 + 47 + 12 + a.index * sx.row + a.k * (sx.row2 - sx.row) + if(a.aw, apd.wsh, 0) - ap.aascroll
+            let seen = ap.aad and ry > apd.y0 + 47 + 12 - rh / 2 and ry + rh / 2 < apd.y0 + 47 + 12 + apd.vis
+            // (Websites' row opens and closes its sites; its switch, left of
+            // the arrow as AdwExpanderRow's enable switch, turns it on or off)
+            let swx = apd.x0 + apd.w - 24 - 46 - if(a.w, 28, 0)
+            SPress(apd.x0 + 12, ry, apd.w - 24, rh, a.index == 0, a.index == apaa.count - 1 and not (a.w and ap.wsx), seen and not a.w, ap.aa_app, a.index, a.name)
+            SPress(apd.x0 + 12, ry, apd.w - 24, rh, a.index == 0, a.index == apaa.count - 1 and not ap.wsx, seen and a.w, ap.ws_open, a.index, a.name)
+            SText(apd.x0 + 24, ry, rh, apd.w - 48 - 46 - 12 - if(a.w, 28, 0), a.name, a.sub, a.s)
             // (the row is the switch's: GtkSwitch's look, its state the model's)
-            box { from: apd.x0 + apd.w - 24 - 46, ry + rh / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
-            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + rh / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
-            ellipse { at: apd.x0 + apd.w - 24 - 46 + if(a.on, 33, 13), ry + rh / 2; radius: 10; color: #ffffff }
+            box { from: swx, ry + rh / 2 - 13; size: 46, 26; corner: 13; color: if(a.on, accent_bg_color, st.fg); opacity: if(a.on, 1, 0.15) }
+            ellipse { at: swx + if(a.on, 33, 13), ry + rh / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+            ellipse { at: swx + if(a.on, 33, 13), ry + rh / 2; radius: 10; color: #ffffff }
+            zone box apwz { from: swx - 4, ry + rh / 2 - 17; size: 54, 34; corner: 17; cursor: pointer; active: seen and a.w; label: "Websites"; role: toggle; checked: a.on }
+            on press apwz { emit ap.aa_app(a.index) }
+            image iw_pan_down { at: apd.x0 + apd.w - 24 - 16, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: a.w and not ap.wsx }
+            image iw_pan_up { at: apd.x0 + apd.w - 24 - 16, ry + rh / 2 - 8; size: 16, 16; tint: st.fg; opacity: st.fg_a; show: a.w and ap.wsx }
             SSep(apd.x0 + 12, ry + rh - 1, apd.w - 24)
+          }
+          // Websites' sites, under its row while it is open
+          group {
+            show: ap.wsx
+            let wy = apd.y0 + 47 + 12 + ap.wsi * sx.row + ap.wsk * (sx.row2 - sx.row) + if(ap.wss, sx.row2, sx.row) - ap.aascroll
+            box { from: apd.x0 + 12, wy; size: apd.w - 24, apd.wsh; color: st.fg; opacity: 0.03 }
+            text "No sites found" { at: apd.x0 + 24, wy + sx.row / 2; anchor: left center; show: apws.count == 0
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            for w in apws {
+              let sy = wy + w.index * sx.row
+              SPress(apd.x0 + 12, sy, apd.w - 24, sx.row, false, false, ap.aad and ap.wsx and sy > apd.y0 + 47 + 12 - sx.row / 2 and sy + sx.row / 2 < apd.y0 + 47 + 12 + apd.vis, ap.ws_site, w.index, w.name)
+              SText(apd.x0 + 36, sy, sx.row, apd.w - 60 - 46 - 12, w.name, "", false)
+              box { from: apd.x0 + apd.w - 24 - 46, sy + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(w.on, accent_bg_color, st.fg); opacity: if(w.on, 1, 0.15) }
+              ellipse { at: apd.x0 + apd.w - 24 - 46 + if(w.on, 33, 13), sy + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
+              ellipse { at: apd.x0 + apd.w - 24 - 46 + if(w.on, 33, 13), sy + sx.row / 2; radius: 10; color: #ffffff }
+              SSep(apd.x0 + 12, sy + sx.row - 1, apd.w - 24)
+            }
           }
         }
     }
     on scroll apds { ap.aascroll = clamp(ap.aascroll - wheel * sx.row, 0, apd.max) }
-    on change ap.aad { ap.aascroll = 0 }
+    on change ap.aad { ap.aascroll = 0; ap.wsx = false }
+    // (closed, the list is shorter: not scrolled past its end)
+    on change ap.wsx while not ap.wsx { ap.aascroll = min(ap.aascroll, apd.max) }
     // ---- Advanced Layout Settings: an AdwPreferencesDialog whose pages and
     // rows are only those the chosen layout uses (2026-12-14, the owner's:
     // nothing dimmed). Pages (ad.pg): 0 Panel (Taskbar) or Dock (Top Bar &

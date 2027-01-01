@@ -1406,5 +1406,6 @@ library lang_es {
         "Square Corners" = "Esquinas rectas"
         "Programs whose windows are not rounded" = "Programas cuyas ventanas no se redondean"
         "No programs found" = "No se han encontrado programas"
+        "No sites found" = "No se han encontrado sitios"
     }
 }

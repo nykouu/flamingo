@@ -16,6 +16,8 @@ whole option) is turned off.
                                option is off); run when the style, theme or accent changes
   adapt-apps.py set on|off     the option; off puts every program back
   adapt-apps.py app ID on|off  one program in or out
+  adapt-apps.py sites          JSON: the sites Websites styles, [{id, name, on}]
+  adapt-apps.py site ID on|off one site in or out (settings.conf websites_off)
   adapt-apps.py browsers       Firefox and Zen alone: their frame see-through or not, as
                                Settings › Appearance › Effect says (tools/gtk-extras.py),
                                and Transparent Browsers' flags in their profiles
@@ -74,6 +76,14 @@ ACCENTS = {"blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "
 
 
 # ---- colours
+def hsl_of(h):
+    """A colour's hue, saturation and lightness: (degrees, %, %)"""
+    import colorsys
+    r, g, b = (x / 255 for x in rgb(h))
+    hh, l, ss = colorsys.rgb_to_hls(r, g, b)
+    return round(hh * 360) % 360, round(ss * 100), round(l * 100)
+
+
 def rgb(h):
     h = h.lstrip("#")[:6]
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -4497,6 +4507,91 @@ ytd-masthead,
         body = root + part("defaults", "transparent.css") + part("defaults", "placeholders.css") + base
         return "\n%s\n@-moz-document %s {\n%s\n}\n" % (self.PLEX_MARK % MARK, self.PLEX_SITES, self.important(body))
 
+    # umbrelOS (getumbrel/umbrel, packages/ui), which no one has a style
+    # for: its macOS-like glass made Adwaita's, in the style's colours (the
+    # owner's, 2027-01-01). umbrelOS builds its look from variables on html
+    # (index.css: the system material, its windows' background, the focus
+    # ring, the brand colour it takes from the wallpaper): they are set here,
+    # with Adwaita's radii (theme/tokens.plm: windows 15, popovers and menus
+    # 12, buttons 9), solid surfaces in place of the blurred glass, no shine on
+    # their edges, Adwaita Sans. It is dark only: on a light style its
+    # surfaces are the style's text colour darkened, not its background.
+    UMBREL_SITES = 'domain("umbrel.local"), regexp("https?://umbrel(:[0-9]+)?/.*")'
+    EXTRA_MARK = "/* %s: styles of Flamingo's own and theme.park's, not see-through */"
+
+    def umbrel(self, p):
+        bg, fg, acc = p["bg"], p["fg"], p["accent"]
+        base = bg if p["dark"] else mix(fg, "#000000", 0.35)
+        text = fg if p["dark"] else "#ffffff"
+        card = mix(base, text, 0.06)
+        hsl = lambda h: "%d %d%% %d%%" % hsl_of(h)
+        trip = lambda h: "%d %d %d" % rgb(h)
+        v = {"font-inter": "'Adwaita Sans'", "focus-ring": "rgb(%s / 0.5)" % trip(acc),
+             "color-brand": hsl(acc), "color-brand-lighter": hsl(mix(acc, "#ffffff", 0.15)),
+             "color-brand-lightest": hsl(mix(acc, "#ffffff", 0.3)),
+             # (menus, popovers, dialogs, toasts: solid, as Adwaita's)
+             "material-tint-rgb": trip(base), "material-tint-opacity": "0.97", "material-blur": "0px",
+             "material-saturation": "100%", "material-brightness": "100%", "material-border-opacity": "0.12",
+             "material-shine-opacity": "0", "material-shadow-opacity": "0.36", "material-shadow-y": "4px",
+             "material-shadow-blur": "14px", "material-context-menu-radius": "12px",
+             "material-dropdown-radius": "12px", "material-popover-radius": "12px",
+             "material-modal-radius": "15px", "material-item-radius": "6px", "material-toast-radius": "12px",
+             # (the windows: Settings, the App Store, Files)
+             "window-radius": "15px", "window-edge-opacity": "0.12", "window-shine-opacity": "0",
+             "window-background-tint-rgb": trip(base), "window-background-tint-opacity": "1",
+             "window-background-blur": "0px", "window-background-saturation": "100%",
+             "window-background-brightness": "100%", "window-background-shadow-opacity": "0.36",
+             "window-background-shadow-y": "4px", "window-background-shadow-blur": "24px"}
+        root = "html {\n" + "".join("  --%s: %s;\n" % kv for kv in v.items()) + "}\n"
+        flat = "0 1px 3px rgb(0 0 0 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.06) inset"
+        body = root + """
+html, body { color: %(text)s; }
+.bg-dialog-content { background-color: %(base)s; }
+/* the dock, the widgets and the glass buttons: Adwaita's flat shadow, no shine */
+.shadow-dock, .shadow-floating-island, .shadow-widget, .shadow-dialog { --tw-shadow: %(flat)s; }
+.shadow-glass-button, .shadow-button-highlight, .shadow-button-highlight-hpx, .shadow-button-highlight-soft,
+.shadow-button-highlight-soft-hpx, .shadow-glass-cell { --tw-shadow: 0 0 transparent; }
+/* buttons: Adwaita's 9 px, round ones (icon buttons) kept round */
+button.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
+/* the primary button: the accent, its text Adwaita's accent foreground */
+.bg-brand { background-color: %(acc)s; }
+.bg-brand, .bg-brand * { color: %(acc_fg)s; }
+/* cards and rows on the surfaces */
+.bg-white\\/5, .bg-white\\/6, .bg-white\\/4 { background-color: %(card)s; }
+::selection { background-color: rgb(%(acc_trip)s / 0.35); }
+""" % {"text": text, "base": base, "flat": flat, "acc": acc, "acc_fg": p["accent_fg"], "card": card,
+       "acc_trip": trip(acc)}
+        # (and the addresses it is reached at besides umbrel.local: an IP
+        # address or a name of the owner's, settings.conf umbrel_hosts)
+        sites = self.UMBREL_SITES + "".join(', url-prefix("http://%s/"), url-prefix("https://%s/")' % (h, h)
+                                            for h in conf_all().get("umbrel_hosts", "").split(",")
+                                            if re.fullmatch(r"[\w.:-]+", h.strip() or "-") and h.strip())
+        return "\n/* %s: umbrelOS, Flamingo's */\n@-moz-document %s {\n%s\n}\n" % (MARK, sites, self.important(body))
+
+    def sites(self):
+        """Every site it styles, by name: [(id, name)]. Catppuccin's (the
+        folder's style's @name, less "Catppuccin"), YouTube's DeepDark in
+        place of Catppuccin's, Plex's theme.park and umbrelOS."""
+        src = os.path.join(THEMES, self.THEME, "styles")
+        out = {"plex": "Plex", "umbrel": "umbrelOS"}
+        try:
+            dirs = sorted(os.listdir(src))
+        except OSError:
+            dirs = []
+        for d in dirs:
+            meta = read(os.path.join(src, d, "catppuccin.user.less")) or ""
+            m = re.search(r"@name\s+(.*)", meta)
+            if not meta:
+                continue
+            name = re.sub(r"\s*Catppuccin\s*$", "", m.group(1).strip()) if m else d
+            out[d] = name or d
+        return sorted(out.items(), key=lambda kv: kv[1].casefold())
+
+    @staticmethod
+    def off():
+        """settings.conf's websites_off: the sites left as they are"""
+        return set(x for x in conf_all().get("websites_off", "").split(",") if x)
+
     @staticmethod
     def important(css):
         """Every declaration !important: theme.park is written to be the
@@ -4590,23 +4685,29 @@ ytd-masthead,
         lib, flav = self.lib(src, p, kept)
         out = os.path.join(DATA, "flamingo", "websites", self.FILE)
         tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "userstyles.cjs")
+        off = self.off()
         extras, ekey = self.extras(p)
-        plex = self.plex(p)
-        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex).encode()).hexdigest()
+        extras = [x for x in extras if x.get("replaces") not in off]
+        plex = self.plex(p) if "plex" not in off else ""
+        umbrel = self.umbrel(p) if "umbrel" not in off else ""
+        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex + umbrel
+                            + ",".join(sorted(off))).encode()).hexdigest()
         if kept.get("built") == key and os.path.isfile(out):
             return out
         os.makedirs(os.path.dirname(out), exist_ok=True)
         lp = os.path.join(os.path.dirname(out), "palette.less")
         write(lp, lib)
         vars_ = json.dumps({"darkFlavor": flav, "lightFlavor": flav, "accentColor": "flamingo-accent"})
-        r = subprocess.run(["node", tool, mod, src, lp, out, vars_, json.dumps(extras)], capture_output=True, text=True, timeout=600)
+        r = subprocess.run(["node", tool, mod, src, lp, out, vars_, json.dumps(extras), json.dumps(sorted(off))],
+                           capture_output=True, text=True, timeout=600)
         if r.returncode != 0 or not os.path.isfile(out):
             print("adapt-apps: websites: %s" % r.stderr.strip()[-400:], file=sys.stderr)
             return None
         if r.stderr.strip():
             print("adapt-apps: websites: left out: %s" % r.stderr.strip().replace("\n", "; ")[:400], file=sys.stderr)
-        if plex:
-            write(out, (read(out) or "") + plex)
+        # (after a mark of their own: not made see-through, clear_css)
+        if plex or umbrel:
+            write(out, (read(out) or "") + "\n" + self.EXTRA_MARK % MARK + "\n" + plex + umbrel)
         kept["built"] = key
         return out
 
@@ -4731,7 +4832,7 @@ ytd-masthead,
         for prof in self.profiles():
             # (both browsers: the pages' backgrounds see-through, clear_css)
             if zen_data is None:
-                cut = plain.find(self.PLEX_MARK % MARK)
+                cut = plain.find(self.EXTRA_MARK % MARK)
                 zen_data = self.clear_css(plain, p) if cut < 0 else self.clear_css(plain[:cut], p) + plain[cut:]
             data = zen_data
             chrome = os.path.join(prof, "chrome")
@@ -6377,6 +6478,16 @@ def rgba(h, a):
     return "rgba(%d, %d, %d, %.3f)" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
 
 
+def conf_all():
+    """settings.conf, every key"""
+    try:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        out = ""
+    return dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+
+
 def conf_get():
     try:
         out = subprocess.run([sys.executable, os.path.join(HERE, "flamingo-conf.py"), "get-all"],
@@ -6434,6 +6545,21 @@ def main(a):
                                               # (Settings lists them in this order: by name)
                                               for x in sorted(APPS, key=lambda a: a.name.casefold())]}))
         return 0
+    if cmd == "sites":
+        # (Settings › Style Applications › Websites: each site, in or out)
+        w, off = Websites(), Websites.off()
+        print(json.dumps([{"id": i, "name": n, "on": i not in off} for i, n in w.sites()]))
+        return 0
+    if cmd == "site" and len(a) > 2:
+        off = Websites.off()
+        (off.discard if a[2] == "on" else off.add)(a[1])
+        conf_set("websites_off", ",".join(sorted(off)))
+        # (one at a time: switches flipped in a row each start one, and each
+        # builds from settings.conf as it is when its turn comes)
+        import fcntl
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "flamingo-websites.lock"), "w") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            return apply_all({"websites"})
     if cmd == "apply":
         return apply_all()
     if cmd == "wait":
