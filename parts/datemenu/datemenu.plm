@@ -109,7 +109,7 @@ part DateMenu {
     let dm.head_h = 12 + 2 * 3 + 2 * shell.margin + 3        // the day headings
     let dm.cal_h = dm.pager + dm.head_h + 6 * dm.cell
     // ---- (redesigned flyouts) the left side is today: the weekday and the
-    // date, the weather, the day's events; the right, the month in a card and
+    // date, the weather, the week's events; the right, the month in a card and
     // the world clocks under it. The notifications move to Quick Settings.
     // logic/today.luau fills these (tools/today.py: only real sources; a
     // section with none set up is left out).
@@ -125,7 +125,7 @@ part DateMenu {
     text td.range = ""
     fact td.wicon = 4                   // 0 clear, 1 clear night, 2 few clouds, 3 night, 4 overcast, 5 fog, 6 scattered showers, 7 showers, 8 snow, 9 storm
     fact td.evok = false                // the calendar server answers
-    model tdev max 5 { time: text; title: text }
+    model tdev max 8 { time: text; title: text }
     model tdclk max 4 { name: text; time: text; off: text }
     let dm.redo = not ui.legacy
     let dm.n_clk = tdclk.count
@@ -372,17 +372,18 @@ part DateMenu {
                 on press dw.card { emit td.wgo }
                 on leave dw.card { dw.hov = false }
                 on enter dw.card { dw.hov = true }
-                // today's events (EventsSection): the time, then what
+                // the events (EventsSection) of today and the week after, or of
+                // the day chosen: what, then the time and the date
                 group {
                     show: td.evok
                     let dw_ey = dm.ly + dm.date_h + if(td.wx, shell.padding * 2 + dm.wx_h, 0) + shell.padding * 2
-                    text if(dm.seld > 0, "Events", "Today") { at: dw_lx, dw_ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
+                    text "Events" { at: dw_lx, dw_ey + 12; anchor: left center; size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                     text "No Events" { at: dw_lx, dw_ey + 30 + 22; anchor: left center; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.55; show: dm.n_ev < 0.5 }
                     for e in tdev {
                         let dw_y = dw_ey + 30 + e.index * 44
                         box { from: dm.lx, dw_y + 3; size: dm.list_w, 38; corner: shell.radius * 1.5; color: mix(mix(shell.card_bg_color, shell.fg_color, adw.hover_a * if(td.evh == e.index, 1, 0)), shell.fg_color, sh.ov); opacity: mix(1, 0.08, sh.ov) }
                         box { from: dm.lx + shell.padding * 2, dw_y + 13; size: 3, 18; corner: 1.5; color: accent_bg_color }
-                        text e.title { at: dm.lx + shell.padding * 4, dw_y + 22; anchor: left center; width: round(dm.list_w * 0.62); lines: 1
+                        text e.title { at: dm.lx + shell.padding * 4, dw_y + 22; anchor: left center; width: round(dm.list_w * 0.5); lines: 1
                                        size: font.base; weight: 700; family: font.ui; color: shell.fg_color }
                         text e.time { at: dm.lx + dm.list_w - shell.padding * 2, dw_y + 22; anchor: right center; size: font.base; weight: 400; family: font.ui
                                       color: shell.fg_color; opacity: 0.7 }

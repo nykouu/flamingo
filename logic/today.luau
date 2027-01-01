@@ -3,6 +3,16 @@
 -- location, its world clocks, Evolution Data Server) and Open-Meteo. Asked
 -- at start, every ten minutes, each time the date menu opens and at each
 -- minute while it is open (the clocks' times).
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+
+-- an event's day as the clock says one ("Jan 4", "4. Jan."): logic/clock.luau
+local function short(iso)
+	local m, d = iso:match("^%d+%-(%d+)%-(%d+)$")
+	if not m then return iso end
+	local v = { b = tr(MONTHS[tonumber(m)] or ""), e = tostring(tonumber(d)) }
+	return (tr("{b} {e}"):gsub("{(%a)}", function(k) return v[k] end))
+end
+
 return function()
 	local home = sys.ask("env", "HOME") or ""
 	local TOOL = home .. "/.config/pleamar/wm/tools/today.py"
@@ -47,9 +57,11 @@ return function()
 					if n then clocks[#clocks + 1] = { name = n, time = t, off = o } end
 				elseif k == "ev.exec" then cexec = v
 				elseif k == "event" then
-					local t, s, u = v:match("^([^|]*)|([^|]*)|(.*)$")
-					if not t then t, s = v:match("^([^|]*)|(.*)$"); u = "" end
-					if t then evs[#evs + 1] = { time = t, title = s }; ids[#evs] = u end
+					local t, d, s, u = v:match("^([^|]*)|([^|]*)|([^|]*)|(.*)$")
+					if t then
+						evs[#evs + 1] = { time = (t == "All Day" and tr("All Day") or t) .. " · " .. short(d), title = s }
+						ids[#evs] = u
+					end
 				end
 			end
 			-- the card: the weather (1), choose a place (2), ask for GNOME

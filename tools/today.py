@@ -10,16 +10,17 @@ Only real sources, each left out when it is not set up:
             weather.js "Select weather location…")
   clocks    GNOME Clocks' world clocks (org.gnome.shell.world-clocks
             locations); each place's time zone from Open-Meteo, cached
-  events    today's events from Evolution Data Server (GObject introspection
-            for ECal 2.0), from the calendars that are switched on
+  events    today's events and those of the week after it from Evolution
+            Data Server (GObject introspection for ECal 2.0), from the
+            calendars that are switched on, each with its date
 
   python3 today.py             key=value lines (logic/today.luau)
   python3 today.py YYYY-MM-DD  the same for a day chosen in the calendar: its
-                               events, and its forecast (high and low, the
+                               own events, and its forecast (high and low, the
                                day's conditions) when it is within the next
                                ten days; no weather card otherwise
 """
-import datetime, json, os, re, subprocess, sys, time, urllib.request, math
+import datetime, json, os, re, subprocess, sys, threading, time, urllib.request, math
 
 TODAY = datetime.date.today()
 try:
@@ -260,6 +261,11 @@ def clocks():
         print("clock=%s|%s|%s" % (name.replace("|", " "), hm(t), o))
 
 
+AHEAD = 7           # how many days after today have their events listed too
+PATIENCE = 1        # seconds for the calendars to answer
+ROWS = 8            # (the model's max in parts/datemenu/datemenu.plm)
+
+
 def events():
     try:
         import gi
@@ -279,50 +285,90 @@ def events():
     print("ev.ok=1")
     reg = EDataServer.SourceRegistry.new_sync(None)
     day0 = datetime.datetime.combine(DAY, datetime.time()).astimezone()
-    day1 = day0 + datetime.timedelta(days=1)
-    sexp = '(occur-in-time-range? (make-time "%s") (make-time "%s"))' % (
-        day0.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        day1.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    # (midnight to midnight by the calendar, not 24 h each: summer time)
+    last = DAY + datetime.timedelta(days=1 + (AHEAD if DAY == TODAY else 0))
+    day1 = datetime.datetime.combine(last, datetime.time()).astimezone()
     found = []
-    for src in reg.list_sources(EDataServer.SOURCE_EXTENSION_CALENDAR):
-        if not src.get_enabled():
-            continue
-        ext = src.get_extension(EDataServer.SOURCE_EXTENSION_CALENDAR)
-        if hasattr(ext, "get_selected") and not ext.get_selected():
-            continue
+    utc = ICalGLib.Timezone.get_utc_timezone()
+
+    def when(v, client):
+        """An ICal time here: a day's own date, or the moment in this time zone"""
+        if v.is_date():
+            return datetime.datetime(v.get_year(), v.get_month(), v.get_day())
+        zone = v.get_timezone()
+        if zone is None and v.get_tzid():
+            try:
+                zone = client.get_timezone_sync(v.get_tzid(), None)[1]
+            except Exception:
+                zone = None
+        if zone is None and not v.is_utc():
+            return datetime.datetime(v.get_year(), v.get_month(), v.get_day(), v.get_hour(), v.get_minute())
+        return datetime.datetime.fromtimestamp(v.as_timet_with_zone(zone or utc))
+
+    def one(comp, start, end, data, *_):
+        """Each time an event happens in those days (a repeating one: each of
+        them, with its own date, where the event itself has its first)"""
+        client, source = data
+        allday = start.is_date()
+        t, e = when(start, client), when(end, client)
+        # (an instance only touching the range: ended as it begins)
+        if t.date() >= last or (e <= datetime.datetime.combine(DAY, datetime.time()) and e > t):
+            return True
+        # one begun before is on the first day listed
+        date = max(t.date(), DAY)
+        rid = comp.get_recurrenceid()
+        rid = rid.as_ical_string() if rid and not rid.is_null_time() else None
+        # (GNOME Calendar's id of it, --uuid: the calendar's source, the
+        # event's uid, and for one instance of a repeating event its
+        # recurrence id; gcal-event.c)
+        uuid = ":".join(x for x in (source, comp.get_uid() or "", rid) if x)
+        found.append(((date, 0 if allday or t.date() < date else 1), t, "All Day" if allday else hm(t), date.isoformat(),
+                      (comp.get_summary() or "").replace("|", " ").replace("\n", " "), uuid.replace("|", "").replace("\n", "")))
+        return True
+
+    def ask(src):
+        # (0: no wait for a remote calendar to say it is connected; what it has
+        # cached answers at once, where waiting cost 5 s a menu)
         try:
-            # (0: no wait for a remote calendar to say it is connected; what it has
-            # cached answers at once, where waiting cost 5 s a menu)
             cl = ECal.Client.connect_sync(src, ECal.ClientSourceType.EVENTS, 0, None)
-            ok, comps = cl.get_object_list_as_comps_sync(sexp, None)
+            # (a time without a zone is the local one; UTC unless said)
+            local = ECal.util_get_system_timezone()
+            if local:
+                cl.set_default_timezone(local)
+            cl.generate_instances_sync(int(day0.timestamp()), int(day1.timestamp()), None, one, (cl, src.get_uid()))
         except Exception:
-            continue
-        for c in comps or []:
-            s = c.get_dtstart()
-            v = s.get_value() if s else None
-            if not v:
-                continue
-            allday = v.is_date()
-            t = datetime.datetime.fromtimestamp(v.as_timet_with_zone(ICalGLib.Timezone.get_utc_timezone()))
-            summary = c.get_summary()
-            title = summary.get_value() if summary else ""
-            # (GNOME Calendar's id of it, --uuid: the calendar's source,
-            # the event's uid, and for one instance of a repeating event its
-            # recurrence id; gcal-event.c)
-            cid = c.get_id()
-            uuid = ":".join(x for x in (src.get_uid(), cid.get_uid() if cid else "", cid.get_rid() if cid else None) if x)
-            found.append((0 if allday else 1, t, "All Day" if allday else hm(t), title, uuid))
-    for _, _, when, title, uuid in sorted(found)[:5]:
-        print("event=%s|%s|%s" % (when, (title or "").replace("|", " ").replace("\n", " "), uuid.replace("|", "")))
+            pass
+    asked = []
+    for src in reg.list_sources(EDataServer.SOURCE_EXTENSION_CALENDAR):
+        ext = src.get_extension(EDataServer.SOURCE_EXTENSION_CALENDAR)
+        if src.get_enabled() and (not hasattr(ext, "get_selected") or ext.get_selected()):
+            asked.append(threading.Thread(target=ask, args=(src,), daemon=True))
+    # all at once: one that cannot be reached (an account to sign in to again,
+    # say) can keep its question waiting for good, and the others were lost
+    # with it. They answer within a few hundredths of a second
+    for t in asked:
+        t.start()
+    end = time.monotonic() + PATIENCE
+    for t in asked:
+        t.join(max(0, end - time.monotonic()))
+    for _, _, at, date, title, uuid in sorted(list(found))[:ROWS]:
+        print("event=%s|%s|%s|%s" % (at, date, title, uuid))
     # (GNOME Calendar, where an event is opened: its .desktop's Exec)
     app = desktop_file("org.gnome.Calendar.desktop")
     if app:
         print("ev.exec=" + weather_exec(app, "gnome-calendar"))
 
 
-# (a chosen day: its weather and events only; the clocks are the menu's own)
-for part in ((weather, clocks, events) if DAY == TODAY else (weather, events)):
+def told(part):
     try:
         part()
     except Exception:
         pass
+
+
+# (a chosen day: its weather and events only; the clocks are the menu's own)
+for part in ((weather, clocks, events) if DAY == TODAY else (weather, events)):
+    told(part)
+# (not waiting for a calendar that has not answered)
+sys.stdout.flush()
+os._exit(0)

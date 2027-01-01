@@ -638,7 +638,7 @@ colours, icons and type from GNOME 51's tokens.
 | Compact | with three notifications or more: no sliders, the toggles as a row of circles (a click does the toggle; no menus), the player as a strip with play-pause and next, "Expand Settings" (back to the full menu until it closes; "Collapse Settings" then), up to four notifications | — |
 | Edit mode wiggle and drag | every toggle and badge rocks while editing (on a clock that stops when not editing); the dragged toggle is a copy drawn over everything, its place left faint, an accent outline where it lands | — |
 | Notifications | in Quick Settings: a heading with Clear, the newest two, "N More Notifications" (up to five, scrolling) | the concept's grouped stack is not drawn; an expanded body is measured at the date menu's width |
-| Calendar | the weekday (accent) and the date, the weather card, today's events, the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; without GNOME Weather the weather card asks for it ("Requires GNOME Weather" and an Install… pill that opens its page in the chosen app store, tools/store.py; with no store, only the words), and with it but no place chosen it says "Select weather location…" and opens Weather, as weather.js's section does; the whole card is a button (opens GNOME Weather once there); seen headless asking for it; events and clocks are untested against EDS / GNOME Clocks |
+| Calendar | the weekday (accent) and the date, the weather card, the events of today and the seven days after (titled "Events", each with its time or All Day and its date; at most 8), the month in a card, world clocks in a card | each section only with its source (tools/today.py); none is set up on this machine, so only the date and the month were seen with real data; the weather card was checked headless with values set by hand; without GNOME Weather the weather card asks for it ("Requires GNOME Weather" and an Install… pill that opens its page in the chosen app store, tools/store.py; with no store, only the words), and with it but no place chosen it says "Select weather location…" and opens Weather, as weather.js's section does; the whole card is a button (opens GNOME Weather once there); seen headless asking for it; events and clocks are untested against EDS / GNOME Clocks |
 | Search | floating over the overview (the workspaces stay, dimmed to 55 %), one panel under the entry: the apps' tiles (64 px), the calculator's answer as a card, then each provider: its name, "Search in …" (the provider's own search), its results in a card with lines between | rows show the provider's 24 px icon in a 40 px tile, not a thumbnail; no per-row "open folder" button. Checked headless with sample sections (an experiment copy), as only Firefox's provider is installed here |
 | TV Mode | removed (the owner, 2026-12-03): its part, logic and Quick Settings tile are gone; it freed 1,404 of the session's properties |
 | App switcher (Alt+Tab, Super+Tab) | the owner's Design Dreams mockup (parts/wm/switcher-dream.plm, from its .src through tools/expand-lets.py): the wallpaper over the windows under the top bar; a grid of cells (three to a row up to six, then four, then six), each the app's most recent window live and bottom-aligned, the app's icon on its bottom edge; an app with several windows shows two more behind it, smaller and darker, to either side, and a chevron; the chosen cell has a light 3 px ring 8 px out and its window's title in a dark pill; Down opens the stack into its windows (Left/Right, a click), Up goes back; same keys, order and commit as the GNOME switcher | the mockup has no sizes: proportions measured from it (a cell 19.5 % of the width, 3.5 % apart); its Files windows shown one per cell were read as the expanded stack; the fade is the old switcher's 100 ms; seen headless (two apps, a stack of three, Down) |
@@ -1548,7 +1548,7 @@ and this does not show (there is no window picker under it).
   can be another). The Desktop lock is checked only with `pleamar --check`
   (never tested live, CLAUDE.md).
 - **The calendar's days** (redesigned date menu only): a day pressed shows
-  its weekday and date, its events ("Events" for another day) and, within
+  its weekday and date, its own events and, within
   GNOME Weather's ten-day forecast, its weather (the day's conditions, its
   high as the temperature, high and low); outside it the weather card goes.
   A day of the month before or after shows that month (calendar.js
@@ -1557,6 +1557,12 @@ and this does not show (there is no window picker under it).
   answer comes in about 0.2 s (Evolution Data Server asked without waiting
   for remote calendars to connect: their cached events), and does not wait
   for a refresh already running. (GNOME 51 has no chosen day in this design: the highlight is Flamingo's.)
+- 2027-01-01: the list is a week's (the day chosen: its own), from
+  `generate_instances`, so a repeating event has the date it is on, not its
+  first. Each calendar is asked at once and given a second: one that could
+  not be reached kept the whole answer waiting for good. Checked against an
+  Evolution Data Server of its own (several days, another time zone,
+  weekly, the eighth day left out) and this machine's calendars.
 
 ## Online Accounts, Calendar events, per-workspace tiling (2026-12-08, night)
 

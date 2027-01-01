@@ -763,6 +763,7 @@ library lang_pt_br {
         "No Apps Available" = "Nenhum aplicativo disponível"
         "No Apps Found" = "Nenhum aplicativo encontrado"
         "No Bluetooth Found" = "Nenhum Bluetooth encontrado"
+        "All Day" = "Dia inteiro"
         "No Events" = "Nenhum evento"
         "No Notifications" = "Nenhuma notificação"
         "No Results Found" = "Nenhum resultado encontrado"
