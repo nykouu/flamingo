@@ -4555,8 +4555,25 @@ html, body { color: %(text)s; }
    buttons, avatars) kept round */
 button.rounded-full:not([class*="w-["]):not([class*="size-"]),
 a.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
-/* cards and panels: Adwaita's 12 px, not umbrelOS's 15 to 24 */
-.rounded-15, .rounded-17, .rounded-20, .rounded-24, .rounded-2xl, .rounded-3xl { border-radius: 12px; }
+/* cards and panels: Adwaita's 12 px, not umbrelOS's 15 to 32 */
+.rounded-15, .rounded-17, .rounded-20, .rounded-24, .rounded-2xl, .rounded-3xl,
+.rounded-\\[18px\\], .rounded-\\[20px\\], .rounded-\\[27px\\], .rounded-\\[32px\\] { border-radius: 12px; }
+/* its <Glass> (the dock, the home screen's widgets, the sign-in dock): the
+   backdrop layer it draws under them solid, no refraction, as an Adwaita card
+   (components/ui/glass.tsx; the layer's own inline style, hence !important) */
+.isolate > div[aria-hidden][style*="backdrop-filter"] { background: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.isolate > canvas[aria-hidden] { display: none; }
+/* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
+   dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
+   style's background over the picture's lightness (the owner's, 2027-01-01) */
+div[data-wallpaper-layer].bg-black\\/50 { display: block; background-color: %(base)s; mix-blend-mode: color; opacity: 0.85; }
+/* the home screen's widgets themselves: a card (widgets/shared/shared.tsx) */
+.shadow-widget-drop { background-color: %(base)s; }
+/* Settings' lists: their first and last rows rounded as the list, 12 px */
+.settings-list-row:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.settings-list-row:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+/* the widgets' inner cells: flat, a shade of the card (widgets/shared/glass-cell.ts) */
+[class*="from-white/[0.03]"] { background: %(card)s; }
 /* no glow under the titles */
 h1, h2 { text-shadow: none; }
 /* the primary button: the accent, its text Adwaita's accent foreground */
