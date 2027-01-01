@@ -853,6 +853,13 @@ missing ("Choose Flamingo again to show your colors").
   start of the shell (logic/prefs.luau), only when they differ; they name
   Flamingo's folder (Exec: `tools/open-settings.py`, Icon: `icons/apps/`).
   Remove: `python3 tools/desktop-entries.py remove`. Done here: yes.
+- `~/.local/share/mime/packages/flamingo-wireguard.xml` (2027-01-01, the same
+  tool): the type `application/x-wireguard-config`, by what is in a file (any
+  ".conf" keeps its own type), which Flamingo Settings' entry opens: a WireGuard
+  configuration opened in a file manager is added to Network's VPNs. The tool
+  runs `update-mime-database` and `update-desktop-database` for that folder
+  (shared-mime-info, desktop-file-utils: with every desktop) only when it wrote
+  something. `remove` takes it away too. Done here: yes.
 - Adaptive themes with a video wallpaper use its still frame
   (`tools/wall-still.py`, ffmpeg: already a dependency).
 - settings.conf `fx_curve` (Window Effect › Glass Curvature, 0 to 2).

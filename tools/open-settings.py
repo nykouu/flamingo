@@ -13,7 +13,15 @@ on Plasma); otherwise one is started on it
   python3 open-settings.py pair ADDRESS  Bluetooth, setting up that device
                                          (Quick Settings' menu: its pairing
                                          dialog is Settings')
+  python3 open-settings.py FILE…         WireGuard configurations opened (a file
+                                         manager's double-click: the menu entry
+                                         is the app for them, tools/
+                                         desktop-entries.py): Network, added to
+                                         its VPNs. One that is not certainly one
+                                         is opened as the text it is.
 """
+import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -100,11 +108,38 @@ def raise_kwin():
         return False
 
 
+def open_as_text(files):
+    """The desktop took them for WireGuard's, and they are not: to the app
+    for text files, as if Settings had not been asked"""
+    try:
+        from gi.repository import Gio
+        app = Gio.AppInfo.get_default_for_type("text/plain", False)
+        if app and app.launch([Gio.File.new_for_path(f) for f in files], None):
+            return 0
+    except Exception as e:
+        print("open-settings:", e, file=sys.stderr)
+    return 1
+
+
 def main(a):
     page, sub, emit = PAGES.get(a[0] if a else "", (None, None, None))
     told = []
-    pair = None
-    if len(a) >= 2 and a[0] == "pair" and re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", a[1]):
+    pair = vpn = None
+    if a and a[0].startswith("/"):
+        spec = importlib.util.spec_from_file_location("vpn_import", os.path.join(HERE, "vpn-import.py"))
+        vi = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vi)
+        files = [f for f in a if vi.is_wireguard(f)]
+        rest = [f for f in a if f not in files]
+        if rest:
+            r = open_as_text(rest)
+            if not files:
+                return r
+        # (one line, whatever the names have in them)
+        vpn = json.dumps(files)
+        page, sub = "10", ""
+        told = ["fact st.page 10", "fact st.sub false", "text nw.vpn_files " + vpn, "emit nw.vpn_open"]
+    elif len(a) >= 2 and a[0] == "pair" and re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", a[1]):
         page, sub, pair = "1", "", a[1]
         told = ["fact st.page 1", "fact st.sub false", "text bt.pair_addr " + pair, "emit bt.pair_go"]
     elif a and a[0].isdigit():               # a panel by its number (Flamingo Lite's logic)
@@ -125,6 +160,8 @@ def main(a):
             env["FLAMINGO_SETTINGS_SUB"] = sub
     if pair:
         env["FLAMINGO_BT_PAIR"] = pair
+    if vpn:
+        env["FLAMINGO_VPN_FILES"] = vpn
     os.execvpe("pleamar", ["pleamar", "--scene", SCENE, "--no-hud", "--answer-as", "flamingo-settings"], env)
 
 

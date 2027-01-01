@@ -329,25 +329,40 @@ return function()
 	-- Add VPN: configuration files, WireGuard's .conf and OpenVPN's .ovpn, one
 	-- or several (tools/vpn-import.py adds them turned off, and says why one
 	-- could not be: GNOME's "Cannot import VPN connection")
+	local function vpn_import(paths)
+		if #paths == 0 then return end
+		local args = { TOOLS .. "vpn-import.py" }
+		for _, f in ipairs(paths) do args[#args + 1] = f end
+		run("python3", args, function(o)
+			refresh()
+			local ok, r = pcall(json.decode, o or "")
+			if not ok or type(r) ~= "table" then return end
+			local e = (r.errors or {})[1]
+			if not e then return end
+			local more = #r.errors - 1
+			local body = tr("The file “{name}” could not be imported: {why}"):gsub("{name}", function() return e[1] end):gsub("{why}", function() return tr(e[2]) end)
+			if more > 0 then body = body .. "\n" .. tr("{n} more could not be imported"):gsub("{n}", tostring(more)) end
+			text["nw.err"] = body
+			fact["nw.err_on"] = true
+		end)
+	end
 	on("nw.vpn_add", function()
 		run("python3", { TOOLS .. "portal-open.py", "Select file to import", "--any", "--multiple" }, function(out)
-			local files = { TOOLS .. "vpn-import.py" }
-			for _, f in ipairs(lines(out)) do files[#files + 1] = f end
-			if #files == 1 then return end
-			run("python3", files, function(o)
-				refresh()
-				local ok, r = pcall(json.decode, o or "")
-				if not ok or type(r) ~= "table" then return end
-				local e = (r.errors or {})[1]
-				if not e then return end
-				local more = #r.errors - 1
-				local body = tr("The file “{name}” could not be imported: {why}"):gsub("{name}", function() return e[1] end):gsub("{why}", function() return tr(e[2]) end)
-				if more > 0 then body = body .. "\n" .. tr("{n} more could not be imported"):gsub("{n}", tostring(more)) end
-				text["nw.err"] = body
-				fact["nw.err_on"] = true
-			end)
+			vpn_import(lines(out))
 		end)
 	end)
+	-- WireGuard configurations opened from a file manager (tools/
+	-- open-settings.py FILE…): told to a Settings already open, or given to
+	-- one started for them
+	local function vpn_open(list)
+		local ok, paths = pcall(json.decode, list or "")
+		if ok and type(paths) == "table" then vpn_import(paths) end
+	end
+	on("nw.vpn_open", function() vpn_open(text["nw.vpn_files"]) end)
+	do
+		local list = sys.ask("env", "FLAMINGO_VPN_FILES") or ""
+		if list ~= "" then after(500, function() vpn_open(list) end) end
+	end
 
 	on("ed.apply", function()
 		if not ed then return end

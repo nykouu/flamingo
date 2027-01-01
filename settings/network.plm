@@ -43,6 +43,8 @@ part SettingsNetwork {
     event nw.vpn_sw ->
     event nw.vpn_opts ->
     event nw.vpn_add ->
+    text nw.vpn_files = ""              // opened from a file manager (JSON: their paths)
+    event nw.vpn_open ->
     event nw.proxy ->
     event nw.test ->                    // (headless checks: fills the lists with made-up rows)
 

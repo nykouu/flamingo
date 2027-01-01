@@ -2,7 +2,8 @@
 """Flamingo Settings › Network › Add VPN: configuration files into
 NetworkManager.
 
-  python3 vpn-import.py FILE…     prints JSON: {"added": [NAME…], "errors": [[FILE, WHY]…]}
+  python3 vpn-import.py FILE…     prints JSON: {"added": [NAME…], "had": [NAME…], "errors": [[FILE, WHY]…]}
+                                  (had: there already, the same name and peers)
 
 WireGuard's (.conf) and OpenVPN's (.ovpn), told apart by what is in them, not
 by how they are called. NetworkManager takes a WireGuard file only when its
@@ -33,6 +34,51 @@ def kind(text):
     if re.search(r"(?im)^\s*(client|remote\s+\S+|dev\s+(tun|tap)\S*|<ca>)\s*", text):
         return "openvpn"
     return None
+
+
+INTERFACE = set("privatekey listenport fwmark address dns mtu table preup postup predown postdown saveconfig "
+                "jc jmin jmax s1 s2 s3 s4 h1 h2 h3 h4 i1 i2 i3 i4 i5".split())
+PEER = set("publickey presharedkey allowedips endpoint persistentkeepalive advancedsecurity".split())
+KEY = re.compile(r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=")
+
+
+def is_wireguard(path):
+    """Whether a file is a WireGuard configuration for certain: for one the
+    desktop handed over (tools/open-settings.py), not one chosen with Add
+    VPN. One [Interface] with a private key that is one, a public key in
+    every [Peer], and nothing WireGuard does not have. The same rules as
+    Flamingo Files' (crates/tuck-core/src/wireguard.rs)."""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > LIMIT // 4:
+            return False
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return False
+    at, interfaces, private, peers, public = None, 0, False, 0, 0
+    for line in text.splitlines():
+        line = line.split("#")[0].strip()
+        if not line:
+            continue
+        if line.startswith("["):
+            at = line.lower()
+            if at == "[interface]":
+                interfaces += 1
+            elif at == "[peer]":
+                peers += 1
+            else:
+                return False
+            continue
+        key, sep, value = line.partition("=")
+        key, value = key.strip().lower(), value.strip()
+        if not sep or key not in {"[interface]": INTERFACE, "[peer]": PEER}.get(at, ()):
+            return False
+        if key in ("privatekey", "publickey"):
+            if not KEY.fullmatch(value):
+                return False
+            private = private or key == "privatekey"
+            public += key == "publickey"
+    return interfaces == 1 and private and peers > 0 and public == peers
 
 
 def interface(name, taken):
@@ -75,7 +121,8 @@ def reason(text):
 
 def add_wireguard(path, name, iface):
     """Through libnm, which can change the connection before it is added.
-    True, or why not; None when libnm is not there for Python."""
+    True, or why not; None when libnm is not there for Python. "had" when
+    it is there already (opened twice, say): the same name and peers."""
     try:
         import gi
         gi.require_version("NM", "1.0")
@@ -89,6 +136,12 @@ def add_wireguard(path, name, iface):
         s.set_property(NM.SETTING_CONNECTION_ID, name)
         s.set_property(NM.SETTING_CONNECTION_AUTOCONNECT, False)
         client = NM.Client.new(None)
+
+        def peers(con):
+            w = con.get_setting_by_name("wireguard")
+            return {w.get_peer(i).get_public_key() for i in range(w.get_peers_len())} if w else None
+        if any(o.get_id() == name and peers(o) == peers(c) for o in client.get_connections()):
+            return "had"
     except GLib.Error as e:
         return reason(e.message)
     loop, out = GLib.MainLoop(), []
@@ -151,12 +204,12 @@ def add(path, used):
 
 
 def main(files):
-    out = {"added": [], "errors": []}
+    out = {"added": [], "had": [], "errors": []}
     used = taken() if files else set()
     for p in files:
         r = add(p, used)
-        if r is True:
-            out["added"].append(os.path.splitext(os.path.basename(p))[0])
+        if r is True or r == "had":
+            out["had" if r == "had" else "added"].append(os.path.splitext(os.path.basename(p))[0])
         else:
             out["errors"].append([os.path.basename(p), r])
     print(json.dumps(out))
