@@ -348,7 +348,7 @@ part SettingsNetwork {
 
     // ================================================================ The connection editor
     fact ed.open = false
-    fact ed.tab = 0                     // 0 Details, 1 IPv4, 2 Split Tunneling (a VPN's)
+    fact ed.tab = 0                     // 0 Details, 1 IPv4, 2 Split Tunneling (a VPN's), 3 Advanced (WireGuard's)
     fact ed.active = false              // the connection is up: its properties are shown
     fact ed.auto = true
     fact ed.all = true
@@ -371,6 +371,15 @@ part SettingsNetwork {
     // 0 off, 1 the apps go around the VPN, 2 only the apps go through it;
     // the helper: 0 not installed, 1 installed and stopped, 2 running
     fact ed.isvpn = false
+    // Advanced (a WireGuard VPN's; Flamingo's own, not GNOME's): its
+    // configuration file, to edit (tools/wg-conf.py); wgst: 0 being read,
+    // 1 there, 2 could not be read; wgerr: what is wrong with it
+    fact ed.iswg = false
+    fact ed.wgst = 0
+    fact ed.wgbad = false
+    fact ed.wgf = false                 // it is being written in
+    text ed.wg = ""
+    text ed.wgerr = ""
     // Kill Switch (a VPN's; Flamingo's own too, the same helper): ksok: the
     // helper that is running knows it
     fact ed.kill = false
@@ -436,7 +445,10 @@ part SettingsNetwork {
     let ed.sa = ed.sm + nw.th + ed.smh + 24
     let ed.sn = max(edsp.count, 1)
     let ed.send = if(ed.spm > 0, ed.sa + nw.th + ed.sn * sx.row + 24, ed.sa)
-    let ed.max = max(pick(ed.tab, ed.dend, ed.iend, ed.send) + ed.scroll - (ed.y + ed.h), 0)
+    // Advanced: the text fills the page, and scrolls in itself
+    let ed.ty = ed.top + 12
+    let ed.th = ed.h - (ed.ty - ed.y) - 38
+    let ed.max = max(pick(ed.tab, ed.dend, ed.iend, ed.send, ed.top - ed.scroll) + ed.scroll - (ed.y + ed.h), 0)
 
     // a switch in a card's row, at the row's end
     component ESwitch(y: number, h: number, on: bool, k: number, label: text) {
@@ -620,6 +632,20 @@ part SettingsNetwork {
                 }
             }
         }
+        // ---- Advanced (a WireGuard VPN's)
+        group {
+            show: ed.tab == 3 and ed.iswg
+            box { from: ed.cx, ed.ty; size: ed.cw, ed.th; corner: adw.card_radius; color: st.fg; opacity: 0.10 }
+            box { from: ed.cx - 1, ed.ty - 1; size: ed.cw + 2, ed.th + 2; corner: adw.card_radius + 1; stroke: 2; color: if(ed.wgbad, adw.error_color, accent_color); opacity: 0.5; show: ed.wgbad or ed.wgf }
+            zone box ed.wgz { from: ed.cx, ed.ty; size: ed.cw, ed.th; cursor: text; active: ed.open and ed.tab == 3 and ed.wgst == 1; label: "WireGuard configuration"; role: button }
+            input ed.wg { at: ed.cx + 12, ed.ty + 10; width: ed.cw - 24; height: ed.th - 20; size: font.input; family: font.mono; color: st.fg; show: ed.wgst == 1; label: "WireGuard configuration" }
+            text if(ed.wgst == 2, "The configuration could not be read", "Loading…") { at: ed.cx + ed.cw / 2, ed.ty + ed.th / 2; anchor: center; show: ed.wgst != 1
+                 size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text "Contains the private key: do not share it" { at: ed.cx + 12, ed.ty + ed.th + 19; anchor: left center; width: ed.cw - 24; lines: 1; show: not ed.wgbad and ed.wgst == 1
+                 size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
+            text ed.wgerr { at: ed.cx + 12, ed.ty + ed.th + 19; anchor: left center; width: ed.cw - 24; lines: 1; show: ed.wgbad
+                 size: sx.sub; weight: 400; family: font.ui; color: adw.error_color }
+        }
         // (after the pages: their rows scrolled under here are still there for
         // the mouse, a clip only hides them)
         zone box ed.hs { from: ed.x, ed.y; size: ed.w, ed.top - ed.y; active: ed.open; label: "Dialog"; role: region }
@@ -631,18 +657,19 @@ part SettingsNetwork {
         text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
         // the notebook's tabs (show-border: false): the label, a 2 px accent line under the current one
-        // (a VPN has a third: Split Tunneling)
-        repeat t in 0..3 {
+        // (a VPN has a third, Split Tunneling, and a WireGuard one a fourth, Advanced)
+        let ed.nt = 2 + if(ed.isvpn, 1, 0) + if(ed.iswg, 1, 0)
+        repeat t in 0..4 {
             let tw = if(ed.isvpn, 140, 90)
-            let tx = ed.x + ed.w / 2 - if(ed.isvpn, 1.5, 1) * tw + t * tw
+            let tx = ed.x + ed.w / 2 - ed.nt / 2 * tw + t * tw
             group {
-            show: t < 2 or ed.isvpn
+            show: t < ed.nt
             box { from: tx, ed.y + 47; size: tw, ed.tab_h; color: st.fg; opacity: adw.hover_a * edt.$t.hover }
-            text pick(t, "Details", "IPv4", "Split Tunneling") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
+            text pick(t, "Details", "IPv4", "Split Tunneling", "Advanced") { at: tx + tw / 2, ed.y + 47 + ed.tab_h / 2; anchor: center; size: font.base; weight: if(ed.tab == t, 700, 400); family: font.ui; color: st.fg; opacity: st.fg_a * if(ed.tab == t, 1, 0.7) }
             box { from: tx + 8, ed.y + 47 + ed.tab_h - 3; size: tw - 16, 3; corner: 1.5; color: accent_bg_color; show: ed.tab == t }
-            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and (t < 2 or ed.isvpn); label: pick(t, "Details", "IPv4", "Split Tunneling"); role: tab; selected: ed.tab == t }
+            zone box edt.$t { from: tx, ed.y + 47; size: tw, ed.tab_h; cursor: pointer; active: ed.open and t < ed.nt; label: pick(t, "Details", "IPv4", "Split Tunneling", "Advanced"); role: tab; selected: ed.tab == t }
             }
-            on press edt.$t { ed.tab = t; ed.scroll = 0 }
+            on press edt.$t { ed.tab = t; ed.scroll = 0; blur }
         }
         box { from: ed.x, ed.top - 1; size: ed.w, 1; color: #000006; opacity: sx.shade_a }
 
@@ -652,6 +679,10 @@ part SettingsNetwork {
     on press eda.1 { focus ed.mask }
     on press eda.2 { focus ed.gw }
     on press edd.0 { focus ed.dns }
+    on press ed.wgz { focus ed.wg; ed.wgf = true }
+    on submit ed.wg { emit ed.apply }
+    on change ed.tab { ed.wgf = false }
+    on change ed.open { ed.wgf = false }
     on press edd.1 { focus ed.search }
     on scroll ed.sz { ed.scroll = clamp(ed.scroll - wheel * 48, 0, ed.max) }
     on ed.cancel { ed.open = false }

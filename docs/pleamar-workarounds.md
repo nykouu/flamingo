@@ -478,3 +478,10 @@ one, the letters on the 100 % one come out soft, with their tops and edges
 shaved (the taskbar clock's 8, the desktop icons' names). No workaround in
 Flamingo: `PLEAMAR_FONT_HINTING=none` was tried and did not help. Needs
 pleamar to paint each scale's letters on their own.
+
+- **A field of several lines does not hear the wheel** (pleamar 0.8): a text
+  taller than its `input` goes up and down only with the writing cursor, and
+  where that cursor is cannot be read, so the scene cannot scroll it either
+  (Settings › Network, a WireGuard VPN's Advanced page: about 18 lines show).
+  There is also no fact for "this field is being written in": `ed.wgf` is set
+  by the press that focuses it.

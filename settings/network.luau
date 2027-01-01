@@ -254,8 +254,92 @@ return function()
 		end)
 	end
 
+	-- what the other pages say, as nmcli's words: { property, value }
+	local function choices()
+		local c = {}
+		local function add(k, v) c[#c + 1] = { k, v } end
+		add("connection.autoconnect", fact["ed.auto"] and "yes" or "no")
+		add("connection.metered", fact["ed.metered"] and "yes" or "unknown")
+		add("ipv4.method", METHODS[tonumber(fact["ed.m4"]) or 0] or "auto")
+		add("ipv4.ignore-auto-dns", fact["ed.adns"] and "no" or "yes")
+		add("ipv4.ignore-auto-routes", fact["ed.aroutes"] and "no" or "yes")
+		add("ipv4.never-default", fact["ed.never"] and "yes" or "no")
+		add("ipv4.dns", (text["ed.dns"] or ""):gsub("%s", "") .. "")
+		add("ipv4.dns-search", (text["ed.search"] or ""):gsub("%s", "") .. "")
+		add("connection.permissions", fact["ed.all"] and "" or ("user:" .. (sys.ask("env", "USER") or "")))
+		if tonumber(fact["ed.m4"]) == 2 then
+			local a = (text["ed.addr"] or ""):gsub("%s", "")
+			if a ~= "" then
+				add("ipv4.addresses", a .. "/" .. tostring(mask_to_prefix(text["ed.mask"])))
+				add("ipv4.gateway", (text["ed.gw"] or ""):gsub("%s", "") .. "")
+			end
+		else
+			add("ipv4.addresses", "")
+			add("ipv4.gateway", "")
+		end
+		return c
+	end
+
+	-- Advanced: a WireGuard connection as its configuration file, read when
+	-- the page is first shown (it holds the keys) and let go of with the window
+	local WG = TOOLS .. "wg-conf.py"
+	local wg0 = nil                     -- as it was read
+	local function wg_error(why)
+		text["ed.wgerr"] = why or ""
+		fact["ed.wgbad"] = why ~= nil
+	end
+	local function wg_clear()
+		wg0 = nil
+		text["ed.wg"] = ""
+		fact["ed.wgst"] = 0
+		wg_error(nil)
+	end
+	on("fact:ed.tab", function(t)
+		if tonumber(t) ~= 3 or not ed or wg0 or fact["ed.iswg"] ~= true then return end
+		local uuid = ed.uuid
+		run("python3", { WG, "get", uuid }, function(out, code)
+			if not ed or ed.uuid ~= uuid or fact["ed.open"] ~= true or wg0 then return end
+			if code ~= 0 then
+				fact["ed.wgst"] = 2
+				wg_error((out or ""):match("[^\n]+") or tr("The configuration could not be read"))
+				return
+			end
+			wg0 = (out or ""):gsub("%s+$", "")
+			text["ed.wg"] = wg0
+			fact["ed.wgst"] = 1
+		end)
+	end)
+	on("text:ed.wg", function() if fact["ed.wgbad"] == true and fact["ed.wgst"] == 1 then wg_error(nil) end end)
+	on("fact:ed.open", function(v) if v ~= true and tostring(v) ~= "true" and tonumber(v) ~= 1 then wg_clear() end end)
+	-- the edited one into the connection, then `done`; or what is wrong with
+	-- it, on its page (its lines go to the tool's input: they hold the keys)
+	local wg_busy = false
+	local function wg_save(uuid, done)
+		local now = (text["ed.wg"] or ""):gsub("%s+$", "")
+		if not wg0 or now == wg0 then done(); return end
+		if wg_busy then return end
+		wg_busy = true
+		local got = {}
+		local id = spawn("python3", { WG, "set", uuid }, function(l) got[#got + 1] = l end, function()
+			wg_busy = false
+			local ok, v = pcall(json.decode, table.concat(got, "\n"))
+			if ok and type(v) == "table" and v.ok then
+				wg0 = now
+				done()
+			else
+				fact["ed.tab"] = 3
+				wg_error(ok and type(v) == "table" and v.error or tr("NetworkManager refused it"))
+			end
+		end, { stdin = "open" })
+		if id then write(id, now .. "\n"); write(id) else wg_busy = false end
+	end
+
 	local function open_editor(uuid, kind, iface)
 		ed = { uuid = uuid, kind = kind, iface = iface }
+		wg_clear()
+		local wg = false
+		for _, v in ipairs(vpns) do if v.uuid == uuid and v.type == "wireguard" then wg = true end end
+		fact["ed.iswg"] = kind == "vpn" and wg
 		text["ed.forget"] = kind == "vpn" and tr("Remove VPN") or tr("Remove Connection Profile")
 		fact["ed.isvpn"] = kind == "vpn"
 		fact["ed.splo"] = false
@@ -284,6 +368,8 @@ return function()
 			fact["ed.adns"] = v["ipv4.ignore-auto-dns"] ~= "yes"
 			fact["ed.aroutes"] = v["ipv4.ignore-auto-routes"] ~= "yes"
 			fact["ed.never"] = v["ipv4.never-default"] == "yes"
+			ed.was = {}
+			for _, c in ipairs(choices()) do ed.was[c[1]] = c[2] end
 			-- the properties: only what the active connection has (ce-page-details.c)
 			local active = (v["GENERAL.STATE"] or "") == "activated"
 			fact["ed.active"] = active
@@ -397,43 +483,37 @@ return function()
 
 	on("ed.apply", function()
 		if not ed then return end
-		local args = { "connection", "modify", "uuid", ed.uuid,
-			"connection.autoconnect", fact["ed.auto"] and "yes" or "no",
-			"connection.metered", fact["ed.metered"] and "yes" or "unknown",
-			"ipv4.method", METHODS[tonumber(fact["ed.m4"]) or 0] or "auto",
-			"ipv4.ignore-auto-dns", fact["ed.adns"] and "no" or "yes",
-			"ipv4.ignore-auto-routes", fact["ed.aroutes"] and "no" or "yes",
-			"ipv4.never-default", fact["ed.never"] and "yes" or "no",
-			"ipv4.dns", (text["ed.dns"] or ""):gsub("%s", ""),
-			"ipv4.dns-search", (text["ed.search"] or ""):gsub("%s", "") }
-		local function push(...) for _, a in ipairs({ ... }) do args[#args + 1] = a end end
-		local user = (sys.ask("env", "USER") or "")
-		push("connection.permissions", fact["ed.all"] and "" or ("user:" .. user))
-		if tonumber(fact["ed.m4"]) == 2 then
-			local a = (text["ed.addr"] or ""):gsub("%s", "")
-			if a ~= "" then
-				push("ipv4.addresses", a .. "/" .. tostring(mask_to_prefix(text["ed.mask"])))
-				push("ipv4.gateway", (text["ed.gw"] or ""):gsub("%s", ""))
-			end
-		else
-			push("ipv4.addresses", "", "ipv4.gateway", "")
-		end
 		local uuid = ed.uuid
-		if ed.kind == "vpn" then
-			-- (IPv6 the same way; and put back when it stops being Only
-			-- These Apps: left at yes, IPv6 went around the VPN for good)
-			if tonumber(fact["ed.spm"]) == 2 then push("ipv6.never-default", "yes")
-			elseif sp_mode0 == 2 then push("ipv6.never-default", "no") end
-			sp_save(uuid)
-		end
-		run("nmcli", args, function(out, code)
-			if code ~= 0 then log("network: modify:", out); return end
-			fact["ed.open"] = false
-			-- an active connection takes the change when it comes up again
-			for _, c in ipairs(conns) do
-				if c.uuid == uuid and c.active then run("nmcli", { "connection", "up", "uuid", uuid }, function() refresh() end) end
+		local kind, was = ed.kind, ed.was or {}
+		wg_save(uuid, function()
+			-- (only what was changed here: what the configuration says of the
+			-- addresses and the DNS, and the addresses past the first, which
+			-- IPv4 does not show, stay)
+			local args = { "connection", "modify", "uuid", uuid }
+			for _, c in ipairs(choices()) do
+				if was[c[1]] ~= c[2] then args[#args + 1] = c[1]; args[#args + 1] = c[2] end
 			end
-			refresh()
+			if kind == "vpn" then
+				-- (IPv6 the same way; and put back when it stops being Only
+				-- These Apps: left at yes, IPv6 went around the VPN for good)
+				local v6 = tonumber(fact["ed.spm"]) == 2 and "yes" or sp_mode0 == 2 and "no" or nil
+				if v6 then args[#args + 1] = "ipv6.never-default"; args[#args + 1] = v6 end
+				sp_save(uuid)
+			end
+			local function applied()
+				fact["ed.open"] = false
+				wg_clear()              -- (its own writes are not told back)
+				-- an active connection takes the change when it comes up again
+				for _, c in ipairs(conns) do
+					if c.uuid == uuid and c.active then run("nmcli", { "connection", "up", "uuid", uuid }, function() refresh() end) end
+				end
+				refresh()
+			end
+			if #args == 4 then applied(); return end
+			run("nmcli", args, function(out, code)
+				if code ~= 0 then log("network: modify:", out); return end
+				applied()
+			end)
 		end)
 	end)
 	on("ed.remove", function()
@@ -441,6 +521,7 @@ return function()
 		run("nmcli", { "connection", "delete", "uuid", ed.uuid }, function(out, code)
 			if code ~= 0 then log("network: delete:", out) end
 			fact["ed.open"] = false
+			wg_clear()
 			refresh()
 		end)
 	end)
