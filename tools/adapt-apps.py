@@ -4551,8 +4551,14 @@ html, body { color: %(text)s; }
 .shadow-dock, .shadow-floating-island, .shadow-widget, .shadow-dialog { --tw-shadow: %(flat)s; }
 .shadow-glass-button, .shadow-button-highlight, .shadow-button-highlight-hpx, .shadow-button-highlight-soft,
 .shadow-button-highlight-soft-hpx, .shadow-glass-cell { --tw-shadow: 0 0 transparent; }
-/* buttons: Adwaita's 9 px, round ones (icon buttons) kept round */
-button.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
+/* buttons and links drawn as buttons: Adwaita's 9 px, round ones (icon
+   buttons, avatars) kept round */
+button.rounded-full:not([class*="w-["]):not([class*="size-"]),
+a.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
+/* cards and panels: Adwaita's 12 px, not umbrelOS's 15 to 24 */
+.rounded-15, .rounded-17, .rounded-20, .rounded-24, .rounded-2xl, .rounded-3xl { border-radius: 12px; }
+/* no glow under the titles */
+h1, h2 { text-shadow: none; }
 /* the primary button: the accent, its text Adwaita's accent foreground */
 .bg-brand { background-color: %(acc)s; }
 .bg-brand, .bg-brand * { color: %(acc_fg)s; }
