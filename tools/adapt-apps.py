@@ -4691,6 +4691,13 @@ nav .text-white\\/60 { color: %(text)s; }
    border, the card, not what is behind it) */
 .umbrel-app-store-modal { --material-tint-opacity: 1; --material-brightness: 100%%; }
 .umbrel-material { background-clip: border-box; }
+/* Adwaita Sans everywhere, at its own spacing: umbrelOS sets Inter tight
+   (-0.03em on the page, a class per size on top). By its own classes, so a
+   document shown in Files keeps its author's; code and the terminal keep
+   theirs; the account's letter and the sign-in's dots, in faces of their own
+   there, follow */
+html, body, button, input, textarea, select, [class*="tracking-"], .lyric-row { letter-spacing: normal; }
+[style*="Instrument Serif"], [style*="SF Pro Rounded"] { font-family: "Adwaita Sans", sans-serif; letter-spacing: normal; }
 /* umbrelOS's white, the style's text colour: Tailwind works out every shade of
    it (text-white/60, the icons, the faint fills) from this one value. Its
    near-whites (75 and up: titles, names) are the colour itself, as
@@ -4803,13 +4810,15 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         # the sidebar's other rows, by their place in it (features/files/
         # components/sidebar): Home, Recents, Apps, Machines; Network devices,
         # Cloud; Trash, Rewind: Adwaita's symbolic icons in the text's colour
-        rows = [("nav section:first-child > :nth-child(1)", ("user-home-symbolic",)),
-                ("nav section:first-child > :nth-child(2)", ("document-open-recent-symbolic",)),
-                ("nav section:first-child > :nth-child(3)", ("view-app-grid-symbolic", "view-grid-symbolic")),
-                ("nav section:first-child > :nth-child(4)", ("computer-symbolic",)),
-                ('nav section:first-child ~ section[aria-label=""]:not(:last-of-type)', ("network-workgroup-symbolic", "network-server-symbolic")),
-                ('nav section:first-child ~ section[aria-label=""]:last-of-type', ("weather-overcast-symbolic", "folder-remote-symbolic")),
-                ("nav > .pt-2 > .mt-2", ("document-revert-symbolic", "edit-undo-symbolic"))]
+        # (not in Photos, whose sidebar is built of the same pieces)
+        nav = 'nav:not([data-window-slot="photos"] *)'
+        rows = [(nav + " section:first-child > :nth-child(1)", ("user-home-symbolic",)),
+                (nav + " section:first-child > :nth-child(2)", ("document-open-recent-symbolic",)),
+                (nav + " section:first-child > :nth-child(3)", ("view-app-grid-symbolic", "view-grid-symbolic")),
+                (nav + " section:first-child > :nth-child(4)", ("computer-symbolic",)),
+                (nav + ' section:first-child ~ section[aria-label=""]:not(:last-of-type)', ("network-workgroup-symbolic", "network-server-symbolic")),
+                (nav + ' section:first-child ~ section[aria-label=""]:last-of-type', ("weather-overcast-symbolic", "folder-remote-symbolic")),
+                (nav + " > .pt-2 > .mt-2", ("document-revert-symbolic", "edit-undo-symbolic"))]
         for sel, names in rows:
             u = symbolic(*names)
             if not u:
