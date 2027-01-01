@@ -4606,6 +4606,13 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="files"] nav.h-11 button.settings-edge-material { background: transparent; padding: 0 10px; }
 [data-window-slot="files"] nav.h-11 button.settings-edge-material.w-11 { width: 34px; padding: 0; }
 [data-window-slot="files"] nav.h-11 button.settings-edge-material:hover { background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="files"] nav.h-11 button.settings-edge-material, [data-window-slot="files"] nav.h-11 button.settings-edge-material svg { color: %(text)s; }
+[data-window-slot="files"] nav.h-11 button.settings-edge-material { font-family: "Adwaita Sans", sans-serif; font-size: 15px; letter-spacing: normal; font-weight: 700; }
+[data-window-slot="files"] nav.h-11 label.settings-edge-material { height: 34px; padding: 0 12px; gap: 9px; border-radius: 99px; background-color: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="files"] nav.h-11 label.settings-edge-material:focus-within { box-shadow: 0 0 0 2px rgb(%(acc_trip)s / 0.5); }
+[data-window-slot="files"] nav.h-11 label.settings-edge-material > svg { color: %(text)s; opacity: 1; }
+[data-window-slot="files"] nav.h-11 label.settings-edge-material input { font-family: "Adwaita Sans", sans-serif; font-size: 15px; letter-spacing: normal; color: %(text)s; }
+[data-window-slot="files"] nav.h-11 label.settings-edge-material input::placeholder { color: rgb(%(text_trip)s / 0.55); opacity: 1; }
 [data-window-slot="files"] nav.h-11 div.settings-edge-material { background: transparent; padding: 0; gap: 2px; }
 [data-window-slot="files"] nav.h-11 div.settings-edge-material > button { width: 34px; height: 34px; border-radius: 9px; box-shadow: none; }
 [data-window-slot="files"] nav.h-11 div.settings-edge-material > button[aria-pressed="true"] { background: rgb(%(text_trip)s / 0.1); }
@@ -4878,6 +4885,11 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             orb = '.settings-list-icon > svg[viewBox="0 0 30 30"]'
             out.append('%s { scale: none !important; background: %s !important; -webkit-mask: url("%s") center / 18px no-repeat !important; mask: url("%s") center / 18px no-repeat !important; }' % (orb, text, find, find))
             out.append("%s > * { display: none !important; }" % orb)
+            # and the one in the windows' search fields (Files, the App Store,
+            # Settings: two icon sets' there), the same for all three
+            fields = ':is([data-window-slot="files"] nav.h-11 label, [data-testid="settings-controls-rail"] label, [data-testid="store-scroll-header"] .max-w-\\[200px\\]) > svg'
+            out.append('%s { flex: none !important; width: 16px !important; height: 16px !important; opacity: 1 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (fields, text, find, find))
+            out.append("%s > * { display: none !important; }" % fields)
         sym = self.icon_uri(["Adwaita/symbolic/places/folder-symbolic.svg", "Adwaita/scalable/places/folder-symbolic.svg"])
         if sym:
             out.append('nav svg[viewBox="0 0 57 50"] { background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (text, sym, sym))
