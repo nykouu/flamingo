@@ -4574,8 +4574,17 @@ div[data-wallpaper-layer].bg-black\\/50 { display: block; background-color: %(ba
 .settings-list-row:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 /* the widgets' inner cells: flat, a shade of the card (widgets/shared/glass-cell.ts) */
 [class*="from-white/[0.03]"] { background: %(card)s; }
-/* no glow under the titles */
+/* no glow under the titles; the home screen's greeting (modules/desktop/
+   header.tsx) a drop shadow instead, to read over any wallpaper (a filter:
+   its letters may be the brand's gradient, clipped to them) */
 h1, h2 { text-shadow: none; }
+h1.text-center.leading-tight.font-bold { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 10px rgb(0 0 0 / 0.45)); }
+/* Settings' row icons: GNOME Settings' symbolic icons, in the text's colour
+   on no tile (routes/settings/_components/list-row.tsx; the tile's colour is
+   index.css's .settings-list-icon) */
+.settings-list-icon { background: none; box-shadow: none; border-color: transparent; }
+.settings-list-icon svg, .settings-list-icon svg * { color: %(text)s; }
+.settings-list-icon img { filter: brightness(0) invert(1); opacity: 0.9; }
 /* the primary button: the accent, its text Adwaita's accent foreground */
 .bg-brand { background-color: %(acc)s; }
 .bg-brand, .bg-brand * { color: %(acc_fg)s; }
