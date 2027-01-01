@@ -4578,7 +4578,25 @@ div[data-wallpaper-layer].bg-black\\/50 { display: block; background-color: %(ba
    header.tsx) a drop shadow instead, to read over any wallpaper (a filter:
    its letters may be the brand's gradient, clipped to them) */
 h1, h2 { text-shadow: none; }
-h1.text-center.leading-tight.font-bold { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 10px rgb(0 0 0 / 0.45)); }
+h1.text-center.leading-tight.font-bold { filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.28)) drop-shadow(0 2px 12px rgb(0 0 0 / 0.22)); }
+/* buttons (components/ui/button.tsx): Adwaita's, no border, the text's
+   colour at a tenth, more under the pointer */
+.inline-flex.items-center.justify-center.font-medium:not(.bg-brand) { border-color: transparent; box-shadow: none; background-color: rgb(%(text_trip)s / 0.1); }
+.inline-flex.items-center.justify-center.font-medium:not(.bg-brand):hover { background-color: rgb(%(text_trip)s / 0.15); }
+/* the App Store's "…" and its cards: flat, no edge or shadow */
+.settings-edge-material { box-shadow: none; border-color: transparent; }
+.settings-edge-material.rounded-full { background-color: rgb(%(text_trip)s / 0.1); }
+/* toolbar buttons (Files' Folder and Upload) as Adwaita's buttons; the tab
+   bars (Settings' All, Account…) as Adwaita's toggle groups, 11 px around
+   their 9 px toggles */
+button.settings-edge-material { border-radius: 9px; background-color: rgb(%(text_trip)s / 0.1); }
+button.settings-edge-material:hover { background-color: rgb(%(text_trip)s / 0.15); }
+div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(text_trip)s / 0.08); }
+/* fields: Adwaita's entries, 9 px, a shade of the text's colour, no edge */
+.rounded-full:has(> input:not([type=checkbox]):not([type=radio])), .rounded-full:has(> svg + input) { border-radius: 9px; border-color: transparent; box-shadow: none; background-color: rgb(%(text_trip)s / 0.08); }
+/* sidebars (Files): rows 6 px, the chosen one a shade of the text's colour, no edge */
+[class*="from-white/[0.04]"] { border-radius: 6px; }
+[class*="from-white/[0.04]"].border-white\\/6 { background: rgb(%(text_trip)s / 0.1); border-color: transparent; box-shadow: none; }
 /* Settings' row icons: GNOME Settings' symbolic icons, in the text's colour
    on no tile (routes/settings/_components/list-row.tsx; the tile's colour is
    index.css's .settings-list-icon) */
@@ -4592,7 +4610,7 @@ h1.text-center.leading-tight.font-bold { filter: drop-shadow(0 1px 2px rgb(0 0 0
 .bg-white\\/5, .bg-white\\/6, .bg-white\\/4 { background-color: %(card)s; }
 ::selection { background-color: rgb(%(acc_trip)s / 0.35); }
 """ % {"text": text, "base": base, "flat": flat, "acc": acc, "acc_fg": p["accent_fg"], "card": card,
-       "acc_trip": trip(acc)}
+       "acc_trip": trip(acc), "text_trip": trip(text)}
         # (and the addresses it is reached at besides umbrel.local: an IP
         # address or a name of the owner's, settings.conf umbrel_hosts)
         sites = self.UMBREL_SITES + "".join(', url-prefix("http://%s/"), url-prefix("https://%s/")' % (h, h)
