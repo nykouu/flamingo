@@ -31,8 +31,11 @@
 part SettingsNetwork {
     fact nw.ok = true                   // NetworkManager answers
     model nweth max 4 { status: text; on: bool; avail: bool; has: bool }
-    model nwvpn max 8 { name: text; on: bool }
+    model nwvpn max 24 { name: text; on: bool }
     text nw.proxy_state = "Off"
+    text nw.err = ""                    // why a VPN's file could not be imported
+    fact nw.err_on = false
+    event nw.err_ok ->
     fact nw.scroll = 0
     event nw.dev_sw ->
     event nw.dev_opts ->
@@ -149,6 +152,27 @@ part SettingsNetwork {
     SScroll(nw.scroll, nw.max, st.page == pg.network and nw.ok and not st.sub, nw.sbset)
     on nw.proxy { st.sub = true; st.sub_title = "Proxy"; px.scroll = 0; px.pop = false }
     on change st.page { nw.scroll = 0 }
+
+    // ---- Cannot import VPN connection (an AdwAlertDialog, vpn-helpers.c)
+    measure nw.erm
+    text nw.err { at: 0, 0; anchor: left top; width: 372 - 48; lines: 7; measure: nw.erm; opacity: 0.003; show: nw.err_on
+                  size: font.base; weight: 400; family: font.ui; color: st.fg }
+    group {
+        show: nw.err_on
+        let nw.ew = 372
+        let nw.ebh = nw.erm.height
+        let nw.edh = 24 + 30 + 10 + nw.ebh + 24 + 34 + 24
+        let nw.edx = round(st.W / 2 - nw.ew / 2)
+        let nw.edy = round(st.H / 2 - nw.edh / 2)
+        SDialog(nw.ew, nw.edh, nw.err_on)
+        text "Cannot import VPN connection" { at: st.W / 2, nw.edy + 24 + 15; anchor: center; size: round(font.base * 1.36); weight: 800; family: font.ui; color: st.fg; opacity: st.fg_a }
+        text nw.err { at: st.W / 2, nw.edy + 24 + 30 + 10; anchor: center top; width: nw.ew - 48; lines: 7; align: center
+                      size: font.base; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a }
+        SButton(nw.edx + 24, nw.edy + nw.edh - 24 - 34, nw.ew - 48, "OK", false, false, nw.err_on, nw.err_ok, 0)
+    }
+    on change nw.err_on while nw.err_on { st.modal = true }
+    on nw.err_ok { nw.err_on = false; st.modal = false }
+    on key Escape while nw.err_on { nw.err_on = false; st.modal = false }
 
     // ================================================================ Proxy
     fact px.en = false                  // Network Proxy

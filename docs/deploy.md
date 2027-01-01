@@ -71,6 +71,7 @@ runs.
 | video wallpapers (Appearance › Background): pleamar's `video` service runs `ffmpeg` and `ffprobe` | `ffmpeg` (above) | `ffmpeg-free` | `ffmpeg` | `ffmpeg` |
 | the date menu's events (logic/today.luau, tools/today.py; 2026-12-07) | `evolution-data-server` | `evolution-data-server libical-glib` | `evolution-data-server typelib-1_0-ECal-2_0 typelib-1_0-EDataServer-1_2 typelib-1_0-ICalGLib-3_0` | `evolution-data-server gir1.2-ecal-2.0 gir1.2-edataserver-1.2 gir1.2-ical-3.0` |
 | Settings › Online Accounts, and the calendars it gives Evolution Data Server (settings/accounts.plm, tools/goa-panel.py; 2026-12-08) | `gnome-online-accounts` | `gnome-online-accounts` | `gnome-online-accounts typelib-1_0-Goa-1_0` | `gnome-online-accounts gir1.2-goa-1.0` |
+| Settings › Network › Add VPN (tools/vpn-import.py: libnm for Python, so a WireGuard connection is added turned off; without it nmcli adds it and it is turned off after; 2027-01-01) | `libnm` (with NetworkManager) | `NetworkManager-libnm` (with NetworkManager) | `typelib-1_0-NM-1_0` | `gir1.2-nm-1.0` |
 | optional: video wallpapers decoded on the graphics card (VA-API), by the card's vendor | Intel `intel-media-driver`, AMD in `mesa`, NVIDIA `libva-nvidia-driver` | `intel-media-driver`, `mesa-va-drivers`, `libva-nvidia-driver` | `intel-media-driver`, `Mesa-libva`, `nvidia-vaapi-driver` | `intel-media-va-driver`, `mesa-va-drivers`, `nvidia-vaapi-driver` |
 | Qt's style, every edition (2026-12-08; replaces the Darkly question): Kvantum with Flamingo's theme | `kvantum` | `kvantum` | `kvantum-qt6` | `qt6-style-kvantum` |
 | optional: Qt colours | `plasma-integration` | `plasma-integration` | `plasma6-integration-plugin` | `plasma-integration` |
@@ -469,6 +470,8 @@ once. Video wallpapers are paused under maximized and fullscreen windows
 - Network uses `nmcli` (NetworkManager) and the `org.gnome.system.proxy`
   schemas (gsettings-desktop-schemas). VPN import needs the NetworkManager
   plugin for the file's type (networkmanager-openvpn; WireGuard is built in).
+  tools/vpn-import.py gives NetworkManager a WireGuard file under a name it
+  takes (a copy in $XDG_RUNTIME_DIR, gone at once) and adds it turned off.
 - Apps uses python3-gobject (GIO), xdg-desktop-portal's permission store and
   `flatpak`. App Details opens GNOME Software or Discover when installed.
 - Search: `org.gnome.desktop.search-providers`; Search Locations only appears

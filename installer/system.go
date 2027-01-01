@@ -116,7 +116,7 @@ func (s *System) pkgsCore() []string {
 			grim wl-clipboard libnotify wf-recorder gamemode evolution-data-server libical-glib kvantum
 			gnome-online-accounts`)
 	case "suse":
-		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 python3-Pillow glib2-tools
+		return strings.Fields(`git curl python3 python3-gobject typelib-1_0-GdkPixbuf-2_0 typelib-1_0-NM-1_0 python3-Pillow glib2-tools
 			gsettings-desktop-schemas xprop NetworkManager pulseaudio-utils util-linux polkit xdg-desktop-portal
 			xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower iso-codes timezone
 			xkeyboard-config hwdata rsvg-convert ffmpeg pciutils sound-theme-freedesktop adwaita-icon-theme iproute2 nftables
@@ -128,7 +128,7 @@ func (s *System) pkgsCore() []string {
 			xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils fontconfig openssl accountsservice upower
 			iso-codes tzdata xkb-data hwdata librsvg2-bin ffmpeg pciutils sound-theme-freedesktop locales iproute2 nftables
 			adwaita-icon-theme grim wl-clipboard libnotify-bin wf-recorder gamemode evolution-data-server gir1.2-ecal-2.0
-			gir1.2-edataserver-1.2 gir1.2-ical-3.0 qt6-style-kvantum gnome-online-accounts gir1.2-goa-1.0`)
+			gir1.2-edataserver-1.2 gir1.2-ical-3.0 qt6-style-kvantum gnome-online-accounts gir1.2-goa-1.0 gir1.2-nm-1.0`)
 	}
 	return nil
 }

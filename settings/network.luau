@@ -326,16 +326,25 @@ return function()
 			if uuid then open_editor(uuid, "wired", d.iface) end
 		end)
 	end)
-	-- Add VPN: import a configuration file (OpenVPN .ovpn, WireGuard .conf, or
-	-- any type a NetworkManager VPN plugin knows)
+	-- Add VPN: configuration files, WireGuard's .conf and OpenVPN's .ovpn, one
+	-- or several (tools/vpn-import.py adds them turned off, and says why one
+	-- could not be: GNOME's "Cannot import VPN connection")
 	on("nw.vpn_add", function()
-		run("python3", { TOOLS .. "portal-open.py", "Select file to import", "--any" }, function(out)
-			local path = (out or ""):gsub("%s+$", "")
-			if path == "" then return end
-			local kind = path:match("%.conf$") and "wireguard" or "openvpn"
-			run("nmcli", { "connection", "import", "type", kind, "file", path }, function(o, code)
-				if code ~= 0 then log("network: import:", o) end
+		run("python3", { TOOLS .. "portal-open.py", "Select file to import", "--any", "--multiple" }, function(out)
+			local files = { TOOLS .. "vpn-import.py" }
+			for _, f in ipairs(lines(out)) do files[#files + 1] = f end
+			if #files == 1 then return end
+			run("python3", files, function(o)
 				refresh()
+				local ok, r = pcall(json.decode, o or "")
+				if not ok or type(r) ~= "table" then return end
+				local e = (r.errors or {})[1]
+				if not e then return end
+				local more = #r.errors - 1
+				local body = tr("The file “{name}” could not be imported: {why}"):gsub("{name}", function() return e[1] end):gsub("{why}", function() return tr(e[2]) end)
+				if more > 0 then body = body .. "\n" .. tr("{n} more could not be imported"):gsub("{n}", tostring(more)) end
+				text["nw.err"] = body
+				fact["nw.err_on"] = true
 			end)
 		end)
 	end)
@@ -469,6 +478,7 @@ return function()
 	-- machine with no Ethernet and no VPN (nothing is written anywhere)
 	on("nw.test", function()
 		testing = true
+		text["nw.err"] = tr("The file “{name}” could not be imported: {why}"):gsub("{name}", "Proton US-TX 123 (home server).conf"):gsub("{why}", tr("It does not contain recognized VPN connection information"))
 		model["nweth"] = { { status = "Connected - 1000 Mb/s", on = true, avail = true, has = true } }
 		model["nwvpn"] = { { name = "Office", on = false }, { name = "wg-home", on = true } }
 		model["edprops"] = { { title = "Link speed", value = "1000 Mb/s" }, { title = "IPv4 Address", value = "192.168.1.20" },

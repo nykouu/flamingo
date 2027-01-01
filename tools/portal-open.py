@@ -10,6 +10,7 @@ heard the answer.
   python3 portal-open.py "Select a Picture"
   python3 portal-open.py "Select file to import" --any     (no filters)
   python3 portal-open.py "Select Location" --dir           (a folder)
+  … --multiple                  (several files: a path a line)
 """
 import sys
 from urllib.parse import unquote, urlparse
@@ -50,6 +51,8 @@ opts = {
 }
 if "--any" in sys.argv[2:] or "--dir" in sys.argv[2:]:
     del opts["filters"]
+if "--multiple" in sys.argv[2:]:
+    opts["multiple"] = GLib.Variant("b", True)
 if "--dir" in sys.argv[2:]:
     opts["directory"] = GLib.Variant("b", True)
     opts["accept_label"] = GLib.Variant("s", "_Select")
@@ -68,6 +71,7 @@ if got != path:
                          got, None, Gio.DBusSignalFlags.NONE, on_response)
 loop.run()
 if result["code"] == 0 and result["uris"]:
-    u = urlparse(result["uris"][0])
-    if u.scheme == "file":
-        print(unquote(u.path))
+    for uri in result["uris"] if "--multiple" in sys.argv[2:] else result["uris"][:1]:
+        u = urlparse(uri)
+        if u.scheme == "file":
+            print(unquote(u.path))
