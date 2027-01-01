@@ -6840,6 +6840,298 @@ class Blockbench(App):
             if '"id":"flamingo"' in cur and '"source":"custom"' in cur:
                 s.write({"theme": old})
 
+class Signal(App):
+    # Signal Desktop, the Flatpak: it has no themes, so its app.asar (the
+    # Electron archive all of it is in) is edited, in a copy. The app's files
+    # are copied to ~/.local/share/flamingo/signal (sharing the disk's blocks
+    # where the file system can), and the launcher in Signal's place starts
+    # Flatpak with that copy as /app (flatpak run --app-path): no root, and
+    # the Signal that Flatpak installed and updates is never written to. In
+    # the copy's archive:
+    #   - its style sheets' colours are made variables, each with Signal's own
+    #     colour to fall back on: --fl-MODE-NAME for the ones it names itself
+    #     (--axo-color-NAME), --fl-MODE-HEX for the ones written as numbers;
+    #   - its main script gets LOADER at its end, which puts the style's file
+    #     (~/.var/app/…/config/flamingo-signal.css, those variables) in every
+    #     window, and again when it changes: a new style shows at once.
+    # An update of Signal is another commit: the launcher makes that one's
+    # copy first, and starts Signal as it is when that fails.
+    id, name = "signal", "Signal"
+    FLATPAK = "org.signal.Signal"
+    VERSION = "1"           # (of what is done to the archive: a new one is made when it changes)
+    DIR = os.path.join(DATA, "flamingo", "signal")
+    CSS = os.path.join(HOME, ".var", "app", "org.signal.Signal", "config", "flamingo-signal.css")
+    DESKTOP = os.path.join(DATA, "applications", "org.signal.Signal.desktop")
+    RUNNING = ("signal-desktop",)
+    LOADER = r"""
+;(() => { // Flamingo: the style's colours in every window, again when they change
+  try {
+    const { app } = require("electron"), fs = require("fs"), path = require("path");
+    const dir = process.env.XDG_CONFIG_HOME, name = "flamingo-signal.css";
+    if (!dir) return;
+    const windows = new Map();
+    const put = (w) => {
+      const s = windows.get(w);
+      if (!s) return;
+      s.turn = s.turn.then(async () => {
+        if (w.isDestroyed()) return;
+        let css = "";
+        try { css = fs.readFileSync(path.join(dir, name), "utf8"); } catch {}
+        const old = s.key;
+        s.key = css ? await w.insertCSS(css) : null;
+        if (old) await w.removeInsertedCSS(old);
+      }).catch(() => {});
+    };
+    app.on("web-contents-created", (_, w) => {
+      windows.set(w, { key: null, turn: Promise.resolve() });
+      w.on("dom-ready", () => { const s = windows.get(w); if (s) { s.key = null; put(w); } });
+      w.once("destroyed", () => windows.delete(w));
+    });
+    let soon;
+    fs.watch(dir, (_, f) => {
+      if (f && f !== name) return;
+      clearTimeout(soon);
+      soon = setTimeout(() => { for (const w of windows.keys()) put(w); }, 150);
+    });
+  } catch (e) { console.error("Flamingo:", e); }
+})();
+"""
+
+    def installed(self):
+        return self.FLATPAK in flatpaks()
+
+    # -- the archive
+    @staticmethod
+    def variables(css):
+        """A style sheet of Signal's with its colours as variables."""
+        css = re.sub(r"--axo-color-([\w-]+):light-dark\(((?:[^(),]|\([^()]*\))+),((?:[^(),]|\([^()]*\))+)\)",
+                     r"--axo-color-\1:light-dark(var(--fl-l-\1,\2),var(--fl-d-\1,\3))", css)
+        number = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b")
+
+        def var(mode, h, fill):
+            h6 = h[1:].lower()
+            h6 = h6 if len(h6) == 6 else "".join(x * 2 for x in h6)
+            return "var(--fl-%s%s-%s,%s)" % (mode, "f" if fill else "", h6, h)
+
+        def rule(m):
+            sel, body = m.group(1), m.group(2)
+            dark = ".dark-theme" in sel
+            out = []
+            for d in re.split(r";(?![^(]*\))", body):
+                k, c, v = d.partition(":")
+                k = k.strip()
+                if c and not k.startswith("--") and "url(" not in v and "#" in v:
+                    fill = k.startswith("background")
+                    if "light-dark(" in v:
+                        one = lambda mode, a: var(mode, a, fill) if number.fullmatch(a) else a
+                        v = re.sub(r"light-dark\(\s*((?:[^(),]|\([^()]*\))+?)\s*,\s*((?:[^(),]|\([^()]*\))+?)\s*\)",
+                                   lambda q: "light-dark(%s,%s)" % (one("l", q.group(1)), one("d", q.group(2))), v)
+                    else:
+                        v = number.sub(lambda q: var("d" if dark else "b", q.group(0), fill), v)
+                out.append(k + c + v if c else d)
+            return sel + "{" + ";".join(out) + "}"
+        return re.sub(r"([^{}]+)\{([^{}]*)\}", rule, css)
+
+    @classmethod
+    def patch(cls, src, dst):
+        """src, an app.asar, written to dst with the changed files at its end."""
+        with open(src, "rb") as f:
+            _, head, _, size = struct.unpack("<4I", f.read(16))
+            tree = json.loads(f.read(size))
+            base = 8 + head
+
+            def node(p):
+                n = tree
+                for x in p.split("/"):
+                    n = n["files"][x]
+                return n
+
+            def get(p):
+                n = node(p)
+                f.seek(base + int(n["offset"]))
+                return f.read(n["size"])
+            main = os.path.normpath(json.loads(get("package.json"))["main"])
+            new = {main: get(main) + cls.LOADER.encode()}
+            for p in ("stylesheets/manifest.css", "stylesheets/manifest_bridge.css", "stylesheets/tailwind.css"):
+                try:
+                    old = get(p).decode()
+                except KeyError:
+                    continue
+                new[p] = cls.variables(old).encode()
+            if b"--fl-d-surface-primary" not in b"".join(new.values()):
+                raise ValueError("Signal's style sheets are not as they were: its colours were not found")
+            end = os.path.getsize(src) - base
+            tail = b""
+            for p, data in new.items():
+                n = node(p)
+                n["offset"], n["size"] = str(end + len(tail)), len(data)
+                block = (n.get("integrity") or {}).get("blockSize", 4194304)
+                n["integrity"] = {"algorithm": "SHA256", "hash": hashlib.sha256(data).hexdigest(), "blockSize": block,
+                                  "blocks": [hashlib.sha256(data[i:i + block]).hexdigest() for i in range(0, max(len(data), 1), block)]}
+                tail += data
+            text = json.dumps(tree, separators=(",", ":"), ensure_ascii=False).encode()
+            pad = -len(text) % 4
+            with open(dst + ".new", "wb") as o:
+                # (Chromium's Pickle: the header's size, then the header, a
+                # string with its length, padded to four bytes)
+                o.write(struct.pack("<4I", 4, len(text) + pad + 8, len(text) + pad + 4, len(text)) + text + b"\0" * pad)
+                f.seek(base)
+                shutil.copyfileobj(f, o, 1 << 20)
+                o.write(tail)
+        os.replace(dst + ".new", dst)
+
+    def info(self, what):
+        return subprocess.run(["flatpak", "info", what, self.FLATPAK], capture_output=True, text=True).stdout.strip()
+
+    def build(self):
+        """The copy for the Signal installed now: its folder, or None."""
+        commit, loc = self.info("--show-commit"), self.info("--show-location")
+        if not commit or not loc:
+            return None
+        d = os.path.join(self.DIR, commit[:16] + "-" + self.VERSION)
+        if not os.path.isfile(os.path.join(d, ".flamingo")):
+            import fcntl
+            os.makedirs(self.DIR, exist_ok=True)
+            with open(os.path.join(self.DIR, ".lock"), "w") as lk:
+                fcntl.flock(lk, fcntl.LOCK_EX)
+                if not os.path.isfile(os.path.join(d, ".flamingo")):
+                    shutil.rmtree(d, ignore_errors=True)
+                    tmp = d + ".part"
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    subprocess.run(["cp", "-r", "--no-preserve=ownership", "--preserve=mode,links", "--reflink=auto",
+                                    os.path.join(loc, "files"), tmp], check=True)
+                    asar = os.path.join(tmp, "Signal", "resources", "app.asar")
+                    self.patch(os.path.join(loc, "files", "Signal", "resources", "app.asar"), asar)
+                    write(os.path.join(tmp, ".flamingo"), commit + "\n")
+                    os.rename(tmp, d)
+        if not is_running(self.RUNNING):
+            for x in glob.glob(os.path.join(self.DIR, "*-*")):
+                if x != d:
+                    shutil.rmtree(x, ignore_errors=True)
+        return d
+
+    def launcher(self):
+        loc = self.info("--show-location")
+        entry = read(os.path.join(loc, "export", "share", "applications", self.FLATPAK + ".desktop"))
+        if not entry:
+            return
+        run = os.path.join(self.DIR, "run.sh")
+        write(run, """#!/bin/sh
+# %s: Signal with the style's
+# colours (tools/adapt-apps.py, Signal). As Flatpak installed it when its
+# copy cannot be made.
+c=$(flatpak info --show-commit %s 2>/dev/null | cut -c1-16)
+d=%s/$c-%s
+[ -f "$d/.flamingo" ] || python3 %s signal >/dev/null 2>&1
+[ -n "$c" ] && [ -f "$d/.flamingo" ] && exec flatpak run --app-path="$d" --file-forwarding %s "$@"
+exec flatpak run --file-forwarding %s "$@"
+""" % (MARK, self.FLATPAK, shlex_q(self.DIR), self.VERSION, shlex_q(os.path.realpath(__file__)), self.FLATPAK, self.FLATPAK))
+        os.chmod(run, 0o755)
+        entry = re.sub(r"(?m)^Exec=.*?%s(.*)$" % re.escape(self.FLATPAK), lambda m: 'Exec="%s"%s' % (run, m.group(1)), entry)
+        write(self.DESKTOP, entry.rstrip("\n") + "\nX-Flamingo=signal\n")
+
+    # -- the colours
+    def css(self, p):
+        r = adw_roles(p)
+        bg, fg, acc, dark = r["bg"], r["fg"], r["accent"], r["dark"]
+        m = "d" if dark else "l"
+        t = lambda a: mix(bg, fg, a)
+        # (a colour white text reads on: the accent, darker where it has to be)
+        def deep(c):
+            a = 0
+            while contrast(mix(c, "#000000", a), "#ffffff") < 4.5 and a < 0.9:
+                a += 0.03
+            return mix(c, "#000000", a)
+        mine, mine2 = deep(mix(acc, bg, 0.25) if dark else acc), deep(mix(acc, bg, 0.15) if dark else mix(acc, "#000000", 0.1))
+        red, green, yellow = r["red"], r["green"], r["yellow"]
+        text = lambda a: "rgb(%d %d %d / %s)" % (rgb(fg) + (a,))
+        of = lambda c, a: "rgb(%d %d %d / %s)" % (rgb(c) + (a,))
+        v = {"label-primary": fg, "label-secondary": text(0.7), "label-placeholder": text(0.5), "label-disabled": text(0.4),
+             "label-primary-inverted": bg, "label-accent": acc, "label-accent-disabled": of(acc, 0.4),
+             "label-affirmative": green, "label-affirmative-disabled": of(green, 0.4), "label-warning": yellow,
+             "label-warning-disabled": of(yellow, 0.4), "label-safety": r["orange"], "label-destructive": red,
+             "label-destructive-disabled": of(red, 0.4),
+             "surface-primary": bg, "surface-secondary": r["side"], "surface-tertiary": t(0.08), "surface-quaternary": t(0.14),
+             "surface-card": r["card"], "surface-message-incoming": t(0.12), "surface-message-outgoing": mine,
+             "material-primary": bg, "material-secondary": r["side"], "material-tertiary": r["pop"],
+             "material-tertiary-pressed": mix(r["pop"], fg, 0.06), "material-quaternary": t(0.12),
+             "material-quaternary-pressed": t(0.16), "material-dialog": r["pop"],
+             "fill-primary": text(0.1), "fill-primary-pressed": text(0.15), "fill-secondary": text(0.12),
+             "fill-secondary-pressed": text(0.18), "fill-tertiary": text(0.18), "fill-tertiary-pressed": text(0.24),
+             "fill-control": text(0.1), "fill-control-pressed": text(0.15), "fill-inverted": mix(fg, bg, 0.06),
+             "fill-inverted-pressed": mix(fg, bg, 0.14), "fill-accent": mine, "fill-accent-pressed": mine2,
+             "fill-accent-tint": of(acc, 0.16), "fill-accent-tint-pressed": of(acc, 0.22),
+             "fill-affirmative": deep(green), "fill-affirmative-pressed": mix(deep(green), "#000000", 0.1),
+             "fill-affirmative-tint": of(green, 0.16), "fill-affirmative-tint-pressed": of(green, 0.22),
+             "fill-destructive": deep(red), "fill-destructive-pressed": mix(deep(red), "#000000", 0.1),
+             "fill-destructive-tint": of(red, 0.16), "fill-destructive-tint-pressed": of(red, 0.22),
+             "fill-warning-tint": of(yellow, 0.16), "fill-warning-tint-pressed": of(yellow, 0.2),
+             "border-primary": text(0.15), "border-secondary": text(0.25), "border-selected": acc,
+             "border-focused-inner": bg, "border-focused-outer": of(acc, 0.8),
+             "legacy-conversation-header-bg": bg, "legacy-signal-conversation-bg": bg,
+             "legacy-official-chat-badge-bg": of(acc, 0.2), "legacy-official-chat-badge-text": acc}
+        out = ["--fl-%s-%s: %s" % (m, k, c) for k, c in v.items()]
+        # its greys written as numbers, by how far each is from the window's
+        # grey to the text's (1b1b1b to e9e9e9 in its dark look, f6f6f6 to
+        # 1b1b1b in its light one): as far from the style's to its text's.
+        # (b: the rules for both looks, which are its light one's unless the
+        # dark one says otherwise. White there is as often text on a colour)
+        greys = ("121212", "1b1b1b", "262626", "2e2e2e", "343434", "3b3b3b", "4a4a4a", "545454", "5e5e5e", "848484",
+                 "b9b9b9", "c6c6c6", "dedede", "e9e9e9", "f0f0f0", "f6f6f6")
+        for g in greys + (("ffffff",) if dark else ()):
+            n = int(g[:2], 16)
+            a = (n - 0x1b) / (0xe9 - 0x1b) if dark else (0xf6 - n) / (0xf6 - 0x1b)
+            c = t(min(max(a, 0), 1))
+            for mode in ("d",) if dark else ("l", "b"):
+                out += ["--fl-%s-%s: %s" % (mode, g, c), "--fl-%sf-%s: %s" % (mode, g, c)]
+        for g in ("2c6bed", "406ec9", "6191f3", "abc4f8", "b0c8f9", "3b45fd"):
+            for mode in ("d", "b", "l"):
+                out += ["--fl-%s-%s: %s" % (mode, g, acc), "--fl-%sf-%s: %s" % (mode, g, mine if g in ("2c6bed", "406ec9", "3b45fd") else acc)]
+        for g in ("f44336", "ff261f", "fb4332"):
+            for mode in ("d", "b", "l"):
+                out += ["--fl-%s-%s: %s" % (mode, g, red), "--fl-%sf-%s: %s" % (mode, g, deep(red))]
+        # the accent's buttons in the accent itself, its own text on them (the
+        # rest of what the accent fills has Signal's white text)
+        on = of(r["accent_fg"], 0.5) if r["accent_fg"].startswith("#") else r["accent_fg"]
+        buttons = ":is(.axo-button-strong-primary, .module-Button--primary, .bg-accent, [aria-pressed=true].aria-pressed\\:bg-accent)"
+        extra = ("%s { --axo-color-fill-accent: %s; --axo-color-fill-accent-pressed: %s; --axo-color-label-primary-oncolor: %s; "
+                 "--axo-color-label-disabled-oncolor: %s; }\n") % (buttons, acc, mix(acc, fg, 0.15), r["accent_fg"], on)
+        # one's own messages in the chat colour Signal starts with
+        # (ultramarine); a chat's colour chosen in Signal stays
+        extra += ('.module-message__container--outgoing[style*="0552f0" i] { --module-message__container-bg: %s !important; }\n' % mine)
+        extra += ("::selection { background-color: %s; }\n" % of(acc, 0.35))
+        # (white text on the unread count; the card of the code to scan, always
+        # white: its links too light on it in a dark style)
+        extra += ".NavTabs__ItemUnreadBadge { background-color: %s !important; }\n" % deep(red)
+        extra += ".module-InstallScreenQrCodeNotScannedStep__contents { --fl-b-2c6bed: %s; --fl-bf-2c6bed: %s; }\n" % (mine, mine)
+        scope = ":root, body"
+        return "/* %s: written again when the style changes */\n%s {\n  %s;\n}\n%s" % (MARK, scope, ";\n  ".join(out), extra)
+
+    def apply(self, p, state):
+        if "signal" not in state:
+            # (a launcher of the user's own in its place: put back when turned off)
+            old = read(self.DESKTOP)
+            state["signal"] = {"desktop": None if old and "X-Flamingo=signal" in old else old}
+        write(self.CSS, self.css(p))
+        if not self.build():
+            raise OSError("its copy could not be made")
+        self.launcher()
+
+    def revert(self, state):
+        old = (state.pop("signal", None) or {}).get("desktop")
+        if old:
+            write(self.DESKTOP, old)
+        elif "X-Flamingo=signal" in (read(self.DESKTOP) or ""):
+            remove(self.DESKTOP)
+        # (an open Signal goes back to its own colours at once)
+        remove(self.CSS)
+        remove(os.path.join(self.DIR, "run.sh"))
+        # (what it runs from stays until it is closed, unless it is turned on again)
+        subprocess.Popen(["sh", "-c", 'while pgrep -u "$(id -u)" -x signal-desktop >/dev/null; do sleep 5; done; '
+                          '[ -e "$1/run.sh" ] || rm -rf "$1"', "sh", self.DIR], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 # ---- a program that writes its settings back when it quits: ours set then
 def is_running(names):
     for n in names:
@@ -6879,7 +7171,7 @@ APPS = [Alacritty(), Kitty(), Foot(), Ghostty(), WezTerm(), Konsole(), GnomeTerm
         Xfce4Terminal(), Terminator(), Rio(), BlackBox(), QTerminal(), Warp(), XTerm(), URxvt(), Sequences(),
         Fish(), Zsh(), Nushell(), Starship(), Btop(), Micro(), Firefox(), Zen(), Blender(), RetroArch(), Wine(), Godot(), Unity(),
         VSCode(), Audacity4(), Tenacity(), ProtonVPN(), Discord(), Steam(), Heroic(), OBS(), Obsidian(), Spotify(), Resolve(), Websites(),
-        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Picard(), Blockbench()]
+        CoolRetroTerm(), Limine(), QBittorrent(), Kaint(), Krita(), Gimp(), Nicotine(), Picard(), Blockbench(), Signal()]
 
 
 # ---- Firefox's and Zen's transparency flags: Settings › Appearance › Effect
@@ -7084,6 +7376,10 @@ def main(a):
         if changed and on:
             return apply_all()
         return 0
+    if cmd == "signal":
+        # (Signal's launcher, after an update of Signal: its copy made anew)
+        on, off = conf_get()
+        return 0 if on and "signal" not in off and Signal().build() else 1
     if cmd == "mend":
         # (every hour from the shell: an update of Steam took its theme out)
         on, off = conf_get()
