@@ -4530,7 +4530,7 @@ ytd-masthead,
              "color-brand": hsl(acc), "color-brand-lighter": hsl(mix(acc, "#ffffff", 0.15)),
              "color-brand-lightest": hsl(mix(acc, "#ffffff", 0.3)),
              # (menus, popovers, dialogs, toasts: solid, as Adwaita's)
-             "material-tint-rgb": trip(base), "material-tint-opacity": "0.97", "material-blur": "0px",
+             "material-tint-rgb": trip(base), "material-tint-opacity": "1", "material-blur": "0px",
              "material-saturation": "100%", "material-brightness": "100%", "material-border-opacity": "0.12",
              "material-shine-opacity": "0", "material-shadow-opacity": "0.36", "material-shadow-y": "4px",
              "material-shadow-blur": "14px", "material-context-menu-radius": "12px",
@@ -4648,6 +4648,7 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="settings"] .grid > aside { z-index: 1; }
 [data-window-slot="settings"] .grid > aside .lg\\:pr-\\[34px\\] { padding: 6px 12px 96px 12px; }
 [data-window-slot="settings"] .grid > aside .mr-\\[22px\\] { margin-right: 2px; }
+[data-window-slot="settings"] .grid > aside h2 { font-family: "Adwaita Sans", sans-serif; letter-spacing: normal; font-weight: 700; color: %(text)s; }
 [data-window-slot="settings"] .grid > aside .lg\\:translate-x-2 { translate: 3px 0; }
 [data-window-slot="settings"] .grid > main { margin-top: -62px; height: calc(100%% + 62px); }
 [data-window-slot="settings"] [data-testid="settings-controls-rail"] { flex-direction: column-reverse; flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0; padding: 12px 0 8px 0; }
@@ -4679,6 +4680,10 @@ nav .text-white\\/60 { color: %(text)s; }
 .bg-linear-to-b.from-brand\\/15 { background: rgb(%(acc_trip)s / 0.12); }
 .bg-linear-to-b.from-white\\/5.to-transparent { background: rgb(%(text_trip)s / 0.04); }
 .recharts-area-area { fill: rgb(%(text_trip)s / 0.06); }
+/* (the App Store's own dialogs set theirs lighter; and under every one's
+   border, the card, not what is behind it) */
+.umbrel-app-store-modal { --material-tint-opacity: 1; --material-brightness: 100%%; }
+.umbrel-material { background-clip: border-box; }
 /* umbrelOS's white, the style's text colour: Tailwind works out every shade of
    it (text-white/60, the icons, the faint fills) from this one value. Its
    near-whites (75 and up: titles, names) are the colour itself, as
