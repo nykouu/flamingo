@@ -4711,6 +4711,14 @@ body:has(.umbrel-photos-map) [data-window-slot="photos"] nav.umbrel-photos-actio
 /* the bar a page keeps at its top once scrolled (providers/sheet-sticky-header.tsx)
    the window's colour, not black */
 [data-surface-state] .umbrel-window-surface-top.bg-black { background: %(base)s; }
+/* the back button of an app's page and of a dialog's step a flat 34 px one, as
+   Adwaita's header bars'; the page's close button on the same line */
+button.left-3.z-60, button.size-9.-ml-2.rounded-full { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; }
+button.left-3.z-60:hover, button.size-9.-ml-2.rounded-full:hover { background-color: rgb(%(text_trip)s / 0.1); }
+@media (min-width: 1024px) {
+button.left-3.z-60 { top: 15px; left: 15px; }
+:has(> [data-slot-mode="front"] [data-testid="app-scroll-hero"]) > [data-close-surface="sheet"], [data-window-slot]:has([data-testid="app-scroll-hero"]) [data-close-surface="sheet"] { top: 20px; right: 20px; }
+}
 /* Install, Open and Update (components/progress-button.tsx) capsules, as
    Flamingo Store's */
 button[data-progressing].rounded-full.rounded-full.rounded-full { border-radius: 99px; font-weight: 700; }
@@ -4987,6 +4995,21 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             out.append('%s { opacity: 1 !important; border-radius: 50%% !important; background: url("%s") center / 66.7%% no-repeat rgb(%s / 0.1) !important; }' % (x, cross, tt))
             out.append(':is(button, [role="button"]):hover > %s { background-color: rgb(%s / 0.15) !important; }' % (x, tt))
             out.append("%s > path { display: none !important; }" % x)
+        # every way back: Adwaita's own arrow in the text's colour. An app's
+        # page (app-hero.tsx: an arrow cut out of a disc), Files' back and
+        # forward, the steps of Settings' and the storage setup's dialogs
+        # (Tabler's chevron; not the carousels', which has a next beside it)
+        # and the backups' (Lucide's arrow)
+        back, fwd = symbolic("go-previous-symbolic"), symbolic("go-next-symbolic")
+        walk = '[data-window-slot="files"] nav.h-11 > .shrink-0 > div > button:nth-child(%d) > svg'
+        ways = [(back, ", ".join(("button.left-3.z-60 > svg", walk % 1,
+                                  ':is(a, button):not(:has(+ button)) > svg:first-child:has(> path[d="M15 6l-6 6l6 6"])',
+                                  ':is(button, [role="button"]).inline-flex.items-center.justify-center > svg.lucide-arrow-left'))),
+                (fwd, walk % 2)]
+        for u, sel in ways:
+            if u:
+                out.append(':is(%s) { opacity: 1 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (sel, text, u, u))
+                out.append(":is(%s) > * { display: none !important; }" % sel)
         # Settings' tabs (their order: SETTINGS_FILTER_IDS): an icon before
         # each name, as Adwaita's view switcher's
         tabs = '[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > button'
