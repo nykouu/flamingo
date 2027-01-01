@@ -4561,7 +4561,7 @@ a.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
 /* its <Glass> (the dock, the home screen's widgets, the sign-in dock): the
    backdrop layer it draws under them solid, no refraction, as an Adwaita card
    (components/ui/glass.tsx; the layer's own inline style, hence !important) */
-.isolate > div[aria-hidden][style*="backdrop-filter"] { background: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.isolate > div[aria-hidden][style*="backdrop-filter"], .isolate > div[aria-hidden].-z-10[style*="linear-gradient"] { background: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .isolate > canvas[aria-hidden] { display: none; }
 /* Files (features/files) laid out as Flamingo Files. Everywhere: the
    sidebar's text in the text's colour, the list's rows without a band on
@@ -4634,13 +4634,13 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] { height: 112px; }
 [data-window-slot="app-store"]:has([data-testid="store-header-anchor"][style*="36px"]) [data-surface-state] { height: 54px; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] > button { background: %(base)s; border: none; box-shadow: none; opacity: 1; }
-[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-close-surface="sheet"], :has(> [data-slot-mode="front"] [data-testid="store-scroll-header"]) > [data-close-surface="sheet"] { top: 19px; right: 19px; }
+[data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-close-surface="sheet"], :has(> [data-window-slot="settings"][data-slot-mode="front"]) > [data-close-surface="sheet"], :has(> [data-slot-mode="front"] [data-testid="store-scroll-header"]) > [data-close-surface="sheet"] { top: 19px; right: 19px; }
 /* Settings (routes/settings) on the same plan as Files: the device's half a
    darker sidebar with "Settings" over its middle in a 46 px header, the
    filters and the search in the header's other half */
 @media (min-width: 1024px) {
 [data-window-slot="settings"] div:has(> .contents) { padding: 0 24px 0 0; gap: 0; }
-[data-window-slot="settings"] .contents > div:has(> h2) { position: relative; z-index: 2; padding: 0; gap: 0; height: 46px; width: 310px; flex: none; justify-content: center; }
+[data-window-slot="settings"] .contents > div:has(> h2) { position: relative; z-index: 2; padding: 0; gap: 0; height: 62px; width: 310px; flex: none; justify-content: center; }
 [data-window-slot="settings"] .contents > div > h2 { font-size: 15px; line-height: 20px; letter-spacing: normal; font-weight: 700; text-align: center; color: %(text)s; }
 [data-window-slot="settings"] .grid:has(> aside) { grid-template-columns: 310px minmax(0, 1fr); gap: 24px; }
 [data-window-slot="settings"] .grid > aside { position: relative; margin-left: 0; width: 100%%; }
@@ -4649,11 +4649,36 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="settings"] .grid > aside .lg\\:pr-\\[34px\\] { padding: 6px 12px 96px 12px; }
 [data-window-slot="settings"] .grid > aside .mr-\\[22px\\] { margin-right: 2px; }
 [data-window-slot="settings"] .grid > aside .lg\\:translate-x-2 { translate: 3px 0; }
-[data-window-slot="settings"] .grid > main { margin-top: -46px; height: calc(100%% + 46px); }
-[data-window-slot="settings"] [data-testid="settings-controls-rail"] { height: 46px; margin: 0; padding: 0 20px 0 0; flex-wrap: nowrap; }
-[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material { height: 34px; border-radius: 9px; }
-[data-window-slot="settings"] [data-testid="settings-controls-rail"] label { height: 34px; border-radius: 9px; }
+[data-window-slot="settings"] .grid > main { margin-top: -62px; height: calc(100%% + 62px); }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] { flex-direction: column-reverse; flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0; padding: 12px 0 8px 0; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label { width: min(375px, 100%% - 90px); height: 38px; margin: 0; padding: 0 12px; gap: 9px; border-radius: 99px; background-color: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label:focus-within { box-shadow: 0 0 0 2px rgb(%(acc_trip)s / 0.5); }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label > svg { color: %(text)s; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label input { font-size: 15px; letter-spacing: normal; color: %(text)s; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label input::placeholder { color: rgb(%(text_trip)s / 0.55); opacity: 1; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) { height: 34px; max-width: 100%%; padding: 0; gap: 6px; border-radius: 9px; background: transparent; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > span { border-radius: 9px; border: none; box-shadow: none; background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > button { height: 34px; padding: 0 12px; gap: 8px; border-radius: 9px; font-size: 15px; line-height: 20px; letter-spacing: normal; font-weight: 700; color: %(text)s; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > button > span { opacity: 1; line-height: 20px; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > button:hover { background-color: rgb(%(text_trip)s / 0.07); }
 }
+/* no glows, reflections or sheens: the blurred copies umbrelOS lays behind
+   icons, pictures and progress, the mirrored icon under a store tile, the
+   light behind the welcome cards and the search's orb, haloed text */
+.absolute.blur-xl, .absolute.blur-2xl, .absolute.blur-3xl, .absolute.blur-\\[22px\\], .absolute.blur-\\[6px\\], .blur-\\[72px\\],
+.blur-\\[2px\\]:has(.-scale-y-100), circle.blur-\\[2px\\], path.blur-\\[2px\\],
+.absolute.bg-cover[style*="blur(16px)"], [aria-hidden][style*="radial-gradient(closest-side"],
+.cmdk-orb-stage > [aria-hidden], .cmdk-aura, .cmdk-glyph-glow { display: none; }
+[class*="shadow-[0_0_14px"] { --tw-shadow: 0 0 transparent; }
+[style*="text-shadow"] { text-shadow: none; }
+.after\\:rounded-24::after { border-radius: 12px; }
+/* Live Usage: matte. The home screen's widget, its three numbers on the card
+   itself, no pill under each; the window's cards one flat shade, the chosen
+   one of the accent, and their charts filled flat */
+.w-expanded\\:rounded-full[class*="from-white/[0.03]"] { background: none; box-shadow: none; border-color: transparent; }
+.bg-linear-to-b.from-brand\\/15 { background: rgb(%(acc_trip)s / 0.12); }
+.bg-linear-to-b.from-white\\/5.to-transparent { background: rgb(%(text_trip)s / 0.04); }
+.recharts-area-area { fill: rgb(%(text_trip)s / 0.06); }
 /* umbrelOS's white, the style's text colour: Tailwind works out every shade of
    it (text-white/60, the icons, the faint fills) from this one value. Its
    near-whites (75 and up: titles, names) are the colour itself, as
@@ -4828,6 +4853,15 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             out.append('%s { opacity: 1 !important; border-radius: 50%% !important; background: url("%s") center / 66.7%% no-repeat rgb(%s / 0.1) !important; }' % (x, cross, tt))
             out.append(':is(button, [role="button"]):hover > %s { background-color: rgb(%s / 0.15) !important; }' % (x, tt))
             out.append("%s > path { display: none !important; }" % x)
+        # Settings' tabs (their order: SETTINGS_FILTER_IDS): an icon before
+        # each name, as Adwaita's view switcher's
+        tabs = '[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material:not(label) > button'
+        for n, names in enumerate((("view-app-grid-symbolic",), ("avatar-default-symbolic", "system-users-symbolic"),
+                                   ("drive-harddisk-symbolic",), ("preferences-system-symbolic", "computer-symbolic"),
+                                   ("applications-engineering-symbolic", "help-browser-symbolic")), 1):
+            u = symbolic(*names)
+            if u:
+                out.append('@media (min-width: 1024px) { %s:nth-of-type(%d)::before { content: "" !important; flex: none !important; width: 16px !important; height: 16px !important; position: relative !important; z-index: 10 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; } }' % (tabs, n, text, u, u))
         # the path field: a house before it at home, as Flamingo Files'
         home = symbolic("user-home-symbolic")
         if home:
