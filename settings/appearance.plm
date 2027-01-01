@@ -421,7 +421,9 @@ part SettingsAppearance {
     // cog's dialog: the supported programs installed here, each in or out
     fact ap.aa = false
     fact ap.aad = false
-    model apaa max 32 { name: text; on: bool; sub: text; s: bool; k: number; w: bool; aw: bool }
+    // (more than tools/adapt-apps.py knows: past the limit rows are cut off
+    // without a word, and Websites is among the last, 2027-01-01)
+    model apaa max 96 { name: text; on: bool; sub: text; s: bool; k: number; w: bool; aw: bool }
     // Websites' row is an AdwExpanderRow: its sites under it, each in or out
     // (tools/adapt-apps.py sites / site ID on|off); w: that row, aw: a row
     // after it, moved down while it is open; where it is (its index, how many

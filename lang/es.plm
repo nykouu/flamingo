@@ -1166,6 +1166,7 @@ library lang_es {
         "Strong" = "Fuerte"
         "Style" = "Estilo"
         "Style Applications" = "Aplicar el estilo a las aplicaciones"
+        "Websites" = "Sitios web"
         "Style Applications Settings" = "Ajustes del estilo de las aplicaciones"
         "Submit" = "Entregar"
         "Subtle" = "Sutil"

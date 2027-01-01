@@ -268,6 +268,10 @@ part SettingsWidgets {
             shadow: 0, 8, 24, 0.3
             box { from: round(st.W / 2 - w / 2), round(st.H / 2 - h / 2); size: w, h; corner: 18 }
         }
+        // (its header bar carries the window, as an AdwHeaderBar in an
+        // AdwDialog does; the dialog's own buttons come after, over it)
+        zone box hz { from: round(st.W / 2 - w / 2), round(st.H / 2 - h / 2); size: w, 47; active: on; label: "Dialog"; role: region; handle: self }
+        on double hz { toggle maximize self }
     }
 
     // The same, its card at a top of the caller's (y), not centred
@@ -280,6 +284,8 @@ part SettingsWidgets {
             shadow: 0, 8, 24, 0.3
             box { from: round(st.W / 2 - w / 2), y; size: w, h; corner: 18 }
         }
+        zone box hz { from: round(st.W / 2 - w / 2), y; size: w, 47; active: on; label: "Dialog"; role: region; handle: self }
+        on double hz { toggle maximize self }
     }
 
     // An entry's box (the caller places the `input` inside): the foreground

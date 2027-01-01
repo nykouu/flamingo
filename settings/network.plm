@@ -451,6 +451,8 @@ part SettingsNetwork {
             box { from: ed.x, ed.y; size: ed.w, ed.h; corner: 15 }
         }
         // the header bar: Cancel, the name, Apply
+        zone box ed.hz { from: ed.x, ed.y; size: ed.w, 47; active: ed.open; label: "Dialog"; role: region; handle: self }
+        on double ed.hz { toggle maximize self }
         SButton(ed.x + 6, 6 + ed.y, 80, "Cancel", false, false, ed.open, ed.cancel, 0)
         text ed.title { at: ed.x + ed.w / 2, ed.y + 47 / 2; anchor: center; width: ed.w - 220; lines: 1; align: center; size: font.base; weight: 700; family: font.ui; color: st.fg; opacity: st.fg_a }
         SButton(ed.x + ed.w - 6 - 80, 6 + ed.y, 80, "Apply", false, true, ed.open, ed.apply, 0)
