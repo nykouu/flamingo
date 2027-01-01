@@ -4563,14 +4563,56 @@ a.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
    (components/ui/glass.tsx; the layer's own inline style, hence !important) */
 .isolate > div[aria-hidden][style*="backdrop-filter"] { background: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .isolate > canvas[aria-hidden] { display: none; }
-/* Files (features/files) laid out as Flamingo Files: its sidebar darker,
-   from the window's edge to the content, behind the title too; its rows'
-   text in the text's colour; the folders Flamingo's own (its tinted icon
-   theme's folder, Adwaita's without one) in place of umbrelOS's, their
-   glyphs kept, in a shade of the folder; the sidebar's folders symbolic */
-nav.lg\\:pb-5 { position: relative; z-index: 1; }
-nav.lg\\:pb-5::before { content: ""; position: absolute; z-index: -1; top: -400px; bottom: -400px; left: -400px; right: 0; background: %(sidebar)s; }
-nav .text-white\\/60 { color: rgb(%(text_trip)s / 0.9); }
+/* Files (features/files) laid out as Flamingo Files. Everywhere: the
+   sidebar's text in the text's colour, the list's rows without a band on
+   every other one. Beside the list (1024 px and wider; narrower, umbrelOS's
+   own phone and tablet layouts stay): the window's margins gone; a 46 px
+   header, "Files" in the middle of the sidebar's half of it, over a darker
+   260 px sidebar with a line along it; rows 34 px, 36 px apart, 16 px icons,
+   the text 44 px in; the path in a 34 px field with the count at its end,
+   the buttons 34 px and flat, the close button a 24 px circle in the corner */
+nav .text-white\\/60 { color: %(text)s; }
+.files-list-view-file-item[data-striped]:not([data-selected="true"]) { background-color: transparent; }
+@media (min-width: 1024px) {
+[data-window-slot="files"] div:has(> .grid > div > nav.lg\\:pb-5) { padding: 0 16px 0 0; gap: 0; }
+[data-window-slot="files"] div:has(> .grid > div > nav.lg\\:pb-5) > div:first-child > .min-h-11 { min-height: 46px; height: 46px; width: 260px; }
+[data-window-slot="files"] h2.lg\\:text-36 { width: 260px; text-align: center; font-size: 15px; line-height: 20px; letter-spacing: normal; font-weight: 700; color: %(text)s; }
+[data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) { margin-top: 0; grid-template-columns: 260px minmax(0, 1fr); }
+[data-window-slot="files"] nav.lg\\:pb-5 { position: relative; z-index: 1; padding: 4px 8px 8px 8px; }
+[data-window-slot="files"] nav.lg\\:pb-5::before { content: ""; position: absolute; z-index: -1; top: -400px; bottom: -400px; left: 0; right: 0; background: %(sidebar)s; border-right: 1px solid rgb(%(text_trip)s / 0.12); }
+[data-window-slot="files"] nav.lg\\:pb-5 section { padding-right: 0; gap: 2px; }
+[data-window-slot="files"] nav.lg\\:pb-5 .mr-4 { margin-right: 0; }
+[data-window-slot="files"] nav.lg\\:pb-5 .mt-2 { margin-top: 2px; }
+[data-window-slot="files"] nav.lg\\:pb-5 [class*="from-white/[0.04]"] { border-radius: 9px; }
+[data-window-slot="files"] nav.lg\\:pb-5 section > [class*="text-12"] { font-size: 15px; line-height: 20px; }
+[data-window-slot="files"] nav.lg\\:pb-5 section .text-12, [data-window-slot="files"] nav.lg\\:pb-5 .pt-2 button, [data-window-slot="files"] nav.lg\\:pb-5 button.w-full.flex-row-reverse > .text-12 { font-size: 15px; line-height: 20px; letter-spacing: normal; }
+[data-window-slot="files"] nav.lg\\:pb-5 section button:first-child, [data-window-slot="files"] nav.lg\\:pb-5 .mt-2 button { height: 32px; padding: 0 8px; gap: 8px; border-width: 0; }
+[data-window-slot="files"] nav.lg\\:pb-5 .group > button:first-child { height: 34px; padding: 0 9px; }
+[data-window-slot="files"] nav.lg\\:pb-5 .h-\\[35px\\] { height: 34px; }
+[data-window-slot="files"] nav.lg\\:pb-5 button.w-full.flex-row-reverse { height: 34px; padding: 0 9px; gap: 8px; align-items: center; }
+[data-window-slot="files"] nav.lg\\:pb-5 button.w-full.flex-row-reverse > div { margin: 0; }
+[data-window-slot="files"] nav.lg\\:pb-5 section .text-11 { font-size: 12px; font-weight: 700; padding: 6px 10px 4px 10px; color: rgb(%(text_trip)s / 0.55); }
+[data-window-slot="files"] nav.lg\\:pb-5 [role="separator"] { background: rgb(%(text_trip)s / 0.15); width: auto; margin: 7px 6px; }
+[data-window-slot="files"] nav.h-11 { height: 46px; margin-top: -46px; padding: 0 26px 0 12px; gap: 6px; }
+[data-window-slot="files"] nav.h-11 > div:has(> button) { transform: none; translate: none; gap: 4px; }
+[data-window-slot="files"] nav.h-11 > .shrink-0 > div { transform: none; translate: none; gap: 4px; }
+[data-window-slot="files"] nav.h-11 > .shrink-0 > div > button { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+[data-window-slot="files"] nav.h-11 > .flex-col { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; height: 34px; padding: 0 12px; border-radius: 9px; background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="files"] nav.h-11 > .flex-col > div { flex: 1 1 auto; min-width: 0; }
+[data-window-slot="files"] nav.h-11 > .flex-col > p { flex: none; }
+[data-window-slot="files"] nav.h-11 > .flex-col .text-17, [data-window-slot="files"] nav.h-11 > .flex-col h2 { font-size: 15px; letter-spacing: normal; font-weight: 700; color: %(text)s; }
+[data-window-slot="files"] nav.h-11 > .flex-col > .text-17, [data-window-slot="files"] nav.h-11 > .flex-col h2 { height: 20px; line-height: 20px; }
+[data-window-slot="files"] nav.h-11 .settings-edge-material { height: 34px; border-radius: 9px; }
+[data-window-slot="files"] nav.h-11 button.settings-edge-material { background: transparent; padding: 0 10px; }
+[data-window-slot="files"] nav.h-11 button.settings-edge-material.w-11 { width: 34px; padding: 0; }
+[data-window-slot="files"] nav.h-11 button.settings-edge-material:hover { background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="files"] nav.h-11 div.settings-edge-material { background: transparent; padding: 0; gap: 2px; }
+[data-window-slot="files"] nav.h-11 div.settings-edge-material > button { width: 34px; height: 34px; border-radius: 9px; box-shadow: none; }
+[data-window-slot="files"] nav.h-11 div.settings-edge-material > button[aria-pressed="true"] { background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) > div:last-child { gap: 0; }
+[data-window-slot="files"] .grid:has(> div > nav.lg\\:pb-5) > div:last-child > div:last-child { padding: 6px 0 0 12px; }
+:has(> [data-window-slot="files"][data-slot-mode="front"]) > [data-close-surface="sheet"] { top: 11px; right: 11px; }
+}
 /* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
    dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
    style's background over the picture's lightness (the owner's, 2027-01-01) */
@@ -4652,13 +4694,23 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         """umbrelOS Files' folders (its FolderIcon, an SVG of viewBox 0 0 57 50)
         drawn with Flamingo's folder; the sidebar's as Adwaita's symbolic one"""
         out = []
-        folder = self.icon_uri(["Flamingo-Tinted/256x256/places/folder.png", "Flamingo-Tinted/scalable/places/folder.svg",
-                                "Adwaita/scalable/places/folder.svg", "Adwaita/512x512/places/folder.png"])
+        # the glyph umbrelOS lays over a home's own folders, by its viewBox
+        # (embedded-overlay-icons.tsx) → the theme's icon with that glyph
+        kinds = [("0 0 26 30", ("folder-documents",)), ("0 0 29 29", ("folder-download",)),
+                 ("0 0 30 30", ("folder-pictures", "folder-images")), ("0 0 32 28", ("folder-videos", "folder-video"))]
+        box = 'svg[viewBox="0 0 57 50"]'
+        def full(*names):
+            return self.icon_uri([f % n for f in ("Flamingo-Tinted/256x256/places/%s.png", "Flamingo-Tinted/scalable/places/%s.svg",
+                                                  "Adwaita/scalable/places/%s.svg") for n in names])
+        folder = full("folder")
         if folder:
-            out.append('svg[viewBox="0 0 57 50"] { background: url("%s") center / contain no-repeat !important; }' % folder)
-            out.append('svg[viewBox="0 0 57 50"] > g, svg[viewBox="0 0 57 50"] > defs { display: none !important; }')
-            # (the glyph umbrelOS puts on a folder (Downloads' arrow…): a shade of the folder)
-            out.append('svg[viewBox="0 0 57 50"] + svg, svg[viewBox="0 0 57 50"] ~ svg { color: rgb(%s / 0.55) !important; }' % ("%d %d %d" % rgb(mix(acc, "#000000", 0.55))))
+            out.append('%s { background: url("%s") center / contain no-repeat !important; }' % (box, folder))
+            out.append('%s > g, %s > defs { display: none !important; }' % (box, box))
+            for vb, names in kinds:
+                u = full(*names)
+                if u:
+                    out.append('%s:has(~ * svg[viewBox="%s"]) { background-image: url("%s") !important; }' % (box, vb, u))
+                    out.append('%s ~ * svg[viewBox="%s"] { display: none !important; }' % (box, vb))
         def symbolic(*names):
             dirs = ("places", "actions", "devices", "status", "apps", "categories", "mimetypes", "legacy")
             return self.icon_uri(["Adwaita/symbolic/%s/%s.svg" % (d, n) for n in names for d in dirs])
@@ -4691,6 +4743,10 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             out.append('%s { width: 20px !important; height: 20px !important; margin: 8px 0 0 9px !important; transform: none !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (can, text, trash, trash))
             out.append("%s > * { display: none !important; }" % can)
             out.append("nav > .pt-2 button > .mt-\\[10px\\] { margin: 10px 0 0 7px !important; }")
+        # the path field: a house before it at home, as Flamingo Files'
+        home = symbolic("user-home-symbolic")
+        if home:
+            out.append('@media (min-width: 1024px) { [data-window-slot="files"]:has(nav section:first-child > :first-child [aria-current="page"]) nav.h-11 > .flex-col::before { content: "" !important; flex: none !important; width: 16px !important; height: 16px !important; margin-right: -6px !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; } }' % (text, home, home))
         # Settings' Smart Search: its glass orb (smart-search-orb.tsx, the only
         # row icon of viewBox 0 0 30 30) a magnifying glass, as the other rows'
         find = symbolic("system-search-symbolic", "edit-find-symbolic")
@@ -4701,7 +4757,10 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         sym = self.icon_uri(["Adwaita/symbolic/places/folder-symbolic.svg", "Adwaita/scalable/places/folder-symbolic.svg"])
         if sym:
             out.append('nav svg[viewBox="0 0 57 50"] { background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (text, sym, sym))
-            out.append('nav svg[viewBox="0 0 57 50"] ~ svg { display: none !important; }')
+            for vb, names in kinds:
+                u = symbolic(*[n + "-symbolic" for n in names])
+                if u:
+                    out.append('nav %s:has(~ * svg[viewBox="%s"]) { background: %s !important; -webkit-mask-image: url("%s") !important; mask-image: url("%s") !important; }' % (box, vb, text, u, u))
         return "\n".join(out)
 
     def sites(self):
