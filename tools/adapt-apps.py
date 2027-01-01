@@ -4693,6 +4693,46 @@ body:has(.umbrel-photos-map) [data-window-slot="photos"] nav.umbrel-photos-actio
 :is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :first-child { border-radius: 9px 0 0 9px; }
 :is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :last-child { border-radius: 0 9px 9px 0; }
 }
+/* Machines (features/machines/index.tsx) a window as the others: umbrelOS
+   floats its name and close button over the blurred home screen, above a
+   see-through panel. Here the home screen's own things step out of the way
+   (as they do for its windows), and the name, the tabs of its machines and
+   the panel are one solid window under a 46 px header. A machine's screen
+   keeps umbrelOS's room for it, its tabs on solid shades over the wallpaper */
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) { background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body:has(.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"])) .umbrel-home-enter { opacity: 0; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .shadow-dialog.bg-black\\/60 { background-color: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 15px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) nav .settings-edge-material { height: 34px; padding: 0 12px; gap: 8px; border-radius: 9px; border-color: transparent; background-color: %(card)s; font-size: 15px; font-weight: 700; color: %(text)s; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) nav .settings-edge-material.w-10 { width: 34px; padding: 0; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) nav .settings-edge-material.w-10 > svg { width: 16px; height: 16px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) nav .settings-edge-material:hover { background-color: %(hover)s; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) nav .settings-edge-material[aria-current="page"] { background-color: %(chosen)s; }
+@media (min-width: 768px) and (min-height: 500px) {
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative { padding-top: 60px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child { gap: 0; margin-top: 0; margin-bottom: -20px; border-radius: 15px 15px 0 0; background: %(base)s; box-shadow: inset 1px 0 rgb(%(text_trip)s / 0.12), inset -1px 0 rgb(%(text_trip)s / 0.12), inset 0 1px rgb(%(text_trip)s / 0.12); }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child > div:first-child { position: relative; height: 46px; margin: 0; justify-content: center; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child > div:first-child img, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child > div:first-child h1 ~ p { display: none; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child h1 { font-size: 15px; line-height: 20px; font-weight: 700; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child > div:first-child > button { position: absolute; top: 11px; right: 11px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child > div:nth-child(2) { padding: 0 12px 8px 12px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) > .relative > div:first-child nav { margin: 0; justify-content: safe center; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) nav .settings-edge-material:not([aria-current="page"]):not(:hover) { background-color: transparent; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]):has(.shadow-dialog.bg-black\\/60) .shadow-dialog.bg-black\\/60 { border-radius: 0 0 15px 15px; box-shadow: inset 1px 0 rgb(%(text_trip)s / 0.12), inset -1px 0 rgb(%(text_trip)s / 0.12), inset 0 -1px rgb(%(text_trip)s / 0.12), 0 4px 24px rgb(0 0 0 / 0.36); }
+}
+/* its buttons, fields and choices 9 px round, as Adwaita's */
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .inline-flex.rounded-full, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) input.rounded-full, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) button.rounded-full.border, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .rounded-full.border-hpx, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) button.rounded-full.h-9, .fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) button.rounded-full.h-11 { border-radius: 9px; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .inline-flex.rounded-full { border-color: transparent; }
+/* the buttons beside a machine's screen solid, as its tabs: they lie on the
+   bare wallpaper */
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .settings-edge-material.size-10.flex { background-color: %(base)s; border-color: transparent; border-radius: 9px; color: %(text)s; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .settings-edge-material.size-10.flex:hover { background-color: %(hover)s; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .settings-edge-material.size-10.flex.bg-white\\/20 { background-color: %(chosen)s; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .settings-edge-material.size-10.flex:disabled { opacity: 1; }
+.fixed.inset-0.z-30:has(> .relative > div img[src*="dock-machines"]) .settings-edge-material.size-10.flex:disabled > svg { opacity: 0.4; }
+/* Notices (components/ui/toast.tsx) solid, in the page's own letters */
+[data-sonner-toaster] { font-family: "Adwaita Sans", sans-serif; }
+[data-sonner-toast].umbrel-material { background: %(card)s; backdrop-filter: none; -webkit-backdrop-filter: none; color: %(text)s; }
+[data-sonner-toast] [data-button] { border-radius: 9px; }
 /* Settings (routes/settings) on the same plan as Files: the device's half a
    darker sidebar with "Settings" over its middle in a 46 px header, the
    filters and the search in the header's other half */
@@ -4806,7 +4846,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
 ::selection { background-color: rgb(%(acc_trip)s / 0.35); }
 """ % {"text": text, "base": base, "flat": flat, "acc": acc, "acc_fg": p["accent_fg"], "card": card,
        "acc_trip": trip(acc), "text_trip": trip(text), "text_filter": css_filter(text),
-       "sidebar": mix(base, "#000000", 0.28)}
+       "sidebar": mix(base, "#000000", 0.28), "hover": mix(base, text, 0.12), "chosen": mix(base, text, 0.18)}
         # (and the addresses it is reached at besides umbrel.local: an IP
         # address or a name of the owner's, settings.conf umbrel_hosts)
         sites = self.UMBREL_SITES + "".join(', url-prefix("http://%s/"), url-prefix("https://%s/")' % (h, h)
