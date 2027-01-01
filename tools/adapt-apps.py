@@ -4642,6 +4642,57 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="app-store"]:has([data-testid="store-header-anchor"][style*="36px"]) [data-surface-state] { height: 54px; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] > button { background: %(base)s; border: none; box-shadow: none; opacity: 1; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-close-surface="sheet"], :has(> [data-window-slot="settings"][data-slot-mode="front"]) > [data-close-surface="sheet"], :has(> [data-slot-mode="front"] [data-testid="store-scroll-header"]) > [data-close-surface="sheet"] { top: 19px; right: 19px; }
+/* Photos (features/photos) on the same plan. Its pictures run to the window's
+   edges under a bar that rides down as the page is at its top: here the bar
+   stays in the 46 px header, so the box they are in (placed in px from the
+   window's top by listing/surface.tsx) is drawn 36 px higher, and fades out
+   under the header's edge */
+@media (min-width: 1024px) {
+[data-window-slot="photos"] div:has(> .grid > nav.z-10) { padding: 0; gap: 0; }
+[data-window-slot="photos"] div:has(> .grid > nav.z-10) > div:first-child > .min-h-11 { z-index: 20; min-height: 46px; height: 46px; width: 260px; }
+[data-window-slot="photos"] h2.lg\\:text-36 { width: 260px; margin: 0; text-align: center; font-size: 15px; line-height: 20px; font-weight: 700; color: %(text)s; }
+[data-window-slot="photos"] .grid:has(> nav.z-10) { margin-top: 0; grid-template-columns: 260px minmax(0, 1fr); }
+[data-window-slot="photos"] .grid > nav.z-10 { height: calc(100vh - 106px); padding: 4px 8px 8px 8px; }
+[data-window-slot="photos"] .grid > nav.z-10::before { content: ""; position: absolute; z-index: -1; top: -400px; bottom: -400px; left: 0; right: 0; background: %(sidebar)s; border-right: 1px solid rgb(%(text_trip)s / 0.12); }
+[data-window-slot="photos"] .grid > nav.z-10 > .lg\\:-ml-2 { margin: 0 -7px 0 0; }
+[data-window-slot="photos"] .grid > nav.z-10 > .lg\\:-ml-2 > [data-radix-scroll-area-viewport] { padding: 0 7px 0 0; }
+[data-window-slot="photos"] .grid > nav.z-10 section { padding-right: 0; gap: 2px; }
+[data-window-slot="photos"] .grid > nav.z-10 .mr-4 { margin-right: 0; }
+[data-window-slot="photos"] .grid > nav.z-10 [class*="from-white/[0.04]"] { border-radius: 9px; }
+[data-window-slot="photos"] .grid > nav.z-10 section > button[class*="from-white/[0.04]"] { height: 34px; padding: 0 9px; gap: 8px; border-width: 0; font-size: 15px; line-height: 20px; color: %(text)s; }
+[data-window-slot="photos"] .grid > nav.z-10 section > button[aria-current="page"][class*="from-white/[0.04]"] { background: rgb(%(text_trip)s / 0.1); box-shadow: none; }
+[data-window-slot="photos"] .grid > nav.z-10 .group { font-size: 15px; line-height: 20px; color: %(text)s; }
+[data-window-slot="photos"] .grid > nav.z-10 .group.pr-2 { height: 34px; border-width: 0; gap: 8px; }
+[data-window-slot="photos"] .grid > nav.z-10 .group.pr-2 > button:first-child { height: 34px; padding: 0 0 0 9px; }
+[data-window-slot="photos"] .grid > nav.z-10 .group[role="button"] > div { height: 34px; padding: 0 9px; border-width: 0; color: %(text)s; }
+[data-window-slot="photos"] .grid > nav.z-10 section > .text-11, [data-window-slot="photos"] .grid > nav.z-10 section > button:not([class*="from-white"]) { font-size: 12px; font-weight: 700; padding: 6px 10px 4px 10px; color: rgb(%(text_trip)s / 0.55); }
+[data-window-slot="photos"] .grid > nav.z-10 [role="separator"] { background: rgb(%(text_trip)s / 0.15); width: auto; margin: 7px 6px; }
+[data-window-slot="photos"] .umbrel-photos-column { --umbrel-photos-drop: 0px; }
+[data-window-slot="photos"] nav.umbrel-photos-actions { height: 46px; min-height: 46px; margin-top: -46px; padding: 0 41px 0 12px; gap: 6px; transform: none; animation: none; }
+[data-window-slot="photos"] nav.umbrel-photos-actions > .flex-col, [data-window-slot="photos"] nav.umbrel-photos-actions > h2 { display: flex; flex: 1 1 auto; flex-direction: row; align-items: center; align-self: center; justify-content: space-between; gap: 12px; height: 34px; margin: 0; padding: 0 12px; border-radius: 9px; background: rgb(%(text_trip)s / 0.1); text-shadow: none; }
+[data-window-slot="photos"] nav.umbrel-photos-actions > h2, [data-window-slot="photos"] nav.umbrel-photos-actions > .flex-col h2 { font-size: 15px; line-height: 20px; font-weight: 700; color: %(text)s; }
+[data-window-slot="photos"] nav.umbrel-photos-actions > .flex-col > .text-17 { flex: 0 1 auto; min-width: 0; height: 20px; line-height: 20px; }
+[data-window-slot="photos"] nav.umbrel-photos-actions .settings-edge-material { height: 34px; border-radius: 9px; backdrop-filter: none; -webkit-backdrop-filter: none; background-image: none; }
+[data-window-slot="photos"] nav.umbrel-photos-actions button.settings-edge-material { padding: 0 10px; background-color: transparent; font-size: 15px; font-weight: 700; color: %(text)s; }
+[data-window-slot="photos"] nav.umbrel-photos-actions button.settings-edge-material.w-11 { width: 34px; padding: 0; }
+[data-window-slot="photos"] nav.umbrel-photos-actions button.settings-edge-material:hover { background-color: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:not(:has(input[placeholder])) { padding: 0; gap: 2px; background-color: transparent; }
+[data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:not(:has(input[placeholder])) > span[aria-hidden] { border-radius: 9px; border: none; box-shadow: none; background: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:not(:has(input[placeholder])) > button { height: 34px; min-width: 34px; border-radius: 9px; box-shadow: none; font-weight: 700; color: %(text)s; }
+[data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:has(input[placeholder]) { border-radius: 99px; padding: 0 12px; gap: 9px; background-color: rgb(%(text_trip)s / 0.1); }
+[data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:has(input[placeholder]):focus-within { box-shadow: 0 0 0 2px rgb(%(acc_trip)s / 0.5); }
+[data-window-slot="photos"] nav.umbrel-photos-actions input[placeholder] { font-size: 15px; color: %(text)s; }
+[data-window-slot="photos"] nav.umbrel-photos-actions input[placeholder]::placeholder { color: rgb(%(text_trip)s / 0.55); opacity: 1; }
+[data-window-slot="photos"] .umbrel-photos-column > .flex-col > div[style*="--umbrel-photos-inset"] { margin: -94px 0 0 12px; height: calc(100vh - 24px); }
+[data-window-slot="photos"] .umbrel-photos-scroller { --umbrel-photos-fade-from: 76px; --umbrel-photos-fade-to: 90px; }
+[data-window-slot="photos"] .umbrel-photos-map > .umbrel-material.absolute[aria-hidden] { display: none; }
+[data-window-slot="photos"] .umbrel-photos-map .umbrel-material { background-color: %(base)s; }
+body:has(.umbrel-photos-map) [data-window-slot="photos"] nav.umbrel-photos-actions > .flex-col, body:has(.umbrel-photos-map) [data-window-slot="photos"] nav.umbrel-photos-actions div.settings-edge-material:has(input[placeholder]) { background-color: %(card)s; }
+[data-window-slot="photos"] .umbrel-photos-column > .flex-col > div[class*="lg:mt-(--umbrel-photos-drop)"], [data-window-slot="photos"] .umbrel-photos-column div[class*="lg:mt-(--umbrel-photos-drop)"] { margin: 0 12px; height: calc(100vh - 130px); }
+:is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch { gap: 0; }
+:is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :first-child { border-radius: 9px 0 0 9px; }
+:is([data-window-slot="photos"], [data-window-slot="files"]) .grid nav[aria-label] .group.items-stretch > :last-child { border-radius: 0 9px 9px 0; }
+}
 /* Settings (routes/settings) on the same plan as Files: the device's half a
    darker sidebar with "Settings" over its middle in a 46 px header, the
    filters and the search in the header's other half */
@@ -4883,6 +4934,24 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             u = symbolic(*names)
             if u:
                 out.append('@media (min-width: 1024px) { %s:nth-of-type(%d)::before { content: "" !important; flex: none !important; width: 16px !important; height: 16px !important; position: relative !important; z-index: 10 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; } }' % (tabs, n, text, u, u))
+        # Photos' sidebar, by its rows' order (features/photos/components/
+        # sidebar/index.tsx): the library's, then the utilities'; its sources
+        # by their pictures' names
+        side = '[data-window-slot="photos"] .grid > nav.z-10'
+        lib = ("folder-pictures-symbolic", "user-bookmarks-symbolic", "emote-love-symbolic", "system-users-symbolic",
+               "mark-location-symbolic", "camera-photo-symbolic", "folder-videos-symbolic", "view-conceal-symbolic", "user-trash-symbolic")
+        util = ("media-record-symbolic", "orientation-landscape-symbolic", "applets-screenshooter-symbolic", "web-browser-symbolic")
+        pics = [("%s section:nth-of-type(1) > button:nth-of-type(%d) > span:first-child > svg" % (side, n), i) for n, i in enumerate(lib, 1)]
+        pics += [("%s section:nth-of-type(3) > button:nth-of-type(%d) > span:first-child > svg" % (side, n), i) for n, i in enumerate(util, 1)]
+        pics += [('%s img[src*="%s"]' % (side, src), i) for src, i in (
+            ("sources-icon", "drive-multidisk-symbolic"), ("umbrel-ios", "computer-symbolic"), ("iphone-icon", "phone-symbolic"),
+            ("android-phone-icon", "phone-symbolic"), ("external-storage-icon", "drive-harddisk-usb-symbolic"), ("nas-icon", "network-server-symbolic"))]
+        for sel, name in pics:
+            u = symbolic(name)
+            if u:
+                out.append('%s { width: 20px !important; height: 20px !important; border-radius: 0 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; object-position: -9999px 0 !important; }' % (sel, text, u, u))
+                if sel.endswith("svg"):
+                    out.append("%s > * { display: none !important; }" % sel)
         # the path field: a house before it at home, as Flamingo Files'
         home = symbolic("user-home-symbolic")
         if home:
@@ -4896,7 +4965,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
             out.append("%s > * { display: none !important; }" % orb)
             # and the one in the windows' search fields (Files, the App Store,
             # Settings: two icon sets' there), the same for all three
-            fields = ':is([data-window-slot="files"] nav.h-11 label, [data-testid="settings-controls-rail"] label, [data-testid="store-scroll-header"] .max-w-\\[200px\\]) > svg'
+            fields = ':is([data-window-slot="files"] nav.h-11 label, [data-window-slot="photos"] nav.umbrel-photos-actions div:has(> input[placeholder]), [data-testid="settings-controls-rail"] label, [data-testid="store-scroll-header"] .max-w-\\[200px\\]) > svg'
             out.append('%s { flex: none !important; width: 16px !important; height: 16px !important; opacity: 1 !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (fields, text, find, find))
             out.append("%s > * { display: none !important; }" % fields)
         sym = self.icon_uri(["Adwaita/symbolic/places/folder-symbolic.svg", "Adwaita/scalable/places/folder-symbolic.svg"])
