@@ -4563,6 +4563,14 @@ a.rounded-full:not([class*="w-["]):not([class*="size-"]) { border-radius: 9px; }
    (components/ui/glass.tsx; the layer's own inline style, hence !important) */
 .isolate > div[aria-hidden][style*="backdrop-filter"] { background: %(base)s; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .isolate > canvas[aria-hidden] { display: none; }
+/* Files (features/files) laid out as Flamingo Files: its sidebar darker,
+   from the window's edge to the content, behind the title too; its rows'
+   text in the text's colour; the folders Flamingo's own (its tinted icon
+   theme's folder, Adwaita's without one) in place of umbrelOS's, their
+   glyphs kept, in a shade of the folder; the sidebar's folders symbolic */
+nav.lg\\:pb-5 { position: relative; z-index: 1; }
+nav.lg\\:pb-5::before { content: ""; position: absolute; z-index: -1; top: -400px; bottom: -400px; left: -400px; right: 0; background: %(sidebar)s; }
+nav .text-white\\/60 { color: rgb(%(text_trip)s / 0.9); }
 /* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
    dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
    style's background over the picture's lightness (the owner's, 2027-01-01) */
@@ -4597,12 +4605,13 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
 /* sidebars (Files): rows 6 px, the chosen one a shade of the text's colour, no edge */
 [class*="from-white/[0.04]"] { border-radius: 6px; }
 [class*="from-white/[0.04]"].border-white\\/6 { background: rgb(%(text_trip)s / 0.1); border-color: transparent; box-shadow: none; }
-/* Settings' row icons: GNOME Settings' symbolic icons, in the text's colour
+/* Settings' row icons: as GNOME Settings' symbolic icons, in the accent
    on no tile (routes/settings/_components/list-row.tsx; the tile's colour is
    index.css's .settings-list-icon) */
 .settings-list-icon { background: none; box-shadow: none; border-color: transparent; }
-.settings-list-icon svg, .settings-list-icon svg * { color: %(text)s; }
-.settings-list-icon img { filter: brightness(0) invert(1); opacity: 0.9; }
+.settings-list-icon > svg, .settings-list-icon > img { width: 20px; height: 20px; }
+.settings-list-icon svg, .settings-list-icon svg * { color: %(acc)s; }
+.settings-list-icon img { filter: %(acc_filter)s; }
 /* the primary button: the accent, its text Adwaita's accent foreground */
 .bg-brand { background-color: %(acc)s; }
 .bg-brand, .bg-brand * { color: %(acc_fg)s; }
@@ -4610,13 +4619,90 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
 .bg-white\\/5, .bg-white\\/6, .bg-white\\/4 { background-color: %(card)s; }
 ::selection { background-color: rgb(%(acc_trip)s / 0.35); }
 """ % {"text": text, "base": base, "flat": flat, "acc": acc, "acc_fg": p["accent_fg"], "card": card,
-       "acc_trip": trip(acc), "text_trip": trip(text)}
+       "acc_trip": trip(acc), "text_trip": trip(text), "acc_filter": css_filter(acc),
+       "sidebar": mix(base, "#000000", 0.28)}
         # (and the addresses it is reached at besides umbrel.local: an IP
         # address or a name of the owner's, settings.conf umbrel_hosts)
         sites = self.UMBREL_SITES + "".join(', url-prefix("http://%s/"), url-prefix("https://%s/")' % (h, h)
                                             for h in conf_all().get("umbrel_hosts", "").split(",")
                                             if re.fullmatch(r"[\w.:-]+", h.strip() or "-") and h.strip())
-        return "\n/* %s: umbrelOS, Flamingo's */\n@-moz-document %s {\n%s\n}\n" % (MARK, sites, self.important(body))
+        # (the folders' rules carry data: addresses, whose ";" important()
+        # would split: their !important written here)
+        return "\n/* %s: umbrelOS, Flamingo's */\n@-moz-document %s {\n%s\n%s\n}\n" % (
+            MARK, sites, self.important(body), self.umbrel_folders(text, acc))
+
+    @staticmethod
+    def icon_uri(rels):
+        """The first of these icons (relative to an icons folder: the user's,
+        then every XDG data folder's) as a data: address, or None"""
+        import base64
+        roots = [os.path.join(HOME, ".local", "share", "icons")] + [
+            os.path.join(d, "icons") for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+        for rel in rels:
+            for r in roots:
+                f = os.path.join(r, rel)
+                if os.path.isfile(f):
+                    with open(f, "rb") as fh:
+                        data = fh.read()
+                    kind = "image/svg+xml" if f.endswith(".svg") else "image/png"
+                    return "data:%s;base64,%s" % (kind, base64.b64encode(data).decode())
+        return None
+
+    def umbrel_folders(self, text, acc):
+        """umbrelOS Files' folders (its FolderIcon, an SVG of viewBox 0 0 57 50)
+        drawn with Flamingo's folder; the sidebar's as Adwaita's symbolic one"""
+        out = []
+        folder = self.icon_uri(["Flamingo-Tinted/256x256/places/folder.png", "Flamingo-Tinted/scalable/places/folder.svg",
+                                "Adwaita/scalable/places/folder.svg", "Adwaita/512x512/places/folder.png"])
+        if folder:
+            out.append('svg[viewBox="0 0 57 50"] { background: url("%s") center / contain no-repeat !important; }' % folder)
+            out.append('svg[viewBox="0 0 57 50"] > g, svg[viewBox="0 0 57 50"] > defs { display: none !important; }')
+            # (the glyph umbrelOS puts on a folder (Downloads' arrow…): a shade of the folder)
+            out.append('svg[viewBox="0 0 57 50"] + svg, svg[viewBox="0 0 57 50"] ~ svg { color: rgb(%s / 0.55) !important; }' % ("%d %d %d" % rgb(mix(acc, "#000000", 0.55))))
+        def symbolic(*names):
+            dirs = ("places", "actions", "devices", "status", "apps", "categories", "mimetypes", "legacy")
+            return self.icon_uri(["Adwaita/symbolic/%s/%s.svg" % (d, n) for n in names for d in dirs])
+        # the sidebar's other rows, by their place in it (features/files/
+        # components/sidebar): Home, Recents, Apps, Machines; Network devices,
+        # Cloud; Trash, Rewind: Adwaita's symbolic icons in the text's colour
+        rows = [("nav section:first-child > :nth-child(1)", ("user-home-symbolic",)),
+                ("nav section:first-child > :nth-child(2)", ("document-open-recent-symbolic",)),
+                ("nav section:first-child > :nth-child(3)", ("view-app-grid-symbolic", "view-grid-symbolic")),
+                ("nav section:first-child > :nth-child(4)", ("computer-symbolic",)),
+                ('nav section:first-child ~ section[aria-label=""]:not(:last-of-type)', ("network-workgroup-symbolic", "network-server-symbolic")),
+                ('nav section:first-child ~ section[aria-label=""]:last-of-type', ("weather-overcast-symbolic", "folder-remote-symbolic")),
+                ("nav > .pt-2 > .mt-2", ("document-revert-symbolic", "edit-undo-symbolic"))]
+        for sel, names in rows:
+            u = symbolic(*names)
+            if not u:
+                continue
+            # (the row's own button only, not its "+")
+            btn = "%s button:first-child" % sel
+            ic = "%s :is(svg, img)" % btn
+            out.append('%s { background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; object-position: -9999px 0 !important; }' % (ic, text, u, u))
+            out.append("%s svg > * { display: none !important; }" % btn)
+            out.append("%s svg ~ svg { display: none !important; }" % btn)
+        # Trash: a can drawn at 70 x 74, scaled down and pulled into its row.
+        # Only the closed row's (its classes say so): the card it opens into
+        # under the pointer keeps the can with what is in it
+        trash = symbolic("user-trash-symbolic")
+        if trash:
+            can = "nav > .pt-2 button > .mt-\\[-18px\\].ml-\\[-16px\\]"
+            out.append('%s { width: 20px !important; height: 20px !important; margin: 8px 0 0 9px !important; transform: none !important; background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (can, text, trash, trash))
+            out.append("%s > * { display: none !important; }" % can)
+            out.append("nav > .pt-2 button > .mt-\\[10px\\] { margin: 10px 0 0 7px !important; }")
+        # Settings' Smart Search: its glass orb (smart-search-orb.tsx, the only
+        # row icon of viewBox 0 0 30 30) a magnifying glass, as the other rows'
+        find = symbolic("system-search-symbolic", "edit-find-symbolic")
+        if find:
+            orb = '.settings-list-icon > svg[viewBox="0 0 30 30"]'
+            out.append('%s { scale: none !important; background: %s !important; -webkit-mask: url("%s") center / 18px no-repeat !important; mask: url("%s") center / 18px no-repeat !important; }' % (orb, acc, find, find))
+            out.append("%s > * { display: none !important; }" % orb)
+        sym = self.icon_uri(["Adwaita/symbolic/places/folder-symbolic.svg", "Adwaita/scalable/places/folder-symbolic.svg"])
+        if sym:
+            out.append('nav svg[viewBox="0 0 57 50"] { background: %s !important; -webkit-mask: url("%s") center / 16px no-repeat !important; mask: url("%s") center / 16px no-repeat !important; }' % (text, sym, sym))
+            out.append('nav svg[viewBox="0 0 57 50"] ~ svg { display: none !important; }')
+        return "\n".join(out)
 
     def sites(self):
         """Every site it styles, by name: [(id, name)]. Catppuccin's (the
