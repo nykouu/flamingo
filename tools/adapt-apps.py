@@ -4635,6 +4635,33 @@ nav .text-white\\/60 { color: %(text)s; }
 [data-window-slot="app-store"]:has([data-testid="store-header-anchor"][style*="36px"]) [data-surface-state] { height: 54px; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-surface-state] > button { background: %(base)s; border: none; box-shadow: none; opacity: 1; }
 [data-window-slot="app-store"]:has([data-testid="store-scroll-header"]) [data-close-surface="sheet"], :has(> [data-slot-mode="front"] [data-testid="store-scroll-header"]) > [data-close-surface="sheet"] { top: 19px; right: 19px; }
+/* Settings (routes/settings) on the same plan as Files: the device's half a
+   darker sidebar with "Settings" over its middle in a 46 px header, the
+   filters and the search in the header's other half */
+@media (min-width: 1024px) {
+[data-window-slot="settings"] div:has(> .contents) { padding: 0 24px 0 0; gap: 0; }
+[data-window-slot="settings"] .contents > div:has(> h2) { position: relative; z-index: 2; padding: 0; gap: 0; height: 46px; width: 310px; flex: none; justify-content: center; }
+[data-window-slot="settings"] .contents > div > h2 { font-size: 15px; line-height: 20px; letter-spacing: normal; font-weight: 700; text-align: center; color: %(text)s; }
+[data-window-slot="settings"] .grid:has(> aside) { grid-template-columns: 310px minmax(0, 1fr); gap: 24px; }
+[data-window-slot="settings"] .grid > aside { position: relative; margin-left: 0; width: 100%%; }
+[data-window-slot="settings"] .grid > aside::before { content: ""; position: absolute; z-index: -1; top: -400px; bottom: -400px; left: 0; right: 0; background: %(sidebar)s; border-right: 1px solid rgb(%(text_trip)s / 0.12); }
+[data-window-slot="settings"] .grid > aside { z-index: 1; }
+[data-window-slot="settings"] .grid > aside .lg\\:pr-\\[34px\\] { padding: 6px 12px 96px 12px; }
+[data-window-slot="settings"] .grid > aside .mr-\\[22px\\] { margin-right: 2px; }
+[data-window-slot="settings"] .grid > aside .lg\\:translate-x-2 { translate: 3px 0; }
+[data-window-slot="settings"] .grid > main { margin-top: -46px; height: calc(100%% + 46px); }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] { height: 46px; margin: 0; padding: 0 20px 0 0; flex-wrap: nowrap; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] > .settings-edge-material { height: 34px; border-radius: 9px; }
+[data-window-slot="settings"] [data-testid="settings-controls-rail"] label { height: 34px; border-radius: 9px; }
+}
+/* umbrelOS's white, the style's text colour: Tailwind works out every shade of
+   it (text-white/60, the icons, the faint fills) from this one value. Its
+   near-whites (75 and up: titles, names) are the colour itself, as
+   Adwaita's; what is filled with plain white (a document's page, a switch's
+   knob) stays white */
+html { --color-white: %(text)s; }
+.bg-white { background-color: #ffffff; }
+.decoration-white\\/30, .text-white\\/75, .text-white\\/80, .text-white\\/85, .text-white\\/90, .text-white\\/95 { color: %(text)s; }
 /* the wallpaper in the style's colours: the layer umbrelOS keeps over it to
    dim it for Increase Contrast (providers/wallpaper.tsx) shown always, as the
    style's background over the picture's lightness (the owner's, 2027-01-01) */
