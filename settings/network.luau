@@ -82,14 +82,6 @@ return function()
 					show()
 				end)
 			end
-			-- (the kill switch's state: tools/vpn-split.py writes it)
-			run("cat", { "/run/flamingo-vpn/" .. (sys.ask("env", "USER") or "") .. ".json" }, function(o, c3)
-				local ok, v = pcall(json.decode, o or "")
-				v = c3 == 0 and ok and type(v) == "table" and v or {}
-				held = v.blocked == true and v.uuid or nil
-				partial = v.partial
-				show()
-			end)
 			run("nmcli", { "-t", "-f", "NAME,UUID,TYPE,DEVICE,ACTIVE", "connection", "show" }, function(o, c2)
 				if c2 ~= 0 then return end
 				conns, vpns = {}, {}
@@ -101,6 +93,14 @@ return function()
 						vpns[#vpns + 1] = { name = c.name, uuid = c.uuid, on = c.active, type = c.type }
 					end
 				end
+				show()
+			end)
+			-- (the kill switch's state: tools/vpn-split.py writes it)
+			run("sh", { "-c", 'cat "/run/flamingo-vpn/$(id -un).json" 2>/dev/null' }, function(o, c3)
+				local ok, v = pcall(json.decode, o or "")
+				v = c3 == 0 and ok and type(v) == "table" and v or {}
+				held = v.blocked == true and v.uuid or nil
+				partial = v.partial
 				show()
 			end)
 			show()
