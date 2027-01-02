@@ -4613,6 +4613,12 @@ ytd-masthead,
                   "011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%%3e%%3c/svg%%3e\"); }\n" % p["accent_fg"].lstrip("#")
                 + "::selection { background-color: %s; }\n" % rgba(acc, 0.35))
 
+    def amazon(self, p):
+        """Amazon's shops, every country's (tools/amazon.py)"""
+        import amazon
+        return "\n/* %s: Amazon, Flamingo's */\n@-moz-document %s {\n%s\n}\n" % (
+            MARK, amazon.SITES, self.important(amazon.css(p, self.palette(p), mix, rgba)))
+
     def found(self):
         """{app: [address, …]} of the browsers' history, where that is on
         (settings.conf websites_history)"""
@@ -5202,7 +5208,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         folder's style's @name, less "Catppuccin"), YouTube's DeepDark in
         place of Catppuccin's, Plex's theme.park and umbrelOS."""
         src = os.path.join(THEMES, self.THEME, "styles")
-        out = {"plex": "Plex", "umbrel": "umbrelOS"}
+        out = {"plex": "Plex", "umbrel": "umbrelOS", "amazon": "Amazon"}
         try:
             dirs = sorted(os.listdir(src))
         except OSError:
@@ -5321,8 +5327,9 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         extras = [x for x in extras if x.get("replaces") not in off]
         plex = self.plex(p) if "plex" not in off else ""
         umbrel = self.umbrel(p) if "umbrel" not in off else ""
+        amazon = self.amazon(p) if "amazon" not in off else ""
         found = self.found()
-        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex + umbrel
+        key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex + umbrel + amazon
                             + ",".join(sorted(off)) + json.dumps(found) + self.park_root(p) + self.jetkvm(p)
                             + (read(os.path.join(HERE, "selfhosted.py")) or "")
                             + theme_version(os.path.join(THEMES, self.PARK))).encode()).hexdigest()
@@ -5342,7 +5349,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         # (after a mark of their own: not made see-through, clear_css)
         css = read(out) or ""
         cat, own = self.selfhosted(p, css, found, off)
-        write(out, css + "\n" + cat + "\n" + self.EXTRA_MARK % MARK + "\n" + plex + umbrel + own)
+        write(out, css + "\n" + cat + "\n" + self.EXTRA_MARK % MARK + "\n" + plex + umbrel + amazon + own)
         kept["built"] = key
         return out
 

@@ -1407,6 +1407,15 @@ colours, in Firefox and Zen without an extension:
   site's own CSS otherwise (Stylus puts styles in as the site's).
 - A palette theme's own colours named as Catppuccin's (Rosewater …
   Lavender) are used as they are.
+- Amazon (tools/amazon.py, 2027-01-01), Flamingo's own: its style sheets
+  take their colours from variables (`--aok-sfs-color-…`, and short hashed
+  ones, `--__dCh…`), set here by what each is for; what is painted without
+  them (the bars, menus, footer, check boxes) has rules of its own. The
+  hashed names may change when Amazon changes its sheets: then parts go back
+  to its own colours, and the names are read again from its CSS (a use of
+  one carries the light colour it stands for). Seen on the home page, the
+  search results and the "continue shopping" page, signed out; the product
+  pages, the cart, the account and the open menus have not been looked at.
 - Self-hosted apps (tools/selfhosted.py, 2027-01-01) have no address of
   their own to match: theme.park's styles for the apps it has one for
   (Radarr, Sonarr, Jellyfin, qBittorrent…), Catppuccin's for those it only
