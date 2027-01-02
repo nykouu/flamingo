@@ -117,7 +117,32 @@ return function(bus)
 		end
 	end
 	local list, seen = {}, {}
-	local last_newest = nil
+	-- The banner is for a notification that has just come, and only that
+	-- (parts/notifications/banner.plm): the list's top one also changes when
+	-- the newest is closed, or taken back by its program (a message read on
+	-- another device), and the one under it is old; so are all of them when
+	-- the shell starts again. New: here for less than NEW seconds, and not
+	-- one already had (an older one its program changed, now on top, is).
+	local NEW = 30
+	local had = {} -- id -> when it came, as last seen
+	local last_top, banner = nil, nil -- ids: the list's top one, the banner's
+	local function arrived()
+		local top = list[1]
+		local new = false
+		if top and top.id then
+			local t = tonumber(top.time) or 0
+			local fresh = math.abs(os.time() - t) < NEW
+			new = fresh and (had[top.id] == nil or (top.id ~= last_top and had[top.id] ~= t))
+		end
+		last_top = top and top.id
+		local now = {}
+		for _, n in ipairs(list) do
+			if n.id then now[n.id] = tonumber(n.time) or 0 end
+		end
+		-- (the ones gone are forgotten: a program may use an id again)
+		had = now
+		return new and top or nil
+	end
 	-- (MessageHeader's fallback_icon_name)
 	local home = sys.ask("env", "HOME") or ""
 	local GENERIC = home .. "/.config/pleamar/wm/icons/w/application-x-executable-symbolic.svg"
@@ -247,6 +272,9 @@ return function(bus)
 			rows[k].na = j
 		end
 		model["nt"] = rows
+		for _, row in ipairs(rows) do
+			if row.id == banner then model["bnr"] = { row } break end
+		end
 		shown_list = ordered
 		-- how many each program has: the badges on its icon (logic/badges.luau)
 		if bus then
@@ -302,17 +330,27 @@ return function(bus)
 				if not ok then log("notifications: dismiss failed:", err) end
 			end
 		end
+		local new = arrived()
+		local a = new and apps[canon(new.app)]
+		if a and (not a.enable or not a.banners) and not asks(new) then new = nil end
+		if new then banner = new.id end
 		draw()
-		local newest = list[1]
-		local a = newest and apps[canon(newest.app)]
 		-- force-expanded (Settings: Show Content) and critical ones open the
 		-- banner expanded (messageTray.js: policy.forceExpanded, CRITICAL)
 		fact["bn.nobody"] = false
-		if newest and newest.id ~= last_newest then
-			last_newest = newest.id
-			fact["bn.force"] = (a ~= nil and a.content) or (newest.urgency or 1) >= 2
+		if new then
+			fact["bn.force"] = (a and a.content) or (new.urgency or 1) >= 2
+			fact["bn.news"] = (tonumber(fact["bn.news"]) or 0) + 1
+			return
 		end
-		if a and not a.banners then fact["bn.show"] = false end
+		-- the banner's: closed meanwhile, or its app's switch known only now
+		local still = nil
+		for _, n in ipairs(list) do if n.id == banner then still = n break end end
+		local b = still and apps[canon(still.app)]
+		if banner and (not still or (b and not b.banners and not asks(still))) then
+			banner = nil
+			fact["bn.show"] = false
+		end
 	end
 	local function feed(l)
 		-- (the service's value is { list = { … } }; a bare list is taken too)

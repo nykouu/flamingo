@@ -73,7 +73,7 @@ Checked against headless screenshots, 2026-11-27.
 
 | Thing | GNOME 51 source | Status |
 | --- | --- | --- |
-| Banner 34em, min 64 px, radius 16, shadow, under the bar; app icon + name, title, body | `_notifications.scss`, `messageTray.js` | ✅ checked with a real `notify-send` |
+| Banner 34em, min 64 px, radius 16, shadow, under the bar; app icon + name, title, body | `_notifications.scss`, `messageTray.js` | ✅ checked with a real `notify-send` · fixed 2027-01-02: only a notification that has just come opens it (`bn.news`, logic/notifications.luau); it opened on any change of the list's top one, so an old one was shown again when the newest was closed or taken back; that now closes the banner |
 | In: 200 ms ease-out-back from above + scale 0.9; out the same; 4 s timeout; held while hovered | `messageTray.js` | 🟡 critically damped springs (no overshoot) |
 | Do Not Disturb hides all but critical | `messageTray.js` | ✅ |
 | Notification actions (buttons), expanding, sounds | `messageList.js` NotificationMessage _addAction, `messageTray.js` | ✅ up to 3 buttons (the default action is the click), shown expanded, 200 ms fade (🟡 St scales the row in), pressed: the action, then the notification goes · banners have no expand button and expand while hovered or when critical / forced · ❌ sounds |

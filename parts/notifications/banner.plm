@@ -17,6 +17,12 @@ part Banner {
     event bn.dismiss ->
 
     fact bn.show = false
+    // the notification the banner shows: its own copy (the logic's), which
+    // stays while the list under it changes. The list's top one changes too
+    // when the newest is closed or taken back by its program: until
+    // 2027-01-02 the one under it, an hour old, was then shown as if new.
+    model bnr max 1 { id: number; app: text; title: text; body: text; icon: image 16, 16; pic: image 48, 48; haspic: bool; ago: text; nobody: bool; urgency: number; na: number; a0: text; a1: text; a2: text; gid: number; gk: number; gn: number }
+    fact bn.news = 0                    // one more each time a notification arrives (the logic)
     fact bn.nobody = false              // the newest one's app hides its content (Settings: Show Content)
     text nt.fake = ""                   // headless tests: a list of notifications as JSON (logic/notifications.luau)
     text nt.reload = ""                 // Settings › Notifications changed an app (logic/notifications.luau)
@@ -29,15 +35,15 @@ part Banner {
     // Expanded (messageTray.js): while the pointer is on it, and at once when
     // it is critical; a banner has no expand button
     event bn.expand
-    let bn.urgent = notes.0.urgency >= 2
+    let bn.urgent = bnr.count > 0.5 and bnr.0.urgency >= 2
     fact bn.force = false               // its app's notifications open expanded (the logic)
     let bn.exp = bn.hc > 0 or bn.urgent or bn.force
     let bn.w = round(34 * font.base)
-    let bn.pic = nt.count > 0.5 and nt.0.haspic
+    let bn.pic = bnr.count > 0.5 and bnr.0.haspic
     measure bn.bm
-    text nt.0.body { at: 0, -400; width: bn.w - 24 - if(bn.pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bn.bm }
+    text bnr.0.body { at: 0, -400; width: bn.w - 24 - if(bn.pic, 60, 0); lines: 6; size: font.base; weight: 400; family: font.ui; color: shell.fg_color; opacity: 0.003; measure: bn.bm }
     let bn.lines = if(bn.exp, clamp(round(bn.bm.height / nc.lh), 1, 6), 1)
-    let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines)) + if(bn.exp and nt.0.na > 0, nc.actrow, 0)
+    let bn.h = max(64, 58 + max(if(bn.pic, 48, 0), nc.lh + 4 + nc.lh * bn.lines)) + if(bn.exp and bnr.0.na > 0, nc.actrow, 0)
     // (the Taskbar layout: from the bottom right, over the taskbar, as Windows does)
     let bn.x = if(lay.tb, screen.width - bn.w - shell.margin * 3, round(screen.width / 2 - bn.w / 2))
     let bn.y = if(lay.tb and not lay.ttop, lay.bar_y - shell.margin * 3 - bn.h, if(lay.ttop, lay.bar_h, lay.reserve_top) + shell.margin)
@@ -47,8 +53,8 @@ part Banner {
     // bar is away, pushed back as it comes (tb.dy: session.plm, lite.plm)
     let bn.slid = if(lay.tb, tb.dy - lay.bar_y, 0)
 
-    // a new notification arrives (the newest is notes.0)
-    on change notes.0.id while notes.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
+    // a new notification arrives
+    on change bn.news while bnr.count > 0.5 and (not dnd or bn.urgent) and menu.open != date { bn.show = true }
     on change notes.count while notes.count < 0.5 { bn.show = false }
     // the pointer on it keeps it; 600 ms after it leaves, it goes
     fact bn.hc = 0
@@ -56,7 +62,7 @@ part Banner {
     event bn.hov
     on bn.hov(d) while screen.index == mon.main { bn.hc = max(bn.hc + d, 0); bn.touched = bn.touched or d > 0 }
     on change bn.show while bn.show { bn.hc = 0; bn.touched = false }
-    on still notes.0.id for 4s while bn.show and bn.hc < 1 and not bn.urgent { bn.show = false }
+    on still bn.news for 4s while bn.show and bn.hc < 1 and not bn.urgent { bn.show = false }
     on still bn.hc for 600ms while bn.show and bn.hc < 1 and bn.touched and not bn.urgent { bn.show = false }
     on change menu.open while menu.open == date { bn.show = false }
 
@@ -68,12 +74,12 @@ part Banner {
             scale: mix(0.9, 1, bn.t)
             move: if(lay.tb, (bn.w + shell.margin * 3) * (1 - bn.t), 0), if(lay.tb, bn.slid, -(bn.h + bn.y) * (1 - bn.t))
             opacity: bn.t
-            NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, nt.0.icon, nt.0.pic, bn.pic, nt.0.app, nt.0.title, nt.0.body, nt.0.ago,
-                     bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, nt.0.id, nt.0.na, nt.0.a0, nt.0.a1, nt.0.a2)
+            NoteCard(bn.x, bn.y, bn.w, bn.h, shell.modal_radius, true, bnr.0.icon, bnr.0.pic, bn.pic, bnr.0.app, bnr.0.title, bnr.0.body, bnr.0.ago,
+                     bn.lines, bn.exp, bn.nobody, bn.show, bn.open, bn.close_ev, bn.expand, bn.hov, bnr.0.id, bnr.0.na, bnr.0.a0, bnr.0.a1, bnr.0.a2)
         }
     }
     event bn.open
     event bn.close_ev
-    on bn.open while screen.index == mon.main { bn.show = false; emit bn.invoke(notes.0.id) }
-    on bn.close_ev while screen.index == mon.main { bn.show = false; emit bn.dismiss(notes.0.id) }
+    on bn.open while screen.index == mon.main { bn.show = false; emit bn.invoke(bnr.0.id) }
+    on bn.close_ev while screen.index == mon.main { bn.show = false; emit bn.dismiss(bnr.0.id) }
 }
