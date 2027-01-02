@@ -1425,6 +1425,7 @@ library lang_fr {
         "Square Corners" = "Coins carrés"
         "Programs whose windows are not rounded" = "Programmes dont les fenêtres ne sont pas arrondies"
         "No programs found" = "Aucun programme trouvé"
+        "Find Self-Hosted Apps in Browser History" = "Trouver les applis auto-hébergées dans l’historique"
         "No sites found" = "Aucun site trouvé"
     }
 }

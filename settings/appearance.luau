@@ -584,7 +584,10 @@ return function()
 	local function ws_rows()
 		local rows = {}
 		for i, x in ipairs(ws_sites) do
-			rows[i] = { name = x.name, on = x.on == true }
+			-- (the first row is not a site: whether the browsers' history is
+			-- read for the addresses of self-hosted apps)
+			local own = x.id == "@history"
+			rows[i] = { name = own and tr("Find Self-Hosted Apps in Browser History") or x.name, on = x.on == true, at = x.at or "" }
 		end
 		model["apws"] = rows
 	end
@@ -606,6 +609,8 @@ return function()
 		ws_rows()
 		run("python3", { AA, "site", x.id, x.on and "on" or "off" }, function(out, code)
 			if code ~= 0 then log("adapt-apps site:", out) end
+			-- (the addresses found, beside the apps, or gone again)
+			if x.id == "@history" then ws_read() end
 		end)
 	end)
 	local function aa_read()

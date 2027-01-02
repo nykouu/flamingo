@@ -1425,6 +1425,7 @@ library lang_pt_br {
         "Square Corners" = "Cantos retos"
         "Programs whose windows are not rounded" = "Programas cujas janelas não são arredondadas"
         "No programs found" = "Nenhum programa encontrado"
+        "Find Self-Hosted Apps in Browser History" = "Encontrar apps auto-hospedados no histórico do navegador"
         "No sites found" = "Nenhum site encontrado"
     }
 }

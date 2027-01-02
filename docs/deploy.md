@@ -1407,6 +1407,22 @@ colours, in Firefox and Zen without an extension:
   site's own CSS otherwise (Stylus puts styles in as the site's).
 - A palette theme's own colours named as Catppuccin's (Rosewater …
   Lavender) are used as they are.
+- Self-hosted apps (tools/selfhosted.py, 2027-01-01) have no address of
+  their own to match: theme.park's styles for the apps it has one for
+  (Radarr, Sonarr, Jellyfin, qBittorrent…), Catppuccin's for those it only
+  ties to an example's address (Syncthing, SearXNG, Vikunja…) and Flamingo's
+  own (JetKVM). Each is written for every home-network address (private
+  addresses, names without a dot, .local, .lan, .home, .internal, .home.arpa,
+  .ts.net) inside `@scope (html:has(MARK))`, MARK being a `<meta>` or
+  `<link>` only that app's page has, so it styles nothing else. Needs Firefox
+  146 (@scope). In it a selector does not match the root itself (`:root`,
+  `html`, `.dark`): each rule gets a second one with `:where(:scope)`.
+- **Find Self-Hosted Apps in Browser History** (the first row under Websites,
+  settings.conf `websites_history`, off unless turned on) adds the addresses
+  outside a home network, and shows where each app was found. places.sqlite
+  is read in place, read only; only the addresses of pages titled as an app
+  (or named for it: jellyfin.example.com) are kept, in the style sheet alone,
+  worked out again each time it is written: history cleared is forgotten.
 - Stylus and Tampermonkey are not used: their styles live in the
   extension's own database, which nothing outside the browser can write.
   Chromium browsers would need them (by hand): not done.

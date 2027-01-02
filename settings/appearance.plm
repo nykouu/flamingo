@@ -428,7 +428,7 @@ part SettingsAppearance {
     // (tools/adapt-apps.py sites / site ID on|off); w: that row, aw: a row
     // after it, moved down while it is open; where it is (its index, how many
     // taller rows before it, whether it is one): the logic's
-    model apws max 192 { name: text; on: bool }
+    model apws max 192 { name: text; on: bool; at: text }
     fact ap.wsx = false
     fact ap.wsi = 0
     fact ap.wsk = 0
@@ -1524,6 +1524,9 @@ part SettingsAppearance {
               let sy = wy + w.index * sx.row
               SPress(apd.x0 + 12, sy, apd.w - 24, sx.row, false, false, ap.aad and ap.wsx and sy > apd.y0 + 47 + 12 - sx.row / 2 and sy + sx.row / 2 < apd.y0 + 47 + 12 + apd.vis, ap.ws_site, w.index, w.name)
               SText(apd.x0 + 36, sy, sx.row, apd.w - 60 - 46 - 12, w.name, "", false)
+              // (a self-hosted app's address, where the history has one)
+              text w.at { at: apd.x0 + apd.w - 24 - 46 - 12, sy + sx.row / 2; anchor: right center; width: 210; lines: 1; align: right
+                          size: sx.sub; weight: 400; family: font.ui; color: st.fg; opacity: st.fg_a * adw.dim_a }
               box { from: apd.x0 + apd.w - 24 - 46, sy + sx.row / 2 - 13; size: 46, 26; corner: 13; color: if(w.on, accent_bg_color, st.fg); opacity: if(w.on, 1, 0.15) }
               ellipse { at: apd.x0 + apd.w - 24 - 46 + if(w.on, 33, 13), sy + sx.row / 2 + 1; radius: 10.5; color: #000000; opacity: 0.12 }
               ellipse { at: apd.x0 + apd.w - 24 - 46 + if(w.on, 33, 13), sy + sx.row / 2; radius: 10; color: #ffffff }

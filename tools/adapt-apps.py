@@ -17,7 +17,9 @@ whole option) is turned off.
   adapt-apps.py set on|off     the option; off puts every program back
   adapt-apps.py app ID on|off  one program in or out
   adapt-apps.py sites          JSON: the sites Websites styles, [{id, name, on}]
-  adapt-apps.py site ID on|off one site in or out (settings.conf websites_off)
+  adapt-apps.py site ID on|off one site in or out (settings.conf websites_off);
+                               @history: the browsers' history read for the
+                               addresses of self-hosted apps (websites_history)
   adapt-apps.py browsers       Firefox and Zen alone: their frame see-through or not, as
                                Settings › Appearance › Effect says (tools/gtk-extras.py),
                                and Transparent Browsers' flags in their profiles
@@ -4521,6 +4523,137 @@ ytd-masthead,
     UMBREL_SITES = 'domain("umbrel.local"), regexp("https?://umbrel(:[0-9]+)?/.*")'
     EXTRA_MARK = "/* %s: styles of Flamingo's own and theme.park's, not see-through */"
 
+    # Self-hosted apps (tools/selfhosted.py says which page is which, by the
+    # page's own mark and by the browser's history, 2027-01-01): theme.park's
+    # styles in the style's colours for the apps it has one for, Catppuccin's
+    # again on the addresses found, and Flamingo's own (JetKVM)
+    def park_css(self, name, d, seen=()):
+        """theme.park's css/base/NAME/…-base.css with what it imports of
+        theme.park's own (what it asks of other sites, fonts, left out)"""
+        part = name if name.endswith(".css") else "base/%s/%s-base.css" % (name.split("/")[0], name.split("/")[-1])
+        if part in seen:
+            return ""
+        css = re.sub(r"/\*.*?\*/", "", read(os.path.join(d, "css", part)) or "", flags=re.S)
+        def one(m):
+            at = re.search(r"/css/([\w./-]+\.css)", m.group(0))
+            return self.park_css(at.group(1), d, seen + (part,)) if at and "://" not in m.group(0) else ""
+        return re.sub(r"@import[^;]*;", one, css)
+
+    def park_root(self, p):
+        """theme.park's variables, the style's"""
+        c, acc, dark = self.palette(p), p["accent"], p["dark"]
+        v = {"main-bg-color": c["base"], "modal-bg-color": c["mantle"], "modal-header-color": c["crust"],
+             "modal-footer-color": c["crust"], "drop-down-menu-bg": c["surface0"],
+             "button-color": c["surface0"], "button-color-hover": c["surface1"],
+             "button-text": c["text"], "button-text-hover": c["text"],
+             "accent-color": "%d, %d, %d" % rgb(acc), "accent-color-hover": "rgb(var(--accent-color), 0.8)",
+             "link-color": acc, "link-color-hover": mix(acc, c["text"], 0.3), "label-text-color": p["accent_fg"],
+             "text": c["text"], "text-hover": c["text"], "text-muted": c["subtext0"],
+             "arr-queue-color": c["green"], "gitea-color-primary-dark-4": "%d, %d, %d" % rgb(acc),
+             "overseerr-gradient": "linear-gradient(180deg, %s 0%%, %s 100%%)" % (rgba(c["base"], 0.17), c["base"])}
+        # (its veils, black and white over a dark page: on a light style the
+        # black ones lighter, the white ones the text's colour)
+        for n in (5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95):
+            v["transparency-dark-%02d" % n] = "rgba(0, 0, 0, %.3f)" % (n / 100 * (1 if dark else 0.3))
+            v["transparency-light-%02d" % n] = rgba("#ffffff" if dark else c["text"], n / 100 * (1 if dark else 0.5))
+        return ":root {\n" + "".join("  --%s: %s;\n" % kv for kv in v.items()) + "}\n"
+
+    def jetkvm(self, p):
+        """JetKVM's page (github.com/jetkvm/kvm, ui/: Tailwind, every colour a
+        variable): its palette made of the style's. Slate runs from the
+        style's text (50) to under its background (950) on a dark style, the
+        other way on a light one; its blue is the accent. Newer versions name
+        their surfaces (--color-canvas, -column, -surface…): set too."""
+        c, acc, dark = self.palette(p), p["accent"], p["dark"]
+        bg, fg = c["base"], c["text"]
+        steps = (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)
+        if dark:
+            greys = (fg, mix(fg, bg, 0.05), mix(fg, bg, 0.1), c["subtext1"], c["subtext0"], c["overlay1"], c["surface2"],
+                     c["surface1"], mix(bg, fg, 0.06), bg, c["mantle"])
+        else:
+            greys = (mix(bg, fg, 0.02), c["mantle"], c["surface0"], c["surface1"], c["overlay0"], c["overlay2"],
+                     c["subtext0"], c["subtext1"], mix(fg, bg, 0.08), mix(fg, bg, 0.04), fg)
+        v = {}
+        for family in ("slate", "gray"):
+            v.update(("color-%s-%d" % (family, n), g) for n, g in zip(steps, greys))
+        v["color-white"] = fg if dark else bg
+        def scale(name, base, at):
+            for n in steps:
+                v["color-%s-%d" % (name, n)] = (base if n in at else mix(base, "#ffffff", 0.9 * (min(at) - n) / min(at)) if n < min(at)
+                                                else mix(base, "#000000", 0.55 * (n - max(at)) / (950 - max(at))))
+        scale("blue", acc, (600, 700))
+        for name, hue in (("red", "red"), ("green", "green"), ("emerald", "green"), ("yellow", "yellow"), ("amber", "orange")):
+            scale(name, c[{"orange": "peach"}.get(hue, hue)], (500, 600))
+        line = lambda a: rgba(fg, a)
+        sans = "'Adwaita Sans', 'Inter', sans-serif"
+        v.update({"font-sans": sans, "font-display": sans, "font-mono": "'Adwaita Mono', monospace",
+                  # (Adwaita's radii: its buttons and fields 9, cards 12)
+                  "radius-xs": "4px", "radius-sm": "6px", "radius-md": "9px", "radius-lg": "12px", "radius-xl": "15px",
+                  "color-canvas": bg, "color-column": bg, "color-surface": mix(bg, fg, 0.06), "color-surface-hover": mix(bg, fg, 0.09),
+                  "color-surface-strong": mix(bg, fg, 0.15), "color-control": mix(bg, fg, 0.08), "color-line": line(0.12),
+                  "color-line-strong": line(0.2), "color-ink": fg, "color-ink-muted": c["subtext1"], "color-ink-subtle": c["subtext0"],
+                  "color-ink-faint": c["overlay1"], "color-accent": acc, "color-accent-ink": acc,
+                  "color-danger": c["red"], "color-danger-ink": c["red"]})
+        # (the page's outline while it loads, drawn with its own)
+        sk = {"bg": bg, "surface": bg, "line": line(0.12), "outline": line(0.15), "bone": c["surface1"], "bone-strong": c["surface2"],
+              "stage": mix(bg, fg, 0.03), "dot": c["surface1"], "tint": line(0.03), "spinner": fg, "step": c["surface1"], "brand": acc}
+        decl = lambda pre, d: "".join("  --%s%s: %s;\n" % (pre, k, x) for k, x in d.items())
+        return (":root, .dark {\n%s}\n#skeleton {\n%s}\n" % (decl("", v), decl("sk-", sk))
+                + "html, body { background-color: %s; color: %s; }\n" % (bg, fg)
+                # what stands on the accent: Adwaita's accent foreground
+                + ":is(.bg-blue-600, .bg-blue-700), :is(.bg-blue-600, .bg-blue-700) :is(.text-white, span, svg) { color: %s; }\n" % p["accent_fg"]
+                # and on its other colours (badges, the red buttons)
+                + "{0}.text-white, {0} .text-white {{ color: {1}; }}\n".format(
+                    ":is(.bg-blue-500, .bg-red-500, .bg-red-600, .bg-red-700, .bg-green-500, .bg-green-600, .bg-yellow-500, .bg-amber-500)",
+                    c["crust"] if dark else "#ffffff")
+                # a checked box: the accent, its check in the accent's foreground
+                + "[type=checkbox]:checked, [type=radio]:checked { background-color: %s; }\n" % acc
+                + "[type=checkbox]:checked { background-image: url(\"data:image/svg+xml,%%3csvg viewBox='0 0 16 16' fill='%%23%s' "
+                  "xmlns='http://www.w3.org/2000/svg'%%3e%%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 "
+                  "011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%%3e%%3c/svg%%3e\"); }\n" % p["accent_fg"].lstrip("#")
+                + "::selection { background-color: %s; }\n" % rgba(acc, 0.35))
+
+    def found(self):
+        """{app: [address, …]} of the browsers' history, where that is on
+        (settings.conf websites_history)"""
+        if conf_all().get("websites_history") != "1":
+            return {}
+        import selfhosted
+        return selfhosted.found([f for f in (os.path.join(d, "places.sqlite") for d in self.profiles()) if os.path.isfile(f)])
+
+    def selfhosted(self, p, css, found, off):
+        """(Catppuccin's for the addresses found and the pages marked, from
+        the compiled styles; theme.park's and Flamingo's own)"""
+        import selfhosted as sh
+        d = theme_source(self.PARK, self.PARK_REPO, check=self.PARK_BASE, sparse="css")
+        names = dict(self.sites())
+        cat, own = [], []
+        for i, (name, _, _, styles) in sh.APPS.items():
+            if i in off:
+                continue
+            at = found.get(i, [])
+            if styles is None:
+                # (its part of the compiled sheet: from its name's comment to the next)
+                meta = read(os.path.join(THEMES, self.THEME, "styles", i, "catppuccin.user.less")) or ""
+                m = re.search(r"@name\s+(.*)", meta)
+                start = css.find("/* %s */\n" % m.group(1).strip()) if m else -1
+                if start >= 0:
+                    end = css.find("\n/* ", start + 4)
+                    body = sh.documents(css[start:end if end > 0 else len(css)])
+                    if body:
+                        cat.append("/* %s */%s" % (names.get(i, i), sh.block(i, body, at)))
+            elif styles == sh.OWN:
+                own.append("/* %s: %s, Flamingo's */%s" % (MARK, name, sh.block(i, self.important(getattr(self, i)(p)), at)))
+            elif d:
+                for f, more in styles:
+                    body = self.park_css(f, d)
+                    if not body.strip():
+                        continue
+                    inner, apart = sh.split(body)
+                    body = self.important(self.park_root(p) + inner) + "\n" + apart
+                    own.append("/* %s: %s, theme.park's (MIT, GilbN) */%s" % (MARK, name, sh.block(i, body, at, more or "")))
+        return "\n".join(cat), "\n".join(own)
+
     def umbrel(self, p):
         bg, fg, acc = p["bg"], p["fg"], p["accent"]
         base = bg if p["dark"] else mix(fg, "#000000", 0.35)
@@ -5081,6 +5214,8 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
                 continue
             name = re.sub(r"\s*Catppuccin\s*$", "", m.group(1).strip()) if m else d
             out[d] = name or d
+        import selfhosted
+        out.update((i, a[0]) for i, a in selfhosted.APPS.items() if a[0])
         return sorted(out.items(), key=lambda kv: kv[1].casefold())
 
     @staticmethod
@@ -5186,8 +5321,11 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         extras = [x for x in extras if x.get("replaces") not in off]
         plex = self.plex(p) if "plex" not in off else ""
         umbrel = self.umbrel(p) if "umbrel" not in off else ""
+        found = self.found()
         key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex + umbrel
-                            + ",".join(sorted(off))).encode()).hexdigest()
+                            + ",".join(sorted(off)) + json.dumps(found) + self.park_root(p) + self.jetkvm(p)
+                            + (read(os.path.join(HERE, "selfhosted.py")) or "")
+                            + theme_version(os.path.join(THEMES, self.PARK))).encode()).hexdigest()
         if kept.get("built") == key and os.path.isfile(out):
             return out
         os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -5202,8 +5340,9 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         if r.stderr.strip():
             print("adapt-apps: websites: left out: %s" % r.stderr.strip().replace("\n", "; ")[:400], file=sys.stderr)
         # (after a mark of their own: not made see-through, clear_css)
-        if plex or umbrel:
-            write(out, (read(out) or "") + "\n" + self.EXTRA_MARK % MARK + "\n" + plex + umbrel)
+        css = read(out) or ""
+        cat, own = self.selfhosted(p, css, found, off)
+        write(out, css + "\n" + cat + "\n" + self.EXTRA_MARK % MARK + "\n" + plex + umbrel + own)
         kept["built"] = key
         return out
 
@@ -7637,12 +7776,20 @@ def main(a):
     if cmd == "sites":
         # (Settings › Style Applications › Websites: each site, in or out)
         w, off = Websites(), Websites.off()
-        print(json.dumps([{"id": i, "name": n, "on": i not in off} for i, n in w.sites()]))
+        # (first, whether the browsers' history is read for self-hosted apps;
+        # beside an app, where it was found)
+        found = w.found()
+        at = lambda i: ", ".join(o.split("://")[1].rstrip("/") for o in found.get(i, [])[:2])
+        print(json.dumps([{"id": "@history", "name": "", "on": conf_all().get("websites_history") == "1", "at": ""}]
+                         + [{"id": i, "name": n, "on": i not in off, "at": at(i)} for i, n in w.sites()]))
         return 0
     if cmd == "site" and len(a) > 2:
-        off = Websites.off()
-        (off.discard if a[2] == "on" else off.add)(a[1])
-        conf_set("websites_off", ",".join(sorted(off)))
+        if a[1] == "@history":
+            conf_set("websites_history", "1" if a[2] == "on" else "0")
+        else:
+            off = Websites.off()
+            (off.discard if a[2] == "on" else off.add)(a[1])
+            conf_set("websites_off", ",".join(sorted(off)))
         # (one at a time: switches flipped in a row each start one, and each
         # builds from settings.conf as it is when its turn comes)
         import fcntl
