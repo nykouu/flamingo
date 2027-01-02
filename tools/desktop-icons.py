@@ -97,7 +97,11 @@ def icon_for(path):
 # thumbnail (its own for PDFs, Photoshop, VectorCraft, 3D models, games…)
 # and a folder's picture or album cover, from `flamingo-files --thumbnail`
 # (Flamingo Files 0.2.18 and later; an older one says it knows no such
-# option and the icons stay). Kept by path and when it last changed.
+# option and the icons stay). Kept by path and when it last changed. A
+# changed file's new thumbnail has the old one's path, so the path is given
+# with a version after it ("…png?3"): without one pleamar goes on showing the
+# picture it read before (reference: "A file that is written again under the
+# same name").
 THUMBS = {}
 
 def files_program():
@@ -109,17 +113,29 @@ def changed_ns(path):
     except OSError:
         return None
 
+def settling(path):
+    """Changed just now: it may be half written, and a thumbnail says only
+    the second it was made for, so a second save in it would go unseen."""
+    ns = changed_ns(path)
+    return ns is not None and 0 <= time.time_ns() - ns < 1_500_000_000
+
+def versioned(png):
+    return "%s?%d" % (png, os.stat(png).st_mtime_ns // 1_000_000 % 1_000_000_000)
+
 def thumb_of(path):
+    """(the one before while a changed file's is being made)"""
     t = THUMBS.get(path)
-    return t[1] if t and t[0] == changed_ns(path) else ""
+    return t[1] if t else ""
 
 def fill_thumbs(paths):
     """Asks Flamingo Files for the pictures not known yet: True when one
     came that was not there before."""
     prog = files_program()
-    want = [p for p in paths if not p.endswith(".desktop") and (THUMBS.get(p) or (None,))[0] != changed_ns(p)]
+    want = [p for p in paths if not p.endswith(".desktop") and (THUMBS.get(p) or (None,))[0] != changed_ns(p) and not settling(p)]
     if not prog or not want:
         return False
+    # (as they are now: one that changes meanwhile is asked for again)
+    at = {p: changed_ns(p) for p in want}
     try:
         r = subprocess.run([prog, "--thumbnail"] + want, capture_output=True, text=True, timeout=120)
     except Exception:
@@ -130,9 +146,12 @@ def fill_thumbs(paths):
     new = False
     for i, p in enumerate(want):
         png = lines[i].strip() if i < len(lines) else ""
-        png = png if png and os.path.isfile(png) else ""
+        try:
+            png = versioned(png) if png else ""
+        except OSError:
+            png = ""
         new = new or png != thumb_of(p)
-        THUMBS[p] = (changed_ns(p), png)
+        THUMBS[p] = (at[p], png)
     return new
 
 CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "flamingo")
@@ -310,7 +329,14 @@ def watch():
             items = listing()
             print(json.dumps(items), flush=True)
             # (then the pictures: the icons first, the pictures as they come)
-            if fill_thumbs([it["path"] for it in items]):
+            paths = [it["path"] for it in items]
+            seen = None
+        # (and each time one of them is saved, which its folder does not
+        # always tell, once it is done changing)
+        now = [changed_ns(p) for p in paths]
+        if now != seen:
+            seen = None if any(settling(p) for p in paths) else now
+            if fill_thumbs(paths):
                 print(json.dumps(listing()), flush=True)
         time.sleep(2)
 
