@@ -109,9 +109,15 @@ option { background-color: %(menu)s; color: %(text)s; }
 .vim .ux-textspans--PSEUDOLINK:hover, .vim button.fake-link { color: %(link)s; }
 .x-evo-btf-seller-card-river__wrapper { background-color: %(surface)s; }
 .share-button-ep, .share-button-ep * { color: %(text)s; }
-/* (the rows of other items, whose classes change with each build) */
-[data-slot^="PLACEMENT"], [data-slot^="PLACEMENT"] :is(h2, h3, h4, a, b, p, div, button, span:not([class]), .sh-bold, .sh-primary, .BOLD) { color: %(text)s; }
-[data-slot^="PLACEMENT"] :is(.sh-secondary, .sh-strikethrough, .SECONDARY) { color: %(muted)s; }
+/* the rows of other items ("Similar Items", "You may also like"): their
+   classes change with each build, so they are found by what they are: a
+   heading, or what is beside a link to an item. Not the words on buttons,
+   tabs, banners and badges, whose ground is their own; nor a search's
+   results, which use the variables and hide words by their colour */
+:is([data-slot^="PLACEMENT"], [id^="placement"], [id*="PLACEMENT"]) :is(h2, h3, h4, a, b, p, div, span:not([class]), .sh-bold, .sh-primary, .BOLD):not(.srp-results *, [class*="s-card"] *, [class*="dp-banner"], [class*="dp-banner"] *, .ghw *, [class*="live-event"] *, [class*="tabs"] *, button *, [class*="btn"], [class*="btn"] *, [class*="su-"], [class*="signal"], [class*="badge"], [class*="negative"], [class*="positive"], [class*="dne-"], [class*="avatar"], [class*="avatar"] *),
+:is(h2, h3, h4):not(.srp-results *, [class*="s-card"] *, [class*="dp-banner"], [class*="dp-banner"] *, .ghw *, [class*="live-event"] *, [class*="tabs"] *, button *, [class*="btn"], [class*="btn"] *, [class*="su-"], [class*="signal"], [class*="badge"], [class*="negative"], [class*="positive"], [class*="dne-"], [class*="avatar"], [class*="avatar"] *), :is(h2, h3, h4) :is(a, span):not(.srp-results *, [class*="s-card"] *, [class*="dp-banner"], [class*="dp-banner"] *, .ghw *, [class*="live-event"] *, [class*="tabs"] *, button *, [class*="btn"], [class*="btn"] *, [class*="su-"], [class*="signal"], [class*="badge"], [class*="negative"], [class*="positive"], [class*="dne-"], [class*="avatar"], [class*="avatar"] *), span[role="text"]:not(.srp-results *, [class*="s-card"] *, [class*="dp-banner"], [class*="dp-banner"] *, .ghw *, [class*="live-event"] *, [class*="tabs"] *, button *, [class*="btn"], [class*="btn"] *, [class*="su-"], [class*="signal"], [class*="badge"], [class*="negative"], [class*="positive"], [class*="dne-"], [class*="avatar"], [class*="avatar"] *),
+:is(li, div):has(> a[href*="/itm/"], > div > a[href*="/itm/"], > :is(h2, h3) a[href*="/itm/"]) :is(a, span, div, p):not(.srp-results *, [class*="s-card"] *, [class*="dp-banner"], [class*="dp-banner"] *, .ghw *, [class*="live-event"] *, [class*="tabs"] *, button *, [class*="btn"], [class*="btn"] *, [class*="su-"], [class*="signal"], [class*="badge"], [class*="negative"], [class*="positive"], [class*="dne-"], [class*="avatar"], [class*="avatar"] *) { color: %(text)s; }
+.sh-secondary, .sh-strikethrough, .SECONDARY { color: %(muted)s; }
 /* the seller's own description comes in a frame, black words with nothing
    under them: a white sheet, as its seller saw it */
 #desc_ifr, iframe[src*="ebaydesc"], iframe[id*="desc"] { background-color: #ffffff; border-radius: 12px; }

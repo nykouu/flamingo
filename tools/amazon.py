@@ -192,6 +192,14 @@ hr, .a-divider-normal, .a-divider.a-divider-section .a-divider-inner { border-co
 .a-input-text, textarea, input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], input[type="tel"] { background-color: %(field)s; color: %(text)s; border-color: %(line)s; border-radius: 9px; box-shadow: none; }
 #twotabsearchtextbox { border-radius: 0; }
 .a-box, .a-alert { border-radius: 12px; }
+/* the tiles a colour or a size is chosen with (a tile's own sample, a
+   picture or a colour written in the page, stays) */
+.a-button-toggle, .a-button-toggle .a-button-inner, :is([id*="twister"], [class*="twister"]) :is(.a-button, .a-button-inner, .a-button-text, [class*="swatch"], [class*="Swatch"]):not([style*="background"], img, [class*="img"], [class*="image"], [class*="color-chip"]) { background-color: %(field)s; background-image: none; }
+:is(.a-button-toggle, :is([id*="twister"], [class*="twister"]) .a-button) :is(.a-button-text, p, span, div):not(.a-price *, [class*="color-price"], [class*="strike"], [class*="secondary"]) { color: %(text)s; }
+.a-button-toggle:hover, .a-button-toggle:hover .a-button-inner { background-color: %(button_hover)s; }
+.a-button-toggle.a-button-selected { border-color: %(acc)s; }
+.a-button-toggle.a-button-selected .a-button-inner { background-color: %(chosen)s; box-shadow: inset 0 0 0 2px %(acc)s; }
+
 /* check boxes and radios: Adwaita's, in place of Amazon's pictures of them */
 .a-checkbox-fancy .a-icon.a-icon-checkbox, .a-radio-fancy .a-icon.a-icon-radio, .a-icon.a-accordion-radio { background: %(field)s; border: 2px solid %(line_strong)s; border-radius: 5px; box-sizing: border-box; filter: none; }
 .a-radio-fancy .a-icon.a-icon-radio, .a-icon.a-accordion-radio { border-radius: 50%%; }
@@ -223,6 +231,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 /* orders: when it comes */
 .delivery-box__primary-text, .yohtmlc-shipment-status-primaryText, [class*="shipment-status"] h3, [class*="shipment-status"] h4 { color: %(green)s; }
 
+/* what stands on the accent: its own foreground, whatever holds it */
+#a-page :is(.a-button-primary, .a-button-oneclick):not(.a-button-disabled) :is(.a-button-text, .a-button-text *, button, input, a), :is(.a-button-primary, .a-button-oneclick):not(.a-button-disabled) :is(.a-button-text, .a-button-text *) { color: %(acc_fg)s; }
+
 /* the foot */
 #navFooter, #navFooter.navLeftFooter[class], #navFooter .navFooterCardContent, #navFooter .navFooterDescLine, #navFooter .navFooterEasterEgg, .navFooterMobileStripe { background-color: %(foot)s; background-image: none; }
 #navFooter #navBackToTop, #navFooter #navBackToTop .navFooterBackToTop, #navFooter #navBackToTop .navFooterBackToTopText { background-color: %(surface)s; color: %(text)s; background-image: none; }
@@ -237,11 +248,12 @@ img, .s-image, picture { mix-blend-mode: normal; }
 .s-product-image-container, .puis-image-overlay-grey, .s-image-overlay-grey { background-color: #ffffff; }
 :is(.s-product-image-container, .puis-image-overlay-grey, .s-image-overlay-grey)::after { background: transparent; }
 /* black pictures of arrows and crosses */
-/* Alexa's (Rufus's) questions, whose words are dark blue or black */
-:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]) :is(button, a, .a-button-text, [class*="pill"], [role="button"]),
-:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]) :is(button, a, .a-button-text, [class*="pill"], [role="button"]) :is(span, p, div),
-[class*="ingress"]:is([class*="pill"], [class*="rufus"], [class*="alexa"]), [class*="ingress"]:is([class*="pill"], [class*="rufus"], [class*="alexa"]) :is(span, button, a), button[class*="pill"], button[class*="pill"] span, [class*="small-widget-pill"], [class*="small-widget-pill"] * { color: %(text)s; }
-:is(button, a, span, div)[class*="pill"]:hover { background-color: %(button_hover)s; }
+/* Alexa's (Rufus's) questions, whose words are dark blue or black on pale
+   blue: a button's ground and words, both, never the words alone (the page's
+   body carries a "rufus" class too: not it, nor the page's own parts) */
+:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]):not(html, body, #a-page, #dp, #ppd) :is(button, [role="button"], .a-button, [class*="pill"]):not(.a-button-primary, .a-button-oneclick, .a-button-primary *, .a-button-oneclick *), :is([class*="ingress-pill"], [class*="ingress"][class*="rufus"], [class*="ingress"][class*="alexa"], [class*="small-widget-pill"], button[class*="pill"], a[class*="pill"]) { background: %(button)s; color: %(text)s; border-color: %(line_strong)s; }
+:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]):not(html, body, #a-page, #dp, #ppd) :is(button, [role="button"], .a-button, [class*="pill"]):not(.a-button-primary, .a-button-oneclick, .a-button-primary *, .a-button-oneclick *) *, :is([class*="ingress-pill"], [class*="ingress"][class*="rufus"], [class*="ingress"][class*="alexa"], [class*="small-widget-pill"], button[class*="pill"], a[class*="pill"]) * { background-color: transparent; background-image: none; color: %(text)s; }
+:is([class*="ingress-pill"], [class*="ingress"][class*="rufus"], [class*="ingress"][class*="alexa"], [class*="small-widget-pill"], button[class*="pill"], a[class*="pill"]):hover { background: %(button_hover)s; }
 .a-icon-chevron-down, .a-icon-chevron-up, .a-icon-stepper-chevron, .a-icon-extender-expand:not(.a-expander-container *), .a-icon-extender-collapse:not(.a-expander-container *), .a-icon-popover, .a-icon-dropdown, .a-icon-next, .a-icon-previous, .a-icon-close, .a-icon-arrow,
 .a-icon-section-expand, .a-icon-section-collapse, .a-icon-touch-link, .hmenu-arrow-next, .hmenu-close-icon { filter: brightness(0) invert(0.85); }
 .a-icon-logo, .a-logo, img[alt="Amazon"] { filter: invert(1) hue-rotate(180deg); }

@@ -4614,11 +4614,11 @@ ytd-masthead,
                 + "::selection { background-color: %s; }\n" % rgba(acc, 0.35))
 
     def shop(self, name, p):
-        """Amazon's and eBay's shops, every country's (tools/amazon.py, tools/ebay.py)"""
+        """Amazon's and eBay's shops, every country's (tools/amazon.py, tools/ebay.py), and Keepa (tools/keepa.py)"""
         import importlib
         m = importlib.import_module(name)
         return "\n/* %s: %s, Flamingo's */\n@-moz-document %s {\n%s\n}\n" % (
-            MARK, {"amazon": "Amazon", "ebay": "eBay"}[name], m.SITES, self.important(m.css(p, self.palette(p), mix, rgba)))
+            MARK, {"amazon": "Amazon", "ebay": "eBay", "keepa": "Keepa"}[name], m.SITES, self.important(m.css(p, self.palette(p), mix, rgba)))
 
     def found(self):
         """{app: [address, …]} of the browsers' history, where that is on
@@ -5209,7 +5209,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         folder's style's @name, less "Catppuccin"), YouTube's DeepDark in
         place of Catppuccin's, Plex's theme.park and umbrelOS."""
         src = os.path.join(THEMES, self.THEME, "styles")
-        out = {"plex": "Plex", "umbrel": "umbrelOS", "amazon": "Amazon", "ebay": "eBay"}
+        out = {"plex": "Plex", "umbrel": "umbrelOS", "amazon": "Amazon", "ebay": "eBay", "keepa": "Keepa"}
         try:
             dirs = sorted(os.listdir(src))
         except OSError:
@@ -5328,7 +5328,7 @@ div.settings-edge-material.p-1 { border-radius: 11px; background-color: rgb(%(te
         extras = [x for x in extras if x.get("replaces") not in off]
         plex = self.plex(p) if "plex" not in off else ""
         umbrel = self.umbrel(p) if "umbrel" not in off else ""
-        shops = "".join(self.shop(n, p) for n in ("amazon", "ebay") if n not in off)
+        shops = "".join(self.shop(n, p) for n in ("amazon", "ebay", "keepa") if n not in off)
         found = self.found()
         key = hashlib.sha1((lib + theme_version(src) + (read(tool) or "") + ekey + plex + umbrel + shops
                             + ",".join(sorted(off)) + json.dumps(found) + self.park_root(p) + self.jetkvm(p)

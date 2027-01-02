@@ -1421,6 +1421,12 @@ colours, in Firefox and Zen without an extension:
   the header, the footer and Daily Deals, which do not use them. A seller's
   description is a frame from ebaydesc.com: kept a white sheet. Seen on the
   home page, a search, Daily Deals and an item's page, signed out.
+- Keepa (tools/keepa.py, 2027-01-01), Flamingo's own: keepa.com by its
+  variables; its add-on's box in Amazon's pages (a frame of
+  keepa.com/keepaBox.html, `html[data-page="box"]`) turned as a whole, since
+  what is in it is only sent inside Amazon: inverted, its hues turned back,
+  and blended on the style's background. Tried on a copy of the box made
+  from a picture of it, not on the add-on's own.
 - Self-hosted apps (tools/selfhosted.py, 2027-01-01) have no address of
   their own to match: theme.park's styles for the apps it has one for
   (Radarr, Sonarr, Jellyfin, qBittorrent…), Catppuccin's for those it only
