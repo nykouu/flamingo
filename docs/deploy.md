@@ -1416,6 +1416,11 @@ colours, in Firefox and Zen without an extension:
   one carries the light colour it stands for). Seen on the home page, the
   search results and the "continue shopping" page, signed out; the product
   pages, the cart, the account and the open menus have not been looked at.
+- eBay (tools/ebay.py, 2027-01-01), Flamingo's own, the same way: its design
+  system's variables (Skin: `--color-background-primary`…), and rules for
+  the header, the footer and Daily Deals, which do not use them. A seller's
+  description is a frame from ebaydesc.com: kept a white sheet. Seen on the
+  home page, a search, Daily Deals and an item's page, signed out.
 - Self-hosted apps (tools/selfhosted.py, 2027-01-01) have no address of
   their own to match: theme.park's styles for the apps it has one for
   (Radarr, Sonarr, Jellyfin, qBittorrent…), Catppuccin's for those it only

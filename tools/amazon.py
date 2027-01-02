@@ -88,8 +88,8 @@ LONG = {
 }
 
 
-def css(p, c, mix, rgba):
-    """The rules, for a palette (adapt-apps.py's p, its 26 colours c)"""
+def roles(p, c, mix, rgba):
+    """What a shop's page is painted with, of the style's (tools/ebay.py's too)"""
     dark, acc, bg, fg = p["dark"], p["accent"], c["base"], c["text"]
     # a red white text can be read on (a deal's label keeps Amazon's white)
     red_solid = mix(c["red"], "#000000", 0.42 if dark else 0.1)
@@ -100,16 +100,23 @@ def css(p, c, mix, rgba):
          "link": mix(acc, fg, 0.1) if dark else mix(acc, fg, 0.3), "link_hover": mix(acc, fg, 0.45), "label": c["crust"] if dark else "#ffffff",
          "red": c["red"], "green": c["green"], "orange": c["peach"], "red_solid": red_solid,
          "red_tint": mix(bg, c["red"], 0.2), "green_tint": mix(bg, c["green"], 0.25), "orange_tint": mix(bg, c["peach"], 0.2)}
+    # the bars: Amazon's words and icons in them are white pictures, so they
+    # stay dark on a light style
+    r.update(check="%23" + p["accent_fg"].lstrip("#"), well="#ffffff" if dark else "#f7f7f7",
+             bar=c["crust"] if dark else mix(fg, "#000000", 0.25), bar2=c["mantle"] if dark else mix(fg, "#000000", 0.05),
+             bar_fg=fg if dark else "#ffffff", menu=mix(bg, fg, 0.08) if dark else bg,
+             foot=c["mantle"] if dark else mix(bg, fg, 0.06), shade=rgba("#000000", 0.35 if dark else 0.15))
+    return r
+
+
+def css(p, c, mix, rgba):
+    """The rules, for a palette (adapt-apps.py's p, its 26 colours c)"""
+    dark, r = p["dark"], roles(p, c, mix, rgba)
     v = ["  --__dCh%s: %s;" % (n, r[k]) for k, names in SHORT.items() for n in names.split()]
     v += ["  --aok-sfs-color-%s: %s;" % (n, r[k]) for n, k in LONG.items()]
     if dark:
         # (its dark icons and words drawn as pictures, white)
         v.append("  --aok-sfs-effect-mode-dark-color-silhouette-white: brightness(0) invert(1);")
-    # the bars: Amazon's words and icons in them are white pictures, so they
-    # stay dark on a light style
-    bar = c["crust"] if dark else mix(fg, "#000000", 0.25)
-    r.update(check="%23" + p["accent_fg"].lstrip("#"), well="#ffffff" if dark else "#f7f7f7", bar=bar, bar2=c["mantle"] if dark else mix(fg, "#000000", 0.05), bar_fg=fg if dark else "#ffffff",
-             menu=mix(bg, fg, 0.08) if dark else bg, foot=c["mantle"] if dark else mix(bg, fg, 0.06), shade=rgba("#000000", 0.35 if dark else 0.15))
     return ":root, body {\n" + "\n".join(v) + "\n}\n" + RULES % r + (DARK % r if dark else "")
 
 
@@ -202,6 +209,20 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .conversational-experience-ingress-pill .a-button-inner, .nile-ingress-pill-button, .nile-ingress-pill-button .a-button-inner, .nile-inline-pill-button .a-button-inner,
 .rufus-FAQs-ingress-button, .scx-tile-afs-pill-button, .scx-tile-afs-pill-button .a-button-inner { background: %(surface)s; color: %(text)s; border-color: %(line)s; }
 
+/* a product's page: its headings, prices, comparison tables (the seller's
+   own part, "A+"), the videos' frame (what holds both a video and a row of
+   products: never what lies over the video), the arrows drawn as two borders */
+:is(h1, h2, h3, h4, h5, h6):not(.gwm-window-tile *, [class*="overlay"] *) { color: %(text)s; }
+.a-price:is(:not([data-a-color]), [data-a-color="base"]):not(.gwm-window-tile *) { color: %(text)s; }
+.a-price:not(.gwm-window-tile *) :is(.a-price-symbol, .a-price-whole, .a-price-fraction, .a-price-decimal) { color: inherit; }
+#aplus td, .aplus-v2 td, [class*="aplus"] :is(td, th).selected, .apm-tablemodule-valuecell.selected, .apm-tablemodule-imagerows > .selected { background-color: %(base)s; color: %(text)s; }
+#aplus th, .aplus-v2 th, .apm-tablemodule-keyhead, .apm-sidemodule { background-color: %(surface)s; color: %(text)s; }
+#aplus :is(td, th) :is(p, span, a, li):not(.a-icon), .aplus-v2 :is(td, th) :is(p, span, a, li):not(.a-icon) { color: %(text)s; }
+#dp div:has(video):has(.a-carousel, [class*="carousel"]), [id*="vse"]:has(video):has([class*="carousel"]) { background-color: %(base)s; border-color: %(line)s; }
+.a-expander-container .a-icon-extender-expand, .a-expander-container .a-icon-extender-collapse { border-color: %(text)s; filter: none; }
+/* orders: when it comes */
+.delivery-box__primary-text, .yohtmlc-shipment-status-primaryText, [class*="shipment-status"] h3, [class*="shipment-status"] h4 { color: %(green)s; }
+
 /* the foot */
 #navFooter, #navFooter.navLeftFooter[class], #navFooter .navFooterCardContent, #navFooter .navFooterDescLine, #navFooter .navFooterEasterEgg, .navFooterMobileStripe { background-color: %(foot)s; background-image: none; }
 #navFooter #navBackToTop, #navFooter #navBackToTop .navFooterBackToTop, #navFooter #navBackToTop .navFooterBackToTopText { background-color: %(surface)s; color: %(text)s; background-image: none; }
@@ -216,7 +237,12 @@ img, .s-image, picture { mix-blend-mode: normal; }
 .s-product-image-container, .puis-image-overlay-grey, .s-image-overlay-grey { background-color: #ffffff; }
 :is(.s-product-image-container, .puis-image-overlay-grey, .s-image-overlay-grey)::after { background: transparent; }
 /* black pictures of arrows and crosses */
-.a-icon-extender-expand, .a-icon-extender-collapse, .a-icon-popover, .a-icon-dropdown, .a-icon-next, .a-icon-previous, .a-icon-close, .a-icon-arrow,
+/* Alexa's (Rufus's) questions, whose words are dark blue or black */
+:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]) :is(button, a, .a-button-text, [class*="pill"], [role="button"]),
+:is([class*="rufus"], [class*="alexa"], [class*="nile"], [id*="rufus"], [id*="alexa"], [id*="nile"], [class*="dpx-"], [id*="dpx-"]) :is(button, a, .a-button-text, [class*="pill"], [role="button"]) :is(span, p, div),
+[class*="ingress"]:is([class*="pill"], [class*="rufus"], [class*="alexa"]), [class*="ingress"]:is([class*="pill"], [class*="rufus"], [class*="alexa"]) :is(span, button, a), button[class*="pill"], button[class*="pill"] span, [class*="small-widget-pill"], [class*="small-widget-pill"] * { color: %(text)s; }
+:is(button, a, span, div)[class*="pill"]:hover { background-color: %(button_hover)s; }
+.a-icon-chevron-down, .a-icon-chevron-up, .a-icon-stepper-chevron, .a-icon-extender-expand:not(.a-expander-container *), .a-icon-extender-collapse:not(.a-expander-container *), .a-icon-popover, .a-icon-dropdown, .a-icon-next, .a-icon-previous, .a-icon-close, .a-icon-arrow,
 .a-icon-section-expand, .a-icon-section-collapse, .a-icon-touch-link, .hmenu-arrow-next, .hmenu-close-icon { filter: brightness(0) invert(0.85); }
 .a-icon-logo, .a-logo, img[alt="Amazon"] { filter: invert(1) hue-rotate(180deg); }
 /* (these two draw theirs themselves: a light button under it) */
